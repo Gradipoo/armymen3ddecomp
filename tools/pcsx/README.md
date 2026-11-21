@@ -94,6 +94,20 @@ Replace `$AM3D_DISC` with the cue path on the machine that owns the disc.
 Output stays in `build/research/behavior/`. Do not commit game files, a
 BIOS, or anything under `build/`.
 
+## Menu table-byte capture (Path A)
+
+Procedure: `docs/research/re/prototype-menu-table-byte-capture.md`.
+
+```sh
+export AM3D_DISC="/path/to/Army Men 3D (USA).cue"
+sh tools/pcsx/run_menu_table_byte_capture.sh
+python3 tools/menu_table_byte_summarize.py \
+  build/coordination/retail-screen/menu-table-byte/<run-id>
+```
+
+Hooks fire at `0x80064f1c` and `0x80064f34`. Output stays under
+`build/coordination/retail-screen/menu-table-byte/`.
+
 ## ALP1 movement observation
 
 Row 8 retail compare procedure:
