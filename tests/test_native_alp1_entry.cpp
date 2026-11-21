@@ -49,7 +49,7 @@ int main() {
     pad = advance_pad_state(pad, true, 0xffcfu, false);
     for (int i = 0; i < 32; ++i) step_native_session(session, pad);
     if (session.world.x != 152 || session.world.z != 332 || session.world.heading != 80 ||
-        session.x != 272 || session.y != 80) return 5;
+        session.x != 240u || session.y != 112u) return 5;
     pad = advance_pad_state(pad, true, 0xffffu, false);
     step_native_session(session, pad);
     if (session.world.x != 152 || session.world.z != 332) return 6;
@@ -57,7 +57,7 @@ int main() {
     session.world.x = std::numeric_limits<std::int32_t>::max();
     pad = advance_pad_state(pad, true, 0xffdfu, false);
     step_native_session(session, pad);
-    if (session.world.x != std::numeric_limits<std::int32_t>::max() || session.x != 496) return 7;
+    if (session.world.x != std::numeric_limits<std::int32_t>::max() || session.x != 240u) return 7;
     enter_alp1_session(session, {});
     if (session.spawn_from_pad || session.world.x || session.world.z || session.frames ||
         session.x != 240 || session.y != 112) return 8;

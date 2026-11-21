@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mission_movement_slice.hpp"
 
+#include "alp1_mission_live_movement.hpp"
+
 namespace am3d::exe {
-
-namespace {
-
-constexpr std::int32_t kCrossForwardStep = 16;
-
-}  // namespace
 
 MissionMovementRunResult run_mission_movement_frames(const MissionPadScript& script,
                                                        MissionMovementStartState start,
@@ -20,7 +16,7 @@ MissionMovementRunResult run_mission_movement_frames(const MissionPadScript& scr
     for (std::size_t i = 0u; i < frames; ++i) {
         const std::uint32_t pad_s2 = script.s2[i];
         if (pad_s2 == MissionPadScript::kPadCrossS2) {
-            state.z += kCrossForwardStep;
+            state.z += kAlp1CrossForwardStep;
         }
         result.frames_run += 1u;
     }

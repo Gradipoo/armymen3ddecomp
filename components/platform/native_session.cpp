@@ -3,6 +3,7 @@
 #include "front_tim.hpp"
 #include "alp1_pad_spawn.hpp"
 #include "alp1_terrain_patch.hpp"
+#include "alp1_mission_live_movement.hpp"
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
@@ -41,18 +42,9 @@ void step_native_session(NativeSession& session, const PadState& pad) {
     const int dx = int((held >> 5) & 1u) - int((held >> 7) & 1u);
     const int dy = int((held >> 6) & 1u) - int((held >> 4) & 1u);
     if (session.alp1) {
-        const auto move = [](std::int32_t value, int delta) {
-            return static_cast<std::int32_t>(std::clamp<std::int64_t>(
-                std::int64_t(value) + delta, std::numeric_limits<std::int32_t>::min(),
-                std::numeric_limits<std::int32_t>::max()));
-        };
-        session.world.x = move(session.world.x, dx);
-        session.world.z = move(session.world.z, -dy);
-        // Fixed diagnostic projection relative to spawn, not a retail camera.
-        session.x = static_cast<unsigned>(std::clamp<std::int64_t>(
-            240 + std::int64_t(session.world.x) - session.spawn.x, 0, 496));
-        session.y = static_cast<unsigned>(std::clamp<std::int64_t>(
-            112 - (std::int64_t(session.world.z) - session.spawn.z), 0, 224));
+        exe::step_alp1_live_buttons(session.world, held);
+        session.x = 240u;
+        session.y = 112u;
     } else {
         if (dx < 0 && session.x > 0) --session.x;
         if (dx > 0 && session.x < 496) ++session.x;
@@ -91,9 +83,9 @@ void draw_native_session(const NativeSession& session,
                 const std::uint32_t color =
                     0x001010u * static_cast<std::uint32_t>(((int(sample) - int(min_sample)) * 240) / range);
                 const unsigned px = static_cast<unsigned>(std::clamp<std::int64_t>(
-                    240 + std::int64_t(wx) - session.spawn.x, 0, 494));
+                    240 + std::int64_t(wx) - session.world.x, 0, 494));
                 const unsigned py = static_cast<unsigned>(std::clamp<std::int64_t>(
-                    112 - (std::int64_t(wz) - session.spawn.z), 0, 222));
+                    112 - (std::int64_t(wz) - session.world.z), 0, 222));
                 exe::fill_display(color,
                     {drawing.origin_x, drawing.origin_y, static_cast<std::uint16_t>(px),
                      static_cast<std::uint16_t>(py), static_cast<std::uint16_t>(px + 2),

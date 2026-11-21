@@ -21,8 +21,9 @@ and starting and final world coordinates.
 
 The session keeps spawn and current world coordinates separate. D-pad
 movement changes current X or Z by one per update; heading is retained.
-World arithmetic saturates at signed 32-bit limits. A fixed projection
-draws the marker relative to spawn, clipping only its screen position.
+World arithmetic saturates at signed 32-bit limits. Live movement and
+follow camera are cited in [native-alp1-live-movement.md](native-alp1-live-movement.md).
+The marker stays at screen center in ALP1 mode while terrain scrolls.
 World movement is not clipped to the diagnostic viewport. This movement,
 projection and blank terrain remain stand-ins. No camera, collision, MDL,
 MAP geometry, mission scripts or retail movement rules are implemented.

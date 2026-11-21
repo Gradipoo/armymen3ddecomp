@@ -218,6 +218,7 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/alp1_pad_spawn.cpp
     components/exe/alp1_glb_map_index.cpp
     components/exe/alp1_terrain_patch.cpp
+    components/exe/alp1_mission_live_movement.cpp
     components/exe/mission_movement_slice.cpp
     components/exe/prototype_playable_pipeline.cpp
     components/exe/prototype_playable_checkpoint.cpp
@@ -1421,6 +1422,9 @@ if(BUILD_TESTING)
     add_executable(test_alp1_glb_map_index tests/test_alp1_glb_map_index.cpp)
     target_link_libraries(test_alp1_glb_map_index PRIVATE am3d_exe)
     add_test(NAME alp1_glb_map_index COMMAND test_alp1_glb_map_index)
+    add_executable(test_alp1_mission_live_movement tests/test_alp1_mission_live_movement.cpp)
+    target_link_libraries(test_alp1_mission_live_movement PRIVATE am3d_platform_core)
+    add_test(NAME alp1_mission_live_movement COMMAND test_alp1_mission_live_movement)
     add_executable(test_alp1_terrain_patch tests/test_alp1_terrain_patch.cpp)
     target_link_libraries(test_alp1_terrain_patch PRIVATE am3d_exe)
     add_test(NAME alp1_terrain_patch COMMAND test_alp1_terrain_patch)

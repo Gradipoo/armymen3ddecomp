@@ -53,7 +53,8 @@ int main(int argc, char** argv) {
                       << (session.spawn_from_pad ? "owner-pad" : "synthetic")
                       << " x=" << session.world.x << " z=" << session.world.z
                       << " heading=" << session.world.heading
-                      << " terrain=stand-in\n";
+                      << " terrain=" << (session.terrain_loaded ? "owner-patch" : "missing")
+                      << "\n";
         }
         const auto front = alp1 ? std::vector<std::uint8_t>{} :
             am3d::platform::load_front_tim_disc_bytes(disc_root);
