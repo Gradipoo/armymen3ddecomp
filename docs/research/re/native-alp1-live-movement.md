@@ -26,9 +26,16 @@ stays centered. This is a follow-camera stand-in, not a cited mission camera.
 Cross-held polls, and expects `z` to increase by `64` from spawn. That matches
 the eight-frame task 8 script without `s2` indirection.
 
+## Terrain patch bounds
+
+When [alp1-terrain-patch.md](alp1-terrain-patch.md) data is loaded, a move that
+would leave the `16` by `16` world window is rejected for that frame. The
+player position from the prior update is kept. This is a host fence aligned to
+the cited patch, not MDL or MAP collision.
+
 ## Limits
 
-- No collision or heading-based forward vector.
+- No heading-based forward vector.
 - Cross on the live pad is bit 14 from SDL mapping in
   [native-pad-boundary.md](native-pad-boundary.md).
 - Not a retail movement compare.

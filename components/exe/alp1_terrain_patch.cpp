@@ -67,4 +67,20 @@ Alp1TerrainPatchResult load_alp1_terrain_patch_from_disc_root(
                                              origin_z);
 }
 
+Alp1TerrainPatchBounds alp1_terrain_patch_bounds(const Alp1TerrainPatch& patch) {
+    Alp1TerrainPatchBounds bounds{};
+    bounds.min_x = patch.origin_x;
+    bounds.min_z = patch.origin_z;
+    bounds.max_x = patch.origin_x + static_cast<std::int32_t>(kAlp1TerrainPatchWidth) - 1;
+    bounds.max_z = patch.origin_z + static_cast<std::int32_t>(kAlp1TerrainPatchHeight) - 1;
+    return bounds;
+}
+
+bool alp1_world_inside_terrain_patch(const MissionMovementStartState& world,
+                                     const Alp1TerrainPatch& patch) {
+    const Alp1TerrainPatchBounds bounds = alp1_terrain_patch_bounds(patch);
+    return world.x >= bounds.min_x && world.x <= bounds.max_x && world.z >= bounds.min_z &&
+           world.z <= bounds.max_z;
+}
+
 }  // namespace am3d::exe

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "alp1_mission_live_movement.hpp"
 
+#include "alp1_terrain_patch.hpp"
+
 #include <algorithm>
 #include <limits>
 
@@ -24,6 +26,16 @@ void step_alp1_live_buttons(MissionMovementStartState& world, std::uint16_t held
     }
     if ((held_buttons & kAlp1NativeCrossBit) != 0u) {
         world.z = move(world.z, kAlp1CrossForwardStep);
+    }
+}
+
+void step_alp1_live_buttons_bounded(MissionMovementStartState& world,
+                                    std::uint16_t held_buttons,
+                                    const Alp1TerrainPatch* patch) {
+    const MissionMovementStartState before = world;
+    step_alp1_live_buttons(world, held_buttons);
+    if (patch != nullptr && !alp1_world_inside_terrain_patch(world, *patch)) {
+        world = before;
     }
 }
 

@@ -43,8 +43,14 @@ color encodes the `s16` sample only.
 
 Synthetic bytes live in `alp1_terrain_patch_fixture.hpp` for disc-free ctests.
 
+## Collision fence
+
+The native session rejects a live movement step when it would leave the patch
+world rectangle. See [native-alp1-live-movement.md](native-alp1-live-movement.md).
+
 ## Limits
 
 - One patch size and one owner anchor.
+- Fence is not retail triangle or height collision.
 - No MDL, TMS, or GPU submission.
 - No claim that the sampled region is ground height.

@@ -37,4 +37,15 @@ Alp1TerrainPatchResult load_alp1_terrain_patch_from_disc_root(
     const std::filesystem::path& disc_root, std::int32_t spawn_x,
     std::int32_t spawn_z);
 
+struct Alp1TerrainPatchBounds {
+    std::int32_t min_x = 0;
+    std::int32_t max_x = 0;
+    std::int32_t min_z = 0;
+    std::int32_t max_z = 0;
+};
+
+Alp1TerrainPatchBounds alp1_terrain_patch_bounds(const Alp1TerrainPatch& patch);
+bool alp1_world_inside_terrain_patch(const MissionMovementStartState& world,
+                                     const Alp1TerrainPatch& patch);
+
 }  // namespace am3d::exe

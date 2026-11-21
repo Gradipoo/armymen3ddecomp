@@ -42,7 +42,9 @@ void step_native_session(NativeSession& session, const PadState& pad) {
     const int dx = int((held >> 5) & 1u) - int((held >> 7) & 1u);
     const int dy = int((held >> 6) & 1u) - int((held >> 4) & 1u);
     if (session.alp1) {
-        exe::step_alp1_live_buttons(session.world, held);
+        const exe::Alp1TerrainPatch* patch =
+            session.terrain_loaded ? &session.terrain : nullptr;
+        exe::step_alp1_live_buttons_bounded(session.world, held, patch);
         session.x = 240u;
         session.y = 112u;
     } else {
