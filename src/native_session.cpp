@@ -54,6 +54,8 @@ int main(int argc, char** argv) {
                       << " x=" << session.world.x << " z=" << session.world.z
                       << " heading=" << session.world.heading
                       << " terrain=" << (session.terrain_loaded ? "owner-patch" : "missing")
+                      << " startup_trigger="
+                      << (session.startup_trigger_armed ? "armed" : "off")
                       << "\n";
         }
         const auto front = alp1 ? std::vector<std::uint8_t>{} :

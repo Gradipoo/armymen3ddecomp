@@ -27,7 +27,8 @@ follow camera are cited in [native-alp1-live-movement.md](native-alp1-live-movem
 The marker stays at screen center in ALP1 mode while terrain scrolls.
 World movement is not clipped to the diagnostic viewport. This movement,
 projection and blank terrain remain stand-ins. No camera, collision, MDL,
-MAP geometry, mission scripts or retail movement rules are implemented.
+MAP geometry and full mission scripts are not implemented. The
+[startup trigger](alp1-mission-startup-trigger.md) is the first order 6 latch.
 FRONT.TIM is omitted in mission mode because it is not a mission world.
 
 The same persistent loop, live input snapshot, buffer swap and presenter

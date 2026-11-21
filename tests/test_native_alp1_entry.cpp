@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "alp1_mission_startup_trigger_fixture.hpp"
 #include "native_session.hpp"
 #include <chrono>
 #include <filesystem>
@@ -61,5 +62,16 @@ int main() {
     enter_alp1_session(session, {});
     if (session.spawn_from_pad || session.world.x || session.world.z || session.frames ||
         session.x != 240 || session.y != 112) return 8;
+    const auto txt_fixture = am3d::exe::alp1_mission_startup_trigger_fixture_txt();
+    { std::ofstream out(scratch.root / "DATA/ALP1.TXT", std::ios::binary);
+      out.write(txt_fixture.data(), static_cast<std::streamsize>(txt_fixture.size())); }
+    enter_alp1_session(session, scratch.root);
+    if (!session.startup_trigger_armed || session.startup_trigger_fired) return 9;
+    PadState idle;
+    idle = advance_pad_state(idle, true, 0xffffu, false);
+    step_native_session(session, idle);
+    if (!session.startup_trigger_fired || !session.startup_marker_green || session.frames != 1u) {
+        return 10;
+    }
     return 0;
 }

@@ -4,6 +4,7 @@
 #include "alp1_pad_spawn.hpp"
 #include "alp1_terrain_patch.hpp"
 #include "alp1_mission_live_movement.hpp"
+#include "alp1_mission_startup_trigger.hpp"
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
@@ -28,6 +29,8 @@ void enter_alp1_session(NativeSession& session, const std::filesystem::path& dis
             next.terrain = patch.patch;
             next.terrain_loaded = true;
         }
+        next.startup_trigger_armed =
+            exe::load_alp1_startup_trigger_from_disc_root(disc_root);
     }
     next.world = next.spawn;
     session = next;
@@ -42,6 +45,11 @@ void step_native_session(NativeSession& session, const PadState& pad) {
     const int dx = int((held >> 5) & 1u) - int((held >> 7) & 1u);
     const int dy = int((held >> 6) & 1u) - int((held >> 4) & 1u);
     if (session.alp1) {
+        if (session.startup_trigger_armed && !session.startup_trigger_fired) {
+            session.startup_trigger_fired = true;
+            session.startup_marker_green = true;
+            session.alternate_color = false;
+        }
         const exe::Alp1TerrainPatch* patch =
             session.terrain_loaded ? &session.terrain : nullptr;
         exe::step_alp1_live_buttons_bounded(session.world, held, patch);
@@ -96,7 +104,13 @@ void draw_native_session(const NativeSession& session,
         }
     }
     // gap: terrain colors are host diagnostics, not retail textured ground.
-    exe::fill_display(session.alternate_color ? 0x0000ffu : 0xffffffu,
+    std::uint32_t marker_color = 0xffffffu;
+    if (session.alternate_color) {
+        marker_color = 0x0000ffu;
+    } else if (session.alp1 && session.startup_marker_green) {
+        marker_color = 0x00ff00u;
+    }
+    exe::fill_display(marker_color,
         {drawing.origin_x, drawing.origin_y,
          static_cast<std::uint16_t>(session.x), static_cast<std::uint16_t>(session.y),
          static_cast<std::uint16_t>(session.x + 16),

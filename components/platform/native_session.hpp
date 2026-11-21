@@ -26,6 +26,9 @@ struct NativeSession {
     exe::MissionMovementStartState world{};
     bool terrain_loaded = false;
     exe::Alp1TerrainPatch terrain{};
+    bool startup_trigger_armed = false;
+    bool startup_trigger_fired = false;
+    bool startup_marker_green = false;
 };
 
 // Empty root selects an original synthetic spawn at zero. An explicit owner
