@@ -216,6 +216,8 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/menu_input_scan.cpp
     components/exe/menu_input_scan_loop.cpp
     components/exe/alp1_pad_spawn.cpp
+    components/exe/alp1_glb_map_index.cpp
+    components/exe/alp1_terrain_patch.cpp
     components/exe/mission_movement_slice.cpp
     components/exe/prototype_playable_pipeline.cpp
     components/exe/prototype_playable_checkpoint.cpp
@@ -783,6 +785,8 @@ target_include_directories(am3d_exe PUBLIC components/exe)
 target_link_libraries(am3d_exe PUBLIC am3d_disc_data)
 
 add_library(am3d_platform_core STATIC
+    components/platform/native_session.cpp
+    components/platform/pad_state.cpp
     components/platform/fill_vram.cpp
     components/platform/front_tim.cpp
     components/platform/menu_pad_get_state.cpp
@@ -798,6 +802,8 @@ if(AM3D_WITH_SDL2)
     target_compile_definitions(am3d_platform_sdl2 PUBLIC SDL_MAIN_HANDLED)
     target_link_libraries(am3d_platform_sdl2 PUBLIC am3d_platform_core SDL2::SDL2)
     add_executable(am3d_platform_smoke src/platform_smoke.cpp)
+    add_executable(am3d_native_session src/native_session.cpp)
+    target_link_libraries(am3d_native_session PRIVATE am3d_platform_sdl2)
     target_link_libraries(am3d_platform_smoke PRIVATE am3d_platform_sdl2)
     add_executable(am3d_menu_scan_smoke src/menu_scan_smoke.cpp)
     target_link_libraries(am3d_menu_scan_smoke PRIVATE am3d_platform_sdl2)
@@ -1412,6 +1418,16 @@ if(BUILD_TESTING)
     add_executable(test_alp1_pad_spawn tests/test_alp1_pad_spawn.cpp)
     target_link_libraries(test_alp1_pad_spawn PRIVATE am3d_exe)
     add_test(NAME alp1_pad_spawn COMMAND test_alp1_pad_spawn)
+    add_executable(test_alp1_glb_map_index tests/test_alp1_glb_map_index.cpp)
+    target_link_libraries(test_alp1_glb_map_index PRIVATE am3d_exe)
+    add_test(NAME alp1_glb_map_index COMMAND test_alp1_glb_map_index)
+    add_executable(test_alp1_terrain_patch tests/test_alp1_terrain_patch.cpp)
+    target_link_libraries(test_alp1_terrain_patch PRIVATE am3d_exe)
+    add_test(NAME alp1_terrain_patch COMMAND test_alp1_terrain_patch)
+    add_executable(test_alp1_terrain_patch_retail tests/test_alp1_terrain_patch_retail.cpp)
+    target_link_libraries(test_alp1_terrain_patch_retail PRIVATE am3d_exe)
+    add_test(NAME alp1_terrain_patch_retail COMMAND test_alp1_terrain_patch_retail)
+    set_tests_properties(alp1_terrain_patch_retail PROPERTIES SKIP_RETURN_CODE 77)
     add_executable(test_alp1_pad_spawn_retail tests/test_alp1_pad_spawn_retail.cpp)
     target_link_libraries(test_alp1_pad_spawn_retail PRIVATE am3d_exe)
     add_test(NAME alp1_pad_spawn_retail COMMAND test_alp1_pad_spawn_retail)
@@ -1449,6 +1465,15 @@ if(BUILD_TESTING)
     target_link_libraries(test_menu_table_sequence PRIVATE am3d_exe)
     add_test(NAME menu_table_sequence COMMAND test_menu_table_sequence)
     add_executable(test_menu_scan_pad_get_state tests/test_menu_scan_pad_get_state.cpp)
+    add_executable(test_pad_state tests/test_pad_state.cpp)
+    add_executable(test_native_session tests/test_native_session.cpp)
+    add_executable(test_native_alp1_entry tests/test_native_alp1_entry.cpp)
+    target_link_libraries(test_native_alp1_entry PRIVATE am3d_platform_core)
+    add_test(NAME native_alp1_entry COMMAND test_native_alp1_entry)
+    target_link_libraries(test_native_session PRIVATE am3d_platform_core)
+    add_test(NAME native_session COMMAND test_native_session)
+    target_link_libraries(test_pad_state PRIVATE am3d_platform_core)
+    add_test(NAME pad_state COMMAND test_pad_state)
     target_link_libraries(test_menu_scan_pad_get_state PRIVATE am3d_platform_core)
     add_test(NAME menu_scan_pad_get_state COMMAND test_menu_scan_pad_get_state)
     add_executable(test_menu_submit_frame tests/test_menu_submit_frame.cpp)
@@ -3333,6 +3358,13 @@ if(BUILD_TESTING)
         add_executable(test_sdl_platform tests/test_sdl_platform.cpp)
         target_link_libraries(test_sdl_platform PRIVATE am3d_platform_sdl2)
         add_test(NAME sdl_platform COMMAND test_sdl_platform)
+        add_test(NAME native_session_smoke COMMAND am3d_native_session --hidden --frames 120 --capture)
+        add_test(NAME native_alp1_smoke COMMAND am3d_native_session --mission ALP1 --synthetic --hidden --frames 120)
+        set_tests_properties(native_alp1_smoke PROPERTIES
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software"
+            PASS_REGULAR_EXPRESSION "ALP1 world: x=0 z=0 heading=0")
+        set_tests_properties(native_session_smoke PROPERTIES
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software")
         set_tests_properties(sdl_platform PROPERTIES
             ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software")
     endif()

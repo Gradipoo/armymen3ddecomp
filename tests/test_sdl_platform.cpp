@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "sdl_platform.hpp"
 #include "display_clear.hpp"
+#include "native_session.hpp"
 #include <SDL.h>
 #include <iostream>
 #include <stdexcept>
@@ -52,15 +53,35 @@ int main() {
         SDL_JoystickSetVirtualButton(joystick, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, 1);
         SDL_JoystickSetVirtualAxis(joystick, SDL_CONTROLLER_AXIS_TRIGGERLEFT, 32767);
         const auto held = host.poll();
+        constexpr std::uint16_t held_mask = (1u << 14) | (1u << 5) | (1u << 8);
+        if (!held.connected || held.held() != held_mask || held.pressed != held_mask ||
+            held.released) return 11;
+        const auto repeated = host.poll();
+        if (!repeated.connected || repeated.held() != held_mask || repeated.pressed ||
+            repeated.released) return 12;
+        platform::NativeSession session;
+        platform::step_native_session(session, held);
+        platform::step_native_session(session, repeated);
+        if (session.x != 242 || session.frames != 2 || !session.alternate_color) return 14;
+        platform::draw_native_session(session, exe::drawing_fill_state(buffers),
+                                      vram, nullptr, 0);
+        exe::advance_display_buffers(buffers, host);
+        host.present(vram);
         if ((held.buttons & (1u << 14)) || (held.buttons & (1u << 5)) ||
             (held.buttons & (1u << 8))) return 2;
         SDL_JoystickSetVirtualButton(joystick, SDL_CONTROLLER_BUTTON_A, 0);
         SDL_JoystickSetVirtualButton(joystick, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, 0);
         SDL_JoystickSetVirtualAxis(joystick, SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768);
-        if (host.poll().buttons != 0xffff) return 3;
+        const auto released = host.poll();
+        if (released.buttons != 0xffff || !released.connected || released.pressed ||
+            released.released != held_mask) return 3;
+        SDL_JoystickSetVirtualButton(joystick, SDL_CONTROLLER_BUTTON_A, 1);
+        if (host.poll().pressed != (1u << 14)) return 13;
         SDL_JoystickClose(joystick);
         SDL_JoystickDetachVirtual(device);
-        if (host.poll().buttons != 0xffff) return 4;
+        const auto unplugged = host.poll();
+        if (unplugged.buttons != 0xffff || unplugged.connected || unplugged.pressed ||
+            unplugged.released != (1u << 14)) return 4;
 
         host.wait_next_frame(std::chrono::milliseconds(1));
         SDL_Event quit{};

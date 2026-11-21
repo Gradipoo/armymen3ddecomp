@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "display_buffers.hpp"
+#include "fill_vram.hpp"
+#include "pad_state.hpp"
+#include "mission_movement_slice.hpp"
+#include "alp1_terrain_patch.hpp"
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+
+namespace am3d::platform {
+
+// Host diagnostic state. Mission positions use the existing PAD spawn loader;
+// movement and projection remain stand-ins, not reconstructed mission updates.
+struct NativeSession {
+    unsigned x = 240;
+    unsigned y = 112;
+    bool alternate_color = false;
+    bool quit = false;
+    std::uint64_t frames = 0;
+    bool alp1 = false;
+    bool spawn_from_pad = false;
+    exe::MissionMovementStartState spawn{};
+    exe::MissionMovementStartState world{};
+    bool terrain_loaded = false;
+    exe::Alp1TerrainPatch terrain{};
+};
+
+// Empty root selects an original synthetic spawn at zero. An explicit owner
+// root must contain a readable DATA/ALP1.PAD index 1; failures do not fall back.
+void enter_alp1_session(NativeSession& session, const std::filesystem::path& disc_root);
+void step_native_session(NativeSession& session, const PadState& pad);
+void draw_native_session(const NativeSession& session,
+                         const exe::DisplayFillState& drawing, FillVram& vram,
+                         const std::uint8_t* front_bytes, std::size_t front_size);
+
+}  // namespace am3d::platform

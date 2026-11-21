@@ -42,6 +42,40 @@ PROTOTYPE rows 5 through 9 share a single CTest checklist, optional playable
 SDL capture with the dummy video driver, and owner-disc skip rules. See
 [prototype-verification-runbook.md](research/re/prototype-verification-runbook.md).
 
+## Persistent native session
+
+After building the optional SDL2 targets, run:
+
+```
+./build/host-sdl/am3d_native_session
+```
+
+The window stays open until closed or a controller Start press. D-pad holds
+move the diagnostic marker. Cross/A toggles its color once per press.
+FRONT.TIM is shown when present under the existing owner extract path.
+No controller is required to display the window or close it.
+
+For a bounded run, use `--frames 120`; add `--hidden` to omit pacing and
+`--capture` to save the final image under `build/platform/native_session.bmp`.
+`native_session` tests the shared update and draw functions without SDL;
+`native_session_smoke` runs the executable using SDL's dummy driver.
+See [the loop record](research/re/native-session-loop.md). This remains a
+diagnostic session with screen-space movement, not a running retail mission.
+
+Direct mission development entry reuses the owner PAD spawn loader:
+
+```
+./build/host-sdl/am3d_native_session --mission ALP1 --disc-root build/disc
+```
+
+Use `--mission ALP1 --synthetic` for a disc-free zero spawn. An explicit
+owner root with missing or unreadable ALP1.PAD fails instead of falling back.
+The console reports starting and final X, Z and heading. D-pad movement is
+now in a separate world state in this mode, projected onto a blank diagnostic
+viewport. Terrain, camera, collision and movement remain stand-ins. This
+development entry bypasses menu reconstruction and does not establish a
+retail mission boot. See [the entry record](research/re/native-alp1-entry.md).
+
 `--capture` saves a local BMP under `build/platform/`. Captures from a
 future game renderer may contain assets and must stay local. `--hidden`
 is available for local automation. The CTest integration test uses SDL's
@@ -49,6 +83,12 @@ dummy video driver and a virtual controller. A dummy-driver pass alone
 does not prove a visible window works.
 
 ## Supported behavior and evidence
+
+`SdlPlatform::poll()` now reports connection separately from its active-low
+button word, plus active-high pressed and released edge masks. Each poll
+advances the edge history. Live gameplay should consume this snapshot;
+the old menu status-number mapping remains a diagnostic fixture. See
+[the native pad boundary](research/re/native-pad-boundary.md).
 
 Our fill sink accepts the known three-word GPU fill command after its
 packet tag. It rejects unsupported commands. It applies 16-pixel horizontal

@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "native_session.hpp"
+#include "sdl_platform.hpp"
+#include "display_clear.hpp"
+#include "disc_front_tim_load.hpp"
+#include <chrono>
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+int main(int argc, char** argv) {
+    try {
+        std::uint64_t frame_limit = 0;
+        bool hidden = false, capture = false, alp1 = false, synthetic = false;
+        std::filesystem::path disc_root;
+        for (int i = 1; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg == "--hidden") hidden = true;
+            else if (arg == "--capture") capture = true;
+            else if (arg == "--synthetic") synthetic = true;
+            else if (arg == "--disc-root" && i + 1 < argc) disc_root = argv[++i];
+            else if (arg == "--mission" && i + 1 < argc) {
+                if (std::string(argv[++i]) != "ALP1")
+                    throw std::invalid_argument("the development entry supports --mission ALP1");
+                alp1 = true;
+            }
+            else if (arg == "--frames" && i + 1 < argc) {
+                const std::string value = argv[++i];
+                if (value.empty() || value.find_first_not_of("0123456789") != std::string::npos)
+                    throw std::invalid_argument("frames must be 1 through 36000");
+                frame_limit = std::stoull(value);
+                if (frame_limit < 1 || frame_limit > 36000)
+                    throw std::invalid_argument("frames must be 1 through 36000");
+            } else throw std::invalid_argument(
+                "use --mission ALP1, --disc-root PATH, --synthetic, --frames NUMBER, --hidden, or --capture");
+        }
+        if (hidden && frame_limit == 0)
+            throw std::invalid_argument("hidden sessions require --frames NUMBER");
+        if (synthetic && !disc_root.empty())
+            throw std::invalid_argument("choose --synthetic or --disc-root, not both");
+        if (!disc_root.empty() && !std::filesystem::is_directory(disc_root))
+            throw std::invalid_argument("disc root does not exist: " + disc_root.string());
+        if (!synthetic && disc_root.empty()) {
+            if (std::filesystem::is_directory("build/disc")) disc_root = "build/disc";
+            else if (std::filesystem::is_directory("disc")) disc_root = "disc";
+        }
+        am3d::platform::NativeSession session;
+        if (alp1) {
+            am3d::platform::enter_alp1_session(session, disc_root);
+            std::cout << "ALP1 development entry: spawn_source="
+                      << (session.spawn_from_pad ? "owner-pad" : "synthetic")
+                      << " x=" << session.world.x << " z=" << session.world.z
+                      << " heading=" << session.world.heading
+                      << " terrain=stand-in\n";
+        }
+        const auto front = alp1 ? std::vector<std::uint8_t>{} :
+            am3d::platform::load_front_tim_disc_bytes(disc_root);
+        am3d::platform::SdlPlatform host(alp1 ? "Army Men 3D ALP1 development - terrain stand-in" :
+            "Army Men 3D native session - diagnostic", 640, 480, hidden);
+        am3d::platform::FillVram vram;
+        am3d::exe::DisplayBufferState display;
+        display.buffers = {{1, 0, 0}, {std::nullopt, 0, 256}};
+        display.width = display.right = 512;
+        display.height = display.bottom = 240;
+        display.mode = 2;
+        display.buffer_count = 2;
+        am3d::exe::clear_display_buffers(0, display, host, vram);
+        while (!session.quit && (frame_limit == 0 || session.frames < frame_limit)) {
+            am3d::platform::step_native_session(session, host.poll());
+            if (session.quit) break;
+            am3d::platform::draw_native_session(session,
+                am3d::exe::drawing_fill_state(display), vram, front.data(), front.size());
+            am3d::exe::advance_display_buffers(display, host);
+            host.present(vram);
+            if (!hidden) host.wait_next_frame(std::chrono::nanoseconds(16666667));
+        }
+        if (capture && session.frames != 0) {
+            std::filesystem::create_directories("build/platform");
+            host.save_frame("build/platform/native_session.bmp");
+        }
+        std::cout << "Native diagnostic: frames=" << session.frames
+                  << " x=" << session.x << " y=" << session.y
+                  << " alternate=" << session.alternate_color
+                  << " quit=" << session.quit << '\n';
+        if (alp1) std::cout << "ALP1 world: x=" << session.world.x
+                           << " z=" << session.world.z
+                           << " heading=" << session.world.heading << '\n';
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "error: " << e.what() << '\n';
+        return 1;
+    }
+}

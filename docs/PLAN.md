@@ -17,27 +17,27 @@ with 3DO. Follow [LEGAL.md](../LEGAL.md) and [AGENTS.md](../AGENTS.md).
 
 ## Current position
 
-Updated November 20, 2026. The scaffold, disc tools, first function
-inventory, progress ledger, and local compile-and-compare loop exist.
-The optional SDL2 window connects our fill, buffer advance, and startup
-clear implementations. It displays DATA/FRONT.TIM when that local file
-exists and synthetic bars otherwise. This is a platform test. The picture's
-placement is a stand-in, not evidence of the retail screen layout.
-The launcher checks the disc and executable. It does not run the game.
+Updated November 21, 2026. The repo has a disc reader, SDL2 display and
+controller boundary, FRONT.TIM upload, a reconstructed submission wrapper,
+and native menu and mission diagnostic runners. The latest local work is
+summarized in [PROTOTYPE.md](PROTOTYPE.md) and its row 7 through 9 records.
+Those records describe host checkpoints, not a working retail game.
 
-The selected retail target is the front-end menu and its NEW GAME to
-OPTIONS transition. Local captures identify the submission wrapper and
-trace the controller-status caller through two measured branches. The
-button bits and selection update are still unresolved. See the
-[latest input-path record](research/re/call-80064f14.md).
+The playable smoke runs fixed menu and movement budgets before showing
+one or two diagnostic frames. Its menu selection indices are assigned in
+advance. The pipeline supplies a synthetic pad-status callback instead of
+using its supplied callback for menu input. Mission movement applies a
+fixed Z increment to a scripted synthetic status value. ALP1.PAD supplies
+a spawn; MAP and MDL presence checks do not load a world or a character.
+These are the immediate engineering gaps, rather than a lack of more
+branch recordings. See [prototype-task-9.md](research/re/prototype-task-9.md)
+and [prototype-playable-smoke.md](research/re/prototype-playable-smoke.md).
 
-Our FRONT.TIM uploader validates and submits the palette and packed pixel
-blocks. The owner file was matched to a live retail upload. A local native
-trial routes original synthetic ordering tables through our reconstructed
-submission wrapper and a restricted GPU adapter, then displays the texture.
-Placement and updates remain stand-ins. The adapter is a local trial, not
-an adopted backend. See the [submission integration record](research/re/native-submit-integration.md).
-No reconstructed menu loop produces the retail screen yet.
+The existing retail menu observations and input-mask research are enough
+to start the next native integration. The `0x41` comparison is resolved;
+[call-80064f24.md](research/re/call-80064f24.md) records the current and
+change-mask arithmetic. Selection use is still unverified. Further PCSX
+recording is deferred unless a specific unknown blocks the next code change.
 
 The current export has 1,869 candidate functions. The ledger records four
 implemented functions and no verified functions. These are a dated snapshot,
@@ -57,10 +57,10 @@ and assembler remain unconfirmed. See the
 | Scaffold and local checks | Complete locally | Disc checks, Python tests, guard, CMake build, and host behavior tests pass. CI covers the three host systems. |
 | First inventory and progress tracking | Complete as a baseline | Address/size/name export exists. A separate evidence ledger distinguishes research, implementation, and verification. Missing evidence does not advance status. |
 | Local comparison loop | Complete for a synthetic case | Explicit local tools compile our fixture. Its expected bytes match. Commands, flags, and hashes are recorded locally. |
-| Retail compiler calibration | In progress | Reviewed functions provide reproducible evidence for a useful compiler configuration. Mismatches and limits are documented. |
+| Retail compiler calibration | Deferred from prototype critical path | Reviewed functions provide reproducible evidence for a useful compiler configuration. Mismatches and limits are documented. |
 | PS1 platform layer | Partial foundation | SDL2 display and input work for the platform test. A selected backend must still supply the graphics, disc, and timing interfaces needed by the first scene. |
 | First running scene | In progress, acceptance open | A clean build reads the owner's disc, reaches the main loop, and displays one identified scene with documented retail comparisons. |
-| First playable slice | Not started | One defined play sequence supports movement and its required game behavior, with reproducible checks. |
+| First playable slice | Diagnostic scaffolding only | One defined play sequence supports movement and its required game behavior, with reproducible checks. |
 
 A configured CI matrix is not evidence of a successful remote run. Record
 results when they are available. The optional research toolchain currently
@@ -73,22 +73,43 @@ useful research, but it is not a prerequisite for a portable prototype.
 Use [PROTOTYPE.md](PROTOTYPE.md) for the source review, ordered work, and
 acceptance checks behind this priority change.
 
-| Order | Work | Current result and exit condition |
+The critical path is now a persistent native session, then a visible
+mission world, then a bounded playable sequence. Historical prototype rows
+remain useful regression fixtures. Finishing their checklist or adding
+another wrapper is not the next milestone.
+
+| Order | Runnable outcome | Acceptance check |
 | --- | --- | --- |
-| 1 | Observe the selected retail menu. | Menu and NEW GAME to OPTIONS transition observed. Submission, FRONT.TIM upload identity, and controller-status path have records. Continue only for an unresolved dependency of this screen. |
-| 2 | Prove the narrow graphics interfaces. Keep the existing SDL2 test building. | PsyZ and a separate PS1Recomp GPU component were tried locally. Restricted list submission, texture drawing and bounded copy checks passed within recorded limits. Neither backend is adopted; license scope and host coverage still constrain adoption. |
-| 3 | Connect the observed file and image upload. | Our uploader and a local native drawing trial work with owner, synthetic and missing-file inputs. Retail screen placement, palette use by menu geometry, and the game file-read service remain open. |
-| 4 | Connect the screen's update and input loop. | Submission wrapper implemented and locally integrated. Next measure the byte compared with 0x41 at 0x80064f34, then follow only the observed path toward button bits and selection state. Exit requires reconstructed game code producing multiple frames and the observed controller transition. A still picture or packet replay does not pass. |
-| 5 | Extend to one mission and a bounded movement sequence. | Not started. Define the mission and sequence after the menu passes. Loading, camera, movement and collision must work for that sequence with repeatable retail checks. |
+| 1 | Separate controller status from button data at the host boundary. | Poll the existing SDL digital button mask; keep connection/status values separate. Press, hold and release produce the expected current and edge masks. Synthetic PadGetState values such as 2, 3 and 6 do not represent gameplay buttons. Preserve the existing fixtures as diagnostics. |
+| 2 | Run one persistent native update and presentation loop. | The window stays open until quit, polls input each frame and renders changed state. A held button has a visible effect, release stops it, and a new press is distinguishable from holding. Input drives state instead of preassigned selection results. A bounded automated run uses the same per-frame step. Any interim menu or movement behavior remains an explicit stand-in. |
+| 3 | Add a direct ALP1 development entry using the existing spawn loader. | Enter the mission state in the running process without replaying the intro or completing retail menu reconstruction. Load owner ALP1 data from the existing extract, with a synthetic fallback and clear missing-file errors. This is an explicit development entry, not a claim that retail NEW GAME loads ALP1. |
+| 4 | Replace one world-display stand-in with a small cited ALP1 geometry subset. | Parse only the records needed to draw a bounded patch of the owner's terrain. A synthetic fixture checks bounds and coordinates. The native window shows that patch with a stable camera and the spawn marker in the same coordinate space. File existence alone does not pass. Choose a rendering component only for interfaces this step actually needs. |
+| 5 | Make the declared movement sequence visible in that world. | Live input moves a placeholder player, release stops movement, and the camera keeps the player visible. Replace movement and ground/collision stand-ins one at a time using cited game logic. A fixed input sequence reproduces positions and contact outcomes at named checkpoints. Host-designed movement alone does not establish retail agreement. |
+| 6 | Complete one playable mission slice, then connect normal entry. | From a fresh native start, enter the chosen mission, traverse the declared route and perform one defined mission interaction with repeatable results. Compare the required behavior against retail. Then connect the menu's actual mission selection and load path. Keep art, enemy, sound and movie work limited to what this slice needs. |
 
-The immediate priority is the input and update path, followed by the menu's
-own geometry and measured display placement. Copy trials retain their
-separate scope and recorded limits. Do not widen backend work to services
-the selected outcome does not need.
+The next implementation change is order 1, not another PCSX capture.
+Each row may need several changes; keep each implementation change to one
+gap or stand-in. The development loop and diagnostic stand-ins are interim
+engineering milestones. They do not lower the first running scene or
+playable slice criteria below.
 
-Skip the intro cinematic through the observed controller path during
-routine menu captures. Record the skip in each capture. Preserve full-boot
-identity and do not substitute invented memory state or the parked lane.
+### When to record retail again
+
+Before opening PCSX, state the unknown, the next implementation it blocks,
+and how each possible result changes that implementation. First use the
+existing code, notes, owner files and retained captures. Prefer a cited
+static slice or a synthetic test when it answers the question.
+
+Batch the necessary measurements into one bounded session when practical.
+Skip the cinematic through the observed controller path. Reuse the running
+session only while its state is known; an attract demo is not menu evidence.
+Stop once the question is answered. No routine full boots, per-branch capture
+ladder, expanded inventory or new recording infrastructure without a direct
+need from the selected native outcome. Research note limits still apply.
+
+The next retail session should validate a concrete native behavior or
+resolve a blocking data-layout or gameplay question. It should not be a
+prerequisite for wiring already available host input and presentation.
 
 The first screen is selected by observation. FRONT.TIM is a decoded asset,
 not proof of a complete front end. MEMCARD.TIM is a useful observed loading
@@ -177,6 +198,7 @@ SDK bodies again. Grow shared types and prototypes from cited evidence.
 Look for duplicates before implementing another function. Consider a local
 one-command task preparation tool only when it removes repeated setup.
 
+Use the direct mission development entry to integrate incrementally.
 Connect the required startup state, display packet submission, disc reads,
 timing, and controller interfaces. Choose one identified scene as the
 milestone. Its assets must come from the owner's disc. Do not assume its

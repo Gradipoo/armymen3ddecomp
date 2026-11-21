@@ -26,6 +26,7 @@ struct SdlPlatform::Impl {
     exe::DisplayEnvironment display{};
     exe::DrawEnvironment drawing{};
     bool have_display = false;
+    PadState pad{};
 
     ~Impl() {
         if (controller) SDL_GameControllerClose(controller);
@@ -113,7 +114,10 @@ PadState SdlPlatform::poll() {
     }
     impl_->open_controller();
     SDL_GameControllerUpdate();
-    if (!impl_->controller) return state;
+    if (!impl_->controller) {
+        impl_->pad = advance_pad_state(impl_->pad, false, state.buttons, state.quit);
+        return impl_->pad;
+    }
     const std::array<SDL_GameControllerButton, 16> mapping{
         SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSTICK, SDL_CONTROLLER_BUTTON_RIGHTSTICK,
         SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_RIGHT,
@@ -132,7 +136,8 @@ PadState SdlPlatform::poll() {
         state.buttons &= static_cast<std::uint16_t>(~(1u << 8));
     if (SDL_GameControllerGetAxis(impl_->controller, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 8192)
         state.buttons &= static_cast<std::uint16_t>(~(1u << 9));
-    return state;
+    impl_->pad = advance_pad_state(impl_->pad, true, state.buttons, state.quit);
+    return impl_->pad;
 }
 
 void SdlPlatform::present(const FillVram& vram, unsigned x, unsigned y, unsigned width, unsigned height) {

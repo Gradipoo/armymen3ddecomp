@@ -3,6 +3,7 @@
 
 #include "fill_vram.hpp"
 #include "display_buffers.hpp"
+#include "pad_state.hpp"
 #include <chrono>
 #include <cstdint>
 #include <memory>
@@ -10,12 +11,6 @@
 #include <vector>
 
 namespace am3d::platform {
-
-struct PadState {
-    bool quit = false;
-    // Standard digital pad bits. A zero bit means the button is held.
-    std::uint16_t buttons = 0xffff;
-};
 
 class SdlPlatform : public exe::DisplayEnvironmentGpu {
 public:
