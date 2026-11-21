@@ -35,7 +35,8 @@ Eight frames in `MissionPadScript` (`tests/test_prototype_task_8.cpp`):
 | 0–3 | `2` | Idle per [menu-scan-pad-sdl.md](menu-scan-pad-sdl.md) |
 | 4–7 | `6` | Cross held; synthetic forward |
 
-`run_mission_movement_frames` advances `z` by 16 per Cross frame.
+`run_mission_movement_frames` advances along spawn `heading` by 16 per Cross
+frame using the host rule in [native-alp1-live-movement.md](native-alp1-live-movement.md).
 `// gap:` collision, camera, and GTE are not applied.
 
 ## Checks
@@ -44,7 +45,7 @@ Eight frames in `MissionPadScript` (`tests/test_prototype_task_8.cpp`):
 
 - `record_mission_load_intent()` returns `mission_path_gpr == 0x800bfdbc`
 - `frames_run == 8`
-- `x` and `heading` unchanged; `z` increased
+- `heading` unchanged; `x` and `z` move along heading by four Cross frames
 - `final_state` matches `state`
 
 `ctest prototype_task_8_retail` when `build/disc/DATA/ALP1.TXT` exists:

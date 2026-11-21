@@ -16,7 +16,9 @@ MissionMovementRunResult run_mission_movement_frames(const MissionPadScript& scr
     for (std::size_t i = 0u; i < frames; ++i) {
         const std::uint32_t pad_s2 = script.s2[i];
         if (pad_s2 == MissionPadScript::kPadCrossS2) {
-            state.z += kAlp1CrossForwardStep;
+            const Alp1HeadingStep forward = alp1_cross_forward_step(state.heading);
+            state.x += forward.dx;
+            state.z += forward.dz;
         }
         result.frames_run += 1u;
     }

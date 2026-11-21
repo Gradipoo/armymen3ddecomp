@@ -29,7 +29,8 @@ int main() {
         am3d::platform::step_native_session(session, pad);
         world = session.world;
     }
-    if (world.z != 1252 + 4 * am3d::exe::kAlp1CrossForwardStep) {
+    const auto step = am3d::exe::alp1_cross_forward_step(50);
+    if (world.x != 50 + 4 * step.dx || world.z != 1252 + 4 * step.dz) {
         return 2;
     }
     am3d::exe::MissionPadScript script{};

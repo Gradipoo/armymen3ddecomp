@@ -22,9 +22,9 @@ int main() {
     if (world.x != 57) {
         return 3;
     }
-    world = {50, 1240, 50};
+    world = {50, 1243, 0};
     am3d::exe::step_alp1_live_buttons_bounded(world, kCrossHeld, &patch);
-    if (world.z != 1256) {
+    if (world.z != 1259 || world.x != 50) {
         return 4;
     }
     world = {50, 1252, 50};

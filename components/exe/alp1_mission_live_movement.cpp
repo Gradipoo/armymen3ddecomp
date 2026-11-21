@@ -4,9 +4,24 @@
 #include "alp1_terrain_patch.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace am3d::exe {
+
+Alp1HeadingStep alp1_cross_forward_step(std::int32_t heading) {
+    double degrees = std::fmod(static_cast<double>(heading), 360.0);
+    if (degrees < 0.0) {
+        degrees += 360.0;
+    }
+    const double radians = degrees * M_PI / 180.0;
+    Alp1HeadingStep step{};
+    step.dx = static_cast<std::int32_t>(std::lround(std::sin(radians) *
+                                                    static_cast<double>(kAlp1CrossForwardStep)));
+    step.dz = static_cast<std::int32_t>(std::lround(std::cos(radians) *
+                                                    static_cast<double>(kAlp1CrossForwardStep)));
+    return step;
+}
 
 void step_alp1_live_buttons(MissionMovementStartState& world, std::uint16_t held_buttons) {
     const auto move = [](std::int32_t value, std::int32_t delta) {
@@ -25,7 +40,9 @@ void step_alp1_live_buttons(MissionMovementStartState& world, std::uint16_t held
         world.z = move(world.z, -dy * kAlp1DpadAxisStep);
     }
     if ((held_buttons & kAlp1NativeCrossBit) != 0u) {
-        world.z = move(world.z, kAlp1CrossForwardStep);
+        const Alp1HeadingStep forward = alp1_cross_forward_step(world.heading);
+        world.x = move(world.x, forward.dx);
+        world.z = move(world.z, forward.dz);
     }
 }
 

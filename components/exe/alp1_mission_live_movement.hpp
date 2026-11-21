@@ -13,6 +13,15 @@ constexpr std::int32_t kAlp1DpadAxisStep = 1;
 // SDL active-low Cross on the native pad boundary.
 constexpr std::uint16_t kAlp1NativeCrossBit = 1u << 14;
 
+struct Alp1HeadingStep {
+    std::int32_t dx = 0;
+    std::int32_t dz = 0;
+};
+
+// Host stand-in: PAD low heading word is treated as degrees modulo 360.
+// Heading zero is +Z, increasing toward +X. See native-alp1-live-movement.md.
+Alp1HeadingStep alp1_cross_forward_step(std::int32_t heading);
+
 struct Alp1TerrainPatch;
 
 // Behavior reference: docs/research/re/native-alp1-live-movement.md.

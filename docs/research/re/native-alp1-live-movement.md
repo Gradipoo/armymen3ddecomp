@@ -9,7 +9,7 @@ next update because only held bits apply.
 
 | Input | World change | Source |
 | --- | --- | --- |
-| Cross held | `z += 16` | `MissionPadScript::kPadCrossS2` synthetic script in task 8 |
+| Cross held | step 16 along `heading` | PAD low word as degrees mod 360; see [alp1-pad-spawn.md](alp1-pad-spawn.md) |
 | D-pad axis held | `x` or `z` by `1` | Diagnostic stand-in (not retail physics) |
 
 Implementation: `components/exe/alp1_mission_live_movement.cpp`.
@@ -23,8 +23,8 @@ stays centered. This is a follow-camera stand-in, not a cited mission camera.
 ## Checkpoint test
 
 `tests/test_alp1_mission_live_movement.cpp` runs four idle polls, then four
-Cross-held polls, and expects `z` to increase by `64` from spawn. That matches
-the eight-frame task 8 script without `s2` indirection.
+Cross-held polls, and expects `(x, z)` to match the eight-frame task 8 script
+without `s2` indirection.
 
 ## Terrain patch bounds
 
@@ -33,9 +33,16 @@ would leave the `16` by `16` world window is rejected for that frame. The
 player position from the prior update is kept. This is a host fence aligned to
 the cited patch, not MDL or MAP collision.
 
-## Limits
+## Heading forward host rule
 
-- No heading-based forward vector.
+The spawn `heading` low word from `ALP1.PAD` is treated as degrees modulo
+360. Heading `0` steps along `+Z`, increasing toward `+X`. Retail angle
+units are not cited; this rule exists so Cross motion is not a fixed `+Z`
+nudge.
+
+At measured spawn heading `50`, one Cross step rounds to `(dx, dz) = (12, 10)`.
+
+## Limits
 - Cross on the live pad is bit 14 from SDL mapping in
   [native-pad-boundary.md](native-pad-boundary.md).
 - Not a retail movement compare.

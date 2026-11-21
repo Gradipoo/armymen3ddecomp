@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "alp1_mission_live_movement.hpp"
 #include "alp1_pad_spawn_fixture.hpp"
 #include "prototype_task_8_mission.hpp"
 
@@ -22,12 +23,13 @@ int main() {
     if (result.frames_run != 8u) {
         return 1;
     }
-    if (result.final_state.x != result.spawn_x ||
-        result.final_state.heading != result.spawn_heading) {
+    if (result.final_state.heading != result.spawn_heading) {
         return 2;
     }
-    // Four Cross frames step z by 16.
-    if (result.final_state.z != result.spawn_z + 64) {
+    const am3d::exe::Alp1HeadingStep forward =
+        am3d::exe::alp1_cross_forward_step(result.spawn_heading);
+    if (result.final_state.x != result.spawn_x + 4 * forward.dx ||
+        result.final_state.z != result.spawn_z + 4 * forward.dz) {
         return 3;
     }
     return 0;
