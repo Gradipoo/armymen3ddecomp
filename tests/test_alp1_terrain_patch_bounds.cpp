@@ -17,9 +17,10 @@ int main() {
     if (world.z != 1259) {
         return 2;
     }
-    world = {57, 1252, 50};
-    am3d::exe::step_alp1_live_buttons_bounded(world, kRightHeld, &patch);
-    if (world.x != 57) {
+    world = {50, 1259, 50};
+    constexpr std::uint16_t kUpHeld = 1u << 4;
+    am3d::exe::step_alp1_live_buttons_bounded(world, kUpHeld, &patch);
+    if (world.z != 1259) {
         return 3;
     }
     world = {50, 1243, 0};

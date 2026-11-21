@@ -14,5 +14,18 @@ int main() {
     if (spawn.dx != 12 || spawn.dz != 10) {
         return 3;
     }
+    am3d::exe::MissionMovementStartState world{0, 0, 350};
+    constexpr std::uint16_t kRightHeld = 1u << 5;
+    am3d::exe::step_alp1_live_buttons(world, kRightHeld);
+    if (world.heading != 355) {
+        return 4;
+    }
+    am3d::exe::step_alp1_live_buttons(world, kRightHeld);
+    if (world.heading != 0) {
+        return 5;
+    }
+    if (world.x != 0 || world.z != 0) {
+        return 6;
+    }
     return 0;
 }

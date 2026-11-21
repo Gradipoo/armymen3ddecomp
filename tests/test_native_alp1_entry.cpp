@@ -45,14 +45,14 @@ int main() {
     if (!session.spawn_from_pad || session.world.x != 120 || session.world.z != 300 ||
         session.world.heading != 80 || session.spawn.x != 120 || session.frames) return 4;
     PadState pad;
-    // Up advances world Z; right advances X; neither changes heading.
+    // Up advances world Z; right advances heading.
     pad = advance_pad_state(pad, true, 0xffcfu, false);
     for (int i = 0; i < 32; ++i) step_native_session(session, pad);
-    if (session.world.x != 152 || session.world.z != 332 || session.world.heading != 80 ||
+    if (session.world.x != 120 || session.world.z != 332 || session.world.heading != 240 ||
         session.x != 240u || session.y != 112u) return 5;
     pad = advance_pad_state(pad, true, 0xffffu, false);
     step_native_session(session, pad);
-    if (session.world.x != 152 || session.world.z != 332) return 6;
+    if (session.world.x != 120 || session.world.z != 332) return 6;
     // World coordinates keep advancing even when the diagnostic viewport clips.
     session.world.x = std::numeric_limits<std::int32_t>::max();
     pad = advance_pad_state(pad, true, 0xffdfu, false);

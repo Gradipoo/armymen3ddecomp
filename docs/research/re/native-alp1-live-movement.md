@@ -1,16 +1,18 @@
 # ALP1 live movement (host)
 
 Order 5 wires the [native session](native-alp1-entry.md) to the same forward
-step as [prototype-task-8.md](prototype-task-8.md). D-pad holds move one world
-unit per update. Cross held advances `z` by `16`. Release clears motion on the
-next update because only held bits apply.
+step as [prototype-task-8.md](prototype-task-8.md). D-pad Up or Down moves
+one world unit per update. Left or Right turns `heading`. Cross steps forward
+along `heading`. Release clears motion on the next update because only held
+bits apply.
 
 ## Cited step
 
 | Input | World change | Source |
 | --- | --- | --- |
 | Cross held | step 16 along `heading` | PAD low word as degrees mod 360; see [alp1-pad-spawn.md](alp1-pad-spawn.md) |
-| D-pad axis held | `x` or `z` by `1` | Diagnostic stand-in (not retail physics) |
+| D-pad Up or Down held | `z` by `1` | Diagnostic stand-in (not retail physics) |
+| D-pad Left or Right held | `heading` by `5` degrees | Host turn rate; not cited from retail |
 
 Implementation: `components/exe/alp1_mission_live_movement.cpp`.
 
@@ -41,6 +43,11 @@ units are not cited; this rule exists so Cross motion is not a fixed `+Z`
 nudge.
 
 At measured spawn heading `50`, one Cross step rounds to `(dx, dz) = (12, 10)`.
+
+## Turn
+
+Left and Right use SDL bits `7` and `5`. Each held update adds or subtracts
+`kAlp1TurnDegreesPerStep` (5) from `heading`, normalized to `[0, 360)`.
 
 ## Limits
 - Cross on the live pad is bit 14 from SDL mapping in

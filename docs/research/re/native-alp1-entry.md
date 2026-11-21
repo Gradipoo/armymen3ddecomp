@@ -19,8 +19,9 @@ starts at original synthetic coordinates zero, with heading zero. It
 cannot be combined with `--disc-root`. The console reports the spawn source
 and starting and final world coordinates.
 
-The session keeps spawn and current world coordinates separate. D-pad
-movement changes current X or Z by one per update; heading is retained.
+The session keeps spawn and current world coordinates separate. D-pad Up or
+Down changes Z by one per update; Left or Right turns heading. See
+[native-alp1-live-movement.md](native-alp1-live-movement.md).
 World arithmetic saturates at signed 32-bit limits. Live movement and
 follow camera are cited in [native-alp1-live-movement.md](native-alp1-live-movement.md).
 The marker stays at screen center in ALP1 mode while terrain scrolls.

@@ -9,6 +9,14 @@
 
 namespace am3d::exe {
 
+std::int32_t alp1_normalize_heading(std::int32_t heading) {
+    std::int32_t normalized = heading % 360;
+    if (normalized < 0) {
+        normalized += 360;
+    }
+    return normalized;
+}
+
 Alp1HeadingStep alp1_cross_forward_step(std::int32_t heading) {
     double degrees = std::fmod(static_cast<double>(heading), 360.0);
     if (degrees < 0.0) {
@@ -33,8 +41,10 @@ void step_alp1_live_buttons(MissionMovementStartState& world, std::uint16_t held
         int((held_buttons >> 5) & 1u) - int((held_buttons >> 7) & 1u);
     const int dy =
         int((held_buttons >> 6) & 1u) - int((held_buttons >> 4) & 1u);
-    if (dx != 0) {
-        world.x = move(world.x, dx * kAlp1DpadAxisStep);
+    if (dx > 0) {
+        world.heading = alp1_normalize_heading(world.heading + kAlp1TurnDegreesPerStep);
+    } else if (dx < 0) {
+        world.heading = alp1_normalize_heading(world.heading - kAlp1TurnDegreesPerStep);
     }
     if (dy != 0) {
         world.z = move(world.z, -dy * kAlp1DpadAxisStep);
