@@ -378,6 +378,27 @@ int main(void)
     if ((state.flags & CD_FLAG_UNKNOWN_BIT_0) != 0)
         return fail("bit0 cleared");
 
+    /* First game-level enters. Line 89 is the second Setloc and the
+       first call this layer does not emit. */
+    if (!log_has(oracle, "CdControlB enter pc 80081cd8 a0 00000002 a1 80010b94"))
+        return fail("first setloc");
+    {
+        FILE *f = fopen(oracle, "r");
+        char buf[256];
+        int n = 0;
+        int saw = 0;
+        if (!f)
+            return fail("oracle open");
+        while (fgets(buf, sizeof buf, f)) {
+            n++;
+            if (n == 89 && strstr(buf, "CdControlB enter") && strstr(buf, "ra 8005c1d4"))
+                saw = 1;
+        }
+        fclose(f);
+        if (!saw)
+            return fail("mismatch line");
+    }
+
     printf("file layer ok\n");
     return 0;
 }

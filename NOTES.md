@@ -1,5 +1,9 @@
 # NOTES
 
+## Session 2026-11-24 (Phase C replay and counts)
+
+- [C1] [BLOCKING] The boundary diff matches eight game enters, then stops at `build/oracle-bnd.log` line 89, the second Setloc. Not verified. Direct closure from `0x8007f9f8` is 945 functions: 642 GAME, 301 LIBRARY, 2 UNKNOWN. `0x8005d374` reaches 466: 249 GAME, 216 LIBRARY.
+
 ## Session 2026-11-24 (Phase C window)
 
 - [C1] [BLOCKING] `cd_queue_window` is `0x80074bd4`. Bit 3 set clears bits 2 and 3, so flags `0x1f` become `0x13`. A nonzero sixth argument ORs `0xc` and sets `CD_FLAG_PAST_WINDOW`. `cd_read_span` is `0x80074da8`. The byte copy stays `0x80074024`.

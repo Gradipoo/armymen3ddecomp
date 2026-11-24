@@ -242,6 +242,21 @@ outside `[cursor, cursor+0x800)`.
 The byte copy itself is `0x80074024`. `cd_read_span` calls it through
 `copy_window`. Bits 5 and 6 stay `UNKNOWN_BIT_n`.
 
+## Boundary replay
+
+Game-level enters are boundary lines whose `ra` is in `0x8005b000`
+through `0x8005e000`, `0x80074000` through `0x80076000`, or `0x8007b000`
+through `0x8007c000`. Libcd calls with any other `ra` are outside this
+layer. That skip is by design.
+
+The first eight game enters match `cd_init` plus one `cd_read_sectors`:
+the three callbacks, `CdControlB` 1, `CdDiskReady` 1, `CdControlB` 2,
+`CdRead` of 1 sector to `0x800e54e0` mode `0x80`, and `CdReadSync`.
+The next game enter is `build/oracle-bnd.log` line 89, a second
+`CdControlB` command 2 at `ra 8005c1d4`. The directory walker at
+`0x8005c514` issues that read. This layer does not run that walker, so
+the diff stops there. The functions stay clean, not verified.
+
 ## By-design divergences
 
 The decompiled file layer in `src/cd/file_layer.c` does not issue DMA
