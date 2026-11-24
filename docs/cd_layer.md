@@ -68,8 +68,20 @@ passes the low half:
 | `0x800749d8` | `3` | 3 words, 12 bytes |
 
 `0x80081e44` calls `CD_getsector` and does not replace `a0` or `a1`.
-`0x00010200` is one block of `0x200` words. `0x00010003` is one block
-of 3 words. libcd builds that word. The game chooses 3 or `0x200`.
+`0x80083548` is `lui $v0, 1` and `0x80083554` is `or $a1, $a1, $v0`.
+The same `or` is at `0x80083654` in `CD_getsector2`. The high half is
+the DMA block-count field, and this instruction sets it to 1. It is
+not computed from the size. The low half is the word count the caller
+passed.
+
+A third logged value with that high half is `0x00013000` (low half
+`0x3000` words, 49152 bytes) in `build/oracle-bnd.log`. The other two
+are `0x00010200` (512 words, 2048 bytes) and `0x00010003` (3 words,
+12 bytes). The decompiled helper is `words | (1u << 16)`. It does not
+contain those three log constants.
+
+The high half is not a flag on every callback. The same log also has
+`a1 00000800` and `a1 000c2800`, whose high halves are 0 and `0xc`.
 
 `0x8005bdd0` does not read `a1`. It loads the pointer at `0x800d89c4`
 and `jalr`s it. The delay slot is `nop`, so `a0` and `a1` are passed
@@ -95,3 +107,30 @@ are 1, 2, 3, 6, 9, `0x0e`, `0x13`, `0x14`, `0x15`, and `0x1b`. Command
 6 is ReadN. Command 9 is Pause. Command 2 is Setloc. The game function
 `0x80074a90` uses its own byte 2 to mean "issue command 6". There is
 no `CdSearchFile` string in the executable.
+
+## Directory data without a sector stream
+
+Two ways to feed this layer:
+
+(a) The platform serves ISO9660 records and 12-byte or 2048-byte
+sector reads from the extracted tree. The game keeps its directory
+parser and its LBA arithmetic.
+
+(b) A path-to-file table (`config/disc_files.tsv`) replaces the
+directory parse. Sector arithmetic becomes a file and a byte offset.
+
+(b) is the choice. The sector positions found outside
+`0x80074000` through `0x80076000` and `0x8005b000` through `0x8005e000`
+are `0x8007b494` and `0x8007b8fc`. Both still shift an LBA right by 11,
+call `CdIntToPos`, and issue `CdControlB` command 2. That is the same
+file walk, not a second consumer of raw sectors. Audio tracks stay on
+`track_list` and `play_track`. The platform does not serve a sector
+stream. The decompiled layer asks the resolver for a path.
+
+## By-design divergences
+
+The decompiled file layer in `src/cd/file_layer.c` does not issue DMA
+and does not pass DICR. `cd_dma_bcr` computes the block-control word.
+`cd_open_record` walks one directory record and asks the resolver for
+the 8.3 name. A host test checks the open sequence against the first
+game-level calls in `build/oracle-bnd.log` when that log is present.

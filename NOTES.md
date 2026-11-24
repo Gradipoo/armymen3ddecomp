@@ -1,5 +1,10 @@
 # NOTES
 
+## Session 2026-11-24 (Phase C file layer)
+
+- [C1] [BLOCKING] The high half of the DMA word is the block count. `0x80083548` is `lui $v0, 1` and `0x80083554` ORs it into `a1`. A third logged size with that half is `0x00013000`. `cd_dma_bcr` computes `words | (1u << 16)`.
+- [C1] [BLOCKING] Directory data uses choice (b). `config/disc_files.tsv` plus the resolver. `0x8007b494` and `0x8007b8fc` are the same LBA-to-Setloc walk, so the oracle does not show a second raw-sector consumer. Recorded in `docs/cd_layer.md`.
+
 ## Session 2026-11-24 (Phase C start)
 
 - [C1-NO-GO] Option 2 is adopted. The game CD layer stays game code. `0x1f8010f4` is DICR. The spike tag is `hle-spike-final` on `agent/hle-spike`. This branch does not extend the spike.
