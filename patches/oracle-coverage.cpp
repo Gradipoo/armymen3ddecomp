@@ -160,6 +160,19 @@ std::unordered_map<uint32_t, int> g_stage1_calls;
 std::ofstream g_stage1_out;
 std::unordered_map<uint32_t, int> g_stage1_mem;
 std::unordered_set<uint64_t> g_stage1_branch;
+
+struct CdWatch {
+    uint32_t target;
+    uint32_t link;
+    uint32_t site;
+    uint32_t a0;
+    uint32_t a1;
+};
+std::vector<CdWatch> g_cd_watch;
+
+static bool cd_watch_target(uint32_t target) {
+    return target == 0x80081fccu || target == 0x80081e44u;
+}
 int g_probe = 0;
 int g_annul_delay = 0;
 bool g_stage1_ready = false;
@@ -2635,6 +2648,17 @@ int Host::consume(uint32_t my_ra) {
         return stopped ? 1 : 2;
     }
     if (k == 2) {
+        if (cd_watch_target(t)) {
+            uint32_t site = pc - 4u;
+            g_stage1_out << std::hex << "cdcall " << t << " site " << site << " a0 " << r[4]
+                         << " a1 " << r[5] << " a2 " << r[6] << " a3 " << r[7];
+            if (t == 0x80081fccu) {
+                g_stage1_out << " b0 " << (ram32(r[4]) & 0xffu) << " b1 " << (ram32(r[4] + 1) & 0xffu)
+                             << " b2 " << (ram32(r[4] + 2) & 0xffu);
+            }
+            g_stage1_out << "\n";
+            g_cd_watch.push_back(CdWatch{t, cont, site, r[4], r[5]});
+        }
         stage1_call(pc, t, vblanks);
         stage1_enter(t, r, vblanks);
         pc = t;
@@ -2647,6 +2671,17 @@ int Host::consume(uint32_t my_ra) {
         return 2;
     }
     // The delay slot has already stored. v0 includes that slot.
+    if (!g_cd_watch.empty() && g_cd_watch.back().link == t) {
+        CdWatch watch = g_cd_watch.back();
+        g_cd_watch.pop_back();
+        g_stage1_out << std::hex << "cdret " << watch.target << " site " << watch.site << " v0 "
+                     << r[2];
+        if (watch.target == 0x80081e44u && watch.a1 > 0 && watch.a1 <= 4u) {
+            for (uint32_t i = 0; i < watch.a1; i++)
+                g_stage1_out << " w" << std::dec << i << " " << std::hex << ram32(watch.a0 + i * 4u);
+        }
+        g_stage1_out << "\n";
+    }
     stage1_leave(pc, r[2], vblanks);
     // Directory walk at 0x8005c3d8 returns through a zeroed slot. Use the entry ra.
     if (t == 0 && my_ra >= 0x80010000u && my_ra < 0x800c5800u) t = my_ra;

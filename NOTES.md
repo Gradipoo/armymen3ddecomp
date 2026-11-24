@@ -14,6 +14,12 @@
 - [C1] [BLOCKING] 55 jal or jalr targets were not symbol starts. 38 are split boundaries (a prologue, or `0x8007f920`, which has 118 direct calls). 15 are computed jalr targets. 2 are shared tails (`0x80073908` is `jr ra`, `0x80085d68` is a branch into a short return). Each has a symbol. `splat_check` hash matches.
 - [C1] [BLOCKING] The replay adapter passed `0x800452ac` and failed `0x80045aa8`. The bytes store 0 at `0x800ae67c` in the `jr` delay slot. The trace recorded the two loop stores and not that one, so the function is clean, not verified. Of 171 stage-1 rows, 1 passed, 156 were entered, 15 are no longer entered because the call now lands on the new symbol. Adapter time 0.263 s. Verified 1 function, 22 instructions of 13406. Clean 17 functions, 956 instructions. Raw 153 functions, 12428 instructions.
 
+## Session 2026-11-24 (CdPosToInt trace and draft compile)
+
+- [C1] [BLOCKING] `CdPosToInt` at the calls that ran (`0x80074920` in `0x8007490c`, `0x800754dc` in `0x80075440`) returns the BCD conversion of the three bytes, including the final subtract of 150. Example: bytes `04 35 22` return `0x5011`. `0x80075554`, `0x80075758`, `0x800759f4`, and `0x8007b95c` did not reach it before the legal-screen stop. `CdGetSector` at `0x8007495c` and `0x800749d4` returned 1. That is the wrapper result when the sector read returns 0. The buffer words are the read's, not a second conversion.
+- [C1] [BLOCKING] m2c failed on `0x8005b3d4`, `0x80064d6c`, and `0x800638b8` because a `jr` had no jump table. `0x80077878` drafted a prefix and then hit the same missing table in a later function in the range. `0x8007b3e4` failed on `bne $v1, $v0, . + 4 + (0xB << 2)`. The file-layer body at `0x8007b3e4` is 159 instructions and spins on a flag bit, so it stays raw.
+- [C1] [BLOCKING] First 20 raw drafts: compile 1 of 20 (`0x80059a9c`). The next failure is `0x80059b2c` using `->` on a `void` pointer. Replay pass 0 of 20, 0.064 s. `0x80059a9c` calls `VSync` and `MemCardSync`. The compile stubs are not the replay. A second run with `AM3D_PAD=bfff` still stops at vblank 2649 and does not take the missing side of `0x800452ac`. Verified-partial upgrades: 0. A longer run past that stop is the block-DMA stall, so it was not started.
+
 ## Session 2026-11-24 (Libcd callers and branch coverage)
 
 - [C1] [DECISION] Scene 1 is SKIPPED BY DECISION. Upload checks use the oracle VRAM hash only. The first DuckStation dump is a later scene with textured polygons, semi-transparent sprites, and dithered gradients.
