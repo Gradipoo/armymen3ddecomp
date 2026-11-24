@@ -1,5 +1,9 @@
 # NOTES
 
+## Session 2026-11-24 (GPU hash kind)
+
+- [C1] [BLOCKING] The 61494 GPU words are not rasterized. VRAM is written only for GP0 `0xA0` uploads. The display hash is a crop of that buffer, not a screenshot.
+
 ## Session 2026-11-24 (Tagger pointers)
 
 - [C1] [BLOCKING] Rule 5 now starts from every GAME tag, follows addresses a function forms, and follows pointer words in the data image. UNKNOWN 937 to 279. GAME 1316. LIBRARY stays 468. The libcd scan from GAME is 21 direct.

@@ -114,6 +114,27 @@ coverage run. 10 are clean. 161 are raw. None are verified. The order
 is callees first inside this set. The spans add up to 13406 instructions.
 Each row names the LIBRARY calls that function makes.
 
+## What the 61494 GPU words are
+
+By vblank 2649 the oracle had counted 61494 GPU words. The host does
+not rasterize them. `run_gpu_dma` reads packet words and counts them.
+The coverage copy writes VRAM only for GP0 command `0xA0`, which copies
+a rectangle of 16-bit pixels. Polygons, rectangles, lines, dithering,
+the mask bit, and semi-transparency are not evaluated. No pixel is
+blended.
+
+The VRAM hash is therefore an upload-only target. It changes when an
+image rectangle is copied, and it does not change when a primitive
+would have been drawn. The display hash is the same buffer cropped to
+the 320 by 240 window at `0,240`. It is comparable to another upload-only
+buffer. It is not comparable to a screenshot, because a screenshot
+includes rasterization this oracle does not do.
+
+The valid comparison is the SHA-256 of the uploaded halfwords, and the
+SHA-256 of that display rectangle. A future software GPU that adds
+rasterization needs a separate hash. It must not be scored against
+these two.
+
 ## Stage 2 target
 
 At vblank 2649 the display origin is `0,240` and the size recorded from
