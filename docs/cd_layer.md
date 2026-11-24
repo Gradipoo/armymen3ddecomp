@@ -167,9 +167,21 @@ Otherwise it jumps through the table at `0x800c3f10`.
 Command 12 is the status poll. `build/g3-file-read.log` line 163 is
 `cmd12 flags 00000013 masked 00000002`, and line 165 is
 `skip ret 00000000`. `0x13 & 6` is 2, not 6, so the return is 0.
-`cd_dispatch` does that check once. The retail code at `0x800753b4`
-spins while a wait word is nonzero. The decompiled function does not
-spin.
+
+The wait value is the register loaded at `0x80075370`. It is `a2` of
+`0x80075198`, which `0x800635c8` copies from `a1` of `0x800635c0`.
+The oracle log does not print that register. `dev jalr` at
+`build/oracle-trace-run.log` line 161 prints `a1 02808800`, which is
+the word at the device struct plus 8, loaded at `0x800635dc`, not the
+wait register.
+
+The repeated poll at `0x80062a80` uses `move $a1, $zero`, so the wait
+register is 0 on the entries that produce `skip ret`. A zero register
+takes `beqz` at `0x800753ac` and a single flag check is the same as
+the retail path. `0x800627ac` and `0x80062dcc` pass 1. That value is
+not cleared. `0x800753b4` jumps back to the flag test at `0x80075380`.
+The loop ends when `(flags & 6) == 6` and bit 6 is clear. The flag
+store that satisfies it is bit 2 at `0x80074200`, together with bit 1.
 
 ## Flag word `0x800e152c`
 

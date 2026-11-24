@@ -4,6 +4,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+static int pump_set_ready(void *ctx)
+{
+    CdFileState *state = ctx;
+    state->flags |= CD_FLAG_DATA_DONE;
+    return 1;
+}
+
 static int fail(const char *msg)
 {
     fprintf(stderr, "%s\n", msg);
@@ -332,14 +339,29 @@ int main(void)
     state.flags = 0x13;
     if (!log_has("build/g3-file-read.log", "cmd12 flags 00000013 masked 00000002"))
         return fail("log cmd12");
-    if (cd_dispatch(&state, 12, 0, 0) != 0)
+    if (!log_has("build/oracle-trace-run.log", "dev jalr 80075198 a0 80010bb4 a1 02808800"))
+        return fail("log jalr");
+    if (cd_dispatch(&state, 12, 0, 0, 0) != 0)
         return fail("cmd 12 flags 13");
     state.flags = 0x1f;
-    if (cd_dispatch(&state, 12, 0, 0) != 1)
+    if (cd_dispatch(&state, 12, 0, 0, 0) != 1)
         return fail("cmd 12 flags 1f");
     state.flags = 0;
-    if (cd_dispatch(&state, 12, 0, 0) != 0)
+    if (cd_dispatch(&state, 12, 0, 0, 0) != 0)
         return fail("cmd 12 bit0");
+    {
+        uint32_t wait_arg = 1;
+        void *saved = ops.ctx;
+        ops.ctx = &state;
+        ops.pump = pump_set_ready;
+        state.flags = CD_FLAG_UNKNOWN_BIT_0 | CD_FLAG_BIT1;
+        if (cd_dispatch(&state, 12, &wait_arg, 0, &ops) != 1)
+            return fail("cmd 12 wait");
+        if (wait_arg != 1)
+            return fail("wait forced");
+        ops.ctx = saved;
+        ops.pump = 0;
+    }
     cd_note_bytes(&state, 2, &ops);
     if ((state.flags & CD_FLAG_DATA_DONE) == 0)
         return fail("bit2");

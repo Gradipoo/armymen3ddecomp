@@ -1,5 +1,9 @@
 # NOTES
 
+## Session 2026-11-24 (Phase C command 12 spin)
+
+- [C1] [BLOCKING] The oracle log does not print the wait register. The poll at `0x80062a80` passes 0, so one check matches those entries. `0x800627ac` and `0x80062dcc` pass 1. That register is not stored. `0x800753b4` repeats the flag test until mask 6 is 6 and bit 6 is clear.
+
 ## Session 2026-11-24 (Phase C reject path)
 
 - [C1] [BLOCKING] A path-table miss of 0 is ASSUMED. `0x8005c224` rejects `CdRead` 0, and `0x8005c1a0` returns 0. `0x8005c514` then returns 0 after `0x8005c3e0`. `0x8005c7d8` returns 0 and `0x8005c8c0` clears the directory cursor. `0x8005c928` returns 0 and `0x8005d760` frees the buffer and calls `Menu_DATrack`.

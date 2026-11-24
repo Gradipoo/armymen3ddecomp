@@ -179,19 +179,29 @@ void cd_note_bytes(CdFileState *state, uint32_t cmd, CdOps *ops)
         ops->on_guest(ops->ctx, fn, state->at20, cmd == 2 ? 1u : 0u);
 }
 
+static int cd_command12_ready(const CdFileState *state)
+{
+    return (state->flags & 6u) == 6u &&
+           (state->flags & CD_FLAG_UNKNOWN_BIT_6) == 0;
+}
+
 uint32_t cd_dispatch(CdFileState *state, uint32_t cmd, const uint32_t *args,
-                     uint32_t saved_s0)
+                     uint32_t saved_s0, CdOps *ops)
 {
     if ((state->flags & CD_FLAG_UNKNOWN_BIT_0) == 0)
         return 0;
     if (cmd >= 0x11u)
         return 0;
     if (cmd == 12) {
-        if ((state->flags & 6u) == 6u &&
-            (state->flags & CD_FLAG_UNKNOWN_BIT_6) == 0)
-            return 1;
-        (void)args;
-        return 0;
+        uint32_t wait = args ? args[0] : 0;
+        for (;;) {
+            if (cd_command12_ready(state))
+                return 1;
+            if (wait == 0)
+                return 0;
+            if (!ops || !ops->pump || !ops->pump(ops->ctx))
+                return 0xffffffffu;
+        }
     }
     if (cmd == 16) {
         if ((state->flags & 6u) == 6u)

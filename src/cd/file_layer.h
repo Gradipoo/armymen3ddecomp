@@ -109,6 +109,9 @@ typedef struct CdOps {
     void (*prepare_read)(void *ctx);
     void (*command_error)(void *ctx, uint32_t code);
     void (*set_mode)(void *ctx, uint32_t mode);
+    /* Runs guest flag writers between command 12 spins. Returns 0 when
+       the host has no more callbacks. Does not write the wait register. */
+    int (*pump)(void *ctx);
 } CdOps;
 
 /* CD_getsector at 0x80083548 / 0x80083554. One block in the high half,
@@ -151,9 +154,12 @@ void cd_arm_read(CdOps *ops);
 void cd_note_bytes(CdFileState *state, uint32_t cmd, CdOps *ops);
 
 /* 0x80075198. Command 12 is the entry at 0x80075370.
-   Returns 0 when bit 0 is clear, or when command 12's mask is not 6
-   and the wait word is 0. Does not spin on the flag word. */
+   wait is the register loaded at 0x80075370. It is the caller's a1 to
+   0x800635c0, saved as a2. A zero wait returns 0 when the flags are not
+   ready. A nonzero wait repeats the flag test. The register is not a
+   memory word and nothing clears it. The loop ends when the flag word
+   matches. pump runs between repeats. */
 uint32_t cd_dispatch(CdFileState *state, uint32_t cmd, const uint32_t *args,
-                     uint32_t saved_s0);
+                     uint32_t saved_s0, CdOps *ops);
 
 #endif
