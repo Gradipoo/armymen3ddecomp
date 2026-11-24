@@ -22,6 +22,12 @@ ROOT = Path(__file__).resolve().parent.parent
 NAMES = ROOT / "tools" / "sdk_names.txt"
 TAGS = ROOT / "config" / "function_tags.csv"
 LEDGER = ROOT / "docs" / "functions.csv"
+EXE = ROOT / "build" / "files" / "SLUS_004.91"
+TEXT = ROOT / "build" / "splat" / "asm" / "text.s"
+BIOS = ROOT / "config" / "bios_functions.txt"
+VENV = ROOT / "build" / "venv" / "bin" / "python"
+LOAD = 0x80010000
+TEXT_END = 0x800987C4
 SUFFIX = re.compile(r"_8[0-9a-f]{7}$")
 
 LIBRARIES = (
@@ -166,6 +172,7 @@ def rows() -> list[dict[str, str]]:
         "evidence": "symbol file and call-8007466c.md; capstone 0x8007466c-0x80074b4c has no 0x1f80 or cop2",
     })
     found.sort(key=lambda item: int(item["address"], 16))
+    apply_bios_stubs(found)
     return found
 
 
@@ -191,6 +198,122 @@ def write(found: list[dict[str, str]]) -> None:
                 "confidence": item["confidence"],
                 "notes": item["evidence"],
             })
+
+
+def load_bios() -> dict[tuple[str, int], str]:
+    table: dict[tuple[str, int], str] = {}
+    for raw in BIOS.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        tab, num, name = line.split()
+        table[(tab, int(num, 16))] = name
+    return table
+
+
+def _capstone():
+    try:
+        import capstone
+    except ImportError:
+        import os
+        if os.environ.get("AM3D_CAPSTONE_TRIED") != "1" and VENV.is_file():
+            os.environ["AM3D_CAPSTONE_TRIED"] = "1"
+            os.execv(str(VENV), [str(VENV), __file__, *sys.argv[1:]])
+        raise SystemExit("capstone is not installed; build/venv has it")
+    return capstone
+
+
+def stub_call(md, exe: bytes, addr: int) -> tuple[str, int] | None:
+    off = 0x800 + (addr - LOAD)
+    if off < 0 or off + 4 > len(exe):
+        return None
+    t1 = t2 = None
+    jr = False
+    for insn in md.disasm(exe[off:off + 40], addr):
+        if insn.mnemonic in {"addiu", "ori"}:
+            parts = [part.strip() for part in insn.op_str.split(",")]
+            if len(parts) == 3 and parts[1] in {"$zero", "$0"}:
+                try:
+                    value = int(parts[2], 0)
+                except ValueError:
+                    continue
+                if parts[0] == "$t2":
+                    t2 = value
+                elif parts[0] == "$t1":
+                    t1 = value
+        elif insn.mnemonic == "jr" and insn.op_str.strip() == "$t2":
+            jr = True
+    if jr and t2 in {0xA0, 0xB0, 0xC0} and t1 is not None:
+        return ({0xA0: "A", 0xB0: "B", 0xC0: "C"}[t2], t1)
+    return None
+
+
+def glabel_starts() -> list[tuple[int, str]]:
+    if not TEXT.is_file():
+        return []
+    lines = TEXT.read_text(encoding="utf-8", errors="replace").splitlines()
+    label = re.compile(r"^glabel\s+(\S+)")
+    vram = re.compile(r"/\*\s+[0-9A-Fa-f]+\s+([0-9A-Fa-f]+)")
+    found: list[tuple[int, str]] = []
+    for index, line in enumerate(lines):
+        match = label.match(line)
+        if not match:
+            continue
+        for follow in lines[index + 1:index + 8]:
+            addr = vram.search(follow)
+            if addr:
+                found.append((int(addr.group(1), 16), match.group(1)))
+                break
+    return found
+
+
+def apply_bios_stubs(found: list[dict[str, str]]) -> None:
+    if not EXE.is_file():
+        raise SystemExit(f"missing {EXE}")
+    capstone = _capstone()
+    exe = EXE.read_bytes()
+    md = capstone.Cs(capstone.CS_ARCH_MIPS, capstone.CS_MODE_MIPS32 + capstone.CS_MODE_LITTLE_ENDIAN)
+    bios = load_bios()
+    for item in found:
+        addr = int(item["address"], 16)
+        call = stub_call(md, exe, addr)
+        if call is None:
+            continue
+        tab, num = call
+        published = bios.get((tab, num), "")
+        item["library"] = "bios_stub"
+        item["confidence"] = "high"
+        gate = {"A": 0xA0, "B": 0xB0, "C": 0xC0}[tab]
+        named = f" psx-spx {tab}({num:02X}h) {published}." if published else f" psx-spx has no {tab}({num:02X}h) name in config/bios_functions.txt."
+        item["evidence"] = (
+            f"rule 2: capstone sets t2 to 0x{gate:02X}, t1 to 0x{num:02X}, and jr t2."
+            + named
+        )
+    known = {int(item["address"], 16) for item in found}
+    used = {item["name"] for item in found}
+    for addr, label in glabel_starts():
+        if addr in known:
+            continue
+        call = stub_call(md, exe, addr)
+        if call is None:
+            continue
+        tab, num = call
+        published = bios.get((tab, num), "")
+        name = published or f"bios_{tab.lower()}_{num:02x}"
+        if name in used:
+            name = f"{name}_{addr:08x}"
+        used.add(name)
+        gate = {"A": 0xA0, "B": 0xB0, "C": 0xC0}[tab]
+        named = f" psx-spx {tab}({num:02X}h) {published}." if published else f" psx-spx has no {tab}({num:02X}h) name in config/bios_functions.txt."
+        found.append({
+            "address": f"0x{addr:08x}",
+            "name": name,
+            "tag": "LIBRARY",
+            "library": "bios_stub",
+            "confidence": "high",
+            "evidence": f"rule 2: capstone sets t2 to 0x{gate:02X}, t1 to 0x{num:02X}, and jr t2." + named,
+        })
+    found.sort(key=lambda item: int(item["address"], 16))
 
 
 def main() -> int:

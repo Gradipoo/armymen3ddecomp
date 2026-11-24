@@ -17,6 +17,9 @@
 - [D3a] [BLOCKING] Rule 3: `entry_point` at `0x8007f9f8` is LIBRARY/other. Capstone shows `lui $a0, 0x1f80` and `lui $a1, 0x1f80` at `0x8007fa10`. That is PsyQ startup, not game code.
 - [D3a] [BLOCKING] `fn_8007466c` is GAME. Capstone on the splat span `0x8007466c` through `0x80074b4c` finds no `0x1f80` access and no cop2. `python3 tools/lib_boundary_check.py` printed `unknown 0`, `library_to_game 0`, and `lib boundary ok`. The other splat functions are still untagged. D3a is not done.
 
+- [D3a] [BLOCKING] Rule 2 retags 38 bodies whose Capstone listing sets `t2` to `0xA0`, `0xB0`, or `0xC0`, puts the number in `t1`, and jumps through `t2`. The bucket is `bios_stub`. Names come from `config/bios_functions.txt`, taken from the psx-spx kernel BIOS summary. Nine of those addresses were not in `tools/sdk_names.txt` (`erase`, `firstfile2`, `StartPAD2`, `StopPAD2`, `PAD_init2`, `SysEnqIntRP` at `0x8009063c`, `StartCARD2`, and two `StopCARD2` stubs). The check still passes. Untagged splat functions remain.
+
+
 
 
 ## Discovered facts
