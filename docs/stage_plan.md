@@ -126,6 +126,17 @@ coverage run. 10 are clean. 161 are raw. None are verified. The order
 is callees first inside this set. The spans add up to 13406 instructions.
 Each row names the LIBRARY calls that function makes.
 
+## Scene plan
+
+Scene 1 is the legal screen. It tests the upload path only. DuckStation's
+boot timing is not the oracle's vblank 2649, so the comparison is by what
+is on screen, not by frame number. The frame must be static, with no fade.
+
+Rasterizer scenes come later, from the first menu screens this build
+reaches. They must include textured polygons, semi-transparent sprites,
+and dithered gradients, chosen from the GP0 commands the trace shows.
+No rasterizer work starts until scene 1 is supplied.
+
 ## What the 61494 GPU words are
 
 By vblank 2649 the oracle had counted 61494 GPU words. The host does

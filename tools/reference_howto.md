@@ -1,49 +1,66 @@
-# Reference dumps
+# DuckStation reference dumps
 
-The rasterizer is not started until you supply the first dump. These
-files are comparison only. Do not commit them. Put them in
-`tests/reference_local/`, which is gitignored.
+The rasterizer does not start until the legal-screen dump is supplied.
+These files are comparison only. Do not commit them. Put them in
+`tests/reference_local/`, which is gitignored. Run DuckStation yourself.
+The agent does not download or bundle it.
 
-Run the emulator yourself. Do not use a hardware renderer. Required
-settings:
+Setting names below are by meaning. Record the actual menu names and the
+DuckStation version in the reference record in `NOTES.md`.
 
-- software renderer
-- native resolution, 1x
-- no PGXP
-- no widescreen
-- no texture filtering
-- no scaling
-- no dither override and no true-color mode
+## Settings
 
-Record the emulator name, version, and the date in `NOTES.md` when a
-dump is accepted. The agent does not download or bundle the emulator.
+Renderer: Software. Internal resolution 1x. PGXP off, including every
+sub-option. Texture filtering Nearest. True color off. Scaled dithering
+off. No forced dither. Widescreen hack off. Software renderer threading
+off if that option exists.
 
-## Legal screen
+Display: no crop, full display area. No scaling and no filtering.
+Screenshots at internal resolution if that option is offered.
 
-Use the same scripted input as the oracle run that stopped at vblank
-2649 (`AM3D_CONTINUE=1`). At that displayed frame, save:
+Emulation: a real NTSC-U BIOS. Fast boot off. CD read speedup off, seek
+speedup off, preload off. CPU overclock 100%. Run-ahead off, rewind off,
+fast-forward off. Interpreter if it is available.
 
-1. `tests/reference_local/legal-vram.bin`: the full VRAM image, 1024 by
-   512, 16-bit little-endian, 1048576 bytes.
-2. `tests/reference_local/legal-display.png`: the display-area screenshot
-   at 1x. This file stays local.
-3. `tests/reference_local/legal-display.txt`: three lines, the origin x,
-   origin y, width, and height the emulator used. The oracle recorded
-   origin `0,240` and size 320 by 240.
+Hardware: a digital pad in port 1. No memory cards. Cheats off, patches
+off, enhancements off.
+
+## Capture
+
+The primary file is a full 1024 by 512 VRAM dump, 16-bit little-endian,
+1048576 bytes. The secondary file is a 1x screenshot of the display area.
+
+Identify the scene by what is on screen. The frame must be static, with
+no fade. Do not identify it by frame number. The emulator's boot timing
+is not the oracle's vblank 2649.
+
+Capture each scene twice. If the two VRAM dumps differ, the reference is
+invalid.
+
+## Scenes
+
+Scene 1 is the legal screen. It tests the upload path only. Save:
+
+- `tests/reference_local/legal-a.bin` and `legal-b.bin` (the two VRAM dumps)
+- `tests/reference_local/legal-display.png` (local only)
+- `tests/reference_local/legal-display.txt` with the origin x, origin y,
+  width, and height
+
+Later rasterizer scenes must include textured polygons, semi-transparent
+sprites, and dithered gradients. Pick them from the first menu screens
+once this build reaches those screens, using the GP0 commands the trace
+shows. Do not capture them yet.
 
 ## Compare
 
 ```
 python3 tools/compare_vram.py \
-  tests/reference_local/legal-vram.bin \
+  tests/reference_local/legal-a.bin \
   build/coverage-vram-legal.bin \
+  --pair tests/reference_local/legal-b.bin \
   --x 0 --y 240 --w 320 --h 240
 ```
 
 The command prints hashes and the first differing pixel. It does not
-write an image. The oracle file is an upload-only buffer. A difference
-before any primitive is drawn is an upload or timing difference, not a
-rasterizer bug.
-
-Title and menu dumps use the same steps once those screens are reached.
-The oracle has not reached a title screen.
+write an image. A difference in the upload-only oracle buffer is an
+upload or timing difference, not a rasterizer bug.

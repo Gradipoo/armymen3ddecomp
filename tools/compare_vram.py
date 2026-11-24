@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Compare two 1024x512 little-endian 16-bit VRAM dumps.
+"""Compare 1024x512 little-endian 16-bit VRAM dumps.
 
-Prints hashes and the first differing pixel. Does not write an image.
+Prints hashes, per-region diff counts, and the first differing pixel.
+An optional GP0 trace names the primitive that covers that pixel.
+Does not write an image.
 """
 
 import argparse
@@ -26,23 +28,39 @@ def shade(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def rect_hash(data: bytes, x: int, y: int, w: int, h: int) -> str:
-    blob = bytearray()
-    for row in range(y, y + h):
-        start = (row * WIDTH + x) * 2
-        blob += data[start:start + w * 2]
-    return hashlib.sha256(blob).hexdigest()
-
-
 def pixel(data: bytes, x: int, y: int) -> int:
     off = (y * WIDTH + x) * 2
     return struct.unpack_from("<H", data, off)[0]
+
+
+def primitives(path: Path):
+    rows = []
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) != 5:
+            raise SystemExit(f"GP0 line needs op x y w h: {line}")
+        op, x, y, w, h = parts
+        rows.append((op, int(x), int(y), int(w), int(h)))
+    return rows
+
+
+def primitive_at(rows, x: int, y: int) -> str:
+    found = "none"
+    for op, px, py, w, h in rows:
+        if px <= x < px + w and py <= y < py + h:
+            found = f"{op} {px} {py} {w} {h}"
+    return found
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
     parser.add_argument("candidate", type=Path)
+    parser.add_argument("--pair", type=Path, help="second capture of the reference scene")
+    parser.add_argument("--gp0", type=Path, help="GP0 rectangles: op x y w h")
     parser.add_argument("--x", type=int, default=0)
     parser.add_argument("--y", type=int, default=0)
     parser.add_argument("--w", type=int, default=WIDTH)
@@ -50,14 +68,20 @@ def main() -> int:
     args = parser.parse_args()
     ref = load(args.reference)
     cand = load(args.candidate)
-    print(f"reference {shade(ref)}")
+    ref_hash = shade(ref)
+    print(f"reference {ref_hash}")
+    if args.pair:
+        pair = load(args.pair)
+        pair_hash = shade(pair)
+        print(f"pair {pair_hash}")
+        if pair_hash != ref_hash:
+            print("reference invalid: the two captures differ")
+            return 2
+        print("captures match")
     print(f"candidate {shade(cand)}")
-    print(f"rect {args.x},{args.y} {args.w}x{args.h}")
-    print(f"reference-rect {rect_hash(ref, args.x, args.y, args.w, args.h)}")
-    print(f"candidate-rect {rect_hash(cand, args.x, args.y, args.w, args.h)}")
-    regions = 8
-    band = HEIGHT // regions
-    for index in range(regions):
+    rows = primitives(args.gp0) if args.gp0 else []
+    band = HEIGHT // 8
+    for index in range(8):
         y0 = index * band
         diffs = 0
         for y in range(y0, y0 + band):
@@ -71,6 +95,7 @@ def main() -> int:
             b = pixel(cand, x, y)
             if a != b:
                 print(f"first pixel {x},{y} reference {a:04x} candidate {b:04x}")
+                print(f"primitive {primitive_at(rows, x, y)}")
                 return 1
     print("display rectangle matches")
     return 0
