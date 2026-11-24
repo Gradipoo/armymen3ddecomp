@@ -4,6 +4,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+static int pump_idle(void *ctx)
+{
+    (void)ctx;
+    return 1;
+}
+
 static int pump_set_ready(void *ctx)
 {
     CdFileState *state = ctx;
@@ -359,6 +365,15 @@ int main(void)
             return fail("cmd 12 wait");
         if (wait_arg != 1)
             return fail("wait forced");
+        ops.ctx = saved;
+        ops.pump = 0;
+        state.flags = CD_FLAG_UNKNOWN_BIT_0 | CD_FLAG_BIT1;
+        wait_arg = 1;
+        ops.pump = pump_idle;
+        if (cd_dispatch(&state, 12, &wait_arg, 0, &ops) != CD_COMMAND12_HANG)
+            return fail("cmd 12 hang");
+        if (state.flags != (CD_FLAG_UNKNOWN_BIT_0 | CD_FLAG_BIT1) || wait_arg != 1)
+            return fail("hang forced");
         ops.ctx = saved;
         ops.pump = 0;
     }

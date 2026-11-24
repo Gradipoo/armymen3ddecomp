@@ -178,8 +178,11 @@ wait register.
 The repeated poll at `0x80062a80` uses `move $a1, $zero`, so the wait
 register is 0 on the entries that produce `skip ret`. A zero register
 takes `beqz` at `0x800753ac` and a single flag check is the same as
-the retail path. `0x800627ac` and `0x80062dcc` pass 1. That value is
-not cleared. `0x800753b4` jumps back to the flag test at `0x80075380`.
+the retail path. `0x800627ac` and `0x80062dcc` pass 1. UNTESTED: the oracle log does
+not enter those two sites. That value is
+not cleared. The loop stops after 8 repeats and returns
+`CD_COMMAND12_HANG` with the flag word and the wait register left as
+they are. `0x800753b4` jumps back to the flag test at `0x80075380`.
 The loop ends when `(flags & 6) == 6` and bit 6 is clear. The flag
 store that satisfies it is bit 2 at `0x80074200`, together with bit 1.
 

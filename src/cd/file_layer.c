@@ -222,13 +222,17 @@ uint32_t cd_dispatch(CdFileState *state, uint32_t cmd, const uint32_t *args,
         return 0;
     if (cmd == 12) {
         uint32_t wait = args ? args[0] : 0;
+        uint32_t spins = 0;
         for (;;) {
             if (cd_command12_ready(state))
                 return 1;
             if (wait == 0)
                 return 0;
+            if (spins >= 8u)
+                return CD_COMMAND12_HANG;
+            spins += 1u;
             if (!ops || !ops->pump || !ops->pump(ops->ctx))
-                return 0xffffffffu;
+                return CD_COMMAND12_HANG;
         }
     }
     if (cmd == 16) {

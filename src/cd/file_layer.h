@@ -186,8 +186,12 @@ void cd_note_bytes(CdFileState *state, uint32_t cmd, CdOps *ops);
    wait is the register loaded at 0x80075370. It is the caller's a1 to
    0x800635c0, saved as a2. A zero wait returns 0 when the flags are not
    ready. A nonzero wait repeats the flag test. The register is not a
-   memory word and nothing clears it. The loop ends when the flag word
-   matches. pump runs between repeats. */
+   memory word and nothing clears it.    The loop ends when the flag word
+   matches. pump runs between repeats. After 8 repeats that are still
+   not ready, the function returns CD_COMMAND12_HANG and leaves the
+   flag word and the wait register as they are. */
+enum { CD_COMMAND12_HANG = 0xfffffffeu };
+
 uint32_t cd_dispatch(CdFileState *state, uint32_t cmd, const uint32_t *args,
                      uint32_t saved_s0, CdOps *ops);
 
