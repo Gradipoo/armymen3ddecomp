@@ -130,5 +130,22 @@ class TagFunctionTest(unittest.TestCase):
         self.assertTrue(all(row["evidence"].strip() for row in unknown))
 
 
+class PlatformApiTest(unittest.TestCase):
+    def test_cd_related_count(self):
+        root = Path(__file__).resolve().parents[1]
+        exe = (root / "build" / "files" / "SLUS_004.91").read_bytes()
+        api = load("platform_api.py")
+        sites = api.game_calls(exe)
+        table = api.tags()
+        cd = [addr for addr in sites if table[addr]["library"] == "libcd"]
+        self.assertEqual(len(cd), 20)
+        self.assertIn(0x80083F0C, cd)
+        text = (root / "docs" / "platform_api.md").read_text(encoding="utf-8")
+        self.assertIn("CD-RELATED: 20", text)
+        self.assertIn("0x8007f9f8", text)
+        self.assertIn("0x800251f8", text)
+        self.assertIn("jtb=800b7580", text)
+
+
 if __name__ == "__main__":
     unittest.main()

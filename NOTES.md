@@ -1,5 +1,9 @@
 # NOTES
 
+## Session 2026-11-23 (A5 platform API)
+
+- [A5] [BLOCKING] `docs/platform_api.md` lists every LIBRARY function that GAME code calls with `jal` or `j`. Count: 158. CD-RELATED: 20, all of them tagged libcd. The oracle log `build/g5-window.log` records `ResetGraph` jtb `800b7580` env `800b`, `SysEnqIntRP` priority 2 structure `0x800e3ab8`, and the `CD_sync` / `CD_init` debug lines. `CdGetToc` and `CdDiskReady` values are the oracle notes: GetTN `01 21`, frame forced to 0, mode 1 busy while Getstat is `0x82`. Other entries have no logged arguments. Return register is `v0`. `tests.test_tag_functions.PlatformApiTest` and the boundary check passed.
+
 ## Session 2026-11-23 (A2 call graph)
 
 - [A2] [BLOCKING] Direct callees of LIBRARY functions are LIBRARY helpers, except the game root and function pointers passed to a LIBRARY function. The game root is `0x800251f8`, the target of the jal at `0x8007fae4` in `entry_point`. Six callbacks are GAME: `0x8005abd0` and `0x8005afac` (MemCardCallback), `0x8005bda4` (CdSyncCallback), `0x8005bdd0` and `0x8005bdfc` (CdReadyCallback), `0x80088610` (DMACallback). Code reached from the root by direct calls is GAME. Everything else is UNKNOWN with a rule 5 reason. No default to GAME.
