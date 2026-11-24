@@ -191,6 +191,7 @@ def rows() -> list[dict[str, str]]:
     })
     found.extend(extra_tags())
     found.extend(string_xref_rows(found))
+    found.extend(kernel_table_rows(found))
     found.sort(key=lambda item: int(item["address"], 16))
     apply_bios_stubs(found)
     return found
@@ -421,6 +422,34 @@ def string_xref_rows(existing: list[dict[str, str]]) -> list[dict[str, str]]:
     return rows
 
 
+# Capstone effective addresses in these spans land in physical 0x200-0x3FF.
+KERNEL_TABLE = {
+    0x800783E4: "lw of 0x200 through 0x220",
+    0x800785FC: "lw of 0x200 and 0x204",
+}
+
+
+def kernel_table_rows(existing: list[dict[str, str]]) -> list[dict[str, str]]:
+    known = {int(item["address"], 16) for item in existing}
+    labels = {addr: name for addr, name in glabel_starts()}
+    rows = []
+    for addr, why in KERNEL_TABLE.items():
+        if addr in known:
+            continue
+        rows.append({
+            "address": f"0x{addr:08x}",
+            "name": labels.get(addr, f"func_{addr:08x}"),
+            "tag": "LIBRARY",
+            "library": "other",
+            "confidence": "high",
+            "evidence": (
+                "rule 3: capstone effective address is the kernel table "
+                f"at physical 0x200-0x3FF ({why}). LIBRARY only."
+            ),
+        })
+    return rows
+
+
 def glabel_starts() -> list[tuple[int, str]]:
     if not TEXT.is_file():
         return []
@@ -454,6 +483,7 @@ def apply_bios_stubs(found: list[dict[str, str]]) -> None:
             continue
         tab, num = call
         published = bios.get((tab, num), "")
+        item["tag"] = "LIBRARY"
         item["library"] = "bios_stub"
         item["confidence"] = "high"
         gate = {"A": 0xA0, "B": 0xB0, "C": 0xC0}[tab]

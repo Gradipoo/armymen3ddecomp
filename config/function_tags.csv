@@ -38,6 +38,8 @@ address,name,tag,library,confidence,evidence
 0x8007466c,fn_8007466c,GAME,,high,"symbol file and call-8007466c.md; capstone 0x8007466c-0x80074b4c has no I/O, BIOS, or kernel-table access"
 0x800764f8,SsUtVibrateOn_800764f8,LIBRARY,libsnd,high,rule 1: tools/sdk_names.txt; PsyQ name SsUtVibrateOn -> libsnd
 0x80076500,SsUtVibrateOff_80076500,LIBRARY,libsnd,high,rule 1: tools/sdk_names.txt; PsyQ name SsUtVibrateOff -> libsnd
+0x800783e4,func_800783E4,LIBRARY,other,high,rule 3: capstone effective address is the kernel table at physical 0x200-0x3FF (lw of 0x200 through 0x220). LIBRARY only.
+0x800785fc,func_800785FC,LIBRARY,other,high,rule 3: capstone effective address is the kernel table at physical 0x200-0x3FF (lw of 0x200 and 0x204). LIBRARY only.
 0x8007f9f8,entry_point,LIBRARY,other,high,"rule 3 corrected: forms 0x1F800000 and 0x1F800400 for the fill at 0x8007faf8, which stores through 0x1F8003FC and does not reach 0x1F801000. It also passes BIOS bytes 0x1FC00129 and 0x1FC0012C to the compare at 0x8007fb1c."
 0x8007fbcc,DeliverEvent,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x08, and jr t2. psx-spx B(08h) OpenEvent."
 0x8007fbdc,OpenEvent,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x0C, and jr t2. psx-spx B(0Ch) EnableEvent."

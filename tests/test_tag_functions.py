@@ -74,6 +74,9 @@ class TagFunctionTest(unittest.TestCase):
         self.assertEqual(row["library"], "libcd")
         self.assertIn("rule 4", row["evidence"])
         self.assertNotIn(0x800251F8, found)
+        kernel = found[0x800783E4]
+        self.assertEqual(kernel["tag"], "LIBRARY")
+        self.assertIn("kernel table", kernel["evidence"])
 
 
 if __name__ == "__main__":

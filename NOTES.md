@@ -1,5 +1,10 @@
 # NOTES
 
+## Session 2026-11-23 (A2 kernel table)
+
+- [A2] [BLOCKING] `0x800783e4` and `0x800785fc` load the kernel table at physical `0x200` through `0x220`. Rule 3 tags both LIBRARY/other. The boundary check still prints `lib boundary ok`. Tags are 435: LIBRARY 407, GAME 25, UNKNOWN 3.
+- [A2] [COLLATERAL] Defaulting the other 1625 untagged splat functions to low-confidence GAME failed `tools/lib_boundary_check.py`. Nine BIOS stubs kept a GAME tag with library `bios_stub`, and 116 LIBRARY calls landed on the new GAME spans, which the check requires `docs/platform_api.md` to name. That default is not in the tree. The stub retag now sets the tag to LIBRARY when the body is a BIOS jump. Next probe: separate library-helper calls from real LIBRARY-to-GAME edges before any low-confidence default.
+
 ## Session 2026-11-23 (A2 string xrefs)
 
 - [A2] [BLOCKING] Rule 4 in `tools/tag_functions.py` tags a splat function LIBRARY when a `lui` plus `addiu` or `ori` in its span forms a PsyQ diagnostic string. Ten functions were untagged. `0x80081640` forms `CdGetToc2: error` (libcd). `0x8008204c` forms `DiskError: ` (libcd). `0x80085614` forms `VSync: timeout` (libetc). `0x80085938` forms `intr timeout` (libapi). `0x80088b30` forms `GPU timeout` (libgpu). `0x800909fc` forms `card read error` (libcard). `0x80091268` forms `MDEC_in_sync`, `0x800912fc` forms `MDEC_out_sync`, and `0x800913a8` forms `%s timeout:` (other; its callers are the two MDEC sync functions). `0x80092574` forms `SPU:T/O` (libspu). `Access Denied`, `CD timeout`, and `CD_sync` already sat in named library functions. `\movies\intro.str` and `Calibration %d` are not markers.
