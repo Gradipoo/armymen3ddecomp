@@ -770,7 +770,7 @@ address,name,status,tag,library,confidence,notes
 0x80045960,func_80045960,,GAME,,med,"rule 5: direct call from 0x80023c18, reached from 0x800251f8."
 0x80045a24,func_80045A24,,GAME,,med,"rule 5: direct call from 0x80045a4c, reached from 0x800251f8."
 0x80045a4c,func_80045A4C,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
-0x80045aa8,func_80045AA8,,GAME,,med,"rule 5: direct call from 0x80045a4c, reached from 0x800251f8."
+0x80045aa8,func_80045AA8,verified,GAME,,med,"rule 5: direct call from 0x80045a4c, reached from 0x800251f8."
 0x80045ad4,func_80045AD4,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
 0x80045b54,func_80045B54,,GAME,,med,"rule 5: direct call from 0x80045e54, reached from 0x800251f8."
 0x80045ce8,func_80045CE8,,GAME,,med,"rule 5: direct call from 0x80045e54, reached from 0x800251f8."

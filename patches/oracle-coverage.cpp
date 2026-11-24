@@ -163,15 +163,20 @@ bool g_stage1_ready = false;
 static void ensure_stage1() {
     if (g_stage1_ready) return;
     g_stage1_ready = true;
-    std::ifstream in("docs/stage1_functions.tsv");
+    std::ifstream csv("docs/functions.csv");
     std::string line;
-    std::getline(in, line);
-    while (std::getline(in, line)) {
+    std::getline(csv, line);
+    while (std::getline(csv, line)) {
         uint32_t addr = std::strtoul(line.c_str(), nullptr, 16);
         if (addr >= 0x80010000u) g_stage1.push_back(addr);
     }
     std::sort(g_stage1.begin(), g_stage1.end());
-    g_stage1_set.insert(g_stage1.begin(), g_stage1.end());
+    std::ifstream tsv("docs/stage1_functions.tsv");
+    std::getline(tsv, line);
+    while (std::getline(tsv, line)) {
+        uint32_t addr = std::strtoul(line.c_str(), nullptr, 16);
+        if (addr >= 0x80010000u) g_stage1_set.insert(addr);
+    }
     g_stage1_out.open("build/stage1-trace.log");
 }
 
@@ -188,11 +193,12 @@ static uint32_t stage1_of(uint32_t pc) {
 
 static void stage1_enter(uint32_t target, const uint32_t* regs, uint32_t vblank) {
     ensure_stage1();
-    if (!g_stage1_set.count(target) || g_stage1_entered.count(target)) return;
-    g_stage1_entered.insert(target);
-    g_stage1_out << std::hex << "enter " << target << " a0 " << regs[4] << " a1 " << regs[5]
-                 << " a2 " << regs[6] << " a3 " << regs[7] << std::dec << " vblank " << vblank
-                 << "\n";
+    uint32_t fn = stage1_of(target);
+    if (!fn || !g_stage1_set.count(fn) || g_stage1_entered.count(fn)) return;
+    g_stage1_entered.insert(fn);
+    g_stage1_out << std::hex << "enter " << fn << " at " << target << " a0 " << regs[4] << " a1 "
+                 << regs[5] << " a2 " << regs[6] << " a3 " << regs[7] << std::dec << " vblank "
+                 << vblank << "\n";
     g_stage1_out.flush();
 }
 

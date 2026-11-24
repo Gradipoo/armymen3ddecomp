@@ -144,6 +144,19 @@ class TagFunctionTest(unittest.TestCase):
             self.assertTrue(row["evidence"].startswith("rule 5"), row["evidence"])
         # The load address is stored in the data image and is not code.
         self.assertNotEqual(found[0x80010000]["tag"], "GAME")
+        allowed = (
+            "direct call",
+            "address formed",
+            "pointer word",
+            "pointer table",
+            "pointer passed",
+            "jal at",
+        )
+        for row in found.values():
+            if row["tag"] != "GAME" or not row["evidence"].startswith("rule 5"):
+                continue
+            if not any(phrase in row["evidence"] for phrase in allowed):
+                self.fail(row["evidence"])
         library = [row for row in found.values() if row["tag"] == "LIBRARY"]
         self.assertTrue(all(row["tag"] != "GAME" for row in library))
 

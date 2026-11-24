@@ -1,5 +1,27 @@
 # NOTES
 
+## Reference record
+
+Leave this blank until a dump is supplied.
+
+- DuckStation version/commit:
+- BIOS region and version:
+- Renderer: Software. Internal resolution 1x. PGXP off. Texture filtering Nearest. True color off. Scaled dithering off. Forced dither off. Widescreen hack off. Software renderer threading off.
+- Display: no crop. No scaling. No filtering. Screenshot at internal resolution.
+- Emulation: real NTSC-U BIOS. Fast boot off. CD read/seek speedup off. Preload off. CPU 100%. Run-ahead off. Rewind off. Fast-forward off. Interpreter if used.
+- Hardware: digital pad port 1. No memory cards. Cheats off. Patches off. Enhancements off.
+- Date:
+- Scene:
+- How it was identified:
+- Capture A hash:
+- Capture B hash:
+
+## Session 2026-11-24 (Stage 1 evidence and batch 1)
+
+- [C1] [BLOCKING] New GAME tags versus the pre-pointer csv: direct call 233, address formed 25, data-word pointer 378. A function that only decodes and returns stays UNKNOWN. Stratified sample of 40 (14 pointer, 13 direct, 13 formed): 0 false entries. Rate 0/40.
+- [C1] [BLOCKING] The 17 stage-1 functions with no trace line were entered by a jal or jalr inside the span. Coverage counted that PC. The trace required the symbol address. The trace now records the containing function. After the rerun, 171 of 171 have an enter line. Two that looked empty in a 0x200 window, `0x80072000` and `0x8007d9e8`, were entered at `0x80073908` and `0x8007e10c`.
+- [C1] [BLOCKING] Batch 1 harness: matched 2, unimplemented 18, value mismatches 0. Seconds 0.001. Verified 2 functions, 33 instructions of 13406. Clean 16 functions, 945 instructions. Raw 153 functions, 12428 instructions. `0x80045aa8` matches the trace return `0x800b0000` and stores 0 at `0x800d6a94`, `0x800d6a90`, and `0x800ae67c`. No scene 1 dump, so no rasterizer work.
+
 ## Session 2026-11-24 (Rasterizer reference)
 
 - [C1] [DECISION] An external emulator's screenshots and VRAM dumps may be a comparison-only reference. No emulator source, shaders, tables, or constants are copied. The user runs the emulator and supplies the dumps. They stay in `tests/reference_local/` and are not committed. The renderer must be software, 1x, no PGXP, no widescreen, no filtering, no scaling, and no dither override. No dump has been supplied yet, so no emulator version or date is recorded. Rasterizer work waits for the first legal-screen dump. Steps are in `tools/reference_howto.md`.

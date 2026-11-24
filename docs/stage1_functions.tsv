@@ -1,6 +1,6 @@
 address	status	insns	platform	order
 0x800452ac	verified	22	-	1
-0x80045aa8	raw	11	-	2
+0x80045aa8	verified	11	-	2
 0x80059a9c	raw	36	MemCardSync,VSync	3
 0x80059b2c	raw	39	-	4
 0x80059bc8	raw	26	func_8007F854	5
