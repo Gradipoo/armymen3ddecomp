@@ -1,6 +1,6 @@
 /* STATUS: raw */
 /* m2c draft. Not verified. Replay has not passed. */
-#include "raw_types.h"
+#include "m2c_context.h"
 s32 func_80073F10(void) {
     if (!(D_800E1508.unk24 & 0x40)) {
         if ((D_800E1508.unk30 == D_800E1508.unk34) && (D_800E1508.unk38 != D_800E1508.unk3C)) {

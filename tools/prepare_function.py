@@ -125,6 +125,75 @@ def run(args: argparse.Namespace) -> Path:
     files = list(disasm_dir.glob('*.s'))
     if len(files) != 1:
         raise ValueError('expected one assembly file; inspect the local disassembler log')
+    assembly = files[0].read_text(encoding='utf-8')
+    lines = assembly.splitlines()
+    pc_of = {}
+    pc = None
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        ent = re.search(r'\.ent\s+func_([0-9A-Fa-f]{8})', stripped)
+        if ent:
+            pc = int(ent.group(1), 16)
+            continue
+        if not stripped or stripped.startswith(('.', '#', 'nonmatching')) or stripped.endswith(':'):
+            continue
+        if pc is not None:
+            pc_of[index] = pc
+            pc += 4
+    label_at = {}
+    for line in lines:
+        stripped = line.strip()
+        if stripped.endswith(':') and stripped.startswith('.L'):
+            # Filled after we know addresses. Existing labels stay as text.
+            pass
+    inserts = {}
+    def label_for(address: int) -> str:
+        return f'.L{address:08X}'
+    def ensure(address: int) -> str:
+        name = label_for(address)
+        for index, cur in pc_of.items():
+            if cur == address:
+                inserts.setdefault(index, name)
+                return name
+        return f'0x{address:08x}'
+    for index, line in enumerate(lines):
+        match = re.search(r'\. \+ 4 \+ \(0x([0-9A-Fa-f]+) << 2\)', line)
+        if not match or index not in pc_of:
+            continue
+        target = pc_of[index] + 4 + (int(match.group(1), 16) << 2)
+        lines[index] = line.replace(match.group(0), ensure(target))
+    tables = []
+    for text in re.findall(r'jtbl_([0-9A-Fa-f]{8})', '\n'.join(lines)):
+        if text not in tables:
+            tables.append(text)
+    sizes = {0x800C358C: 17, 0x800C3E58: 16, 0x800C3E98: 7, 0x800C3F54: 17}
+    table_words = {}
+    for text in tables:
+        base = int(text, 16)
+        words = []
+        for step in range(sizes.get(base, 64)):
+            off = 0x800 + (base + step * 4 - 0x80010000)
+            if off < 0 or off + 4 > len(exe):
+                break
+            word = int.from_bytes(exe[off:off + 4], 'little')
+            if not 0x80010000 <= word < 0x800987C4:
+                break
+            words.append(ensure(word))
+        table_words[text] = words
+    rewritten = []
+    for index, line in enumerate(lines):
+        if index in inserts:
+            rewritten.append(inserts[index] + ':')
+        rewritten.append(line)
+    if tables:
+        rewritten.append('')
+        rewritten.append('.section .rodata')
+        for text in tables:
+            rewritten.append(f'.globl jtbl_{text}')
+            rewritten.append(f'jtbl_{text}:')
+            for word in table_words[text]:
+                rewritten.append(f'.word {word}')
+    files[0].write_text('\n'.join(rewritten) + '\n', encoding='utf-8')
     m2c = [python, '-c', 'from m2c.main import main; main()', '-t', 'mipsel-gcc-c',
            '--no-cache', '--globals', 'none']
     context_hash = None

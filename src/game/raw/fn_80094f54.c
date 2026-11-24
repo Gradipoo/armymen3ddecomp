@@ -1,6 +1,6 @@
 /* STATUS: raw */
 /* m2c draft. Not verified. Replay has not passed. */
-#include "raw_types.h"
+#include "m2c_context.h"
 void func_80094F54(void) {
     func_80095744();
 }

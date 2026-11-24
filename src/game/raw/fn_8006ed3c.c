@@ -1,6 +1,6 @@
 /* STATUS: raw */
 /* m2c draft. Not verified. Replay has not passed. */
-#include "raw_types.h"
+#include "m2c_context.h"
 void func_8006ED3C(void) {
     D_8006F120 = M2C_ERROR(/* mfc0 EPC */);
     D_8006F020.unk0 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t0, $0 */);

@@ -284,10 +284,11 @@ The file layer is `ra` in `0x8005b000`-`0x8005e000`, `0x80074000`-`0x80076000`,
 or `0x8007b000`-`0x8007c000`.
 
 `CdGetSector` (`0x80081e44`) is called from `0x8007490c`, `0x800749a0`, and
-`0x8007b390`. `CdPosToInt` (`0x80081fcc`) is called from `0x8007490c`,
-`0x80075440`, `0x80075554`, `0x80075758`, `0x800759f4`, and `0x8007b95c`.
-Those callers are inside the layer. They are not new platform entries.
-The platform boundary stays the four calls.
+`0x8007b390`. `CdPosToInt` (`0x80081fcc`) is called from `0x8007490c` and
+`0x80075440` in the legal-screen trace. Those calls match the traced
+bytes. `0x80075554`, `0x80075758`, `0x800759f4`, and `0x8007b95c` are
+UNTESTED: the legal-screen trace never reached them. They are not new
+platform entries. The platform boundary stays the four calls.
 
 `CdControlF`, `CdDataSync`, `CD_getsector2`, `0x8008204c`, and `0x80083b84`
 have no caller in those windows. The GAME tags on `0x80081e64`,

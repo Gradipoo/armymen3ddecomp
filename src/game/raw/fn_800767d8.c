@@ -1,6 +1,6 @@
 /* STATUS: raw */
 /* m2c draft. Not verified. Replay has not passed. */
-#include "raw_types.h"
+#include "m2c_context.h"
 s32 func_800767D8(void **arg0, void *arg1, s32 arg2) {
     s32 temp_s1;
     s32 temp_s3;

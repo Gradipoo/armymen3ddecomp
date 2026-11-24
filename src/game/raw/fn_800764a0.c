@@ -1,6 +1,6 @@
 /* STATUS: raw */
 /* m2c draft. Not verified. Replay has not passed. */
-#include "raw_types.h"
+#include "m2c_context.h"
 /* Warning: missing "jr $ra" in last block of func_800764F0 (initial). */
 
 s32 func_800764A0(void) {

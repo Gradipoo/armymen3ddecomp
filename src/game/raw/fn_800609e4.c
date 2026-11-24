@@ -1,6 +1,6 @@
 /* STATUS: raw */
 /* m2c draft. Not verified. Replay has not passed. */
-#include "raw_types.h"
+#include "m2c_context.h"
 ? *func_800609E4(s32 arg0) {
     if (arg0 == 0) {
         return &D_800B3BA4;

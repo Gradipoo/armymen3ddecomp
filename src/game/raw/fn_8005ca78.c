@@ -1,6 +1,6 @@
 /* STATUS: raw */
 /* m2c draft. Not verified. Replay has not passed. */
-#include "raw_types.h"
+#include "m2c_context.h"
 s8 *func_8005CA78(s8 *arg0, s32 *arg1, ? arg3) {
     ? sp10;
     ? *var_a2;

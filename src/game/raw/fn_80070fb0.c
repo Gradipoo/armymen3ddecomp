@@ -1,6 +1,6 @@
 /* STATUS: raw */
 /* m2c draft. Not verified. Replay has not passed. */
-#include "raw_types.h"
+#include "m2c_context.h"
 void func_80070FB0(void) {
     (void *)0x1F800380->unk0 = 0;
     (void *)0x1F800380->unk4 = 0;

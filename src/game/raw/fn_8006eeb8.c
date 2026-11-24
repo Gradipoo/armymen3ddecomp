@@ -1,6 +1,6 @@
 /* STATUS: raw */
 /* m2c draft. Not verified. Replay has not passed. */
-#include "raw_types.h"
+#include "m2c_context.h"
 /* Warning: missing "jr $ra" in last block of T_8006F020 (initial). */
 
 /* Warning: missing "jr $ra" in last block of func_8006F124 (initial). */

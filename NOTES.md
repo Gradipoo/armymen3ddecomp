@@ -14,6 +14,13 @@
 - [C1] [BLOCKING] 55 jal or jalr targets were not symbol starts. 38 are split boundaries (a prologue, or `0x8007f920`, which has 118 direct calls). 15 are computed jalr targets. 2 are shared tails (`0x80073908` is `jr ra`, `0x80085d68` is a branch into a short return). Each has a symbol. `splat_check` hash matches.
 - [C1] [BLOCKING] The replay adapter passed `0x800452ac` and failed `0x80045aa8`. The bytes store 0 at `0x800ae67c` in the `jr` delay slot. The trace recorded the two loop stores and not that one, so the function is clean, not verified. Of 171 stage-1 rows, 1 passed, 156 were entered, 15 are no longer entered because the call now lands on the new symbol. Adapter time 0.263 s. Verified 1 function, 22 instructions of 13406. Clean 17 functions, 956 instructions. Raw 153 functions, 12428 instructions.
 
+## Session 2026-11-24 (Jump tables and recorded calls)
+
+- [C1] [BLOCKING] Oracle coverage ends at the legal-screen bound. Continuing past it is the block-DMA stall. verified-partial is the ceiling for many functions until a later build passes that stall. No further oracle timing runs.
+- [C1] [BLOCKING] `0x80075554`, `0x80075758`, `0x800759f4`, and `0x8007b95c` are UNTESTED for `CdPosToInt`.
+- [C1] [BLOCKING] Jump tables `jtbl_800C358C` (17), `jtbl_800C3E58` (16), `jtbl_800C3E98` (7), and `jtbl_800C3F54` (17) are in the symbol list. `splat_check` still matches. m2c now drafts `0x8005b3d4`, `0x800638b8`, `0x80064d6c`, and `0x80077878`. `0x8007b3e4` still fails: its `bne` target is outside the function the disassembler ended.
+- [C1] [BLOCKING] Draft compile rate before the context was 6 of 155, and 1 of the first 20. After `BkName` and the context, 7 of 155, and 2 of the first 20. Replay of that batch is 0 of 20, 0.064 s. Library returns are checked by `replay_lib.c`, not by `platform_stubs.c`.
+
 ## Session 2026-11-24 (CdPosToInt trace and draft compile)
 
 - [C1] [BLOCKING] `CdPosToInt` at the calls that ran (`0x80074920` in `0x8007490c`, `0x800754dc` in `0x80075440`) returns the BCD conversion of the three bytes, including the final subtract of 150. Example: bytes `04 35 22` return `0x5011`. `0x80075554`, `0x80075758`, `0x800759f4`, and `0x8007b95c` did not reach it before the legal-screen stop. `CdGetSector` at `0x8007495c` and `0x800749d4` returned 1. That is the wrapper result when the sector read returns 0. The buffer words are the read's, not a second conversion.

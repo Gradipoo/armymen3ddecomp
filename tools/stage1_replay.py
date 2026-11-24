@@ -17,8 +17,9 @@ DISPATCH = ROOT / "src" / "game" / "replay_dispatch.c"
 SOURCES = [
     ROOT / "src" / "game" / "fn_800452ac.c",
     ROOT / "src" / "game" / "fn_80045aa8.c",
+    ROOT / "src" / "game" / "replay_lib.c",
 ]
-IMPLEMENTED = {0x800452AC, 0x80045AA8}
+IMPLEMENTED = {0x800452AC, 0x80045AA8, 0x80000001}
 
 
 def load_tsv(path: Path):
@@ -55,7 +56,7 @@ def load_trace(path: Path):
                 fields[key] = int(value, 16)
             runs[addr] = {
                 "fields": fields, "loads": [], "stores": [], "calls": [],
-                "sides": set(), "truncated": False, "v0": None,
+                "sides": set(), "libs": [], "truncated": False, "v0": None,
             }
             order.append(addr)
         elif kind == "leave":
@@ -75,6 +76,10 @@ def load_trace(path: Path):
                 runs[addr]["loads"].append(item)
             else:
                 runs[addr]["stores"].append(item)
+        elif kind == "libret" and len(parts) >= 5 and parts[3] == "v0":
+            addr = int(parts[1], 16)
+            if addr in runs:
+                runs[addr]["libs"].append((int(parts[2], 16), int(parts[4], 16)))
         elif kind == "branch" and len(parts) >= 4:
             addr = int(parts[1], 16)
             if addr in runs:
@@ -96,6 +101,8 @@ def script_for(addr: int, run: dict) -> str:
             continue
         seen.add(mem)
         lines.append(f"mem {mem:08x} {val:08x}")
+    for target, v0 in run.get("libs", []):
+        lines.append(f"lib {target:08x} 0 0 0 0 {v0:08x}")
     return "\n".join(lines) + "\n"
 
 
@@ -241,7 +248,7 @@ def main() -> int:
             print(f"pass 0x{addr:08x} label verified-partial uncovered {' ; '.join(missing)}")
         else:
             print(f"pass 0x{addr:08x} label verified")
-    return 1 if any(item[2] == "value" for item in failed) else 0
+    return 1 if any(item[2] in ("value", "replay") for item in failed) else 0
 
 
 if __name__ == "__main__":

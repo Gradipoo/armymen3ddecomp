@@ -1,6 +1,6 @@
 /* STATUS: raw */
 /* m2c draft. Not verified. Replay has not passed. */
-#include "raw_types.h"
+#include "m2c_context.h"
 void func_80076020(u32 arg0, u32 arg1, u32 arg2, u32 arg3) {
     if (arg0 < arg1) {
         D_800E15B0.unk1C = arg0;

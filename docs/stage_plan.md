@@ -17,6 +17,11 @@ span in `docs/functions.csv`.
 | first display flip | 1320 | `DrawSync` / `PutDispEnv` / `SetDispMask` | 174 | 162 | 51 | 111 | 0 |
 | legal screen, after the retag | 2649 | legal logged | 377 | 336 | 171 | 165 | 0 |
 
+Oracle coverage stops at the legal-screen bound, which is also where the
+block-DMA path stalls if the run continues. verified-partial is the
+expected ceiling for many functions until a later build gets past that
+stall. Further oracle timing scripts are not the way through it.
+
 The direct `jal`/`j` closure from `0x8007f9f8` is 945 functions (642 GAME,
 301 LIBRARY, 2 UNKNOWN). That closure is every direct callee, including
 functions this run did not enter. The legal-screen set is the functions

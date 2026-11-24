@@ -1,5 +1,6 @@
 #include "fn_800452ac.h"
 #include "fn_80045aa8.h"
+#include "replay_lib.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -20,8 +21,12 @@ int main(void)
     unsigned long reg[32];
     unsigned long mem_addr[64];
     unsigned long mem_val[64];
+    ReplayLib libs[64];
     int nmem = 0;
+    int nlib = 0;
     int i;
+
+    replay_lib_reset();
 
     for (i = 0; i < 32; i++)
         reg[i] = 0;
@@ -46,7 +51,23 @@ int main(void)
             reg[6] = a;
         else if (strcmp(kind, "a3") == 0)
             reg[7] = a;
-        else if (strcmp(kind, "mem") == 0 && nmem < 64) {
+        else if (strcmp(kind, "lib") == 0 && nlib < 64) {
+            unsigned long a1 = 0;
+            unsigned long a2 = 0;
+            unsigned long a3 = 0;
+            unsigned long v0 = 0;
+            sscanf(line, "lib %lx %lx %lx %lx %lx %lx", &a, &b, &a1, &a2, &a3, &v0);
+            libs[nlib].target = (uint32_t)a;
+            libs[nlib].arg[0] = (uint32_t)b;
+            libs[nlib].arg[1] = (uint32_t)a1;
+            libs[nlib].arg[2] = (uint32_t)a2;
+            libs[nlib].arg[3] = (uint32_t)a3;
+            libs[nlib].v0 = (uint32_t)v0;
+            libs[nlib].nargs = 4;
+            libs[nlib].has_v0 = 1;
+            replay_lib_push(&libs[nlib]);
+            nlib++;
+        } else if (strcmp(kind, "mem") == 0 && nmem < 64) {
             mem_addr[nmem] = a;
             mem_val[nmem] = b;
             nmem++;
@@ -66,6 +87,10 @@ int main(void)
         printf("store %08lx %08lx\n", 0x800ae684UL, (unsigned long)mem.word_800ae684);
         printf("store %08lx %08lx\n", 0x800d6a9cUL, (unsigned long)mem.word_800d6a9c);
         printf("store %08lx %08lx\n", 0x800d6a98UL, (unsigned long)mem.word_800d6a98);
+        if (!replay_lib_ok()) {
+            printf("lib %s\n", replay_lib_error());
+            return 1;
+        }
         return 0;
     }
     if (addr == 0x80045aa8UL) {
@@ -80,6 +105,19 @@ int main(void)
         printf("store %08lx %08lx\n", 0x800d6a94UL, (unsigned long)mem.word_800d6a94);
         printf("store %08lx %08lx\n", 0x800d6a90UL, (unsigned long)mem.word_800d6a90);
         printf("store %08lx %08lx\n", 0x800ae67cUL, (unsigned long)mem.word_800ae67c);
+        if (!replay_lib_ok()) {
+            printf("lib %s\n", replay_lib_error());
+            return 1;
+        }
+        return 0;
+    }
+    if (addr == 0x80000001UL) {
+        int32_t v0 = VSync((int32_t)reg[4]);
+        if (!replay_lib_ok()) {
+            fprintf(stderr, "lib %s\n", replay_lib_error());
+            return 1;
+        }
+        printf("v0 %08lx\n", (unsigned long)(uint32_t)v0);
         return 0;
     }
     fprintf(stderr, "unimplemented %08lx\n", addr);
