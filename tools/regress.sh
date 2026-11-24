@@ -7,7 +7,15 @@ if [ ! -x build/f6/am3d_f6 ]; then
     echo "missing build/f6/am3d_f6" >&2
     exit 1
 fi
+set +e
 AM3D_CONTINUE=1 ./build/f6/am3d_f6
+rc=$?
+set -e
+# Exit 2 is the image's own budget stop. A missing binary or a signal is not.
+if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then
+    echo "image exit $rc" >&2
+    exit "$rc"
+fi
 log=build/g3-file-read.log
 need() {
     if ! grep -q "$1" "$log"; then

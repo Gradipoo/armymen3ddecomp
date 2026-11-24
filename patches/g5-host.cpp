@@ -3,6 +3,7 @@
 // swl/swr use the little-endian byte model.
 // Getstat, GetTN, and GetTD return 0x22 while ReadN or ReadS is active,
 // and those queries do not cancel the sector clock.
+// GetTN and GetTD report the cue's track table. Play (0x03) starts CD-DA.
 // INT1 feeds the next sector on that clock.
 // Card ops complete after two NTSC frames. Empty ports time out.
 // Delivery of SwCARD and HwCARD is from the card pump, not the CD interrupt.
@@ -190,6 +191,9 @@ int g_user = 24;
 int g_sector = 2352;
 uint32_t g_start_lba = 150;
 bool g_track_ok = false;
+// INDEX 01 absolute LBA for tracks 1..N. [0] is the lead-out.
+std::vector<uint32_t> g_toc;
+bool g_cdda = false;
 bool g_serving_cd = false;
 
 int g_gp0_left = 0;
@@ -258,23 +262,60 @@ bool ram_contains(const char* s) {
 
 int bcd(uint8_t v) { return (v >> 4) * 10 + (v & 0xf); }
 
+uint8_t to_bcd(int v) {
+    if (v < 0) v = 0;
+    if (v > 99) v = 99;
+    return static_cast<uint8_t>(((v / 10) << 4) | (v % 10));
+}
+
+uint8_t cd_stat() {
+    if (g_cd_reading) return 0x22;
+    if (g_cdda) return 0x82;
+    return 0x02;
+}
+
+void push_msf(uint32_t lba) {
+    g_cd_resp.push_back(to_bcd(static_cast<int>(lba / 4500u)));
+    g_cd_resp.push_back(to_bcd(static_cast<int>((lba / 75u) % 60u)));
+    g_cd_resp.push_back(to_bcd(static_cast<int>(lba % 75u)));
+}
+
 void load_track() {
     const char* cue = "Army Men 3D (USA)/Army Men 3D (USA).cue";
     std::ifstream in(cue);
-    std::string file;
+    struct CueFile {
+        std::string file;
+        int index1 = 0;
+    };
+    std::vector<CueFile> files;
+    CueFile cur;
+    bool open = false;
     std::string line;
     while (std::getline(in, line)) {
-        auto q1 = line.find('"');
-        auto q2 = line.find('"', q1 == std::string::npos ? 0 : q1 + 1);
-        if (q1 != std::string::npos && q2 != std::string::npos && line.find("FILE") != std::string::npos) {
-            file = line.substr(q1 + 1, q2 - q1 - 1);
-            break;
+        if (line.find("FILE") != std::string::npos) {
+            if (open && !cur.file.empty()) files.push_back(cur);
+            cur = CueFile();
+            open = false;
+            auto q1 = line.find('"');
+            auto q2 = line.find('"', q1 == std::string::npos ? 0 : q1 + 1);
+            if (q1 != std::string::npos && q2 != std::string::npos) {
+                cur.file = line.substr(q1 + 1, q2 - q1 - 1);
+                open = true;
+            }
+        } else if (open && line.find("INDEX 01") != std::string::npos) {
+            auto at = line.find("INDEX 01");
+            int mm = 0, ss = 0, ff = 0;
+            if (std::sscanf(line.c_str() + at, "INDEX 01 %d:%d:%d", &mm, &ss, &ff) == 3) {
+                cur.index1 = (mm * 60 + ss) * 75 + ff;
+            }
         }
     }
-    if (file.empty()) {
+    if (open && !cur.file.empty()) files.push_back(cur);
+    if (files.empty()) {
         note("cue read failed: Army Men 3D (USA)/Army Men 3D (USA).cue");
         return;
     }
+    std::string file = files[0].file;
     std::string path = std::string("Army Men 3D (USA)/") + file;
     std::ifstream bin(path, std::ios::binary);
     if (!bin) {
@@ -305,9 +346,22 @@ void load_track() {
         g_start_lba = static_cast<uint32_t>((mm * 60 + ss) * 75 + ff);
     }
     g_track_ok = true;
-    char buf[96];
-    std::snprintf(buf, sizeof buf, "track bytes %zu user_off %d cd001 %zu start %u", g_track.size(),
-                  g_user, off, g_start_lba);
+    g_toc.clear();
+    g_toc.push_back(0);
+    uint32_t cursor = g_start_lba;
+    for (const CueFile& f : files) {
+        std::ifstream part(std::string("Army Men 3D (USA)/") + f.file, std::ios::binary);
+        part.seekg(0, std::ios::end);
+        auto bytes = part.tellg();
+        uint32_t sectors = bytes > 0 ? static_cast<uint32_t>(bytes / g_sector) : 0;
+        g_toc.push_back(cursor + static_cast<uint32_t>(f.index1));
+        cursor += sectors;
+    }
+    if (!g_toc.empty()) g_toc[0] = cursor;
+    char buf[120];
+    std::snprintf(buf, sizeof buf, "track bytes %zu user_off %d cd001 %zu start %u toc %zu lead %u",
+                  g_track.size(), g_user, off, g_start_lba, g_toc.size() > 0 ? g_toc.size() - 1 : 0,
+                  cursor);
     note(buf);
 }
 
@@ -419,9 +473,12 @@ void cd_command(uint8_t cmd) {
     // the sector clock keeps running, and the following sector is what
     // advances the double-buffer window onto a short tail.
     bool query = cmd == 0x01 || cmd == 0x13 || cmd == 0x14;
-    if (cmd == 0x09 || cmd == 0x02 || cmd == 0x08 || cmd == 0x15) g_cd_reading = false;
+    if (cmd == 0x09 || cmd == 0x02 || cmd == 0x08 || cmd == 0x15) {
+        g_cd_reading = false;
+        g_cdda = false;
+    }
     bool keep = g_cd_reading && query;
-    uint8_t stat = g_cd_reading ? 0x22 : 0x02;
+    uint8_t stat = cd_stat();
     g_read_stalled = false;
     g_cd_cont = false;
     if (!keep) {
@@ -445,10 +502,29 @@ void cd_command(uint8_t cmd) {
         g_cd_resp.push_back(stat);
         cd_irq(3);
     } else if (cmd == 0x13) {
-        g_cd_resp = {stat, 0x01, 0x01};
+        int last = g_toc.size() > 1 ? static_cast<int>(g_toc.size() - 1) : 1;
+        g_cd_resp = {stat, 0x01, to_bcd(last)};
         cd_irq(3);
     } else if (cmd == 0x14) {
-        g_cd_resp = {stat, 0x00, 0x02, 0x00};
+        int track = g_cd_params.empty() ? 0 : bcd(g_cd_params[0]);
+        uint32_t lba = 0;
+        if (track >= 0 && track < static_cast<int>(g_toc.size())) lba = g_toc[static_cast<size_t>(track)];
+        g_cd_resp = {stat};
+        push_msf(lba);
+        cd_irq(3);
+    } else if (cmd == 0x03) {
+        if (g_cd_params.size() >= 3) {
+            int mm = bcd(g_cd_params[0]);
+            int ss = bcd(g_cd_params[1]);
+            int ff = bcd(g_cd_params[2]);
+            g_cd_lba = static_cast<uint32_t>((mm * 60 + ss) * 75 + ff);
+        }
+        g_cd_reading = false;
+        g_cdda = true;
+        char b[48];
+        std::snprintf(b, sizeof b, "cdda play lba %u", g_cd_lba);
+        note(b);
+        g_cd_resp.push_back(cd_stat());
         cd_irq(3);
     } else if (cmd == 0x02 && g_cd_params.size() >= 3) {
         int mm = bcd(g_cd_params[0]);
@@ -913,9 +989,11 @@ void hw_write(Host& h, uint32_t phys, uint32_t val) {
             if (std::getenv("AM3D_CONTINUE") != nullptr && !(e && e[0])) cross_window = 1;
         }
         uint16_t buttons = g_pad_buttons;
-        // The vblank 2655 sample must stay idle. The check at 2717 reads the
-        // packet exchanged on that poll.
-        if (cross_window && h.vblanks >= 2705u && h.vblanks < 2730u) buttons = 0xbfff;
+        // +6 is the rising edge of the inverted packet. The check reads the
+        // packet exchanged on the previous vblanks, not the vblank of the
+        // check. With 21 GetTD replies that exchange is 2823. A press in the
+        // old 2705 window is consumed by an earlier poll and the edge is gone.
+        if (cross_window && h.vblanks >= 2818u && h.vblanks < 2829u) buttons = 0xbfff;
         uint8_t reply[5] = {0xff, 0x41, 0x5a, static_cast<uint8_t>(buttons),
                             static_cast<uint8_t>(buttons >> 8)};
         // 0x80095d14 is the address byte (0x01). A later 0x01 in the same
