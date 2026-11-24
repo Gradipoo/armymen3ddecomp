@@ -13,6 +13,7 @@ fn_8007466c does not touch 0x1f80 or cop2 in the splat span
 
 from __future__ import annotations
 
+import bisect
 import csv
 import re
 import sys
@@ -85,6 +86,23 @@ LIBAPI = {
     "ReturnFromException", "ResetEntryInt", "HookEntryInt", "startIntrVSync",
     "startIntrDMA", "SysEnqIntRP", "SysDeqIntRP", "setRC2wait", "chkRC2wait",
 }
+# PsyQ diagnostic text. A direct lui/addiu or lui/ori of the string
+# address tags the splat function LIBRARY. Game UI strings are absent.
+STRING_MARKERS = (
+    (b"CdGetToc2: error", "libcd"),
+    (b"CD timeout", "libcd"),
+    (b"DiskError: ", "libcd"),
+    (b"VSync: timeout", "libetc"),
+    (b"intr timeout", "libapi"),
+    (b"GPU timeout", "libgpu"),
+    (b"card read error", "libcard"),
+    (b"Access Denied", "libcard"),
+    (b"MDEC_in_sync", "other"),
+    (b"MDEC_out_sync", "other"),
+    (b"%s timeout:", "other"),
+    (b"SPU:T/O", "libspu"),
+)
+
 LIBETC = {
     "VSync", "ChangeClearPAD", "VSyncCallback", "VSyncCallbacks", "PAD_init",
     "InitPAD", "StartPAD", "StopPAD", "SetInitPadFlag", "EnablePAD", "DisablePAD",
@@ -172,6 +190,7 @@ def rows() -> list[dict[str, str]]:
         "evidence": "symbol file and call-8007466c.md; capstone 0x8007466c-0x80074b4c has no I/O, BIOS, or kernel-table access",
     })
     found.extend(extra_tags())
+    found.extend(string_xref_rows(found))
     found.sort(key=lambda item: int(item["address"], 16))
     apply_bios_stubs(found)
     return found
@@ -317,6 +336,89 @@ def stub_call(md, exe: bytes, addr: int) -> tuple[str, int] | None:
     if jr and t2 in {0xA0, 0xB0, 0xC0} and t1 is not None:
         return ({0xA0: "A", 0xB0: "B", 0xC0: "C"}[t2], t1)
     return None
+
+
+def string_sites(exe: bytes, needle: bytes) -> list[int]:
+    sites = []
+    start = 0
+    while True:
+        index = exe.find(needle, start)
+        if index < 0:
+            return sites
+        sites.append(LOAD + (index - 0x800))
+        start = index + 1
+
+
+def address_forms(exe: bytes, addr: int, window: int = 8) -> list[int]:
+    """PCs of lui instructions that are completed to addr within window words."""
+    lo = addr & 0xFFFF
+    hi = (addr >> 16) & 0xFFFF
+    halves = [(hi, lo)]
+    if lo & 0x8000:
+        halves.append(((hi + 1) & 0xFFFF, lo - 0x10000))
+    text_end = 0x800 + (TEXT_END - LOAD)
+    hits = []
+    for off in range(0x800, text_end, 4):
+        word = int.from_bytes(exe[off:off + 4], "little")
+        if (word >> 26) != 0x0F:
+            continue
+        imm = word & 0xFFFF
+        rt = (word >> 16) & 31
+        for hi_i, lo_i in halves:
+            if imm != hi_i:
+                continue
+            for step in range(1, window + 1):
+                nxt = off + step * 4
+                if nxt + 4 > len(exe):
+                    break
+                formed = int.from_bytes(exe[nxt:nxt + 4], "little")
+                op = formed >> 26
+                if ((formed >> 21) & 31) != rt:
+                    continue
+                field = formed & 0xFFFF
+                signed = field - 0x10000 if field & 0x8000 else field
+                if op == 0x09 and signed == lo_i:
+                    hits.append(LOAD + (off - 0x800))
+                elif op == 0x0D and field == lo:
+                    hits.append(LOAD + (off - 0x800))
+    return hits
+
+
+def string_xref_rows(existing: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Rule 4. One row per untagged function that forms a marker address."""
+    if not EXE.is_file() or not TEXT.is_file():
+        return []
+    exe = EXE.read_bytes()
+    labels = sorted(glabel_starts())
+    if not labels:
+        return []
+    starts = [addr for addr, _name in labels]
+    known = {int(item["address"], 16) for item in existing}
+    rows: list[dict[str, str]] = []
+    claimed: set[int] = set()
+    for needle, library in STRING_MARKERS:
+        for site in string_sites(exe, needle):
+            for pc in address_forms(exe, site):
+                index = bisect.bisect_right(starts, pc) - 1
+                if index < 0:
+                    continue
+                func, name = labels[index]
+                if func in known or func in claimed:
+                    continue
+                claimed.add(func)
+                shown = needle.decode("ascii").replace("\n", " ")
+                rows.append({
+                    "address": f"0x{func:08x}",
+                    "name": name,
+                    "tag": "LIBRARY",
+                    "library": library,
+                    "confidence": "high",
+                    "evidence": (
+                        f"rule 4: lui at 0x{pc:08x} forms 0x{site:08x}, "
+                        f"the string {shown!r}. PsyQ {library} text."
+                    ),
+                })
+    return rows
 
 
 def glabel_starts() -> list[tuple[int, str]]:

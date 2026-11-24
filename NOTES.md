@@ -1,5 +1,10 @@
 # NOTES
 
+## Session 2026-11-23 (A2 string xrefs)
+
+- [A2] [BLOCKING] Rule 4 in `tools/tag_functions.py` tags a splat function LIBRARY when a `lui` plus `addiu` or `ori` in its span forms a PsyQ diagnostic string. Ten functions were untagged. `0x80081640` forms `CdGetToc2: error` (libcd). `0x8008204c` forms `DiskError: ` (libcd). `0x80085614` forms `VSync: timeout` (libetc). `0x80085938` forms `intr timeout` (libapi). `0x80088b30` forms `GPU timeout` (libgpu). `0x800909fc` forms `card read error` (libcard). `0x80091268` forms `MDEC_in_sync`, `0x800912fc` forms `MDEC_out_sync`, and `0x800913a8` forms `%s timeout:` (other; its callers are the two MDEC sync functions). `0x80092574` forms `SPU:T/O` (libspu). `Access Denied`, `CD timeout`, and `CD_sync` already sat in named library functions. `\movies\intro.str` and `Calibration %d` are not markers.
+- [A2] [COLLATERAL] The tag file now has 433 rows: LIBRARY 405, GAME 25, UNKNOWN 3. `python3 tools/lib_boundary_check.py` printed `lib boundary ok`. `python3 -m unittest tests.test_tag_functions` passed. A2 is not done: untagged functions are not yet defaulted to GAME, and call-graph propagation is not recorded.
+
 ## Session 2026-11-23 (A1 GTE command mask)
 
 - [A1] [BLOCKING] `tools/gte_census.py` counts GTE ops with a raw bit mask. A command is bits 31-26 equal to `0x12` and bit 25 set. The low 25 bits are opcode, `lm`, `cv`, `v`, `mx`, and `sf`. Capstone is not used. The text has 91 command words: libgte 42, GAME 25, other 24. `tests/test_gte_census.py` checks `0x4a180001` with its own mask and requires the body at `0x80066c2c` to show one RTPS. That body loads VXY0 and VZ0, executes RTPS, reads SZ3, and stores SXY2. Callers are `0x800183e4` and `0x8003be98`. `tools/sdk_names.txt` has no `RotTransPers` symbol. `RotTrans` at `0x8008c71c` is MVMVA `0x4a480012`.

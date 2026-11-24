@@ -74,6 +74,7 @@ address,name,tag,library,confidence,evidence
 0x800814ec,StSetRing,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name StSetRing -> libcd
 0x8008151c,CdGetToc,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CdGetToc -> libcd
 0x80081540,CdGetToc2,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CdGetToc2 -> libcd
+0x80081640,func_80081640,LIBRARY,libcd,high,"rule 4: lui at 0x80081724 forms 0x800c47c0, the string 'CdGetToc2: error'. PsyQ libcd text."
 0x8008176c,CdInit,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CdInit -> libcd
 0x800818ec,CdLastPos,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CdLastPos -> libcd
 0x800818f8,CdReset,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CdReset -> libcd
@@ -87,6 +88,7 @@ address,name,tag,library,confidence,evidence
 0x80081cd8,CdControlB,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CdControlB -> libcd
 0x80081e84,CdDataCallback,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CdDataCallback -> libcd
 0x80081ec8,CdIntToPos,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CdIntToPos -> libcd
+0x8008204c,func_8008204C,LIBRARY,libcd,high,"rule 4: lui at 0x80082224 forms 0x800c496c, the string 'DiskError: '. PsyQ libcd text."
 0x800825a8,CD_sync,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CD_sync -> libcd
 0x80082828,CD_ready,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CD_ready -> libcd
 0x80082af0,CD_cw,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CD_cw -> libcd
@@ -122,6 +124,7 @@ address,name,tag,library,confidence,evidence
 0x800849ac,StCdInterrupt,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name StCdInterrupt -> libcd
 0x800852f4,func_800852f4,LIBRARY,libapi,med,"lui 0x1f80 plus a1 plus load at displacement 0x1088 is DMA0 CHCR at 0x1F801088. The function ends where VSync begins. a1 is not a constant, so the checker cannot fold the address."
 0x8008549c,VSync,LIBRARY,libetc,high,rule 1: tools/sdk_names.txt; PsyQ name VSync -> libetc
+0x80085614,func_80085614,LIBRARY,libetc,high,"rule 4: lui at 0x8008565c forms 0x800c4b04, the string 'VSync: timeout'. PsyQ libetc text."
 0x800856ac,ChangeClearPAD,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xC0, t1 to 0x0A, and jr t2. psx-spx C(0Ah) ChangeClearRCnt."
 0x800856bc,ChangeClearRCnt,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xC0, t1 to 0x0A, and jr t2. psx-spx C(0Ah) ChangeClearRCnt."
 0x800856cc,ResetCallback,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name ResetCallback -> libapi
@@ -134,6 +137,7 @@ address,name,tag,library,confidence,evidence
 0x80085820,CheckCallback,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name CheckCallback -> libapi
 0x80085830,GetIntrMask,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name GetIntrMask -> libapi
 0x80085848,SetIntrMask,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name SetIntrMask -> libapi
+0x80085938,func_80085938,LIBRARY,libapi,high,"rule 4: lui at 0x80085aa4 forms 0x800c4b64, the string 'intr timeout'. PsyQ libapi text."
 0x80085d94,_96_remove,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x17, and jr t2. psx-spx B(17h) ReturnFromException."
 0x80085dac,ReturnFromException,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x18, and jr t2. psx-spx B(18h) ResetEntryInt."
 0x80085dbc,ResetEntryInt,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x19, and jr t2. psx-spx B(19h) HookEntryInt."
@@ -168,6 +172,7 @@ address,name,tag,library,confidence,evidence
 0x80087354,SetDrawArea,LIBRARY,libgpu,high,rule 1: tools/sdk_names.txt; PsyQ name SetDrawArea -> libgpu
 0x800873d4,SetDrawOffset,LIBRARY,libgpu,high,rule 1: tools/sdk_names.txt; PsyQ name SetDrawOffset -> libgpu
 0x80087414,SetDrawEnv,LIBRARY,libgpu,high,rule 1: tools/sdk_names.txt; PsyQ name SetDrawEnv -> libgpu
+0x80088b30,func_80088B30,LIBRARY,libgpu,high,"rule 4: lui at 0x80088b8c forms 0x800c4d94, the string 'GPU timeout'. PsyQ libgpu text."
 0x80088d14,LoadImage2,LIBRARY,libgpu,high,rule 1: tools/sdk_names.txt; PsyQ name LoadImage2 -> libgpu
 0x80088e00,StoreImage2,LIBRARY,libgpu,high,rule 1: tools/sdk_names.txt; PsyQ name StoreImage2 -> libgpu
 0x80088eec,MoveImage2,LIBRARY,libgpu,high,rule 1: tools/sdk_names.txt; PsyQ name MoveImage2 -> libgpu
@@ -329,6 +334,7 @@ address,name,tag,library,confidence,evidence
 0x800908d8,_patch_card2,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name _patch_card2 -> libcard
 0x80090948,_copy_memcard_patch,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name _copy_memcard_patch -> libcard
 0x8009097c,_ExitCard,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name _ExitCard -> libcard
+0x800909fc,func_800909FC,LIBRARY,libcard,high,"rule 4: lui at 0x80090ac4 forms 0x800c51c4, the string 'card read error'. PsyQ libcard text."
 0x80090b40,_card_format,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name _card_format -> libcard
 0x80090d4c,bzero,LIBRARY,libc,high,rule 1: tools/sdk_names.txt; PsyQ name bzero -> libc
 0x80090d7c,_card_read,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x5C, and jr t2. psx-spx B(5Ch) _card_status."
@@ -342,6 +348,9 @@ address,name,tag,library,confidence,evidence
 0x80090fd8,DecDCToutSync,LIBRARY,other,high,rule 1: tools/sdk_names.txt; PsyQ name DecDCToutSync -> other
 0x80091014,DecDCTinCallback,LIBRARY,other,high,rule 1: tools/sdk_names.txt; PsyQ name DecDCTinCallback -> other
 0x80091038,DecDCToutCallback,LIBRARY,other,high,rule 1: tools/sdk_names.txt; PsyQ name DecDCToutCallback -> other
+0x80091268,func_80091268,LIBRARY,other,high,"rule 4: lui at 0x800912b8 forms 0x800c5200, the string 'MDEC_in_sync'. PsyQ other text."
+0x800912fc,func_800912FC,LIBRARY,other,high,"rule 4: lui at 0x8009134c forms 0x800c5210, the string 'MDEC_out_sync'. PsyQ other text."
+0x800913a8,func_800913A8,LIBRARY,other,high,"rule 4: lui at 0x800913b0 forms 0x800c5220, the string '%s timeout:'. PsyQ other text."
 0x8009142c,DecDCTvlcSize2,LIBRARY,other,high,rule 1: tools/sdk_names.txt; PsyQ name DecDCTvlcSize2 -> other
 0x8009145c,DecDCTvlc2,LIBRARY,other,high,rule 1: tools/sdk_names.txt; PsyQ name DecDCTvlc2 -> other
 0x800917ac,DecDCTvlcBuild,LIBRARY,other,high,rule 1: tools/sdk_names.txt; PsyQ name DecDCTvlcBuild -> other
@@ -357,6 +366,7 @@ address,name,tag,library,confidence,evidence
 0x80092194,_SpuInit,LIBRARY,libspu,high,rule 1: tools/sdk_names.txt; PsyQ name _SpuInit -> libspu
 0x8009227c,SpuStart,LIBRARY,libspu,high,rule 1: tools/sdk_names.txt; PsyQ name SpuStart -> libspu
 0x800922f4,_spu_init,LIBRARY,libspu,high,rule 1: tools/sdk_names.txt; PsyQ name _spu_init -> libspu
+0x80092574,func_80092574,LIBRARY,libspu,high,"rule 4: lui at 0x80092648 forms 0x800c5334, the string 'SPU:T/O'. PsyQ libspu text."
 0x80092734,_spu_FiDMA,LIBRARY,libspu,high,rule 1: tools/sdk_names.txt; PsyQ name _spu_FiDMA -> libspu
 0x800927f0,_spu_Fr_,LIBRARY,libspu,high,rule 1: tools/sdk_names.txt; PsyQ name _spu_Fr_ -> libspu
 0x80092898,_spu_t,LIBRARY,libspu,high,rule 1: tools/sdk_names.txt; PsyQ name _spu_t -> libspu

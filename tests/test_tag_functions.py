@@ -1,12 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import importlib.util
+import os
+import struct
+import sys
 import unittest
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[1]
+VENV = ROOT / "build" / "venv" / "bin" / "python"
+if "capstone" not in sys.modules:
+    try:
+        import capstone  # noqa: F401
+    except ImportError:
+        if os.environ.get("AM3D_CAPSTONE_TRIED") != "1" and VENV.is_file():
+            os.environ["AM3D_CAPSTONE_TRIED"] = "1"
+            os.execv(str(VENV), [str(VENV), "-m", "unittest", *sys.argv[1:]])
+
 
 def load(name):
-    path = Path(__file__).resolve().parents[1] / "tools" / name
+    path = ROOT / "tools" / name
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -32,6 +45,35 @@ class TagFunctionTest(unittest.TestCase):
         self.assertEqual(TAGS.library_for("StoreImage"), "libgpu")
         self.assertEqual(TAGS.library_for("ChangeClearRCnt"), "libapi")
         self.assertEqual(TAGS.library_for("ChangeClearPAD"), "libetc")
+
+    def test_diskerror_string_tags_libcd(self):
+        exe = (ROOT / "build" / "files" / "SLUS_004.91").read_bytes()
+        # Independent of address_forms. The addiu sits in the jal delay slot.
+        pc = 0x80082224
+        off = 0x800 + (pc - 0x80010000)
+        lui = struct.unpack_from("<I", exe, off)[0]
+        self.assertEqual(lui >> 26, 0x0F)
+        dest = (lui >> 16) & 31
+        hi = lui & 0xFFFF
+        addr = None
+        for step in range(1, 9):
+            word = struct.unpack_from("<I", exe, off + step * 4)[0]
+            if (word >> 26) != 0x09 or ((word >> 21) & 31) != dest:
+                continue
+            lo = word & 0xFFFF
+            if lo & 0x8000:
+                lo -= 0x10000
+            addr = ((hi << 16) + lo) & 0xFFFFFFFF
+            break
+        self.assertIsNotNone(addr)
+        file_off = 0x800 + (addr - 0x80010000)
+        self.assertEqual(exe[file_off:file_off + 11], b"DiskError: ")
+        found = {int(row["address"], 16): row for row in TAGS.rows()}
+        row = found[0x8008204C]
+        self.assertEqual(row["tag"], "LIBRARY")
+        self.assertEqual(row["library"], "libcd")
+        self.assertIn("rule 4", row["evidence"])
+        self.assertNotIn(0x800251F8, found)
 
 
 if __name__ == "__main__":
