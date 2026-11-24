@@ -1,8 +1,12 @@
 # NOTES
 
+## Session 2026-11-24 (Phase C a1 paths)
+
+- [C1] [BLOCKING] `0x00000800` is the byte length at `0x80073f64` and `0x8007400c`. `0x000c2800` is the byte cursor at `0x800e1540` after 389 adds of `0x800`, loaded at `0x80074060`. The DMA handler does not write `a1`. `cd_getsector_bcr` is only the `CD_getsector` OR.
+
 ## Session 2026-11-24 (Phase C file layer)
 
-- [C1] [BLOCKING] The high half of the DMA word is the block count. `0x80083548` is `lui $v0, 1` and `0x80083554` ORs it into `a1`. A third logged size with that half is `0x00013000`. `cd_dma_bcr` computes `words | (1u << 16)`.
+- [C1] [BLOCKING] The high half of the DMA word is the block count. `0x80083548` is `lui $v0, 1` and `0x80083554` ORs it into `a1`. A third logged size with that half is `0x00013000`. `cd_getsector_bcr` computes `words | (1u << 16)`.
 - [C1] [BLOCKING] Directory data uses choice (b). `config/disc_files.tsv` plus the resolver. `0x8007b494` and `0x8007b8fc` are the same LBA-to-Setloc walk, so the oracle does not show a second raw-sector consumer. Recorded in `docs/cd_layer.md`.
 
 ## Session 2026-11-24 (Phase C start)

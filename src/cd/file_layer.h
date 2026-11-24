@@ -53,8 +53,10 @@ typedef struct CdOps {
     void (*command_error)(void *ctx, uint32_t code);
 } CdOps;
 
-/* 0x80083548 / 0x80083554. One DMA block, word count in the low half. */
-uint32_t cd_dma_bcr(uint32_t words);
+/* CD_getsector at 0x80083548 / 0x80083554. One block in the high half,
+   the caller's word count in the low half. Other cb_data a1 values are
+   not this word. */
+uint32_t cd_getsector_bcr(uint32_t words);
 
 /* 0x8005bf80. Sets status bit 0 when CdDiskReady returns 2. */
 void cd_init(CdInitBlock *block, CdOps *ops);

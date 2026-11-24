@@ -81,7 +81,24 @@ are `0x00010200` (512 words, 2048 bytes) and `0x00010003` (3 words,
 contain those three log constants.
 
 The high half is not a flag on every callback. The same log also has
-`a1 00000800` and `a1 000c2800`, whose high halves are 0 and `0xc`.
+`a1 00000800` and `a1 000c2800`.
+
+Those two are not `CD_getsector` words. `startIntrDMA`'s handler at
+`0x8008603c` writes `$a0` and the `jalr` at `0x80086068` has a `nop`
+delay, so `$a1` is whatever the interrupted game code left there.
+
+`0x00000800` is the immediate at `0x80073f64` and again at `0x8007400c`.
+Both are `addiu $a1, $zero, 0x800` in the delay of `jal 0x80073eec`.
+`0x80073eec` adds that length to a pointer and does not write `$a1`.
+2048 is one sector of bytes, not a DMA block count.
+
+`0x000c2800` is not an immediate. `0x80073f70` adds `0x800` to the word
+at `0x800e1540` (`0x800e1508+0x38`). `0x80074060` loads that word into
+`$a1`. `0x000c2800` is 389 steps of that add (`389 * 0x800`). It is the
+byte cursor, sampled because the DMA handler does not replace `$a1`.
+
+The helper that matches the `OR` is `cd_getsector_bcr`. It covers only
+the `CD_getsector` case.
 
 `0x8005bdd0` does not read `a1`. It loads the pointer at `0x800d89c4`
 and `jalr`s it. The delay slot is `nop`, so `a0` and `a1` are passed
@@ -130,7 +147,7 @@ stream. The decompiled layer asks the resolver for a path.
 ## By-design divergences
 
 The decompiled file layer in `src/cd/file_layer.c` does not issue DMA
-and does not pass DICR. `cd_dma_bcr` computes the block-control word.
+and does not pass DICR. `cd_getsector_bcr` computes the block-control word.
 `cd_open_record` walks one directory record and asks the resolver for
 the 8.3 name. A host test checks the open sequence against the first
 game-level calls in `build/oracle-bnd.log` when that log is present.

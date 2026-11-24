@@ -229,11 +229,11 @@ int main(void)
     uint8_t rec[48];
     const char *oracle = "build/oracle-bnd.log";
 
-    if (cd_dma_bcr(0x200) != 0x00010200u)
+    if (cd_getsector_bcr(0x200) != 0x00010200u)
         return fail("bcr 2048");
-    if (cd_dma_bcr(3) != 0x00010003u)
+    if (cd_getsector_bcr(3) != 0x00010003u)
         return fail("bcr 12");
-    if (cd_dma_bcr(0x3000) != 0x00013000u)
+    if (cd_getsector_bcr(0x3000) != 0x00013000u)
         return fail("bcr third");
 
     memset(&log, 0, sizeof log);
@@ -257,7 +257,7 @@ int main(void)
 
     log.n = 0;
     block.data_hook = 0x80074a50u;
-    cd_cb_data(&block, 0x1f8010f4u, cd_dma_bcr(0x200), &ops);
+    cd_cb_data(&block, 0x1f8010f4u, cd_getsector_bcr(0x200), &ops);
     if (expect_line(&log, 0, "guest 80074a50 1f8010f4 00010200"))
         return 1;
     log.n = 0;

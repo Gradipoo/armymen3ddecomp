@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-uint32_t cd_dma_bcr(uint32_t words)
+uint32_t cd_getsector_bcr(uint32_t words)
 {
     return words | (1u << 16);
 }
