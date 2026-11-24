@@ -1,12 +1,16 @@
 # NOTES
 
+## Session 2026-11-24 (Phase C reject path)
+
+- [C1] [BLOCKING] A path-table miss of 0 is ASSUMED. `0x8005c224` rejects `CdRead` 0, and `0x8005c1a0` returns 0. `0x8005c514` then returns 0 after `0x8005c3e0`. `0x8005c7d8` returns 0 and `0x8005c8c0` clears the directory cursor. `0x8005c928` returns 0 and `0x8005d760` frees the buffer and calls `Menu_DATrack`.
+
 ## Session 2026-11-24 (Phase C command 12)
 
 - [C1] [BLOCKING] `cd_dispatch` is `0x80075198`. Command 12 returns 0 for flags `0x13`, matching `build/g3-file-read.log` line 163. It does not spin. `0x80074da8` and `0x80074bd4` stay raw. Status of the dispatcher is clean, not verified.
 
 ## Session 2026-11-24 (Phase C path table)
 
-- [C1] [BLOCKING] `path_table_find` reads `config/disc_files.tsv`. A miss returns 0. The oracle log has no missing-file open. `CdRead` leaves are 1, including line 49, and `0x8005c224` rejects 0. `CD_sync`'s -1 on line 6 is not a file miss.
+- [C1] [BLOCKING] `path_table_find` reads `config/disc_files.tsv`. A miss returns 0. That 0 is ASSUMED. It is not the `CdRead` reject at `0x8005c224`.
 
 ## Session 2026-11-24 (Phase C a1 paths)
 

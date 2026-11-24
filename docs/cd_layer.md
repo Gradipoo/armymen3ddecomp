@@ -186,6 +186,32 @@ spin.
 `0x800741b8` ORs bit 2, then ANDs with `-0x81`, which clears bit 0 and
 bit 7. `0x8007424c` ANDs with `-0x19`, which clears bits 3 and 4.
 
+## What a rejected `CdRead` does
+
+`0x8005c224` is `sltiu $v0, $v0, 1` after `CdRead`. A 0 return branches
+to `0x8005c23c` and skips `CdReadSync`. `xori $v0, $v0, 1` at
+`0x8005c248` makes `0x8005c1a0` return 0. This is a failed sector read,
+not a path-table miss. The path table's 0 is ASSUMED.
+
+Three callers:
+
+`0x8005c5e0` is inside `0x8005c514`. It stores the return in `$s6`.
+Zero goes to `0x8005c768`, which writes the cursor record, calls
+`0x8005c3e0`, and does not take the branch back to `0x8005c558`.
+The epilogue at `0x8005c7d0` returns 0.
+
+`0x8005c7fc` is inside `0x8005c7d8`. Zero skips the 17-byte copy and
+`0x8005c254`, and `0x8005c86c` returns 0. Its caller at `0x8005c8c0`
+then stores 0 at `0x800d89d0`, at `s0+4`, and at `s0+8` (`0x8005c904`)
+and returns. `0x8005c998` returns that 0 unchanged.
+
+`0x8005c944` is inside `0x8005c928`. Zero skips `0x8007f750` and
+returns 0. The caller at `0x8005d6ec` branches to `0x8005d760`, which
+calls `0x800770a4` with the buffer, then `0x80063ed8` with
+`Menu_DATrack` at `0x800c3d30`. If that returns nonzero and the word
+at `sp+0xf8` is nonzero, it calls `0x800463b8`. It then clears
+`sp+0x104` and joins `0x8005d7a4`.
+
 ## By-design divergences
 
 The decompiled file layer in `src/cd/file_layer.c` does not issue DMA

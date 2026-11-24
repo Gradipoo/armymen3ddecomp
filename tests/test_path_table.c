@@ -41,13 +41,12 @@ int main(void)
     /* The table is the uppercase names from the disc. Mixed case misses. */
     if (path_table_find("config/disc_files.tsv", "Data/Alp1.Mis", &lba, &size) != 0)
         return fail("mixed case");
-    /* No row is longer than 8.3 in the file part. A longer name misses.
-       Return 0, which 0x8005c224 rejects. build/oracle-bnd.log line 49
-       leaves CdRead at v0 00000001, and the log has no missing-file open. */
+    /* ASSUMED. The table returns 0 for a path it does not contain.
+       This is not the game's reject at 0x8005c224. */
     if (path_table_find("config/disc_files.tsv", "DATA/VERYLONGNAME.BIN", &lba, &size) != 0)
-        return fail("long missing");
+        return fail("long missing ASSUMED");
     if (path_table_find("config/disc_files.tsv", "DATA/NO_SUCH.BIN", &lba, &size) != 0)
-        return fail("missing");
+        return fail("missing ASSUMED");
     printf("path table ok\n");
     return 0;
 }
