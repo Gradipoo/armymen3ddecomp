@@ -1,5 +1,10 @@
 # NOTES
 
+## Session 2026-11-23 (A1 GTE command mask)
+
+- [A1] [BLOCKING] `tools/gte_census.py` counts GTE ops with a raw bit mask. A command is bits 31-26 equal to `0x12` and bit 25 set. The low 25 bits are opcode, `lm`, `cv`, `v`, `mx`, and `sf`. Capstone is not used. The text has 91 command words: libgte 42, GAME 25, other 24. `tests/test_gte_census.py` checks `0x4a180001` with its own mask and requires the body at `0x80066c2c` to show one RTPS. That body loads VXY0 and VZ0, executes RTPS, reads SZ3, and stores SXY2. Callers are `0x800183e4` and `0x8003be98`. `tools/sdk_names.txt` has no `RotTransPers` symbol. `RotTrans` at `0x8008c71c` is MVMVA `0x4a480012`.
+- [A1] [COLLATERAL] Seven command words in `func_80066DAC` set `mx`, `v`, or `cv` on an opcode other than MVMVA, including opcode `0x18` at `0x8006d87c`. GUESS: they are data in that span. The mask still counts them. Six opcode-`0x12` words with bit 25 clear and `rs` not a move are listed and not counted. `python3 -m unittest tests.test_gte_census` passed. `python3 tools/pr_guard.py` passed.
+
 ## Session 2026-11-23 (D0 oracle parked)
 
 - The recompilation host is a reference oracle. G4 is closed. G5 is parked. `oracle-final` points at `ba5d8a3` on `agent/g4` (the CD-DA report snapshot in `patches/g5-host.cpp`). New work is on `agent/decomp`. The host is not extended.
