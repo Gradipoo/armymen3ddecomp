@@ -41,9 +41,9 @@ address,name,status,tag,library,confidence,notes
 0x800783e4,func_800783E4,,LIBRARY,other,high,rule 3: capstone effective address is the kernel table at physical 0x200-0x3FF (lw of 0x200 through 0x220). LIBRARY only.
 0x800785fc,func_800785FC,,LIBRARY,other,high,rule 3: capstone effective address is the kernel table at physical 0x200-0x3FF (lw of 0x200 and 0x204). LIBRARY only.
 0x8007f9f8,entry_point,,LIBRARY,other,high,"rule 3 corrected: forms 0x1F800000 and 0x1F800400 for the fill at 0x8007faf8, which stores through 0x1F8003FC and does not reach 0x1F801000. It also passes BIOS bytes 0x1FC00129 and 0x1FC0012C to the compare at 0x8007fb1c."
-0x8007fbcc,DeliverEvent,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x08, and jr t2. psx-spx B(08h) OpenEvent."
-0x8007fbdc,OpenEvent,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x0C, and jr t2. psx-spx B(0Ch) EnableEvent."
-0x8007fbec,EnableEvent,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x0C, and jr t2. psx-spx B(0Ch) EnableEvent."
+0x8007fbcc,DeliverEvent,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name DeliverEvent -> libapi
+0x8007fbdc,OpenEvent,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name OpenEvent -> libapi
+0x8007fbec,EnableEvent,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name EnableEvent -> libapi
 0x8007fbfc,EnterCriticalSection,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name EnterCriticalSection -> libapi
 0x8007fc0c,ExitCriticalSection,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name ExitCriticalSection -> libapi
 0x8007fc1c,SwEnterCriticalSection,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name SwEnterCriticalSection -> libapi
@@ -71,7 +71,7 @@ address,name,status,tag,library,confidence,notes
 0x800809fc,_putchar,,LIBRARY,libc,high,rule 1: tools/sdk_names.txt; PsyQ name _putchar -> libc
 0x80080af8,_putchar_flash,,LIBRARY,libc,high,rule 1: tools/sdk_names.txt; PsyQ name _putchar_flash -> libc
 0x80080b34,putchar,,LIBRARY,libc,high,rule 1: tools/sdk_names.txt; PsyQ name putchar -> libc
-0x80080c5c,write,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x35, and jr t2. psx-spx B(35h) write."
+0x80080c5c,write,,LIBRARY,libc,high,rule 1: tools/sdk_names.txt; PsyQ name write -> libc
 0x80080c6c,sprintf,,LIBRARY,libc,high,rule 1: tools/sdk_names.txt; PsyQ name sprintf -> libc
 0x800814ec,StSetRing,,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name StSetRing -> libcd
 0x8008151c,CdGetToc,,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CdGetToc -> libcd
@@ -127,8 +127,8 @@ address,name,status,tag,library,confidence,notes
 0x800852f4,func_800852f4,,LIBRARY,libapi,med,"lui 0x1f80 plus a1 plus load at displacement 0x1088 is DMA0 CHCR at 0x1F801088. The function ends where VSync begins. a1 is not a constant, so the checker cannot fold the address."
 0x8008549c,VSync,,LIBRARY,libetc,high,rule 1: tools/sdk_names.txt; PsyQ name VSync -> libetc
 0x80085614,func_80085614,,LIBRARY,libetc,high,"rule 4: lui at 0x8008565c forms 0x800c4b04, the string 'VSync: timeout'. PsyQ libetc text."
-0x800856ac,ChangeClearPAD,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xC0, t1 to 0x0A, and jr t2. psx-spx C(0Ah) ChangeClearRCnt."
-0x800856bc,ChangeClearRCnt,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xC0, t1 to 0x0A, and jr t2. psx-spx C(0Ah) ChangeClearRCnt."
+0x800856ac,ChangeClearPAD,,LIBRARY,libetc,high,rule 1: tools/sdk_names.txt; PsyQ name ChangeClearPAD -> libetc
+0x800856bc,ChangeClearRCnt,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name ChangeClearRCnt -> libapi
 0x800856cc,ResetCallback,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name ResetCallback -> libapi
 0x800856fc,InterruptCallback,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name InterruptCallback -> libapi
 0x8008572c,DMACallback,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name DMACallback -> libapi
@@ -140,10 +140,10 @@ address,name,status,tag,library,confidence,notes
 0x80085830,GetIntrMask,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name GetIntrMask -> libapi
 0x80085848,SetIntrMask,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name SetIntrMask -> libapi
 0x80085938,func_80085938,,LIBRARY,libapi,high,"rule 4: lui at 0x80085aa4 forms 0x800c4b64, the string 'intr timeout'. PsyQ libapi text."
-0x80085d94,_96_remove,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x17, and jr t2. psx-spx B(17h) ReturnFromException."
-0x80085dac,ReturnFromException,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x18, and jr t2. psx-spx B(18h) ResetEntryInt."
-0x80085dbc,ResetEntryInt,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x19, and jr t2. psx-spx B(19h) HookEntryInt."
-0x80085dcc,HookEntryInt,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x19, and jr t2. psx-spx B(19h) HookEntryInt."
+0x80085d94,_96_remove,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name _96_remove -> libapi
+0x80085dac,ReturnFromException,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name ReturnFromException -> libapi
+0x80085dbc,ResetEntryInt,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name ResetEntryInt -> libapi
+0x80085dcc,HookEntryInt,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name HookEntryInt -> libapi
 0x80085ddc,setjmp,,LIBRARY,libc,high,rule 1: tools/sdk_names.txt; PsyQ name setjmp -> libc
 0x80085e18,longjmp,,LIBRARY,libc,high,rule 1: tools/sdk_names.txt; PsyQ name longjmp -> libc
 0x80085e5c,startIntrVSync,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name startIntrVSync -> libapi
@@ -180,7 +180,7 @@ address,name,status,tag,library,confidence,notes
 0x80088eec,MoveImage2,,LIBRARY,libgpu,high,rule 1: tools/sdk_names.txt; PsyQ name MoveImage2 -> libgpu
 0x80089030,DrawOTag2,,LIBRARY,libgpu,high,rule 1: tools/sdk_names.txt; PsyQ name DrawOTag2 -> libgpu
 0x8008912c,_GPU_ResetCallback,,LIBRARY,libgpu,high,rule 1: tools/sdk_names.txt; PsyQ name _GPU_ResetCallback -> libgpu
-0x8008917c,GPU_cw,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xA0, t1 to 0x49, and jr t2. psx-spx A(49h) GPU_cw."
+0x8008917c,GPU_cw,,LIBRARY,libgpu,high,rule 1: tools/sdk_names.txt; PsyQ name GPU_cw -> libgpu
 0x8008918c,OpenTIM,,LIBRARY,libgpu,high,rule 1: tools/sdk_names.txt; PsyQ name OpenTIM -> libgpu
 0x8008919c,ReadTIM,,LIBRARY,libgpu,high,rule 1: tools/sdk_names.txt; PsyQ name ReadTIM -> libgpu
 0x80089200,OpenTMD,,LIBRARY,libgpu,high,rule 1: tools/sdk_names.txt; PsyQ name OpenTMD -> libgpu
@@ -258,8 +258,8 @@ address,name,status,tag,library,confidence,notes
 0x8008d65c,RotMatrixYXZ_gte,,LIBRARY,libgte,high,rule 1: tools/sdk_names.txt; PsyQ name RotMatrixYXZ_gte -> libgte
 0x8008d85c,ratan2,,LIBRARY,libgte,high,rule 1: tools/sdk_names.txt; PsyQ name ratan2 -> libgte
 0x8008d9dc,_patch_gte,,LIBRARY,libgte,high,rule 1: tools/sdk_names.txt; PsyQ name _patch_gte -> libgte
-0x8008dabc,FlushCache,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xA0, t1 to 0x44, and jr t2. psx-spx A(44h) FlushCache."
-0x8008db1c,_bu_init,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xA0, t1 to 0x70, and jr t2. psx-spx A(70h) _bu_init."
+0x8008dabc,FlushCache,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name FlushCache -> libapi
+0x8008db1c,_bu_init,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name _bu_init -> libcard
 0x8008db2c,MemCardStart,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name MemCardStart -> libcard
 0x8008db9c,MemCardStop,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name MemCardStop -> libcard
 0x8008dbdc,MemCardExist,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name MemCardExist -> libcard
@@ -277,11 +277,11 @@ address,name,status,tag,library,confidence,notes
 0x8008f244,MemCardDeleteFile,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name MemCardDeleteFile -> libcard
 0x8008f3f8,MemCardFormat,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name MemCardFormat -> libcard
 0x8008f4b4,MemCardUnformat,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name MemCardUnformat -> libcard
-0x8008f6cc,open,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x33, and jr t2. psx-spx B(33h) lseek."
-0x8008f6dc,lseek,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x34, and jr t2. psx-spx B(34h) read."
-0x8008f6ec,read,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x36, and jr t2. psx-spx B(36h) close."
-0x8008f6fc,close,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x43, and jr t2. psx-spx B(43h) nextfile."
-0x8008f70c,nextfile,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x45, and jr t2. psx-spx B(45h) erase."
+0x8008f6cc,open,,LIBRARY,libc,high,rule 1: tools/sdk_names.txt; PsyQ name open -> libc
+0x8008f6dc,lseek,,LIBRARY,libc,high,rule 1: tools/sdk_names.txt; PsyQ name lseek -> libc
+0x8008f6ec,read,,LIBRARY,libc,high,rule 1: tools/sdk_names.txt; PsyQ name read -> libc
+0x8008f6fc,close,,LIBRARY,libc,high,rule 1: tools/sdk_names.txt; PsyQ name close -> libc
+0x8008f70c,nextfile,,LIBRARY,libc,high,rule 1: tools/sdk_names.txt; PsyQ name nextfile -> libc
 0x8008f71c,erase,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x45, and jr t2. psx-spx B(45h) erase."
 0x8008f72c,firstfile,,LIBRARY,libc,high,rule 1: tools/sdk_names.txt; PsyQ name firstfile -> libc
 0x8008f9cc,firstfile2,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x42, and jr t2. psx-spx B(42h) firstfile2."
@@ -304,12 +304,12 @@ address,name,status,tag,library,confidence,notes
 0x8009004c,_get_card_event_x,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name _get_card_event_x -> libcard
 0x80090124,_chk_card_event,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name _chk_card_event -> libcard
 0x80090160,_chk_card_event_x,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name _chk_card_event_x -> libcard
-0x8009019c,CloseEvent,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xA0, t1 to 0x0B, and jr t2. psx-spx A(0Bh) atof."
-0x800901ac,TestEvent,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xA0, t1 to 0xAB, and jr t2. psx-spx A(ABh) _card_info."
-0x800901bc,_card_info,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0xAC, and jr t2. psx-spx has no B(ACh) name in config/bios_functions.txt."
-0x800901cc,_card_load,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x4E, and jr t2. psx-spx B(4Eh) _card_write."
-0x800901dc,_card_write,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x50, and jr t2. psx-spx B(50h) _new_card."
-0x800901ec,_new_card,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x50, and jr t2. psx-spx B(50h) _new_card."
+0x8009019c,CloseEvent,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name CloseEvent -> libapi
+0x800901ac,TestEvent,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name TestEvent -> libapi
+0x800901bc,_card_info,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name _card_info -> libcard
+0x800901cc,_card_load,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name _card_load -> libcard
+0x800901dc,_card_write,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name _card_write -> libcard
+0x800901ec,_new_card,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name _new_card -> libcard
 0x800901fc,_card_clear,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name _card_clear -> libcard
 0x8009023c,InitCARD,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name InitCARD -> libcard
 0x800902a8,StartCARD,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name StartCARD -> libcard
@@ -323,8 +323,8 @@ address,name,status,tag,library,confidence,notes
 0x8009061c,StopPAD2,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x14, and jr t2. psx-spx B(14h) StopPAD2."
 0x8009062c,_cdevinput,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xC0, t1 to 0x15, and jr t2. psx-spx C(15h) _cdevinput."
 0x8009063c,SysEnqIntRP_8009063c,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xC0, t1 to 0x02, and jr t2. psx-spx C(02h) SysEnqIntRP."
-0x8009064c,SysEnqIntRP,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xC0, t1 to 0x03, and jr t2. psx-spx C(03h) SysDeqIntRP."
-0x8009065c,SysDeqIntRP,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xC0, t1 to 0x03, and jr t2. psx-spx C(03h) SysDeqIntRP."
+0x8009064c,SysEnqIntRP,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name SysEnqIntRP -> libapi
+0x8009065c,SysDeqIntRP,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name SysDeqIntRP -> libapi
 0x8009066c,EnablePAD,,LIBRARY,libetc,high,rule 1: tools/sdk_names.txt; PsyQ name EnablePAD -> libetc
 0x80090680,DisablePAD,,LIBRARY,libetc,high,rule 1: tools/sdk_names.txt; PsyQ name DisablePAD -> libetc
 0x80090694,_patch_pad,,LIBRARY,libetc,high,rule 1: tools/sdk_names.txt; PsyQ name _patch_pad -> libetc
@@ -339,8 +339,8 @@ address,name,status,tag,library,confidence,notes
 0x800909fc,func_800909FC,,LIBRARY,libcard,high,"rule 4: lui at 0x80090ac4 forms 0x800c51c4, the string 'card read error'. PsyQ libcard text."
 0x80090b40,_card_format,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name _card_format -> libcard
 0x80090d4c,bzero,,LIBRARY,libc,high,rule 1: tools/sdk_names.txt; PsyQ name bzero -> libc
-0x80090d7c,_card_read,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x5C, and jr t2. psx-spx B(5Ch) _card_status."
-0x80090d8c,_card_status,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x5C, and jr t2. psx-spx B(5Ch) _card_status."
+0x80090d7c,_card_read,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name _card_read -> libcard
+0x80090d8c,_card_status,,LIBRARY,libcard,high,rule 1: tools/sdk_names.txt; PsyQ name _card_status -> libcard
 0x80090d9c,DecDCTReset,,LIBRARY,other,high,rule 1: tools/sdk_names.txt; PsyQ name DecDCTReset -> other
 0x80090dd0,DecDCTGetEnv,,LIBRARY,other,high,rule 1: tools/sdk_names.txt; PsyQ name DecDCTGetEnv -> other
 0x80090e5c,DecDCTPutEnv,,LIBRARY,other,high,rule 1: tools/sdk_names.txt; PsyQ name DecDCTPutEnv -> other
@@ -390,7 +390,7 @@ address,name,status,tag,library,confidence,notes
 0x80093aa4,SpuSetReverbVoice,,LIBRARY,libspu,high,rule 1: tools/sdk_names.txt; PsyQ name SpuSetReverbVoice -> libspu
 0x80093ad4,_SpuSetAnyVoice,,LIBRARY,libspu,high,rule 1: tools/sdk_names.txt; PsyQ name _SpuSetAnyVoice -> libspu
 0x80093d94,SpuClearReverbWorkArea,,LIBRARY,libspu,high,rule 1: tools/sdk_names.txt; PsyQ name SpuClearReverbWorkArea -> libspu
-0x80093f34,WaitEvent,,LIBRARY,bios_stub,high,"rule 2: capstone sets t2 to 0xB0, t1 to 0x0A, and jr t2. psx-spx B(0Ah) WaitEvent."
+0x80093f34,WaitEvent,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name WaitEvent -> libapi
 0x80093f44,SpuSetKey,,LIBRARY,libspu,high,rule 1: tools/sdk_names.txt; PsyQ name SpuSetKey -> libspu
 0x80094104,SpuSetKeyOnWithAttr,,LIBRARY,libspu,high,rule 1: tools/sdk_names.txt; PsyQ name SpuSetKeyOnWithAttr -> libspu
 0x80094194,SpuSetTransferStartAddr,,LIBRARY,libspu,high,rule 1: tools/sdk_names.txt; PsyQ name SpuSetTransferStartAddr -> libspu

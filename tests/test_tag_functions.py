@@ -78,6 +78,40 @@ class TagFunctionTest(unittest.TestCase):
         self.assertEqual(kernel["tag"], "LIBRARY")
         self.assertIn("kernel table", kernel["evidence"])
 
+    def test_precedence(self):
+        self.assertEqual(TAGS.winning(["adjacency", "sdk", "string_xref"]), "sdk")
+        self.assertEqual(TAGS.winning(["call_graph", "bios_stub"]), "bios_stub")
+        self.assertEqual(
+            TAGS.winning(["string_xref", "address_class"]),
+            "address_class",
+        )
+        self.assertEqual(list(TAGS.PRECEDENCE[:4]), [
+            "sdk", "bios_stub", "address_class", "string_xref",
+        ])
+
+    def test_sdk_name_keeps_its_library(self):
+        found = {int(row["address"], 16): row for row in TAGS.rows()}
+        write = found[0x80080C5C]
+        self.assertEqual(write["library"], "libc")
+        self.assertTrue(write["evidence"].startswith("rule 1"))
+
+    def test_every_bios_stub_is_library(self):
+        root = Path(__file__).resolve().parents[1]
+        exe = (root / "build" / "files" / "SLUS_004.91").read_bytes()
+        capstone = TAGS._capstone()
+        md = capstone.Cs(
+            capstone.CS_ARCH_MIPS,
+            capstone.CS_MODE_MIPS32 + capstone.CS_MODE_LITTLE_ENDIAN,
+        )
+        found = {int(row["address"], 16): row for row in TAGS.rows()}
+        seen = 0
+        for addr, _name in TAGS.glabel_starts():
+            if TAGS.stub_call(md, exe, addr) is None:
+                continue
+            seen += 1
+            self.assertEqual(found[addr]["tag"], "LIBRARY", hex(addr))
+        self.assertGreaterEqual(seen, 9)
+
 
 if __name__ == "__main__":
     unittest.main()

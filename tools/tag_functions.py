@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Write the high-confidence function tags.
+"""Write function tags.
 
-Rule 1: every name in tools/sdk_names.txt is LIBRARY. The library bucket
-comes from the PsyQ name. Rule 3: the PS-X EXE initial PC executes
-lui of 0x1f80, so it is library startup, not game code. The DMA callback
-fn_8007466c does not touch 0x1f80 or cop2 in the splat span
-0x8007466c through 0x80074b4c, so it is GAME.
+Precedence, highest first:
+  sdk name, BIOS stub, address class, string xref,
+  call-graph propagation, adjacency.
+A lower rule must not replace a higher one.
+
+The BIOS pass used to write the library field and leave the tag alone.
+A GAME row that was also a stub stayed GAME with library bios_stub.
+The pass now sets the tag to LIBRARY, and it does not touch a rule 1 row.
 
     python3 tools/tag_functions.py
 """
@@ -30,6 +33,20 @@ VENV = ROOT / "build" / "venv" / "bin" / "python"
 LOAD = 0x80010000
 TEXT_END = 0x800987C4
 SUFFIX = re.compile(r"_8[0-9a-f]{7}$")
+# Highest precedence first. winning() picks the earliest match.
+PRECEDENCE = (
+    "sdk",
+    "bios_stub",
+    "address_class",
+    "string_xref",
+    "call_graph",
+    "adjacency",
+)
+
+
+def winning(rules: list[str]) -> str:
+    order = {name: index for index, name in enumerate(PRECEDENCE)}
+    return min(rules, key=lambda name: order[name])
 
 LIBRARIES = (
     "libcd",
@@ -478,6 +495,9 @@ def apply_bios_stubs(found: list[dict[str, str]]) -> None:
     bios = load_bios()
     for item in found:
         addr = int(item["address"], 16)
+        # An SDK name outranks the stub pattern at the same address.
+        if item["evidence"].startswith("rule 1"):
+            continue
         call = stub_call(md, exe, addr)
         if call is None:
             continue

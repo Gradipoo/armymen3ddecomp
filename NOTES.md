@@ -1,5 +1,9 @@
 # NOTES
 
+## Session 2026-11-23 (A2 tag precedence)
+
+- [A2] [BLOCKING] Precedence in `tools/tag_functions.py` is SDK name, BIOS stub, address class, string xref, call-graph propagation, adjacency. A lower rule does not replace a higher one. The BIOS pass used to set the library and leave the tag. A GAME row that was also a stub stayed GAME with library `bios_stub`. That is why the nine stubs failed the boundary check during the reverted default. The pass now sets the tag to LIBRARY, and it skips a rule 1 row. SDK names that are also stubs keep their PsyQ library. Nine stubs that are not SDK names stay `bios_stub`, all LIBRARY. `tests.test_tag_functions` passed. The boundary check passed.
+
 ## Session 2026-11-23 (A1 reachable GTE commands)
 
 - [A1] [BLOCKING] The text has 91 GTE command words. 51 sit in functions reached from `entry_point` (`0x8007f9f8`) by direct `jal` or `j`. `jalr` is not followed. `docs/gte_ops.md` now counts only that closure. The 24 untagged command words are instructions: 21 have a cop2 move within three instructions, and `0x80071624` is entered by callers with a stack prologue as the next word. `func_8007F04C` holds the other three (`0x8007f23c`, `0x8007f28c`, `0x8007f3a8`) and is outside the closure. Callers of that function are `0x800341cc`, `0x8004337c`, and `0x800448a8`.
