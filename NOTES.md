@@ -1,5 +1,9 @@
 # NOTES
 
+## Session 2026-11-24 (Rasterizer reference)
+
+- [C1] [DECISION] An external emulator's screenshots and VRAM dumps may be a comparison-only reference. No emulator source, shaders, tables, or constants are copied. The user runs the emulator and supplies the dumps. They stay in `tests/reference_local/` and are not committed. The renderer must be software, 1x, no PGXP, no widescreen, no filtering, no scaling, and no dither override. No dump has been supplied yet, so no emulator version or date is recorded. Rasterizer work waits for the first legal-screen dump. Steps are in `tools/reference_howto.md`.
+
 ## Session 2026-11-24 (Tag audit)
 
 - [C1] [BLOCKING] Of 20 newly tagged GAME samples, 18 return and start with a stack prologue or `jr ra`. `0x80010000` is data (first word `0x800b3b00`) and is UNKNOWN again. `0x80015620` is code with a prologue whose return sits past the sampled window. Of 20 UNKNOWN samples, all 20 decode as code with a return. No LIBRARY tag flipped to GAME. Counts: GAME 1312, LIBRARY 468, UNKNOWN 283. The libcd scan is 21 because GAME now includes the file-layer callers. The platform boundary stays 4 calls.

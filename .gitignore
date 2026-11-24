@@ -3,6 +3,7 @@ Army Men 3D (USA)/
 *.cue
 *.iso
 build/
+tests/reference_local/
 tools/ghidra/project/
 *.c.ghidra
 *.decomp.c
