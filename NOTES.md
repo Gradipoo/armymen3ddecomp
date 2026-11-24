@@ -1,5 +1,10 @@
 # NOTES
 
+## Session 2026-11-23 (D0 oracle parked)
+
+- The recompilation host is a reference oracle. G4 is closed. G5 is parked. `oracle-final` points at `ba5d8a3` on `agent/g4` (the CD-DA report snapshot in `patches/g5-host.cpp`). New work is on `agent/decomp`. The host is not extended.
+- [D0] `tools/extract_disc` checks the SHA-256 of track 1 before it writes files. The expected hash is `50ee4fb811e2bd1e6fe363833d38e777edd0547fb50c1d24837259d454736d7f`, the 78196944-byte MODE2/2352 bin for USA SLUS-00491. `--check` printed that hash. The extract wrote 300 files under `build/files`, including `SLUS_004.91`, `DATA/AM3D.BG`, and `DATA/AM3DPAL.BG`. The bin and the extract stay untracked. `tests/test_extract_disc.py` passed. D1 through D8 are open.
+
 ## Discovered facts
 
 - Python 3.15 is present (`python3 --version` reports 3.15.2). `python` is not on PATH. Call tools with `python3`.
