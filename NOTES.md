@@ -1,5 +1,9 @@
 # NOTES
 
+## Session 2026-11-24 (Phase C stage plan)
+
+- [C1] [BLOCKING] Coverage copy stopped at vblank 2649, legal logged. Flip set is 45 functions at vblank 0 because GPU DMA had already run. Legal set is 336 functions: 150 GAME, 165 LIBRARY, 21 UNKNOWN. `0x8005d374` did not run. `DrawOTag` did not run. `docs/stage_plan.md`.
+
 ## Session 2026-11-24 (Phase C walker)
 
 - [C1] [BLOCKING] `cd_walk_directory` matches `0x8005c514`: return 1 or 0, write the record at the `0x800d89d0` pointer, and advance `0x800d89d4` on a table hit. Walker sector reads are by design. The next replay mismatch is oracle line 377, `CdDiskReady` at `ra 8005c040`.
