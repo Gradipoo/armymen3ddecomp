@@ -1,0 +1,97 @@
+# Game CD layer
+
+This is the game's own file walk. It calls libcd. It is not libcd.
+Addresses are from the executable and from `build/oracle-bnd.log`.
+
+## Calls the game makes
+
+`0x8005bf80` is the init. `s0` is `0x800e0000 - 0x7648`, which is
+`0x800d89b8`. It registers:
+
+| call | address | pointer |
+|---|---|---|
+| `CdSyncCallback` | `0x80081a40` | `0x8005bda4` |
+| `CdDataCallback` | `0x80081e84` | `0x8005bdd0` |
+| `CdReadyCallback` | `0x80081a54` | `0x8005bdfc` |
+
+The oracle log's first three registrations match those pointers
+(`ra 8005bfb8`, `ra 8005bfc4`, `ra 8005bfd0`).
+
+`0x8005bfe0` calls `CdDiskReady` (`0x8008428c`) with `a0` 1.
+`0x8005bfec` compares the return with 2. On a match it sets bit 0 of
+the word at `s0+4` (`0x800d89bc`). The oracle's first leave value is
+`v0 00000002`. Later leaves are `v0 00000005` (1568 of them) or
+`v0 00000002` (3 of them).
+
+`0x8005c21c` calls `CdRead` (`0x80083f0c`). `0x8005c224` continues only
+when that return is not 0 (`sltiu` against 1). `0x8005c230` calls
+`CdReadSync` (`0x800840a8`). `0x8005c238` continues the success path
+only when that return is 0 (`sltu` against 0, then `xori` 1). The
+oracle's eight `CdReadSync` leaves are all `v0 00000000`.
+
+`0x8005c254` reads the cursor from `0x800d89d4` and the end from
+`0x800d89d8`. `0x8005c274` repeats while the cursor plus 12 is below
+the end.
+
+## Flag word
+
+`0x800e1508` is the base used by `0x80074a90` (`addiu $s1, $v0, 0x1508`).
+The word at `s1+0x24` is `0x800e152c`.
+
+`0x80074b0c` does `ori` of `0x10` into that word and stores it when
+`CdControl` (`0x80081a68`) command 6 returns nonzero. Command 6 is
+ReadN. The game reaches that call only when its own `a0` byte is 2
+(`0x80074aac` through `0x80074ab4`). Before the command it shifts the
+word at `0x800e1574` right by 11 and passes it through `CdIntToPos`
+(`0x80081ec8`) into `0x800e1548`.
+
+Other bit stores of `0x800e152c` are listed in the research notes.
+This file does not restate a bit that this pass did not read.
+
+## What `a1` is on `cb_data`
+
+`cb_data` is `0x8005bdd0`. The oracle enters it from `ra 80086070`
+with `a0 1f8010f4` and `a1 00010003`, then `a1 00010200`.
+
+`0x1f8010f4` is DICR. The word is stored at `0x800b7538` in the
+executable. `0x80086040`, in `startIntrDMA`'s handler, loads that word
+into `$a0` and does not replace it before `jalr` at `0x80086068`.
+The return address `0x80086070` is the instruction after that `jalr`.
+
+`a1` is a DMA block-control word. `CD_getsector` (`0x800834dc`) does
+`or $a1, $a1, 0x10000` at `0x80083554` and stores `$a1`. The game
+passes the low half:
+
+| site | value | bytes |
+|---|---:|---:|
+| `0x80074960` | `0x200` | 512 words, 2048 bytes |
+| `0x800749d8` | `3` | 3 words, 12 bytes |
+
+`0x80081e44` calls `CD_getsector` and does not replace `a0` or `a1`.
+`0x00010200` is one block of `0x200` words. `0x00010003` is one block
+of 3 words. libcd builds that word. The game chooses 3 or `0x200`.
+
+`0x8005bdd0` does not read `a1`. It loads the pointer at `0x800d89c4`
+and `jalr`s it. The delay slot is `nop`, so `a0` and `a1` are passed
+through. GUESS: the function stored at `0x800d89c4` is what consumes
+the transfer. This pass does not show that function reading `a1`.
+
+## Callbacks
+
+| pointer | role | set by |
+|---|---|---|
+| `0x8005bda4` | sync callback | `0x8005bfb0` |
+| `0x8005bdd0` | data callback | `0x8005bfbc` |
+| `0x8005bdfc` | ready callback | `0x8005bfc8` |
+| `0x800d89c4` | forwarded data target | load in `0x8005bdd4` |
+
+`0x8005be28` and `0x8005be3c` store the pointer argument and return the
+previous one. `0x8007494c` and `0x800749c4` call `0x8005be3c`.
+
+## libcd commands in the oracle log
+
+The boundary log's `CdControl`, `CdControlB`, and `CdControlF` commands
+are 1, 2, 3, 6, 9, `0x0e`, `0x13`, `0x14`, `0x15`, and `0x1b`. Command
+6 is ReadN. Command 9 is Pause. Command 2 is Setloc. The game function
+`0x80074a90` uses its own byte 2 to mean "issue command 6". There is
+no `CdSearchFile` string in the executable.

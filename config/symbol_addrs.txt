@@ -2,6 +2,13 @@
 
 entry_point = 0x8007F9F8; // type:func
 fn_8007466c = 0x8007466C; // type:func
+func_800749A0 = 0x800749A0; // type:func
+func_80074A90 = 0x80074A90; // type:func
+func_800741B8 = 0x800741B8; // type:func
+func_80074BD4 = 0x80074BD4; // type:func
+func_80074DA8 = 0x80074DA8; // type:func
+func_80075198 = 0x80075198; // type:func
+func_8007538C = 0x8007538C; // type:func
 SsUtVibrateOff = 0x800163D0; // type:func
 __builtin_delete = 0x8001B214; // type:func
 SsUtVibrateOn = 0x8003B558; // type:func

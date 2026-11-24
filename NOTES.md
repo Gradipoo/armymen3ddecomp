@@ -1,5 +1,12 @@
 # NOTES
 
+## Session 2026-11-24 (Phase C start)
+
+- [C1-NO-GO] Option 2 is adopted. The game CD layer stays game code. `0x1f8010f4` is DICR. The spike tag is `hle-spike-final` on `agent/hle-spike`. This branch does not extend the spike.
+- [D3a] [BLOCKING] Splat symbols now start `0x800749a0`, `0x80074a90`, and `0x8007538c`. `0x800741b8`, `0x80074bd4`, `0x80074da8`, and `0x80075198` were already separate. `python3 tools/splat_check.py --split` matched 745472 bytes.
+- [A5] [BLOCKING] The adopted platform boundary has 4 CD-related calls: `resolve_read`, `track_list`, `play_track`, `stop_track`. `docs/cd_layer.md` records the game layer. `a1` on `cb_data` is the DMA block word `CD_getsector` builds at `0x80083554`.
+- [C1] [BLOCKING] `src/mem/guest_mem.h` is a 2 MB RAM plus 1 KB scratchpad. `src/platform/resolver.c` reads `mods/` first.
+
 ## Session 2026-11-24 (Phase A close)
 
 - [A1] [BLOCKING] All 91 command words stay in `docs/gte_ops.md`. 51 are REACHABLE-DIRECT, 3 are REACHABLE-INDIRECT, 30 are UNREACHED, 7 are DATA. The three in `func_8007F04C` are reached because `0x800251f8` forms `0x80022c1c`, which reaches `0x8006f12c`, which jumps to `0x8007f178`. The three direct callers of `0x8007f04c` are unreached. `func_80066DAC` has no call and no pointer. Its GPF at `0x80066de8` is an instruction and is UNREACHED. The other seven words there have non-MVMVA fields or opcode `0x18`, and no cop2 move within 8 words. Two copies of `0x4b4ebe10` share the neighbors `0x00132c2c` and `0x39633718`.

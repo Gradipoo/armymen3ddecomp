@@ -1,5 +1,25 @@
 # Platform API
 
+The adopted boundary is above the game's CD layer. That layer is
+documented in [cd_layer.md](cd_layer.md). It stays game code. The
+platform API under it is four CD-related calls:
+
+| call | CD-RELATED | role |
+|---|---|---|
+| `resolve_read(path)` | yes | loose file, `mods/` first, then the extracted disc dir |
+| `track_list()` | yes | track count and positions as data, from the cue table |
+| `play_track(n)` | yes | start one audio track |
+| `stop_track()` | yes | stop that track |
+
+CD-RELATED for this boundary: 4. Card save and load are a fifth and
+sixth call and are not CD-related. There is no sector clock, no INT
+code, and no DICR or DMA register in this list.
+
+The libcd scan below is what the current image still calls. It is not
+the boundary to implement. That scan is 158 direct `jal`/`j` calls
+from GAME to LIBRARY, plus 2 indirect `libsnd` calls. Of those, 20
+direct and 0 indirect are tagged libcd.
+
 Direct calls are `jal` (opcode 3) and `j` (opcode 2) inside a
 function tagged GAME whose target function is tagged LIBRARY.
 That scan is the 158. Indirect calls are a GAME function that
@@ -8,16 +28,29 @@ it, `jalr`s it, or loads it from a pointer slot. `jalr` with a
 register that is not a constant in that window is not counted.
 
 LIBRARY functions called from GAME: 158 direct, 2 added by the indirect scan.
-CD-RELATED: 20 direct, 0 added by indirect scan.
-CD-RELATED is yes when the function's library tag is libcd.
-The direct count is a lower bound until the indirect scan, which
-is included here.
+CD-RELATED on the old libcd scan: 20 direct, 0 added by indirect scan.
+The adopted boundary above replaces that scan. Its CD-RELATED count is 4.
 
-Among the 937 UNKNOWN functions, none is a direct callee of a
-libcd function, none forms a `DiskError`, `CD timeout`, `Cdl`,
-`CD_sync`, `CD_ready`, `CdGetToc`, or `CdRead` string, and none
-forms a CD register (`0x1F801800` through `0x1F801803`) or DMA3
-(`0x1F8010B0` through `0x1F8010BF`).
+## `a1` on `cb_data`
+
+`cb_data` (`0x8005bdd0`) is entered from `ra 80086070` with
+`a0 1f8010f4` and `a1 00010003`, then `a1 00010200`
+(`build/oracle-bnd.log`).
+
+`a0` is DICR. The executable stores `0x1f8010f4` at `0x800b7538`.
+`0x80086040` loads it into `$a0` and the `jalr` at `0x80086068` does
+not replace it.
+
+`a1` is the DMA block-control word `CD_getsector` stores at
+`0x80083558`. `0x80083548` loads `0x10000` and `0x80083554` ors it
+into `$a1`. The game passes the word count: `0x200` at `0x80074960`
+and `3` at `0x800749d8`, through `0x80081e44`. `0x00010200` is one
+block of 512 words (2048 bytes). `0x00010003` is one block of 3 words
+(12 bytes). libcd builds the word. The game chooses the count.
+
+`0x8005bdd0` does not read `a1`. It forwards `a0` and `a1` to the
+pointer at `0x800d89c4`. GUESS: that pointer consumes the transfer.
+This note does not show it reading `a1`.
 
 The return register is `v0`. A logged argument is copied from
 `build/g5-window.log` or the oracle notes. Otherwise the log has

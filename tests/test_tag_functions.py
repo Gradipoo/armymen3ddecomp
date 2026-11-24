@@ -143,10 +143,8 @@ class PlatformApiTest(unittest.TestCase):
         self.assertEqual(len(cd), 20)
         self.assertIn(0x80083F0C, cd)
         text = (root / "docs" / "platform_api.md").read_text(encoding="utf-8")
-        self.assertIn(
-            f"CD-RELATED: {len(cd)} direct, {len(cd_extra)} added by indirect scan.",
-            text,
-        )
+        self.assertIn("CD-RELATED for this boundary: 4.", text)
+        self.assertIn("20 direct, 0 added by indirect scan.", text)
         self.assertIn("0x8007f9f8", text)
         self.assertIn("0x800251f8", text)
         self.assertIn("jtb=800b7580", text)
