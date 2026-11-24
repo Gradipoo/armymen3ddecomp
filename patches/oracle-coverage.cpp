@@ -159,6 +159,7 @@ std::unordered_set<uint32_t> g_stage1_left;
 std::unordered_map<uint32_t, int> g_stage1_calls;
 std::ofstream g_stage1_out;
 std::unordered_map<uint32_t, int> g_stage1_mem;
+std::unordered_set<uint64_t> g_stage1_branch;
 int g_probe = 0;
 int g_annul_delay = 0;
 bool g_stage1_ready = false;
@@ -235,6 +236,19 @@ static bool delay_annulled() {
     if (!g_annul_delay || g_probe) return false;
     g_annul_delay = 0;
     return true;
+}
+
+static void stage1_branch(uint32_t pc, bool take) {
+    ensure_stage1();
+    uint32_t fn = stage1_of(pc);
+    if (!fn || !g_stage1_set.count(fn) || !g_stage1_entered.count(fn) ||
+        g_stage1_left.count(fn))
+        return;
+    uint64_t key = (static_cast<uint64_t>(fn) << 33) | (pc & 0x1fffffffu) |
+                   (take ? (1ull << 32) : 0);
+    if (!g_stage1_branch.insert(key).second) return;
+    g_stage1_out << std::hex << "branch " << fn << " " << pc << " " << (take ? "taken" : "fall")
+                 << "\n";
 }
 
 static void stage1_mem(uint32_t pc, char kind, int width, uint32_t addr, uint32_t val) {
@@ -2534,6 +2548,7 @@ void Host::end_load(int rt, uint32_t val) {
 }
 
 void Host::arm_b(bool take, uint32_t target, uint32_t fall, bool link, uint32_t link_pc) {
+    stage1_branch(pc, take);
     uint32_t word = ram32(pc);
     uint32_t op = word >> 26;
     uint32_t regimm = (word >> 16) & 31u;

@@ -53,7 +53,10 @@ def load_trace(path: Path):
             fields = {}
             for key, value in zip(rest[0::2], rest[1::2]):
                 fields[key] = int(value, 16)
-            runs[addr] = {"fields": fields, "loads": [], "stores": [], "calls": [], "truncated": False, "v0": None}
+            runs[addr] = {
+                "fields": fields, "loads": [], "stores": [], "calls": [],
+                "sides": set(), "truncated": False, "v0": None,
+            }
             order.append(addr)
         elif kind == "leave":
             addr = int(parts[1], 16)
@@ -72,6 +75,10 @@ def load_trace(path: Path):
                 runs[addr]["loads"].append(item)
             else:
                 runs[addr]["stores"].append(item)
+        elif kind == "branch" and len(parts) >= 4:
+            addr = int(parts[1], 16)
+            if addr in runs:
+                runs[addr]["sides"].add((int(parts[2], 16), parts[3]))
         elif kind == "truncated":
             addr = int(parts[1], 16)
             if addr in runs:
@@ -122,6 +129,46 @@ def final_stores(events):
             continue
         out[addr] = val
     return out
+
+
+def conditional_branches(addr: int) -> list[int]:
+    """Branch PCs in this function. Both sides must be seen to call it verified."""
+    exe = ROOT / "build" / "files" / "SLUS_004.91"
+    ledger = ROOT / "docs" / "functions.csv"
+    if not exe.is_file() or not ledger.is_file():
+        return []
+    starts = sorted(
+        int(line.split(",")[0], 16)
+        for line in ledger.read_text().splitlines()
+        if line.startswith("0x")
+    )
+    if addr not in starts:
+        return []
+    index = starts.index(addr)
+    end = starts[index + 1] if index + 1 < len(starts) else addr
+    data = exe.read_bytes()
+    found = []
+    for pc in range(addr, end, 4):
+        off = 0x800 + (pc - 0x80010000)
+        if off < 0 or off + 4 > len(data):
+            break
+        word = int.from_bytes(data[off:off + 4], "little")
+        op = word >> 26
+        regimm = (word >> 16) & 31
+        if op in (4, 5, 6, 7, 0x14, 0x15, 0x16, 0x17):
+            found.append(pc)
+        elif op == 1 and regimm in (0, 1, 0x10, 0x11, 0x12, 0x13):
+            found.append(pc)
+    return found
+
+
+def uncovered(addr: int, sides: set) -> list[str]:
+    missing = []
+    for pc in conditional_branches(addr):
+        for side in ("taken", "fall"):
+            if (pc, side) not in sides:
+                missing.append(f"{pc:08x} {side}")
+    return missing
 
 
 def check(addr: int, run: dict, produced: dict):
@@ -184,13 +231,16 @@ def main() -> int:
         if msg:
             failed.append((row["order"], addr, "value", msg, ""))
         else:
-            passed.append(addr)
+            passed.append((addr, uncovered(addr, run["sides"])))
     elapsed = time.perf_counter() - started
     for order, addr, field, expected, actual in failed:
         print(f"fail order {order} 0x{addr:08x} {field} expected {expected} actual {actual}")
     print(f"passed {len(passed)} failed {len(failed)} seconds {elapsed:.3f}")
-    for addr in passed:
-        print(f"pass 0x{addr:08x}")
+    for addr, missing in passed:
+        if missing:
+            print(f"pass 0x{addr:08x} label verified-partial uncovered {' ; '.join(missing)}")
+        else:
+            print(f"pass 0x{addr:08x} label verified")
     return 1 if any(item[2] == "value" for item in failed) else 0
 
 

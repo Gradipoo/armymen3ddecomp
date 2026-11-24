@@ -128,9 +128,16 @@ Each row names the LIBRARY calls that function makes.
 
 ## Scene plan
 
-Scene 1 is the legal screen. It tests the upload path only. DuckStation's
-boot timing is not the oracle's vblank 2649, so the comparison is by what
-is on screen, not by frame number. The frame must be static, with no fade.
+Scene 1, the legal screen, is SKIPPED BY DECISION. It does not need a
+DuckStation dump. The upload path is checked against the oracle VRAM hash
+`020cadb23f99acaa6f469f9794c844bc42a80adc93506581931bdb302df336e9` and the
+display rectangle recorded with it. Those hashes are upload-only.
+
+The first DuckStation capture is a later scene that uses textured polygons,
+semi-transparent sprites, and dithered gradients. Pick it from the GP0
+commands once this build reaches a menu or title screen. Until that dump
+exists, the GP0/GP1 parser and the VRAM upload path may be built. The
+rasterizer waits.
 
 Rasterizer scenes come later, from the first menu screens this build
 reaches. They must include textured polygons, semi-transparent sprites,

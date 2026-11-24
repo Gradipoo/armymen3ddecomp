@@ -1399,7 +1399,7 @@ address,name,tag,library,confidence,evidence
 0x80074360,func_80074360,GAME,,med,"rule 5: direct call from 0x80074bd4, reached from 0x800251f8."
 0x800744f0,func_800744F0,GAME,,med,"rule 5: direct call from 0x80075198, reached from 0x800251f8."
 0x8007466c,fn_8007466c,GAME,,high,"symbol file and call-8007466c.md; capstone 0x8007466c-0x80074b4c has no I/O, BIOS, or kernel-table access"
-0x8007490c,func_8007490c,GAME,,med,rule 5: address formed at 0x800749c8 in 0x800749a0.
+0x8007490c,func_8007490c,GAME,,med,rule 5: pointer passed to LIBRARY 0x80081e44. LIBRARY to GAME callback.
 0x800749a0,func_800749A0,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x80074a50,func_80074a50,GAME,,med,rule 5: pointer passed to LIBRARY 0x80081ec8. LIBRARY to GAME callback.
 0x80074a90,func_80074A90,GAME,,med,rule 5: jalr target in the stage-1 trace.
@@ -1686,12 +1686,12 @@ address,name,tag,library,confidence,evidence
 0x80081ba4,CdControlF,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CdControlF -> libcd
 0x80081cd8,CdControlB,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CdControlB -> libcd
 0x80081e24,func_80081E24,GAME,,med,"rule 5: direct call from 0x80075d38, reached from 0x800251f8."
-0x80081e44,func_80081E44,LIBRARY,libcd,med,"rule 5: direct callee of LIBRARY 0x800843c8. Call-graph helper, not a stored callback."
-0x80081e64,func_80081E64,GAME,,med,"rule 5: direct call from 0x8008380c, reached from 0x800251f8."
+0x80081e44,CdGetSector,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CdGetSector -> libcd
+0x80081e64,func_80081E64,LIBRARY,libcd,high,"rule 3: libcd image. Every direct jal caller is inside 0x80081400-0x80085000, so this is not a game file-layer function."
 0x80081e84,CdDataCallback,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CdDataCallback -> libcd
-0x80081ea8,func_80081EA8,LIBRARY,libcd,med,"rule 5: direct callee of LIBRARY 0x80083d6c. Call-graph helper, not a stored callback."
+0x80081ea8,CdDataSync,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CdDataSync -> libcd
 0x80081ec8,CdIntToPos,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CdIntToPos -> libcd
-0x80081fcc,func_80081FCC,LIBRARY,libcd,med,"rule 5: direct callee of LIBRARY 0x800846e8. Call-graph helper, not a stored callback."
+0x80081fcc,CdPosToInt,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CdPosToInt -> libcd
 0x8008204c,func_8008204C,LIBRARY,libcd,high,"rule 4: lui at 0x80082224 forms 0x800c496c, the string 'DiskError: '. PsyQ libcd text."
 0x800825a8,CD_sync,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CD_sync -> libcd
 0x80082828,CD_ready,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CD_ready -> libcd
@@ -1706,10 +1706,10 @@ address,name,tag,library,confidence,evidence
 0x800835a4,func_800835A4,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x800835dc,CD_getsector2,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CD_getsector2 -> libcd
 0x800836c8,CD_set_test_parmnum,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CD_set_test_parmnum -> libcd
-0x800836d4,func_800836d4,GAME,,med,rule 5: pointer passed to LIBRARY 0x800856fc. LIBRARY to GAME callback.
+0x800836d4,func_800836D4,LIBRARY,libcd,high,"rule 3: libcd image. Every direct jal caller is inside 0x80081400-0x80085000, so this is not a game file-layer function."
 0x800837ac,puts,LIBRARY,libc,high,rule 1: tools/sdk_names.txt; PsyQ name puts -> libc
-0x8008380c,func_8008380c,GAME,,med,rule 5: pointer passed to LIBRARY 0x80081a40. LIBRARY to GAME callback.
-0x800839c8,func_800839C8,GAME,,med,rule 5: address formed at 0x800838cc in 0x8008380c.
+0x8008380c,func_8008380C,LIBRARY,libcd,high,"rule 3: libcd image. Every direct jal caller is inside 0x80081400-0x80085000, so this is not a game file-layer function."
+0x800839c8,func_800839C8,LIBRARY,libcd,high,"rule 3: libcd image. Every direct jal caller is inside 0x80081400-0x80085000, so this is not a game file-layer function."
 0x80083b84,func_80083B84,LIBRARY,libcd,med,"rule 5: direct callee of LIBRARY 0x800840a8. Call-graph helper, not a stored callback."
 0x80083d6c,CdReadBreak,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CdReadBreak -> libcd
 0x80083f0c,CdRead,LIBRARY,libcd,high,rule 1: tools/sdk_names.txt; PsyQ name CdRead -> libcd

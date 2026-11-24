@@ -200,6 +200,26 @@ def rows() -> list[dict[str, str]]:
         "confidence": "high",
         "evidence": "rule 3 corrected: forms 0x1F800000 and 0x1F800400 for the fill at 0x8007faf8, which stores through 0x1F8003FC and does not reach 0x1F801000. It also passes BIOS bytes 0x1FC00129 and 0x1FC0012C to the compare at 0x8007fb1c.",
     })
+    # Libcd bodies. Their direct jal callers sit in the libcd image.
+    # A game pointer does not make the body game code, and it is not a
+    # platform API entry.
+    for addr, name in (
+        (0x80081E64, "func_80081E64"),
+        (0x800836D4, "func_800836D4"),
+        (0x8008380C, "func_8008380C"),
+        (0x800839C8, "func_800839C8"),
+    ):
+        found.append({
+            "address": f"0x{addr:08x}",
+            "name": name,
+            "tag": "LIBRARY",
+            "library": "libcd",
+            "confidence": "high",
+            "evidence": (
+                "rule 3: libcd image. Every direct jal caller is inside "
+                "0x80081400-0x80085000, so this is not a game file-layer function."
+            ),
+        })
     found.append({
         "address": "0x8007466c",
         "name": "fn_8007466c",

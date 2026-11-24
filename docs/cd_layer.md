@@ -278,6 +278,22 @@ hit also writes the table lba and size and adds 12 to the cursor. It
 does not copy 0x2000 bytes. `a1` is accepted and does not change the
 result.
 
+## Libcd callers outside this layer
+
+The file layer is `ra` in `0x8005b000`-`0x8005e000`, `0x80074000`-`0x80076000`,
+or `0x8007b000`-`0x8007c000`.
+
+`CdGetSector` (`0x80081e44`) is called from `0x8007490c`, `0x800749a0`, and
+`0x8007b390`. `CdPosToInt` (`0x80081fcc`) is called from `0x8007490c`,
+`0x80075440`, `0x80075554`, `0x80075758`, `0x800759f4`, and `0x8007b95c`.
+Those callers are inside the layer. They are not new platform entries.
+The platform boundary stays the four calls.
+
+`CdControlF`, `CdDataSync`, `CD_getsector2`, `0x8008204c`, and `0x80083b84`
+have no caller in those windows. The GAME tags on `0x80081e64`,
+`0x800836d4`, `0x8008380c`, and `0x800839c8` were libcd bodies reached by
+a pointer. They are LIBRARY. No fifth platform call.
+
 ## Boundary replay
 
 Game-level enters are boundary lines whose `ra` is in `0x8005b000`

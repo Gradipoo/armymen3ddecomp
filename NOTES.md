@@ -14,6 +14,13 @@
 - [C1] [BLOCKING] 55 jal or jalr targets were not symbol starts. 38 are split boundaries (a prologue, or `0x8007f920`, which has 118 direct calls). 15 are computed jalr targets. 2 are shared tails (`0x80073908` is `jr ra`, `0x80085d68` is a branch into a short return). Each has a symbol. `splat_check` hash matches.
 - [C1] [BLOCKING] The replay adapter passed `0x800452ac` and failed `0x80045aa8`. The bytes store 0 at `0x800ae67c` in the `jr` delay slot. The trace recorded the two loop stores and not that one, so the function is clean, not verified. Of 171 stage-1 rows, 1 passed, 156 were entered, 15 are no longer entered because the call now lands on the new symbol. Adapter time 0.263 s. Verified 1 function, 22 instructions of 13406. Clean 17 functions, 956 instructions. Raw 153 functions, 12428 instructions.
 
+## Session 2026-11-24 (Libcd callers and branch coverage)
+
+- [C1] [DECISION] Scene 1 is SKIPPED BY DECISION. Upload checks use the oracle VRAM hash only. The first DuckStation dump is a later scene with textured polygons, semi-transparent sprites, and dithered gradients.
+- [C1] [BLOCKING] `CdGetSector` and `CdPosToInt` are called from inside the file layer. `CdControlF`, `CdDataSync`, `CD_getsector2`, `0x8008204c`, and `0x80083b84` are not. Their GAME callers were libcd bodies and are now LIBRARY. The direct libcd scan is 23. No fifth platform call.
+- [C1] [BLOCKING] A branch is covered only when the trace shows both sides. `0x800452ac` is verified-partial: `beqz` at `0x800452ac` was not taken (`a0` was nonzero). `0x80045aa8` took both sides of its `bgez` and stays verified. Replay 0.273 s.
+- [C1] [BLOCKING] m2c drafted 150 of 155 raw functions into `src/game/raw/`. Five ranges failed: `0x8005b3d4`, `0x80064d6c`, `0x80077878`, `0x8007b3e4`, `0x800638b8`. The first of the next 20, `0x80059a9c`, stops at undeclared `VSync` and `MemCardSync`. It is still raw. Draft pass 32 s.
+
 ## Reference record
 
 Leave this blank until a dump is supplied.

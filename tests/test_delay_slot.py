@@ -6,6 +6,7 @@ branch is taken. jr records the leave after that slot, so a store there
 is part of the function.
 """
 
+import importlib.util
 import subprocess
 import sys
 import tempfile
@@ -58,6 +59,18 @@ def main() -> int:
             print(result.stdout)
             print(result.stderr)
             return 1
+    spec = importlib.util.spec_from_file_location("replay", ROOT / "tools" / "stage1_replay.py")
+    replay = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(replay)
+    empty = replay.uncovered(0x800452AC, set())
+    if not empty:
+        return 1
+    both = set()
+    for item in empty:
+        pc, side = item.split()
+        both.add((int(pc, 16), side))
+    if replay.uncovered(0x800452AC, both):
+        return 1
     print("delay slot ok")
     return 0
 

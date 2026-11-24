@@ -176,11 +176,11 @@ class PlatformApiTest(unittest.TestCase):
         extra = api.indirect_library(exe, sites)
         cd = [addr for addr in sites if table[addr]["library"] == "libcd"]
         cd_extra = [addr for addr in extra if table[addr]["library"] == "libcd"]
-        self.assertEqual(len(cd), 28)
+        self.assertEqual(len(cd), 23)
         self.assertIn(0x80083F0C, cd)
         text = (root / "docs" / "platform_api.md").read_text(encoding="utf-8")
         self.assertIn("CD-RELATED for this boundary: 4.", text)
-        self.assertIn("28 direct, 0 added by indirect scan.", text)
+        self.assertIn("23 direct, 0 added by indirect scan.", text)
         self.assertIn("0x8007f9f8", text)
         self.assertIn("0x800251f8", text)
         self.assertIn("jtb=800b7580", text)
