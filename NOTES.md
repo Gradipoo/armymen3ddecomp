@@ -1,5 +1,11 @@
 # NOTES
 
+## Session 2026-11-24 (Pointer tables and replay)
+
+- [C1] [BLOCKING] Data-image pointer words form 1660 runs. 41 runs are loaded or formed by code. The other 1619 have no referrer. A sample of 40 data-pointer tags: 33 have no referrer and no stage-1 entry. Wilson 95% interval 0.680 to 0.913. All 40 still return as code. Those 33 are UNKNOWN unless a direct call reaches them. A traced jalr stays GAME. Counts now: GAME 831, LIBRARY 464, UNKNOWN 823. The libcd scan is 28 direct because the new symbols pulled call sites into GAME. The platform boundary stays 4.
+- [C1] [BLOCKING] 55 jal or jalr targets were not symbol starts. 38 are split boundaries (a prologue, or `0x8007f920`, which has 118 direct calls). 15 are computed jalr targets. 2 are shared tails (`0x80073908` is `jr ra`, `0x80085d68` is a branch into a short return). Each has a symbol. `splat_check` hash matches.
+- [C1] [BLOCKING] The replay adapter passed `0x800452ac` and failed `0x80045aa8`. The bytes store 0 at `0x800ae67c` in the `jr` delay slot. The trace recorded the two loop stores and not that one, so the function is clean, not verified. Of 171 stage-1 rows, 1 passed, 156 were entered, 15 are no longer entered because the call now lands on the new symbol. Adapter time 0.263 s. Verified 1 function, 22 instructions of 13406. Clean 17 functions, 956 instructions. Raw 153 functions, 12428 instructions.
+
 ## Reference record
 
 Leave this blank until a dump is supplied.

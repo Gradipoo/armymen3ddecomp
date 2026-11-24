@@ -158,7 +158,14 @@ std::unordered_set<uint32_t> g_stage1_entered;
 std::unordered_set<uint32_t> g_stage1_left;
 std::unordered_map<uint32_t, int> g_stage1_calls;
 std::ofstream g_stage1_out;
+std::unordered_map<uint32_t, int> g_stage1_mem;
+int g_probe = 0;
 bool g_stage1_ready = false;
+
+struct Stage1Probe {
+    Stage1Probe() { g_probe++; }
+    ~Stage1Probe() { g_probe--; }
+};
 
 static void ensure_stage1() {
     if (g_stage1_ready) return;
@@ -205,7 +212,7 @@ static void stage1_enter(uint32_t target, const uint32_t* regs, uint32_t vblank)
 static void stage1_call(uint32_t site, uint32_t target, uint32_t vblank) {
     ensure_stage1();
     uint32_t fn = stage1_of(site);
-    if (!fn || g_stage1_left.count(fn)) return;
+    if (!fn || !g_stage1_entered.count(fn) || g_stage1_left.count(fn)) return;
     int& n = g_stage1_calls[fn];
     if (n >= 32) return;
     n++;
@@ -221,6 +228,26 @@ static void stage1_leave(uint32_t site, uint32_t v0, uint32_t vblank) {
     g_stage1_out << std::hex << "leave " << fn << " v0 " << v0 << std::dec << " vblank " << vblank
                  << "\n";
     g_stage1_out.flush();
+}
+
+static void stage1_mem(uint32_t pc, char kind, int width, uint32_t addr, uint32_t val) {
+    if (g_probe) return;
+    ensure_stage1();
+    uint32_t fn = stage1_of(pc);
+    if (!fn || !g_stage1_set.count(fn) || !g_stage1_entered.count(fn) ||
+        g_stage1_left.count(fn))
+        return;
+    int& n = g_stage1_mem[fn];
+    if (n >= 256) {
+        if (n == 256) {
+            g_stage1_out << std::hex << "truncated " << fn << "\n";
+            n++;
+        }
+        return;
+    }
+    n++;
+    g_stage1_out << kind << std::dec << width << " " << std::hex << fn << " " << addr << " " << val
+                 << "\n";
 }
 
 static void dump_vram(const char* path) {
@@ -1736,6 +1763,7 @@ void feed_sector(Host& h);
 void cdda_service();
 
 bool Host::tick(uint32_t at) {
+    Stage1Probe probe;
     pc = at;
     r[0] = 0;
     if (stopped || unwind) return true;
@@ -2674,7 +2702,9 @@ void Host::div_u(uint32_t a, uint32_t b) {
 uint32_t Host::read8(uint32_t addr) {
     uint8_t* p = byte_ptr(addr);
     if (!p) return hw_read(phys_of(addr)) & 0xffu;
-    return *p;
+    uint32_t val = *p;
+    stage1_mem(pc, 'L', 8, addr, val);
+    return val;
 }
 
 uint32_t Host::read8s(uint32_t addr) {
@@ -2686,6 +2716,7 @@ uint32_t Host::read16(uint32_t addr) {
     if (!p) return hw_read(phys_of(addr)) & 0xffffu;
     uint16_t v = 0;
     std::memcpy(&v, p, 2);
+    stage1_mem(pc, 'L', 16, addr, v);
     return v;
 }
 
@@ -2700,6 +2731,7 @@ uint32_t Host::read32(uint32_t addr) {
     if (!p) return 0;
     uint32_t v = 0;
     std::memcpy(&v, p, 4);
+    stage1_mem(pc, 'L', 32, addr, v);
     return v;
 }
 
@@ -2715,6 +2747,7 @@ void Host::write8(uint32_t addr, uint32_t val) {
     uint8_t* p = byte_ptr(addr);
     if (!p) return;
     *p = static_cast<uint8_t>(val);
+    stage1_mem(pc, 'S', 8, addr, val & 0xffu);
     note_padbyte(*this, addr, 1, val);
     watch_ra(*this, addr, 1, "b");
 }
@@ -2738,6 +2771,7 @@ void Host::write16(uint32_t addr, uint32_t val) {
     if (!p) return;
     uint16_t v = static_cast<uint16_t>(val);
     std::memcpy(p, &v, 2);
+    stage1_mem(pc, 'S', 16, addr, val & 0xffffu);
     watch_ra(*this, addr, 2, "h");
 }
 
@@ -2873,6 +2907,7 @@ void Host::write32(uint32_t addr, uint32_t val) {
     uint8_t* p = byte_ptr(addr & ~3u);
     if (!p) return;
     std::memcpy(p, &val, 4);
+    stage1_mem(pc, 'S', 32, addr & ~3u, val);
     note_padbyte(*this, addr & ~3u, 4, val);
     watch_ra(*this, addr & ~3u, 4, "w");
     if ((addr & ~3u) == 0x800e1780u) {
