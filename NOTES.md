@@ -1,5 +1,9 @@
 # NOTES
 
+## Session 2026-11-24 (Phase C window)
+
+- [C1] [BLOCKING] `cd_queue_window` is `0x80074bd4`. Bit 3 set clears bits 2 and 3, so flags `0x1f` become `0x13`. A nonzero sixth argument ORs `0xc` and sets `CD_FLAG_PAST_WINDOW`. `cd_read_span` is `0x80074da8`. The byte copy stays `0x80074024`.
+
 ## Session 2026-11-24 (Phase C command 12 spin)
 
 - [C1] [BLOCKING] The oracle log does not print the wait register. The poll at `0x80062a80` passes 0, so one check matches those entries. `0x800627ac` and `0x80062dcc` pass 1. That register is not stored. `0x800753b4` repeats the flag test until mask 6 is 6 and bit 6 is clear.

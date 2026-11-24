@@ -218,3 +218,90 @@ uint32_t cd_dispatch(CdFileState *state, uint32_t cmd, const uint32_t *args,
     }
     return saved_s0;
 }
+
+uint32_t cd_queue_window(CdFileState *state, uint32_t pos, uint32_t dest,
+                         uint32_t length, uint32_t end, guest_addr_t notify,
+                         uint32_t sixth, CdOps *ops)
+{
+    int bit6 = (state->flags >> 6) & 1;
+    uint32_t aligned = pos & ~0x7ffu;
+    uint32_t off = pos & 0x7ffu;
+    uint32_t room;
+    uint32_t result = 1;
+
+    if ((state->flags & 6u) != 6u && ops && ops->start_read)
+        ops->start_read(ops->ctx);
+    if (aligned != state->cursor_end && bit6 == 0 && ops && ops->reset_window)
+        ops->reset_window(ops->ctx);
+    room = 0x800u - off;
+    state->at58 = room;
+    if ((int32_t)length < (int32_t)room)
+        state->at58 = length;
+    state->slot4c = dest;
+    state->at50 = end;
+    state->at54 = off;
+    state->notify = notify;
+    state->lba_bytes = aligned;
+    state->result60 = end - length;
+    if (state->flags & CD_FLAG_PAST_WINDOW) {
+        state->flags &= ~0x0cu;
+        if (bit6)
+            state->flags |= 0x44u;
+        return 1;
+    }
+    if (!((state->flags & 6u) == 6u && (state->flags & 0x48u) == 0) &&
+        ops && ops->start_read)
+        ops->start_read(ops->ctx);
+    state->flags &= ~0x2cu;
+    if (bit6)
+        state->flags |= 0x44u;
+    else if (sixth)
+        state->flags |= 0x0cu;
+    if (ops && ops->issue_setloc)
+        result = (uint32_t)ops->issue_setloc(ops->ctx);
+    return result;
+}
+
+uint32_t cd_read_span(CdFileState *state, uint32_t pos, uint32_t dest,
+                      uint32_t length, guest_addr_t done, CdOps *ops)
+{
+    uint32_t end = pos + length;
+    uint32_t left = length;
+    uint32_t result = 1;
+
+    if ((state->flags & CD_FLAG_UNKNOWN_BIT_0) == 0) {
+        if (done && ops && ops->on_guest)
+            ops->on_guest(ops->ctx, done, state->at20, 0);
+        return 0;
+    }
+    if (!(pos < state->cursor) && pos < state->cursor_end && length != 0 &&
+        ops && ops->copy_window)
+        ops->copy_window(ops->ctx, &pos, &dest, &left);
+    state->flags &= ~0x101u;
+    if (left != 0)
+        result = cd_queue_window(state, pos, dest, left, end, done, 0, ops);
+    if (left == 0) {
+        state->at68 = end;
+        if (length != 0)
+            state->head[0] += 1u;
+        state->flags |= CD_FLAG_DATA_DONE;
+        if (done && ops && ops->on_guest) {
+            state->result60 = length;
+            state->saved60 = length;
+            ops->on_guest(ops->ctx, done, state->at20, 1);
+        }
+        if ((state->flags & 6u) == 6u && (state->flags & 0x48u) == 0 &&
+            (state->flags & CD_FLAG_PAST_WINDOW) == 0) {
+            uint32_t window = state->cursor;
+            if (!(end < window) && end >= window + 0x800u &&
+                state->cursor != state->cursor_end)
+                cd_queue_window(state, state->cursor_end, 0, 0x800u, 0x800u, 0, 1, ops);
+        }
+        return result;
+    }
+    if (left != length)
+        state->head[2] += 1u;
+    else
+        state->head[1] += 1u;
+    return result;
+}

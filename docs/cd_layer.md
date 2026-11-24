@@ -224,6 +224,24 @@ calls `0x800770a4` with the buffer, then `0x80063ed8` with
 at `sp+0xf8` is nonzero, it calls `0x800463b8`. It then clears
 `sp+0x104` and joins `0x8005d7a4`.
 
+## Window at `0x80074bd4` and `0x80074da8`
+
+`0x80074bd4` aligns the file position down to 2048 bytes and keeps the
+offset in the low 11 bits. The window cursor is `0x800e1540` (`+0x38`)
+and the window end is `0x800e1544` (`+0x3c`). A length that fits in the
+remaining bytes of that sector replaces the `0x800` room at `+0x58`.
+
+Bit 3 (`CD_FLAG_PAST_WINDOW`) set takes the store at `0x80074cd0`:
+`and` with `-0xd` clears bits 2 and 3. Flags `0x1f` become `0x13`.
+Bit 6 set on that path also ORs `0x44`. Bit 3 clear takes `0x80074d38`,
+which clears bits 2, 3, and 5 (`-0x2d`). If the sixth argument is
+nonzero and bit 6 is clear, `0x80074d60` ORs `0xc`, which sets bit 2
+and bit 3. `0x80074da8` queues that next window when the span end is
+outside `[cursor, cursor+0x800)`.
+
+The byte copy itself is `0x80074024`. `cd_read_span` calls it through
+`copy_window`. Bits 5 and 6 stay `UNKNOWN_BIT_n`.
+
 ## By-design divergences
 
 The decompiled file layer in `src/cd/file_layer.c` does not issue DMA

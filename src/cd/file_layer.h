@@ -112,6 +112,10 @@ typedef struct CdOps {
     /* Runs guest flag writers between command 12 spins. Returns 0 when
        the host has no more callbacks. Does not write the wait register. */
     int (*pump)(void *ctx);
+    void (*reset_window)(void *ctx);
+    void (*start_read)(void *ctx);
+    int (*issue_setloc)(void *ctx);
+    void (*copy_window)(void *ctx, uint32_t *pos, uint32_t *dest, uint32_t *length);
 } CdOps;
 
 /* CD_getsector at 0x80083548 / 0x80083554. One block in the high half,
@@ -161,5 +165,16 @@ void cd_note_bytes(CdFileState *state, uint32_t cmd, CdOps *ops);
    matches. pump runs between repeats. */
 uint32_t cd_dispatch(CdFileState *state, uint32_t cmd, const uint32_t *args,
                      uint32_t saved_s0, CdOps *ops);
+
+/* 0x80074bd4. Aligns the position to the 2048-byte window, stores the
+   double-buffer fields, and updates CD_FLAG_PAST_WINDOW. */
+uint32_t cd_queue_window(CdFileState *state, uint32_t pos, uint32_t dest,
+                         uint32_t length, uint32_t end, guest_addr_t notify,
+                         uint32_t sixth, CdOps *ops);
+
+/* 0x80074da8. Copies a span that falls inside the window and queues the
+   next window when the end is outside it. */
+uint32_t cd_read_span(CdFileState *state, uint32_t pos, uint32_t dest,
+                      uint32_t length, guest_addr_t done, CdOps *ops);
 
 #endif

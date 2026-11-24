@@ -362,6 +362,16 @@ int main(void)
         ops.ctx = saved;
         ops.pump = 0;
     }
+    state.flags = 0x1f;
+    if (cd_queue_window(&state, 0x100, 0, 0x10, 0x20, 0, 0, 0) != 1)
+        return fail("window ret");
+    if (state.flags != 0x13)
+        return fail("past window clear");
+    state.flags = 0x07;
+    cd_queue_window(&state, 0, 0, 0x100, 0x100, 0, 1, 0);
+    if ((state.flags & CD_FLAG_PAST_WINDOW) == 0)
+        return fail("past window set");
+    state.flags = 0;
     cd_note_bytes(&state, 2, &ops);
     if ((state.flags & CD_FLAG_DATA_DONE) == 0)
         return fail("bit2");
