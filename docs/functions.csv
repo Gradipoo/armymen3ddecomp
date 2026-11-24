@@ -770,7 +770,7 @@ address,name,status,tag,library,confidence,notes
 0x80045960,func_80045960,,GAME,,med,"rule 5: direct call from 0x80023c18, reached from 0x800251f8."
 0x80045a24,func_80045A24,,GAME,,med,"rule 5: direct call from 0x80045a4c, reached from 0x800251f8."
 0x80045a4c,func_80045A4C,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
-0x80045aa8,func_80045AA8,clean,GAME,,med,rule 5: jalr target in the stage-1 trace.
+0x80045aa8,func_80045AA8,verified,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x80045ad4,func_80045AD4,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
 0x80045b54,func_80045B54,,GAME,,med,"rule 5: direct call from 0x80045e54, reached from 0x800251f8."
 0x80045ce8,func_80045CE8,,GAME,,med,"rule 5: direct call from 0x80045e54, reached from 0x800251f8."
@@ -1378,8 +1378,8 @@ address,name,status,tag,library,confidence,notes
 0x80071f94,func_80071F94,,GAME,,med,"rule 5: direct call from 0x80026b4c, reached from 0x800251f8."
 0x80071fe4,func_80071FE4,,GAME,,med,"rule 5: direct call from 0x8001b870, reached from 0x800251f8."
 0x80072000,func_80072000,,GAME,,med,"rule 5: direct call from 0x8004f2d4, reached from 0x800251f8."
-0x80073908,func_80073908,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
-0x80073910,func_80073910,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x80073908,func_80073908,,GAME,,med,rule 5: jalr target in the stage-1 trace.
+0x80073910,func_80073910,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007393c,func_8007393C,,GAME,,med,"rule 5: direct call from 0x80022c1c, reached from 0x800251f8."
 0x80073bb8,func_80073BB8,,GAME,,med,"rule 5: direct call from 0x8007d714, reached from 0x800251f8."
 0x80073c2c,func_80073C2C,,GAME,,med,"rule 5: direct call from 0x80022810, reached from 0x800251f8."
@@ -1392,11 +1392,11 @@ address,name,status,tag,library,confidence,notes
 0x80073f10,func_80073F10,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x80073fb0,func_80073FB0,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x80074024,func_80074024,,GAME,,med,"rule 5: direct call from 0x80074da8, reached from 0x800251f8."
-0x80074144,func_80074144,,GAME,,med,"rule 5: direct call from 0x80074360, reached from 0x800251f8."
+0x80074144,func_80074144,,GAME,,med,"rule 5: direct call from 0x800744f0, reached from 0x800251f8."
 0x800741b8,func_800741B8,clean,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007424c,func_8007424C,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x800742c8,func_800742c8,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
-0x80074360,func_80074360,,GAME,,med,"rule 5: direct call from 0x8007538c, reached from 0x800251f8."
+0x80074360,func_80074360,,GAME,,med,"rule 5: direct call from 0x80074bd4, reached from 0x800251f8."
 0x800744f0,func_800744F0,,GAME,,med,"rule 5: direct call from 0x80075198, reached from 0x800251f8."
 0x8007466c,fn_8007466c,,GAME,,high,"symbol file and call-8007466c.md; capstone 0x8007466c-0x80074b4c has no I/O, BIOS, or kernel-table access"
 0x8007490c,func_8007490c,,GAME,,med,rule 5: address formed at 0x800749c8 in 0x800749a0.
@@ -1407,8 +1407,8 @@ address,name,status,tag,library,confidence,notes
 0x80074bd4,func_80074BD4,clean,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x80074da8,func_80074DA8,clean,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x80075198,func_80075198,clean,GAME,,med,rule 5: jalr target in the stage-1 trace.
-0x8007538c,func_8007538C,clean,GAME,,med,rule 5: jalr target in the stage-1 trace.
-0x80075440,func_80075440,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x8007538c,func_8007538C,clean,GAME,,med,"rule 5: direct call from 0x80075198, reached from 0x800251f8."
+0x80075440,func_80075440,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x80075554,func_80075554,,GAME,,med,"rule 5: direct call from 0x8005d374, reached from 0x800251f8."
 0x8007562c,func_8007562C,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007569c,func_8007569C,,GAME,,med,"rule 5: direct call from 0x80075e10, reached from 0x800251f8."
@@ -1452,20 +1452,20 @@ address,name,status,tag,library,confidence,notes
 0x80076e98,func_80076E98,,GAME,,med,"rule 5: direct call from 0x8007705c, reached from 0x800251f8."
 0x8007705c,func_8007705C,,GAME,,med,"rule 5: direct call from 0x80077194, reached from 0x800251f8."
 0x800770a4,func_800770A4,,LIBRARY,other,med,"rule 5: direct callee of LIBRARY 0x8001b214. Call-graph helper, not a stored callback."
-0x80077194,func_80077194,,GAME,,med,rule 5: jalr target in the stage-1 trace.
-0x80077320,func_80077320,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x80077194,func_80077194,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
+0x80077320,func_80077320,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x80077384,func_80077384,,GAME,,med,"rule 5: direct call from 0x80077410, reached from 0x800251f8."
 0x80077410,func_80077410,,GAME,,med,"rule 5: direct call from 0x80077878, reached from 0x800251f8."
 0x800774b4,func_800774B4,,GAME,,med,"rule 5: direct call from 0x80077878, reached from 0x800251f8."
 0x80077508,func_80077508,,GAME,,med,"rule 5: direct call from 0x80077878, reached from 0x800251f8."
 0x80077540,func_80077540,,GAME,,med,"rule 5: direct call from 0x80077878, reached from 0x800251f8."
 0x800775b4,func_800775B4,,GAME,,med,"rule 5: direct call from 0x80077878, reached from 0x800251f8."
-0x80077680,func_80077680,,GAME,,med,rule 5: jalr target in the stage-1 trace.
+0x80077680,func_80077680,,GAME,,med,"rule 5: direct call from 0x80077878, reached from 0x800251f8."
 0x80077878,func_80077878,,GAME,,med,rule 5: pointer word at 0x800c5448 in the data image.
 0x80077db4,func_80077DB4,,GAME,,med,"rule 5: direct call from 0x80077680, reached from 0x800251f8."
 0x80077e90,func_80077E90,,GAME,,med,"rule 5: direct call from 0x80077878, reached from 0x800251f8."
-0x80077f68,func_80077F68,,GAME,,med,rule 5: jalr target in the stage-1 trace.
-0x80077fb0,func_80077fb0,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x80077f68,func_80077F68,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
+0x80077fb0,func_80077fb0,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x80077fdc,func_80077FDC,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x80077fe8,func_80077FE8,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x80078020,func_80078020,,GAME,,med,rule 5: jalr target in the stage-1 trace.
@@ -1488,7 +1488,7 @@ address,name,status,tag,library,confidence,notes
 0x80078ddc,func_80078DDC,,GAME,,med,"rule 5: direct call from 0x80079510, reached from 0x800251f8."
 0x80078e5c,func_80078E5C,,GAME,,med,"rule 5: direct call from 0x80079b24, reached from 0x800251f8."
 0x80078e9c,func_80078E9C,,GAME,,med,"rule 5: direct call from 0x80079e1c, reached from 0x800251f8."
-0x80079124,func_80079124,,GAME,,med,"rule 5: direct call from 0x8007a3fc, reached from 0x800251f8."
+0x80079124,func_80079124,,GAME,,med,"rule 5: direct call from 0x80079510, reached from 0x800251f8."
 0x80079270,func_80079270,,GAME,,med,"rule 5: direct call from 0x80079510, reached from 0x800251f8."
 0x800792dc,func_800792DC,,GAME,,med,"rule 5: direct call from 0x80079510, reached from 0x800251f8."
 0x800793d4,func_800793D4,,GAME,,med,"rule 5: direct call from 0x80079e1c, reached from 0x800251f8."
@@ -1505,8 +1505,8 @@ address,name,status,tag,library,confidence,notes
 0x8007a250,func_8007A250,,GAME,,med,"rule 5: direct call from 0x8007a384, reached from 0x800251f8."
 0x8007a2b0,func_8007A2B0,,GAME,,med,"rule 5: direct call from 0x8007a384, reached from 0x800251f8."
 0x8007a384,func_8007A384,,GAME,,med,"rule 5: direct call from 0x80010e00, reached from 0x800251f8."
-0x8007a3fc,func_8007A3FC,,GAME,,med,rule 5: jalr target in the stage-1 trace.
-0x8007a420,func_8007a420,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x8007a3fc,func_8007A3FC,,GAME,,med,"rule 5: direct call from 0x8004b334, reached from 0x800251f8."
+0x8007a420,func_8007a420,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007a4e4,func_8007A4E4,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007a540,func_8007A540,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007a628,func_8007A628,,GAME,,med,rule 5: jalr target in the stage-1 trace.
@@ -1525,8 +1525,8 @@ address,name,status,tag,library,confidence,notes
 0x8007b118,func_8007B118,,GAME,,med,"rule 5: direct call from 0x8005d374, reached from 0x800251f8."
 0x8007b128,func_8007B128,,GAME,,med,"rule 5: direct call from 0x8005d374, reached from 0x800251f8."
 0x8007b150,func_8007B150,,GAME,,med,"rule 5: direct call from 0x8001be8c, reached from 0x800251f8."
-0x8007b170,func_8007B170,,GAME,,med,rule 5: jalr target in the stage-1 trace.
-0x8007b2d8,func_8007b2d8,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x8007b170,func_8007B170,,GAME,,med,"rule 5: direct call from 0x80018c28, reached from 0x800251f8."
+0x8007b2d8,func_8007b2d8,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007b334,func_8007B334,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007b390,func_8007b390,,GAME,,med,rule 5: address formed at 0x8007b504 in 0x8007b3e4.
 0x8007b3e4,func_8007B3E4,,GAME,,med,rule 5: jalr target in the stage-1 trace.
@@ -1554,16 +1554,16 @@ address,name,status,tag,library,confidence,notes
 0x8007c2c4,func_8007C2C4,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007c304,func_8007c304,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x8007c334,func_8007C334,,GAME,,med,rule 5: jalr target in the stage-1 trace.
-0x8007c35c,func_8007C35C,,GAME,,med,rule 5: jalr target in the stage-1 trace.
-0x8007c384,func_8007c384,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x8007c35c,func_8007C35C,,GAME,,med,"rule 5: direct call from 0x8005d374, reached from 0x800251f8."
+0x8007c384,func_8007c384,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007c404,func_8007C404,,GAME,,med,"rule 5: direct call from 0x80045590, reached from 0x800251f8."
 0x8007c440,func_8007C440,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007c4d4,func_8007c4d4,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
-0x8007c4ec,func_8007C4EC,,GAME,,med,"rule 5: direct call from 0x8007ca88, reached from 0x800251f8."
+0x8007c4ec,func_8007C4EC,,GAME,,med,"rule 5: direct call from 0x800627d4, reached from 0x800251f8."
 0x8007ca78,func_8007CA78,,GAME,,med,"rule 5: direct call from 0x8005d374, reached from 0x800251f8."
-0x8007ca88,func_8007CA88,,GAME,,med,rule 5: jalr target in the stage-1 trace.
-0x8007cb9c,func_8007cb9c,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
-0x8007cbbc,func_8007CBBC,,GAME,,med,rule 5: jalr target in the stage-1 trace.
+0x8007ca88,func_8007CA88,,GAME,,med,"rule 5: direct call from 0x80023c18, reached from 0x800251f8."
+0x8007cb9c,func_8007cb9c,,GAME,,med,rule 5: jalr target in the stage-1 trace.
+0x8007cbbc,func_8007CBBC,,GAME,,med,"rule 5: direct call from 0x8007cc18, reached from 0x800251f8."
 0x8007cc18,func_8007cc18,,GAME,,med,rule 5: pointer passed to LIBRARY 0x8007fbfc. LIBRARY to GAME callback.
 0x8007cd64,func_8007CD64,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007ced0,func_8007CED0,,GAME,,med,rule 5: jalr target in the stage-1 trace.
@@ -1579,11 +1579,11 @@ address,name,status,tag,library,confidence,notes
 0x8007d568,func_8007D568,,GAME,,med,"rule 5: direct call from 0x80023c18, reached from 0x800251f8."
 0x8007d5a0,func_8007D5A0,,GAME,,med,"rule 5: direct call from 0x80023c18, reached from 0x800251f8."
 0x8007d658,func_8007D658,,GAME,,med,"rule 5: direct call from 0x80023c18, reached from 0x800251f8."
-0x8007d714,func_8007D714,,GAME,,med,rule 5: jalr target in the stage-1 trace.
-0x8007d774,func_8007d774,,GAME,,med,rule 5: address formed at 0x8007d848 in 0x8007d7fc.
+0x8007d714,func_8007D714,,GAME,,med,"rule 5: direct call from 0x80023c18, reached from 0x800251f8."
+0x8007d774,func_8007d774,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007d7fc,func_8007D7FC,,GAME,,med,"rule 5: direct call from 0x80078768, reached from 0x800251f8."
-0x8007d9e8,func_8007D9E8,,GAME,,med,rule 5: jalr target in the stage-1 trace.
-0x8007e10c,func_8007e10c,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x8007d9e8,func_8007D9E8,,GAME,,med,"rule 5: direct call from 0x8007ca88, reached from 0x800251f8."
+0x8007e10c,func_8007e10c,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007e118,func_8007E118,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007e124,func_8007E124,,GAME,,med,"rule 5: direct call from 0x8005d374, reached from 0x800251f8."
 0x8007e130,func_8007E130,,GAME,,med,rule 5: jalr target in the stage-1 trace.
@@ -1602,18 +1602,18 @@ address,name,status,tag,library,confidence,notes
 0x8007e4fc,func_8007E4FC,,GAME,,med,"rule 5: direct call from 0x8004606c, reached from 0x800251f8."
 0x8007e5fc,func_8007E5FC,,GAME,,med,"rule 5: direct call from 0x80045e54, reached from 0x800251f8."
 0x8007e8ec,func_8007E8EC,,GAME,,med,"rule 5: direct call from 0x8007ea1c, reached from 0x800251f8."
-0x8007e9b8,func_8007E9B8,,GAME,,med,rule 5: jalr target in the stage-1 trace.
+0x8007e9b8,func_8007E9B8,,GAME,,med,"rule 5: direct call from 0x80045960, reached from 0x800251f8."
 0x8007ea1c,func_8007ea1c,,GAME,,med,rule 5: pointer word at 0x800c544c in the data image.
 0x8007eac8,func_8007EAC8,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007eb38,func_8007EB38,,GAME,,med,"rule 5: direct call from 0x80045e54, reached from 0x800251f8."
 0x8007ec74,func_8007EC74,,GAME,,med,"rule 5: direct call from 0x80045254, reached from 0x800251f8."
 0x8007ee24,func_8007EE24,,GAME,,med,"rule 5: direct call from 0x8005ff10, reached from 0x800251f8."
 0x8007ee68,func_8007EE68,,GAME,,med,"rule 5: direct call from 0x8004b8a4, reached from 0x800251f8."
-0x8007eea4,func_8007EEA4,,GAME,,med,rule 5: jalr target in the stage-1 trace.
-0x8007ef70,func_8007ef70,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x8007eea4,func_8007EEA4,,GAME,,med,"rule 5: direct call from 0x8004b8a4, reached from 0x800251f8."
+0x8007ef70,func_8007ef70,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007efa8,func_8007EFA8,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
 0x8007f040,func_8007F040,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
-0x8007f04c,func_8007F04C,,GAME,,med,rule 5: jalr target in the stage-1 trace.
+0x8007f04c,func_8007F04C,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x8007f0b8,func_8007f0b8,,GAME,,med,rule 5: pointer word at 0x800c5450 in the data image.
 0x8007f3c8,func_8007F3C8,,GAME,,med,"rule 5: direct call from 0x8005d374, reached from 0x800251f8."
 0x8007f598,func_8007F598,,LIBRARY,libgpu,med,"rule 5: direct callee of LIBRARY 0x800872f0. Call-graph helper, not a stored callback."
@@ -1621,7 +1621,7 @@ address,name,status,tag,library,confidence,notes
 0x8007f660,func_8007F660,,LIBRARY,libc,med,"rule 5: direct callee of LIBRARY 0x80080c6c. Call-graph helper, not a stored callback."
 0x8007f750,func_8007F750,,GAME,,med,"rule 5: direct call from 0x80075e10, reached from 0x800251f8."
 0x8007f854,func_8007F854,,LIBRARY,libc,med,"rule 5: direct callee of LIBRARY 0x8008035c. Call-graph helper, not a stored callback."
-0x8007f920,func_8007f920,,LIBRARY,libgpu,med,"rule 5: direct callee of LIBRARY 0x80089774. Call-graph helper, not a stored callback."
+0x8007f920,memset,,LIBRARY,libc,high,rule 1: tools/sdk_names.txt; PsyQ name memset -> libc
 0x8007f9f8,entry_point,,LIBRARY,other,high,"rule 3 corrected: forms 0x1F800000 and 0x1F800400 for the fill at 0x8007faf8, which stores through 0x1F8003FC and does not reach 0x1F801000. It also passes BIOS bytes 0x1FC00129 and 0x1FC0012C to the compare at 0x8007fb1c."
 0x8007faf0,func_8007FAF0,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007faf8,func_8007FAF8,,LIBRARY,other,med,"rule 5: direct callee of LIBRARY 0x8007f9f8. Call-graph helper, not a stored callback."

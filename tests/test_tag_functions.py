@@ -125,6 +125,10 @@ class TagFunctionTest(unittest.TestCase):
         ]
         self.assertGreater(len(helpers), 50)
         self.assertTrue(all(row["tag"] == "LIBRARY" for row in helpers))
+        memset = found[0x8007F920]
+        self.assertEqual(memset["tag"], "LIBRARY")
+        self.assertEqual(memset["library"], "libc")
+        self.assertIn("memset", memset["evidence"])
         unknown = [row for row in found.values() if row["tag"] == "UNKNOWN"]
         self.assertGreater(len(unknown), 100)
         self.assertTrue(all(row["evidence"].strip() for row in unknown))
@@ -137,7 +141,7 @@ class TagFunctionTest(unittest.TestCase):
             0x80022C1C, 0x80059BC8, 0x8005BF80, 0x8005C874, 0x80062194,
             0x800627C8, 0x800638B8, 0x80063B08, 0x80064420, 0x8006447C,
             0x80064528, 0x80065348, 0x8006ED3C, 0x8006EEB8, 0x80073F10,
-            0x80073FB0, 0x80077680, 0x8007A750, 0x8007F04C,
+            0x80073FB0, 0x80077680, 0x8007A750, 0x8007F0B8,
         ):
             row = found[addr]
             self.assertEqual(row["tag"], "GAME", hex(addr))

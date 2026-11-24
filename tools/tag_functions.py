@@ -66,7 +66,7 @@ LIBRARIES = (
 
 LIBC = {
     "abs", "labs", "atoi", "toupper", "tolower", "strcat", "strcmp", "strcpy",
-    "strlen", "strncmp", "strncpy", "strrchr", "todigit", "printf", "prnt",
+    "strlen", "strncmp", "strncpy", "strrchr", "memset", "todigit", "printf", "prnt",
     "_putchar", "_putchar_flash", "putchar", "puts", "sprintf", "write", "bzero",
     "setjmp", "longjmp", "open", "lseek", "read", "close", "nextfile", "firstfile",
 }

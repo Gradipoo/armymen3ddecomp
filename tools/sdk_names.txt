@@ -289,6 +289,7 @@
 0x80090948 _copy_memcard_patch
 0x8009097c _ExitCard
 0x80090b40 _card_format
+0x8007f920 memset
 0x80090d4c bzero
 0x80090d7c _card_read
 0x80090d8c _card_status

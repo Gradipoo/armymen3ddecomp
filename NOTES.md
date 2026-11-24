@@ -1,5 +1,13 @@
 # NOTES
 
+## Session 2026-11-24 (Delay slots and the split list)
+
+- [C1] [BLOCKING] `jr` logged the leave before the delay slot, so the store at `0x800ae67c` never appeared. The leave is now after that slot. A branch-likely that is not taken annuls its delay slot. `0x80045aa8` matches the trace and is verified. Synthetic check: `tests/test_delay_slot.py`.
+- [C1] [BLOCKING] The 15 stage-1 rows had no enter because the call lands on a symbol added in the split. Each row was replaced by that symbol. The list is 172 functions and 10179 instructions. The rerun entered all 172.
+- [C1] [BLOCKING] `0x8007f920` is `memset`. `a0` is the destination, `a1` the fill byte, `a2` the length, and a zero destination returns immediately. 81 direct `jal` sites call it. It is libc, not game. Tag: rule 1, library libc.
+- [C1] [BLOCKING] The libcd scan is 28 because seven more libcd routines are reached from GAME after the split: `CdControlF` `0x80081ba4`, `0x80081e44`, `0x80081ea8`, `0x80081fcc`, `0x8008204c`, `CD_getsector2` `0x800835dc`, `0x80083b84`. They sit under the file layer. The platform boundary stays 4 calls.
+- [C1] [BLOCKING] Batch of the first 20, replay 0.325 s. Passed 2 (`0x800452ac`, `0x80045aa8`). The other 18 have no replay. Verified 2 functions, 33 instructions of 10179. Clean 15 functions, 831 instructions. Raw 155 functions, 9315 instructions.
+
 ## Session 2026-11-24 (Pointer tables and replay)
 
 - [C1] [BLOCKING] Data-image pointer words form 1660 runs. 41 runs are loaded or formed by code. The other 1619 have no referrer. A sample of 40 data-pointer tags: 33 have no referrer and no stage-1 entry. Wilson 95% interval 0.680 to 0.913. All 40 still return as code. Those 33 are UNKNOWN unless a direct call reaches them. A traced jalr stays GAME. Counts now: GAME 831, LIBRARY 464, UNKNOWN 823. The libcd scan is 28 direct because the new symbols pulled call sites into GAME. The platform boundary stays 4.

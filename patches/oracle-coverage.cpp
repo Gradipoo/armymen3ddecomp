@@ -160,6 +160,7 @@ std::unordered_map<uint32_t, int> g_stage1_calls;
 std::ofstream g_stage1_out;
 std::unordered_map<uint32_t, int> g_stage1_mem;
 int g_probe = 0;
+int g_annul_delay = 0;
 bool g_stage1_ready = false;
 
 struct Stage1Probe {
@@ -230,8 +231,14 @@ static void stage1_leave(uint32_t site, uint32_t v0, uint32_t vblank) {
     g_stage1_out.flush();
 }
 
+static bool delay_annulled() {
+    if (!g_annul_delay || g_probe) return false;
+    g_annul_delay = 0;
+    return true;
+}
+
 static void stage1_mem(uint32_t pc, char kind, int width, uint32_t addr, uint32_t val) {
-    if (g_probe) return;
+    if (g_probe || g_annul_delay) return;
     ensure_stage1();
     uint32_t fn = stage1_of(pc);
     if (!fn || !g_stage1_set.count(fn) || !g_stage1_entered.count(fn) ||
@@ -2502,16 +2509,19 @@ bool Host::tick(uint32_t at) {
 }
 
 void Host::end_nop() {
+    if (delay_annulled()) return;
     commit_pend(*this, -1);
 }
 
 void Host::end_normal(int rd, uint32_t val) {
+    if (delay_annulled()) return;
     commit_pend(*this, rd);
     if (rd > 0) r[rd] = val;
     r[0] = 0;
 }
 
 void Host::end_load(int rt, uint32_t val) {
+    if (delay_annulled()) return;
     commit_pend(*this, rt);
     if (rt > 0) {
         // The next instruction must see this value. memcpy's lwl reads the
@@ -2524,8 +2534,15 @@ void Host::end_load(int rt, uint32_t val) {
 }
 
 void Host::arm_b(bool take, uint32_t target, uint32_t fall, bool link, uint32_t link_pc) {
+    uint32_t word = ram32(pc);
+    uint32_t op = word >> 26;
+    uint32_t regimm = (word >> 16) & 31u;
+    bool likely = op == 0x14u || op == 0x15u || op == 0x16u || op == 0x17u ||
+                  (op == 0x01u && (regimm == 0x10u || regimm == 0x11u || regimm == 0x12u ||
+                                   regimm == 0x13u));
     if (link) end_normal(31, link_pc);
     else end_nop();
+    if (likely && !take) g_annul_delay = 1;
     slot = 1;
     slot_pc = take ? target : fall;
     slot_gen++;
@@ -2533,8 +2550,6 @@ void Host::arm_b(bool take, uint32_t target, uint32_t fall, bool link, uint32_t 
 }
 
 void Host::arm_jal(uint32_t target, uint32_t link) {
-    stage1_call(pc, target, vblanks);
-    stage1_enter(target, r, vblanks);
     cover(target);
     end_normal(31, link);
     slot = 2;
@@ -2545,8 +2560,6 @@ void Host::arm_jal(uint32_t target, uint32_t link) {
 }
 
 void Host::arm_jalr(int rd, uint32_t dest, uint32_t link) {
-    stage1_call(pc, dest, vblanks);
-    stage1_enter(dest, r, vblanks);
     cover(dest);
     end_normal(rd, link);
     if (dest == 0 && g_log.find("jalr 0") == std::string::npos) {
@@ -2562,7 +2575,6 @@ void Host::arm_jalr(int rd, uint32_t dest, uint32_t link) {
 }
 
 void Host::arm_jr(uint32_t dest) {
-    stage1_leave(pc, r[2], vblanks);
     end_nop();
     slot = 3;
     slot_pc = dest;
@@ -2608,6 +2620,8 @@ int Host::consume(uint32_t my_ra) {
         return stopped ? 1 : 2;
     }
     if (k == 2) {
+        stage1_call(pc, t, vblanks);
+        stage1_enter(t, r, vblanks);
         pc = t;
         host_dispatch(*this);
         if (stopped || unwind) {
@@ -2617,6 +2631,8 @@ int Host::consume(uint32_t my_ra) {
         pc = cont;
         return 2;
     }
+    // The delay slot has already stored. v0 includes that slot.
+    stage1_leave(pc, r[2], vblanks);
     // Directory walk at 0x8005c3d8 returns through a zeroed slot. Use the entry ra.
     if (t == 0 && my_ra >= 0x80010000u && my_ra < 0x800c5800u) t = my_ra;
     if (t == my_ra || t == k_sentinel) {
@@ -2736,6 +2752,7 @@ uint32_t Host::read32(uint32_t addr) {
 }
 
 void Host::write8(uint32_t addr, uint32_t val) {
+    if (delay_annulled()) return;
     uint32_t phys = phys_of(addr);
     // The pad library writes the controller data port with a byte store.
     // A halfword store already reaches hw_write. A byte store did not,
@@ -2753,6 +2770,7 @@ void Host::write8(uint32_t addr, uint32_t val) {
 }
 
 void Host::write16(uint32_t addr, uint32_t val) {
+    if (delay_annulled()) return;
     if ((addr & ~1u) == 0x800e196cu || (addr & ~1u) == 0x800e196eu) {
         static int n = 0;
         if (n < 4) {
@@ -2776,6 +2794,7 @@ void Host::write16(uint32_t addr, uint32_t val) {
 }
 
 void Host::write32(uint32_t addr, uint32_t val) {
+    if (delay_annulled()) return;
     if ((addr & ~3u) == 0x800e196cu) {
         static int n = 0;
         if (n < 8) {
@@ -2936,6 +2955,7 @@ uint32_t Host::lwr(uint32_t cur, uint32_t addr) {
 }
 
 void Host::swl(uint32_t cur, uint32_t addr) {
+    if (delay_annulled()) return;
     uint32_t aligned_addr = addr & ~3u;
     uint32_t offset = addr & 3u;
     uint32_t word = read32(aligned_addr);
@@ -2945,6 +2965,7 @@ void Host::swl(uint32_t cur, uint32_t addr) {
 }
 
 void Host::swr(uint32_t cur, uint32_t addr) {
+    if (delay_annulled()) return;
     uint32_t aligned_addr = addr & ~3u;
     uint32_t offset = addr & 3u;
     uint32_t word = read32(aligned_addr);
