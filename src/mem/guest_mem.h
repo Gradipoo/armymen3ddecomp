@@ -2,6 +2,7 @@
 #define AM3D_GUEST_MEM_H
 
 #include <stdint.h>
+#include <string.h>
 
 typedef uint32_t guest_addr_t;
 
@@ -40,5 +41,27 @@ static inline uint8_t *guest_ptr(GuestMem *mem, guest_addr_t addr)
         return mem->ram + phys;
     return 0;
 }
+
+static inline uint32_t guest_load_u32(GuestMem *mem, guest_addr_t addr)
+{
+    uint32_t value = 0;
+    uint8_t *p = guest_ptr(mem, addr);
+    if (p)
+        memcpy(&value, p, 4);
+    return value;
+}
+
+static inline void guest_store_u32(GuestMem *mem, guest_addr_t addr, uint32_t value)
+{
+    uint8_t *p = guest_ptr(mem, addr);
+    if (p)
+        memcpy(p, &value, 4);
+}
+
+#define GUEST_PHYS(addr) guest_phys(addr)
+#define GUEST_IN_SCRATCH(addr) guest_in_scratch(addr)
+#define GUEST_PTR(mem, addr) guest_ptr((mem), (addr))
+#define GUEST_LOAD_U32(mem, addr) guest_load_u32((mem), (addr))
+#define GUEST_STORE_U32(mem, addr, value) guest_store_u32((mem), (addr), (value))
 
 #endif

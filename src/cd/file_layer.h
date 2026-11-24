@@ -1,0 +1,87 @@
+#ifndef AM3D_FILE_LAYER_H
+#define AM3D_FILE_LAYER_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "guest_mem.h"
+
+/* Guest words for the block at 0x800d89b8. Cleared for 0x14 bytes at
+   0x8005bfa0. Fields are guest addresses or flags, never host pointers. */
+typedef struct CdInitBlock {
+    uint32_t word0;
+    uint32_t status;
+    guest_addr_t hook8;
+    guest_addr_t data_hook;
+    guest_addr_t ready_hook;
+} CdInitBlock;
+
+_Static_assert(sizeof(CdInitBlock) == 0x14, "init clear is 0x14 bytes");
+_Static_assert(offsetof(CdInitBlock, status) == 4, "disk-ready bit lives at +4");
+_Static_assert(offsetof(CdInitBlock, data_hook) == 0xc, "cb_data loads +0xc");
+_Static_assert(offsetof(CdInitBlock, ready_hook) == 0x10, "ready trampoline loads +0x10");
+
+/* One directory slot. The loop at 0x8005c274 steps by 12. */
+typedef struct CdFileRec {
+    uint32_t extent;
+    uint32_t size;
+    guest_addr_t name;
+} CdFileRec;
+
+_Static_assert(sizeof(CdFileRec) == 12, "cursor stride is 12");
+_Static_assert(offsetof(CdFileRec, size) == 4, "size word");
+_Static_assert(offsetof(CdFileRec, name) == 8, "name pointer word");
+
+typedef struct CdOps {
+    void *ctx;
+    void (*clear)(void *ctx, void *dst, uint32_t n);
+    void (*cd_init)(void *ctx);
+    void (*set_sync)(void *ctx, guest_addr_t fn);
+    void (*set_data)(void *ctx, guest_addr_t fn);
+    void (*set_ready)(void *ctx, guest_addr_t fn);
+    int (*control_b)(void *ctx, uint32_t cmd, const uint8_t *param);
+    int (*disk_ready)(void *ctx, uint32_t mode);
+    void (*int_to_pos)(void *ctx, uint32_t lba, uint8_t *dst);
+    int (*mode_byte)(void *ctx);
+    void (*wait)(void *ctx);
+    int (*read)(void *ctx, uint32_t sectors, uint32_t dest, uint32_t mode);
+    int (*read_sync)(void *ctx);
+    int (*control)(void *ctx, uint32_t cmd, const uint8_t *param);
+    void (*on_guest)(void *ctx, guest_addr_t fn, uint32_t a0, uint32_t a1);
+    uint32_t (*take_name)(void *ctx, char *name);
+    void (*prepare_read)(void *ctx);
+    void (*command_error)(void *ctx, uint32_t code);
+} CdOps;
+
+/* 0x80083548 / 0x80083554. One DMA block, word count in the low half. */
+uint32_t cd_dma_bcr(uint32_t words);
+
+/* 0x8005bf80. Sets status bit 0 when CdDiskReady returns 2. */
+void cd_init(CdInitBlock *block, CdOps *ops);
+
+/* 0x8005bdd0. Forwards a0 and a1. Does not read them. */
+void cd_cb_data(const CdInitBlock *block, uint32_t a0, uint32_t a1, CdOps *ops);
+
+/* 0x8005bdfc. Masks a0 to 8 bits, then forwards. */
+void cd_cb_ready(const CdInitBlock *block, uint32_t a0, uint32_t a1, CdOps *ops);
+
+/* 0x8005be28 and 0x8005be3c. Return the previous hook. */
+guest_addr_t cd_set_hook8(CdInitBlock *block, guest_addr_t fn);
+guest_addr_t cd_set_data_hook(CdInitBlock *block, guest_addr_t fn);
+
+/* 0x8005c1a0. Returns 1 only when Setloc is accepted, CdRead returns
+   nonzero, and CdReadSync returns 0. */
+int cd_read_sectors(uint32_t dest, uint32_t lba, uint32_t sectors, CdOps *ops);
+
+/* 0x80074a90. Game byte 2 issues libcd command 6 and ORs 0x10 into flags
+   when that command returns nonzero. flags is the word at 0x800e152c.
+   The hook stored at +8 is 0x80074a50. */
+void cd_command(CdInitBlock *block, uint32_t cmd, uint32_t *flags,
+                uint32_t lba_word, CdOps *ops);
+
+/* 0x8005c254. Returns 0 when cursor+12 is not below end. On a record,
+   writes the slot and sets *cursor_out to cursor+12. */
+int cd_open_record(uint32_t cursor, uint32_t end, const uint8_t *rec,
+                   CdFileRec *out, uint32_t *cursor_out, CdOps *ops);
+
+#endif
