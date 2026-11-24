@@ -19,6 +19,16 @@
 
 - [D3a] [BLOCKING] Rule 2 retags 38 bodies whose Capstone listing sets `t2` to `0xA0`, `0xB0`, or `0xC0`, puts the number in `t1`, and jumps through `t2`. The bucket is `bios_stub`. Names come from `config/bios_functions.txt`, taken from the psx-spx kernel BIOS summary. Nine of those addresses were not in `tools/sdk_names.txt` (`erase`, `firstfile2`, `StartPAD2`, `StopPAD2`, `PAD_init2`, `SysEnqIntRP` at `0x8009063c`, `StartCARD2`, and two `StopCARD2` stubs). The check still passes. 1666 splat functions stay untagged. Of those, Capstone finds cop2 in 13 (12 below `0x8007fbcc`) and `lui` of `0x1f80` in 21. The 12 low cop2 bodies look like game code using the GTE. Rule 3 says game code must not do that, so they are not tagged LIBRARY yet.
 
+## Session 2026-11-23 (D3a address classes)
+
+- [D3a] [BLOCKING] Amendment 3. Cop2 is not a library signal. `tools/lib_boundary_check.py` classifies the effective address. Scratchpad is `0x1F800000-0x1F8003FF`. I/O is `0x1F801000-0x1F801FFF`, including the `0xBF801000` mirror. BIOS ROM is `0xBFC00000`. The kernel table is physical `0x200-0x3FF`. Expansion is only `0x1F802000-0x1F802FFF`. GAME code may use cop2 and scratchpad. `tests/test_lib_boundary.py` covers each class. The check passes with `unknown 3`.
+- [D3a] [BLOCKING] `entry_point` does not access `0x1F801000` or above. It passes `0x1F800000` and `0x1F800400` to the fill at `0x8007faf8`, which stores through `0x1F8003FC`. It also passes BIOS bytes `0x1FC00129` and `0x1FC0012C` to the compare at `0x8007fb1c`.
+- [D3a] [BLOCKING] Of the 21 `lui 0x1f80` functions, 17 only touch the fixed scratchpad area `0x1F800380-0x1F8003FF` and are GAME at medium confidence. `0x800852f4` is LIBRARY/libapi at medium confidence: `lw` at displacement `0x1088` is DMA0 CHCR, and the function ends at `VSync`. `0x800216e0`, `0x80026934`, and `0x80060c30` stay UNKNOWN because the `0x1f80` base is discarded or passed out with no in-function access.
+- [D3a] [BLOCKING] The 12 cop2 functions below `0x8007fbcc` are GAME. None calls a tagged libgte function. `0x8008b6cc` is the 13th. It is four `mtc2` ops, called only by `VectorNormal` and `VectorNormalSS`, so it is LIBRARY/libgte at medium confidence.
+- [D4d] [BLOCKING] `docs/gte_ops.md` is the software-GTE register list. Game code uses lwc2 registers 0-5 and mtc2/mfc2 data registers. libgte uses those plus lwc2 6, 9-11, 20-22 and mfc2 31 and mtc2 30. No cop2 command word (bit 25 set) appears in any span. Oracle input and output vectors are not recorded yet.
+- [D4a] [BLOCKING] Scratchpad use found so far is a fixed block at `0x1F800380-0x1F8003FF`, not a stack. The guest model still needs that 1 KB region beside the 2 MB RAM. D3a is not done: about 1630 splat functions remain untagged, and `docs/platform_api.md` is not written.
+
+
 
 
 

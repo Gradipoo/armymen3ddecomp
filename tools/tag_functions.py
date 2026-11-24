@@ -161,7 +161,7 @@ def rows() -> list[dict[str, str]]:
         "tag": "LIBRARY",
         "library": "other",
         "confidence": "high",
-        "evidence": "rule 3: capstone lui $a0/$a1, 0x1f80 at 0x8007fa10; PsyQ startup, not game code",
+        "evidence": "rule 3 corrected: forms 0x1F800000 and 0x1F800400 for the fill at 0x8007faf8, which stores through 0x1F8003FC and does not reach 0x1F801000. It also passes BIOS bytes 0x1FC00129 and 0x1FC0012C to the compare at 0x8007fb1c.",
     })
     found.append({
         "address": "0x8007466c",
@@ -169,11 +169,82 @@ def rows() -> list[dict[str, str]]:
         "tag": "GAME",
         "library": "",
         "confidence": "high",
-        "evidence": "symbol file and call-8007466c.md; capstone 0x8007466c-0x80074b4c has no 0x1f80 or cop2",
+        "evidence": "symbol file and call-8007466c.md; capstone 0x8007466c-0x80074b4c has no I/O, BIOS, or kernel-table access",
     })
+    found.extend(extra_tags())
     found.sort(key=lambda item: int(item["address"], 16))
     apply_bios_stubs(found)
     return found
+
+
+def extra_tags() -> list[dict[str, str]]:
+    """Cop2 users below the PsyQ block, scratchpad users, and two medium library finds."""
+    game = [
+        ("0x80066b7c", "lwc2 x6, callers in the game range, no libgte call"),
+        ("0x80066c2c", "lwc2 x2, callers in the game range, no libgte call"),
+        ("0x80066c54", "mtc2 x2, between the game lwc2 helpers, no libgte call"),
+        ("0x80066c7c", "lwc2 x6, in the game helper cluster, no libgte call"),
+        ("0x80066d08", "lwc2 x6, in the game helper cluster, no libgte call"),
+        ("0x80066dac", "mtc2 x4 inside a long game span, no libgte call"),
+        ("0x8006eaac", "mtc2 x4, callers func_80012318, no libgte call"),
+        ("0x8006f12c", "scratchpad stores at 0x1F800380-0x1F8003FF, no I/O"),
+        ("0x8006f19c", "one mfc2 and scratchpad 0x1F80038a/0x1F8003dc/0x1F8003e0, callers in the game range"),
+        ("0x80070fb0", "scratchpad 0x1F800380-0x1F8003FF, no I/O"),
+        ("0x8007100c", "mtc2 x2 and scratchpad, many game callers, no libgte call"),
+        ("0x8007103c", "mtc2 x2 and scratchpad, many game callers, no libgte call"),
+        ("0x8007106c", "mtc2 x2 and scratchpad, many game callers, no libgte call"),
+        ("0x8007109c", "mtc2 x1 and scratchpad, many game callers, no libgte call"),
+        ("0x800710cc", "scratchpad 0x1F8003cc only"),
+        ("0x800710dc", "scratchpad 0x1F8003d0 only"),
+        ("0x800710ec", "scratchpad 0x1F8003d4 only"),
+        ("0x800710fc", "scratchpad 0x1F8003d8 only"),
+        ("0x8007110c", "scratchpad 0x1F800384/0x1F800398/0x1F8003ac"),
+        ("0x80071134", "scratchpad 0x1F800388/0x1F80039c/0x1F8003b0"),
+        ("0x8007115c", "scratchpad 0x1F80038c/0x1F8003a0/0x1F8003b4"),
+        ("0x80071184", "scratchpad 0x1F800390 through 0x1F8003c8"),
+        ("0x80071294", "scratchpad fixed bytes in 0x1F800380-0x1F8003FF"),
+        ("0x80071500", "scratchpad 0x1F80038a/0x1F80039e/0x1F8003b2"),
+    ]
+    rows = []
+    for addr, why in game:
+        rows.append({
+            "address": addr,
+            "name": f"func_{addr[2:]}",
+            "tag": "GAME",
+            "library": "",
+            "confidence": "med",
+            "evidence": "amendment 3: inline GTE and scratchpad are allowed in game code. " + why,
+        })
+    rows.append({
+        "address": "0x8008b6cc",
+        "name": "func_8008b6cc",
+        "tag": "LIBRARY",
+        "library": "libgte",
+        "confidence": "med",
+        "evidence": "four mtc2 ops, callers are only VectorNormal and VectorNormalSS, sits between those and MatrixNormal. No game caller.",
+    })
+    rows.append({
+        "address": "0x800852f4",
+        "name": "func_800852f4",
+        "tag": "LIBRARY",
+        "library": "libapi",
+        "confidence": "med",
+        "evidence": "lui 0x1f80 plus a1 plus load at displacement 0x1088 is DMA0 CHCR at 0x1F801088. The function ends where VSync begins. a1 is not a constant, so the checker cannot fold the address.",
+    })
+    for addr, why in (
+        ("0x800216e0", "lui 0x1f80 at 0x80021940 is replaced by move s0, v0 before any load. No I/O effective address."),
+        ("0x80026934", "lui s0, 0x1f80 at 0x80026998 has no load or store through that base in the function."),
+        ("0x80060c30", "lui a1/a2, 0x1f80 at 0x80060d0c and 0x80060d24 are arguments. No in-function access."),
+    ):
+        rows.append({
+            "address": addr,
+            "name": f"func_{addr[2:]}",
+            "tag": "UNKNOWN",
+            "library": "",
+            "confidence": "low",
+            "evidence": why,
+        })
+    return rows
 
 
 def write(found: list[dict[str, str]]) -> None:

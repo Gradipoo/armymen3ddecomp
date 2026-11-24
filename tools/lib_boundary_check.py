@@ -3,8 +3,11 @@
 """Re-check function tags against the executable.
 
 GAME spans come from splat glabel boundaries in build/splat/asm/text.s.
-Hardware and cop2 scans use Capstone, not the project's instruction decoder.
-A LIBRARY jal or j to a GAME address must be named in docs/platform_api.md.
+Address classes use Capstone, not the project's instruction decoder. A load
+or store is classified from the effective address, lui plus offset.
+Scratchpad and cop2 are allowed in GAME code. I/O registers, BIOS ROM, and
+the kernel table at physical 0x200-0x3FF are not. A LIBRARY jal or j to a
+GAME address must be named in docs/platform_api.md.
 
     python3 tools/lib_boundary_check.py
 """
@@ -30,9 +33,13 @@ LIBS = {
     "libcd", "libcard", "libapi", "libgpu", "libgte", "libetc", "libsnd",
     "libspu", "libc", "bios_stub", "other", "",
 }
-COP2 = {"mfc2", "mtc2", "cfc2", "ctc2", "lwc2", "swc2", "cop2"}
 GLABEL = re.compile(r"^glabel\s+(\S+)")
 VRAM = re.compile(r"/\*\s+[0-9A-Fa-f]+\s+([0-9A-Fa-f]+)")
+MEM_OPS = {
+    "lb", "lbu", "lh", "lhu", "lw", "lwl", "lwr",
+    "sb", "sh", "sw", "swl", "swr",
+}
+FORBIDDEN = {"io", "bios_rom", "kernel_table"}
 
 
 def _need_capstone():
@@ -75,15 +82,116 @@ def span_end(start: int, bounds: list[int]) -> int:
     raise ValueError(f"no end for 0x{start:08x}")
 
 
-def hardware_hits(md, data: bytes, start: int) -> list[str]:
-    hits: list[str] = []
+def physical(address: int) -> int:
+    if address >= 0x80000000:
+        return address & 0x1FFFFFFF
+    return address
+
+
+def address_class(address: int) -> str | None:
+    phys = physical(address)
+    if 0x1F800000 <= phys <= 0x1F8003FF:
+        return "scratchpad"
+    if 0x1F800400 <= phys <= 0x1F800FFF:
+        return "gap"
+    if 0x1F801000 <= phys <= 0x1F801FFF:
+        return "io"
+    if 0x1FC00000 <= phys <= 0x1FC7FFFF:
+        return "bios_rom"
+    if 0x1F802000 <= phys <= 0x1F802FFF:
+        return "expansion"
+    if 0x200 <= phys <= 0x3FF:
+        return "kernel_table"
+    return None
+
+
+def _reg(name: str) -> str:
+    return name[1:] if name.startswith("$") else name
+
+
+def _imm(text: str) -> int | None:
+    try:
+        return int(text, 0)
+    except ValueError:
+        return None
+
+
+def _write_reg(regs: dict[str, int], insn) -> None:
+    parts = [part.strip() for part in insn.op_str.split(",")]
+    if not parts or not parts[0].startswith("$"):
+        return
+    dest = _reg(parts[0])
+    if insn.mnemonic == "lui" and len(parts) == 2:
+        value = _imm(parts[1])
+        if value is None:
+            regs.pop(dest, None)
+        else:
+            regs[dest] = (value & 0xFFFF) << 16
+        return
+    if insn.mnemonic == "move" and len(parts) == 2:
+        source = _reg(parts[1])
+        if source in regs:
+            regs[dest] = regs[source]
+        else:
+            regs.pop(dest, None)
+        return
+    if insn.mnemonic in {"addiu", "ori", "addu", "or"} and len(parts) == 3:
+        source = _reg(parts[1])
+        extra_reg = _reg(parts[2])
+        if source in {"zero", "0"}:
+            base = 0
+        elif source in regs:
+            base = regs[source]
+        else:
+            regs.pop(dest, None)
+            return
+        extra = _imm(parts[2])
+        if extra is None and extra_reg in regs and insn.mnemonic in {"addu", "or"}:
+            extra = regs[extra_reg]
+        if extra is None:
+            regs.pop(dest, None)
+            return
+        if insn.mnemonic == "addiu":
+            extra = extra & 0xFFFF
+            if extra & 0x8000:
+                extra -= 0x10000
+            regs[dest] = (base + extra) & 0xFFFFFFFF
+        elif insn.mnemonic == "addu":
+            regs[dest] = (base + extra) & 0xFFFFFFFF
+        else:
+            regs[dest] = (base | (extra & 0xFFFFFFFF)) & 0xFFFFFFFF
+        return
+    regs.pop(dest, None)
+
+
+def memory_accesses(md, data: bytes, start: int) -> list[tuple[int, str, int]]:
+    """Return (instruction address, class, effective address) for classified accesses."""
+    md.detail = True
+    regs: dict[str, int] = {}
+    found: list[tuple[int, str, int]] = []
     for insn in md.disasm(data, start):
-        if insn.mnemonic in COP2:
-            hits.append(f"0x{insn.address:08x} {insn.mnemonic} {insn.op_str}")
-        if insn.mnemonic == "lui":
-            imm = insn.op_str.split(",")[-1].strip().lower()
-            if imm in {"0x1f80", "0xa0", "0xb0", "0xc0"}:
-                hits.append(f"0x{insn.address:08x} {insn.mnemonic} {insn.op_str}")
+        if insn.mnemonic in MEM_OPS:
+            base = None
+            disp = 0
+            for op in insn.operands:
+                if op.type == 3:  # CS_OP_MEM
+                    base = insn.reg_name(op.mem.base)
+                    disp = op.mem.disp
+                    break
+            if base in regs:
+                effective = (regs[base] + disp) & 0xFFFFFFFF
+                kind = address_class(effective)
+                if kind is not None:
+                    found.append((insn.address, kind, effective))
+        _write_reg(regs, insn)
+    return found
+
+
+def forbidden_hits(md, data: bytes, start: int) -> list[str]:
+    hits: list[str] = []
+    for addr, kind, effective in memory_accesses(md, data, start):
+        if kind in FORBIDDEN or kind == "expansion":
+            hits.append(f"0x{addr:08x} {kind} 0x{effective:08x}")
     return hits
 
 
@@ -153,9 +261,9 @@ def main() -> int:
         end = span_end(addr, bounds)
         data = exe[0x800 + (addr - LOAD):0x800 + (end - LOAD)]
         if row["tag"] == "GAME":
-            hits = hardware_hits(md, data, addr)
+            hits = forbidden_hits(md, data, addr)
             if hits:
-                problems.append(f"GAME 0x{addr:08x} touches hardware: {hits[0]}")
+                problems.append(f"GAME 0x{addr:08x} touches forbidden memory: {hits[0]}")
         if row["tag"] == "LIBRARY":
             for target in direct_calls(md, data, addr):
                 if target in game:
