@@ -1,5 +1,9 @@
 # NOTES
 
+## Session 2026-11-24 (Phase C walker)
+
+- [C1] [BLOCKING] `cd_walk_directory` matches `0x8005c514`: return 1 or 0, write the record at the `0x800d89d0` pointer, and advance `0x800d89d4` on a table hit. Walker sector reads are by design. The next replay mismatch is oracle line 377, `CdDiskReady` at `ra 8005c040`.
+
 ## Session 2026-11-24 (Phase C replay and counts)
 
 - [C1] [BLOCKING] The boundary diff matches eight game enters, then stops at `build/oracle-bnd.log` line 89, the second Setloc. Not verified. Direct closure from `0x8007f9f8` is 945 functions: 642 GAME, 301 LIBRARY, 2 UNKNOWN. `0x8005d374` reaches 466: 249 GAME, 216 LIBRARY.

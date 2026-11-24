@@ -242,6 +242,33 @@ outside `[cursor, cursor+0x800)`.
 The byte copy itself is `0x80074024`. `cd_read_span` calls it through
 `copy_window`. Bits 5 and 6 stay `UNKNOWN_BIT_n`.
 
+## Directory walker `0x8005c514`
+
+Inputs are `a0`, the sector buffer, and `a1`, saved at `sp+0x9c`.
+`a1` nonzero skips the 0x2000-byte slide at `0x8005c68c`. The function
+loads the record pointer from `0x800d89d0` and the limit from
+`0x800d89d4`. The loop runs while the record pointer is below that
+limit. `$s6` starts at 1. It becomes the return of `0x8005c1a0`.
+The function returns `$s6`: 1 when the read succeeded or the range
+was empty, 0 when `CdRead` failed.
+
+Guest writes in this function, not in its callees:
+
+| address | store | value |
+|---|---|---|
+| word at the pointer from `0x800d89d0` | `0x8005c784` | `0x800d89d4` as it was at the start of the pass |
+| that pointer + 4 | `0x8005c798` | `(current 0x800d89d4 - saved) \| 0x80000000` |
+
+`0x8005c254` writes the extent, size, and name at the cursor and stores
+`cursor+12` back to `0x800d89d4`. `0x8005c3e0` does not store. The
+sector bytes land in `a0` through `CdRead`, which this replacement
+does not call.
+
+`cd_walk_directory` keeps that return and those two record writes. A
+hit also writes the table lba and size and adds 12 to the cursor. It
+does not copy 0x2000 bytes. `a1` is accepted and does not change the
+result.
+
 ## Boundary replay
 
 Game-level enters are boundary lines whose `ra` is in `0x8005b000`
@@ -249,13 +276,13 @@ through `0x8005e000`, `0x80074000` through `0x80076000`, or `0x8007b000`
 through `0x8007c000`. Libcd calls with any other `ra` are outside this
 layer. That skip is by design.
 
-The first eight game enters match `cd_init` plus one `cd_read_sectors`:
-the three callbacks, `CdControlB` 1, `CdDiskReady` 1, `CdControlB` 2,
-`CdRead` of 1 sector to `0x800e54e0` mode `0x80`, and `CdReadSync`.
-The next game enter is `build/oracle-bnd.log` line 89, a second
-`CdControlB` command 2 at `ra 8005c1d4`. The directory walker at
-`0x8005c514` issues that read. This layer does not run that walker, so
-the diff stops there. The functions stay clean, not verified.
+The first five game enters match `cd_init`: the three callbacks,
+`CdControlB` 1, and `CdDiskReady` 1. The sector reads inside
+`0x8005c514` (`ra 8005c1d4`, `8005c224`, `8005c238`) are by design,
+including `build/oracle-bnd.log` line 89. The path table replaces them.
+The next game enter is line 377, `CdDiskReady` with `ra 8005c040`
+inside `0x8005c014`. That call is not emitted yet. The functions stay
+clean, not verified.
 
 ## By-design divergences
 

@@ -146,6 +146,31 @@ int cd_read_sectors(uint32_t dest, uint32_t lba, uint32_t sectors, CdOps *ops);
 void cd_command(CdInitBlock *block, uint32_t cmd, uint32_t *flags,
                 uint32_t lba_word, CdOps *ops);
 
+/* Words at 0x800d89d0. record is the pointer loaded by 0x8005c518.
+   cursor is the word at 0x800d89d4. end is the word at 0x800d89d8. */
+typedef struct CdDirBlock {
+    uint32_t record;
+    uint32_t cursor;
+    uint32_t end;
+} CdDirBlock;
+
+_Static_assert(sizeof(CdDirBlock) == 12, "directory block is 12 bytes");
+_Static_assert(offsetof(CdDirBlock, record) == 0, "0x800d89d0");
+_Static_assert(offsetof(CdDirBlock, cursor) == 4, "0x800d89d4");
+_Static_assert(offsetof(CdDirBlock, end) == 8, "0x800d89d8");
+
+/* 0x8005c514. a0 is the sector buffer. flag is a1.
+   Returns 1 when the path is in the table, or when record >= cursor
+   so the loop does not run. Returns 0 when the path is absent, which
+   is the CdRead-fail return. Does not issue a sector read.
+   On a nonempty range it writes the saved cursor to record[0] and
+   (cursor - saved) | 0x80000000 to record[1], matching 0x8005c784
+   and 0x8005c798. A hit also writes the lba and size at the cursor
+   slot and adds 12 to the cursor, matching 0x8005c254. */
+int cd_walk_directory(CdDirBlock *block, uint32_t *record_words,
+                      uint32_t *slot_words, uint32_t flag, const char *path,
+                      const char *tsv);
+
 /* 0x8005c254. Returns 0 when cursor+12 is not below end. On a record,
    writes the slot and sets *cursor_out to cursor+12. */
 int cd_open_record(uint32_t cursor, uint32_t end, const uint8_t *rec,

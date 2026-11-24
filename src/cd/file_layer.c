@@ -1,5 +1,7 @@
 #include "file_layer.h"
 
+#include "path_table.h"
+
 #include <string.h>
 
 uint32_t cd_getsector_bcr(uint32_t words)
@@ -130,6 +132,32 @@ static void cd_copy_name(const uint8_t *rec, char *name)
         }
     }
     name[base + ext] = 0;
+}
+
+int cd_walk_directory(CdDirBlock *block, uint32_t *record_words,
+                      uint32_t *slot_words, uint32_t flag, const char *path,
+                      const char *tsv)
+{
+    uint32_t saved;
+    uint32_t lba = 0;
+    uint32_t size = 0;
+    int found;
+
+    (void)flag;
+    if (block->record >= block->cursor)
+        return 1;
+    saved = block->cursor;
+    found = path_table_find(tsv, path, &lba, &size);
+    if (found && slot_words) {
+        slot_words[0] = lba;
+        slot_words[1] = size;
+        block->cursor += 12u;
+    }
+    if (record_words) {
+        record_words[0] = saved;
+        record_words[1] = (block->cursor - saved) | 0x80000000u;
+    }
+    return found ? 1 : 0;
 }
 
 int cd_open_record(uint32_t cursor, uint32_t end, const uint8_t *rec,

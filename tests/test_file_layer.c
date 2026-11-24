@@ -378,10 +378,33 @@ int main(void)
     if ((state.flags & CD_FLAG_UNKNOWN_BIT_0) != 0)
         return fail("bit0 cleared");
 
-    /* First game-level enters. Line 89 is the second Setloc and the
-       first call this layer does not emit. */
-    if (!log_has(oracle, "CdControlB enter pc 80081cd8 a0 00000002 a1 80010b94"))
-        return fail("first setloc");
+    {
+        CdDirBlock dir;
+        uint32_t recw[2];
+        uint32_t slot[3];
+        memset(&dir, 0, sizeof dir);
+        dir.record = 0x20;
+        dir.cursor = 0x10;
+        if (cd_walk_directory(&dir, recw, slot, 0, "DATA/ALP1.MIS",
+                              "config/disc_files.tsv") != 1)
+            return fail("empty walk");
+        dir.cursor = 0x30;
+        memset(recw, 0, sizeof recw);
+        memset(slot, 0, sizeof slot);
+        if (cd_walk_directory(&dir, recw, slot, 1, "DATA/ALP1.MIS",
+                              "config/disc_files.tsv") != 1)
+            return fail("walk hit");
+        if (slot[0] != 21785u || slot[1] != 2737u || dir.cursor != 0x3c)
+            return fail("walk slot");
+        if (recw[0] != 0x30 || recw[1] != (12u | 0x80000000u))
+            return fail("walk record");
+        dir.cursor = 0x30;
+        if (cd_walk_directory(&dir, recw, slot, 0, "DATA/NO_SUCH.BIN",
+                              "config/disc_files.tsv") != 0)
+            return fail("walk miss");
+    }
+    /* Walker sector reads (ra 8005c1d4, 8005c224, 8005c238) are by design.
+       The next game enter is line 377, CdDiskReady from 0x8005c040. */
     {
         FILE *f = fopen(oracle, "r");
         char buf[256];
@@ -391,12 +414,13 @@ int main(void)
             return fail("oracle open");
         while (fgets(buf, sizeof buf, f)) {
             n++;
-            if (n == 89 && strstr(buf, "CdControlB enter") && strstr(buf, "ra 8005c1d4"))
+            if (n == 377 && strstr(buf, "CdDiskReady enter") &&
+                strstr(buf, "ra 8005c040"))
                 saw = 1;
         }
         fclose(f);
         if (!saw)
-            return fail("mismatch line");
+            return fail("next mismatch");
     }
 
     printf("file layer ok\n");
