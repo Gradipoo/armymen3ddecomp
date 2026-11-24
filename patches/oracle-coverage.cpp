@@ -18,6 +18,8 @@
 #include <cstring>
 #include <fstream>
 #include <string>
+#include <algorithm>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -148,6 +150,71 @@ static void vram_gp0(uint32_t val) {
         g_img_i = 0;
         g_img_on = 1;
     }
+}
+
+std::vector<uint32_t> g_stage1;
+std::unordered_set<uint32_t> g_stage1_set;
+std::unordered_set<uint32_t> g_stage1_entered;
+std::unordered_set<uint32_t> g_stage1_left;
+std::unordered_map<uint32_t, int> g_stage1_calls;
+std::ofstream g_stage1_out;
+bool g_stage1_ready = false;
+
+static void ensure_stage1() {
+    if (g_stage1_ready) return;
+    g_stage1_ready = true;
+    std::ifstream in("docs/stage1_functions.tsv");
+    std::string line;
+    std::getline(in, line);
+    while (std::getline(in, line)) {
+        uint32_t addr = std::strtoul(line.c_str(), nullptr, 16);
+        if (addr >= 0x80010000u) g_stage1.push_back(addr);
+    }
+    std::sort(g_stage1.begin(), g_stage1.end());
+    g_stage1_set.insert(g_stage1.begin(), g_stage1.end());
+    g_stage1_out.open("build/stage1-trace.log");
+}
+
+static uint32_t stage1_of(uint32_t pc) {
+    auto it = std::upper_bound(g_stage1.begin(), g_stage1.end(), pc);
+    if (it == g_stage1.begin()) return 0;
+    --it;
+    uint32_t start = *it;
+    auto next = std::upper_bound(g_stage1.begin(), g_stage1.end(), start);
+    uint32_t end = next == g_stage1.end() ? start + 0x400u : *next;
+    if (pc < start || pc >= end) return 0;
+    return start;
+}
+
+static void stage1_enter(uint32_t target, const uint32_t* regs, uint32_t vblank) {
+    ensure_stage1();
+    if (!g_stage1_set.count(target) || g_stage1_entered.count(target)) return;
+    g_stage1_entered.insert(target);
+    g_stage1_out << std::hex << "enter " << target << " a0 " << regs[4] << " a1 " << regs[5]
+                 << " a2 " << regs[6] << " a3 " << regs[7] << std::dec << " vblank " << vblank
+                 << "\n";
+    g_stage1_out.flush();
+}
+
+static void stage1_call(uint32_t site, uint32_t target, uint32_t vblank) {
+    ensure_stage1();
+    uint32_t fn = stage1_of(site);
+    if (!fn || g_stage1_left.count(fn)) return;
+    int& n = g_stage1_calls[fn];
+    if (n >= 32) return;
+    n++;
+    g_stage1_out << std::hex << "call " << fn << " to " << target << std::dec << " vblank "
+                 << vblank << "\n";
+}
+
+static void stage1_leave(uint32_t site, uint32_t v0, uint32_t vblank) {
+    ensure_stage1();
+    uint32_t fn = stage1_of(site);
+    if (!fn || !g_stage1_entered.count(fn) || g_stage1_left.count(fn)) return;
+    g_stage1_left.insert(fn);
+    g_stage1_out << std::hex << "leave " << fn << " v0 " << v0 << std::dec << " vblank " << vblank
+                 << "\n";
+    g_stage1_out.flush();
 }
 
 static void dump_vram(const char* path) {
@@ -2432,6 +2499,8 @@ void Host::arm_b(bool take, uint32_t target, uint32_t fall, bool link, uint32_t 
 }
 
 void Host::arm_jal(uint32_t target, uint32_t link) {
+    stage1_call(pc, target, vblanks);
+    stage1_enter(target, r, vblanks);
     cover(target);
     end_normal(31, link);
     slot = 2;
@@ -2442,6 +2511,8 @@ void Host::arm_jal(uint32_t target, uint32_t link) {
 }
 
 void Host::arm_jalr(int rd, uint32_t dest, uint32_t link) {
+    stage1_call(pc, dest, vblanks);
+    stage1_enter(dest, r, vblanks);
     cover(dest);
     end_normal(rd, link);
     if (dest == 0 && g_log.find("jalr 0") == std::string::npos) {
@@ -2457,6 +2528,7 @@ void Host::arm_jalr(int rd, uint32_t dest, uint32_t link) {
 }
 
 void Host::arm_jr(uint32_t dest) {
+    stage1_leave(pc, r[2], vblanks);
     end_nop();
     slot = 3;
     slot_pc = dest;

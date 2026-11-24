@@ -763,7 +763,7 @@ address,name,status,tag,library,confidence,notes
 0x80045214,func_80045214,,GAME,,med,rule 5: pointer word at 0x800c1d84 in the data image.
 0x80045234,func_80045234,,GAME,,med,rule 5: pointer word at 0x800c1db4 in the data image.
 0x80045254,func_80045254,,GAME,,med,rule 5: address formed at 0x80045f48 in 0x80045e54.
-0x800452ac,func_800452AC,,GAME,,med,"rule 5: direct call from 0x80045a4c, reached from 0x800251f8."
+0x800452ac,func_800452AC,verified,GAME,,med,"rule 5: direct call from 0x80045a4c, reached from 0x800251f8."
 0x80045304,func_80045304,,GAME,,med,"rule 5: direct call from 0x80045e54, reached from 0x800251f8."
 0x80045374,func_80045374,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
 0x80045590,func_80045590,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."

@@ -106,6 +106,18 @@ The legal-logged set is still vblank 2649. After the 21 retags it is
 RAM has no `TITLE` string by vblank 2649, and the earlier run to vblank
 47175 never logged a title name. There is no third set.
 
+## Why `0x800452ac` is missing from the boundary log
+
+`build/coverage-legal.txt` contains `800452ac`. The stage-1 trace records
+`enter 800452ac a0 800d6a2c` and `leave 800452ac v0 800b0000` at vblank
+2422. `build/oracle-bnd.log` does not, because that log only names the
+CD boundary calls. It is not a list error and not a missing `jalr`.
+The call is `call 80045374 to 800452ac`.
+
+The trace file is `build/stage1-trace.log`. 154 of the stage-1 functions
+have an enter line. The batch order for verification is those functions,
+callees first, not the functions that only appear in the boundary log.
+
 ## Stage 1 work list
 
 `docs/stage1_functions.tsv` lists the 171 GAME functions that ran by
