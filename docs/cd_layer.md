@@ -18,6 +18,12 @@ The oracle log's first three registrations match those pointers
 (`ra 8005bfb8`, `ra 8005bfc4`, `ra 8005bfd0`).
 
 `0x8005bfe0` calls `CdDiskReady` (`0x8008428c`) with `a0` 1.
+`0x8005bfec` compares that return with 2. On a match, `0x8005bffc`
+ORs bit 0 into the word at `s0+4`, which is `0x800d89bc`. `cd_init`
+does that store. `disk_ready` in the platform ops returns the number
+and has no guest pointer to write. `0x8005c014` (`cd_poll_ready`) reads
+the bit. If it is clear, it returns 0 and does not call again. That is
+the call at oracle line 377 (`ra 8005c040`).
 `0x8005bfec` compares the return with 2. On a match it sets bit 0 of
 the word at `s0+4` (`0x800d89bc`). The oracle's first leave value is
 `v0 00000002`. Later leaves are `v0 00000005` (1568 of them) or

@@ -123,8 +123,14 @@ typedef struct CdOps {
    not this word. */
 uint32_t cd_getsector_bcr(uint32_t words);
 
-/* 0x8005bf80. Sets status bit 0 when CdDiskReady returns 2. */
+/* 0x8005bf80. The block is 0x800d89b8. status is 0x800d89bc.
+   0x8005bfec compares CdDiskReady with 2 and ORs bit 0 there.
+   The platform call only returns the number. It does not write the word. */
 void cd_init(CdInitBlock *block, CdOps *ops);
+
+/* 0x8005c014. If bit 0 of 0x800d89bc is clear, returns 0 and does not
+   call CdDiskReady. Otherwise returns 1 when CdDiskReady returns 2. */
+int cd_poll_ready(const CdInitBlock *block, CdOps *ops);
 
 /* 0x8005bdd0. Forwards a0 and a1. Does not read them. */
 void cd_cb_data(const CdInitBlock *block, uint32_t a0, uint32_t a1, CdOps *ops);

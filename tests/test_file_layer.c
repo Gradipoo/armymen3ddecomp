@@ -267,7 +267,9 @@ int main(void)
     if (expect_line(&log, 5, "CdDiskReady 1"))
         return 1;
     if ((block.status & 1u) == 0)
-        return fail("ready bit");
+        return fail("ready bit 0x800d89bc");
+    if (cd_poll_ready(&block, &ops) != 1)
+        return fail("poll ready");
 
     log.n = 0;
     block.data_hook = 0x80074a50u;

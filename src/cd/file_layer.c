@@ -21,6 +21,15 @@ void cd_init(CdInitBlock *block, CdOps *ops)
         block->status |= 1u;
 }
 
+int cd_poll_ready(const CdInitBlock *block, CdOps *ops)
+{
+    int ready;
+    if ((block->status & 1u) == 0)
+        return 0;
+    ready = ops->disk_ready(ops->ctx, 1);
+    return (ready ^ 2) == 0;
+}
+
 void cd_cb_data(const CdInitBlock *block, uint32_t a0, uint32_t a1, CdOps *ops)
 {
     if (block->data_hook == 0)
