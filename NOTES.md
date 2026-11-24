@@ -3,7 +3,14 @@
 ## Session 2026-11-23 (D0 oracle parked)
 
 - The recompilation host is a reference oracle. G4 is closed. G5 is parked. `oracle-final` points at `ba5d8a3` on `agent/g4` (the CD-DA report snapshot in `patches/g5-host.cpp`). New work is on `agent/decomp`. The host is not extended.
-- [D0] `tools/extract_disc` checks the SHA-256 of track 1 before it writes files. The expected hash is `50ee4fb811e2bd1e6fe363833d38e777edd0547fb50c1d24837259d454736d7f`, the 78196944-byte MODE2/2352 bin for USA SLUS-00491. `--check` printed that hash. The extract wrote 300 files under `build/files`, including `SLUS_004.91`, `DATA/AM3D.BG`, and `DATA/AM3DPAL.BG`. The bin and the extract stay untracked. `tests/test_extract_disc.py` passed. D1 through D8 are open.
+- [D0] `tools/extract_disc` checks the SHA-256 of track 1 before it writes files. The expected hash is in `config/usa_track1.sha256`: `50ee4fb811e2bd1e6fe363833d38e777edd0547fb50c1d24837259d454736d7f`, the 78196944-byte MODE2/2352 bin for USA SLUS-00491. `--check` printed that hash. The extract wrote 300 files under `build/files`, including `SLUS_004.91`, `DATA/AM3D.BG`, and `DATA/AM3DPAL.BG`. The bin and the extract stay untracked. `tests/test_extract_disc.py` passed. D1 is met. D3a is next. D2 and D4 through D8 stay open.
+
+## Session 2026-11-23 (D1 splat)
+
+- [D1] splat64 0.50.1, spimdisasm 1.42.4, and rabbitizer 1.16.2 split `build/files/SLUS_004.91`. The config is `config/slus_004.91.yaml`. Text ends at file `0x88FC4` (`0x800987c4`), the byte after the delay slot of the last `jr ra` at `0x800987bc`. Rodata is the copyright string cluster at file `0x8FC0C` through `0x8FD20` (`Copyright 1999`, `legal.bg`, `am3d.bg`). The bytes between those ranges, and the bytes after them, are data. The EXE header bss size at file `0x2C` is 0, so the file has no bss bytes. Later strings still sit in the tail data segment.
+- `python3 tools/splat_check.py` rebuilt the five ROM-order segments and matched the executable: SHA-256 `21a82128237e0da39a7ecbdb2ac85623ca535f94e4f825456699c83dd1ba46a4`, 745472 bytes. The linker script groups by section type, so it is not the file image. The hash check is the ROM-order rebuild.
+- Symbols: 385 entries in `config/symbol_addrs.txt` and `docs/functions.csv` (initial PC, `fn_8007466c`, and `tools/sdk_names.txt`). `config/disc_files.tsv` has 300 files. `config/cdda_tracks.txt` track 2 INDEX 01 is absolute LBA 33547. The repo license is already GPL-3.0-or-later in `LEGAL.md`. That is not an open license question.
+
 
 ## Discovered facts
 

@@ -21,8 +21,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# SHA-256 of "Army Men 3D (USA) (Track 01).bin", 78196944 bytes.
-EXPECTED_TRACK1 = "50ee4fb811e2bd1e6fe363833d38e777edd0547fb50c1d24837259d454736d7f"
+HASH_FILE = ROOT / "config" / "usa_track1.sha256"
 DEFAULT_CUE = ROOT / "Army Men 3D (USA)" / "Army Men 3D (USA).cue"
 
 
@@ -55,10 +54,20 @@ def track1_bin(cue_path: Path) -> Path:
     return track1.path
 
 
-def require_track1(path: Path, expected: str = EXPECTED_TRACK1) -> str:
+def expected_track1() -> str:
+    if not HASH_FILE.is_file():
+        raise ValueError(f"missing disc hash: {HASH_FILE}")
+    text = HASH_FILE.read_text(encoding="utf-8").strip().lower()
+    if len(text) != 64 or any(ch not in "0123456789abcdef" for ch in text):
+        raise ValueError(f"bad disc hash in {HASH_FILE}")
+    return text
+
+
+def require_track1(path: Path, expected: str | None = None) -> str:
+    wanted = expected_track1() if expected is None else expected
     got = sha256_file(path)
-    if got != expected:
-        raise ValueError(f"track 1 hash {got} != {expected}")
+    if got != wanted:
+        raise ValueError(f"track 1 hash {got} != {wanted}")
     return got
 
 
