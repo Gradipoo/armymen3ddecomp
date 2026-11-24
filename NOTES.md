@@ -1,5 +1,9 @@
 # NOTES
 
+## Session 2026-11-24 (Phase C path table)
+
+- [C1] [BLOCKING] `path_table_find` reads `config/disc_files.tsv`. A miss returns 0. The oracle log has no missing-file open. `CdRead` leaves are 1, including line 49, and `0x8005c224` rejects 0. `CD_sync`'s -1 on line 6 is not a file miss.
+
 ## Session 2026-11-24 (Phase C a1 paths)
 
 - [C1] [BLOCKING] `0x00000800` is the byte length at `0x80073f64` and `0x8007400c`. `0x000c2800` is the byte cursor at `0x800e1540` after 389 adds of `0x800`, loaded at `0x80074060`. The DMA handler does not write `a1`. `cd_getsector_bcr` is only the `CD_getsector` OR.
