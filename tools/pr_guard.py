@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -145,6 +146,38 @@ def check(root: Path) -> list[str]:
     return sorted(set(problems))
 
 
+def check_unaligned(root: Path) -> list[str]:
+    """The unaligned-op test is part of this gate on the repo itself.
+
+    A fixture tree passed with --root does not have to carry the test.
+    When build/f6/am3d_f6 is present, it has to print a match.
+    """
+    if root.resolve() != ROOT:
+        return []
+    problems: list[str] = []
+    src = root / "tests" / "unaligned_ops.cpp"
+    if not src.is_file():
+        return ["tests/unaligned_ops.cpp is missing"]
+    text = src.read_text(encoding="utf-8", errors="replace")
+    for needle in ("ref_lwl", "ref_lwr", "ref_swl", "ref_swr", "unaligned ops match"):
+        if needle not in text:
+            problems.append(f"tests/unaligned_ops.cpp missing {needle}")
+    binary = root / "build" / "f6" / "am3d_f6"
+    if binary.is_file() and not problems:
+        env = os.environ.copy()
+        env["AM3D_UNALIGN_TEST"] = "1"
+        proc = subprocess.run(
+            [str(binary)],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode != 0 or "unaligned ops match" not in proc.stdout:
+            problems.append("unaligned ops test failed")
+    return problems
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Fail if game data or decompiler output is in the tree.")
     parser.add_argument("--root", type=Path, help="Tree to check. Default: the repo root.")
@@ -154,6 +187,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: root not found: {root}", file=sys.stderr)
         return 1
     problems = check(root)
+    problems.extend(check_unaligned(root))
     for item in problems:
         print(item, file=sys.stderr)
     return 1 if problems else 0

@@ -1,0 +1,37 @@
+# Tracked copy of the host card model.
+# build/f3/host.cpp is gitignored, so git stash does not see it.
+# This file is the model that file applies. fn_22.cpp has no delta:
+# 0x80090030 stays sra v0, s0, 1.
+
+# Delay, from g_emu_cycle, two NTSC frames. Not a vblank count.
+constexpr uint32_t k_card_slot = 33868800u / 60u * 2u;
+
+# card_begin schedules the op. card_pump posts when g_emu_cycle passes g_card_due.
+# Empty port: status 0x11, HwCARD 0xF0000011 spec 0x100, then SwCARD 0xF4000001 spec 0x100.
+# service_irqs delivers those through deliver_events. AM3D_CARD set with no image still times out.
+# AM3D_DIAG_SWCARD stays off.
+
+void card_begin(int busy, uint32_t port) {
+    if (g_card_due_on) return;
+    g_card_status = busy;
+    g_card_due = g_emu_cycle + k_card_slot;
+    g_card_due_on = true;
+}
+
+void card_pump() {
+    if (!g_card_due_on) return;
+    if (static_cast<int32_t>(g_emu_cycle - g_card_due) < 0) return;
+    g_card_due_on = false;
+    g_card_status = 0x11;
+    if (g_card_qn <= 2) {
+        g_card_q[g_card_qn++] = CardPost{0xF0000011u, 0x100u};
+        g_card_q[g_card_qn++] = CardPost{0xF4000001u, 0x100u};
+    }
+}
+
+# BIOS:
+# A(0xab) _card_info  -> card_begin(0x08, port); return 0
+# A(0xac) _card_load  -> card_begin(0x02, port); return 0
+# B(0x4e) _card_write -> card_begin(0x04, port); return 1
+# B(0x4f) _card_read  -> card_begin(0x02, port); return 1
+# B(0x5c) _card_status returns g_card_status (0x01 idle, busy code, then 0x11)
