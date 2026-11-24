@@ -151,6 +151,7 @@ class TagFunctionTest(unittest.TestCase):
             "pointer table",
             "pointer passed",
             "jal at",
+            "stage-1 trace",
         )
         for row in found.values():
             if row["tag"] != "GAME" or not row["evidence"].startswith("rule 5"):
@@ -171,11 +172,11 @@ class PlatformApiTest(unittest.TestCase):
         extra = api.indirect_library(exe, sites)
         cd = [addr for addr in sites if table[addr]["library"] == "libcd"]
         cd_extra = [addr for addr in extra if table[addr]["library"] == "libcd"]
-        self.assertEqual(len(cd), 21)
+        self.assertEqual(len(cd), 28)
         self.assertIn(0x80083F0C, cd)
         text = (root / "docs" / "platform_api.md").read_text(encoding="utf-8")
         self.assertIn("CD-RELATED for this boundary: 4.", text)
-        self.assertIn("21 direct, 0 added by indirect scan.", text)
+        self.assertIn("28 direct, 0 added by indirect scan.", text)
         self.assertIn("0x8007f9f8", text)
         self.assertIn("0x800251f8", text)
         self.assertIn("jtb=800b7580", text)

@@ -29,6 +29,7 @@ TAGS = ROOT / "config" / "function_tags.csv"
 LEDGER = ROOT / "docs" / "functions.csv"
 EXE = ROOT / "build" / "files" / "SLUS_004.91"
 TEXT = ROOT / "build" / "splat" / "asm" / "text.s"
+ENTRIES = ROOT / "docs" / "stage1_entries.txt"
 BIOS = ROOT / "config" / "bios_functions.txt"
 VENV = ROOT / "build" / "venv" / "bin" / "python"
 LOAD = 0x80010000
@@ -655,6 +656,60 @@ def _loaded_addresses(exe: bytes, data: list[int], base_pc: int) -> list[tuple[i
     return found
 
 
+def _trace_entries() -> set[int]:
+    if not ENTRIES.is_file():
+        return set()
+    found: set[int] = set()
+    for line in ENTRIES.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line.startswith("0x"):
+            found.add(int(line, 16))
+    return found
+
+
+def _pointer_runs(exe: bytes, starts: list[int]) -> list[tuple[int, int]]:
+    """Contiguous function-pointer words in the data image."""
+    known = set(starts)
+    runs: list[tuple[int, int]] = []
+    guest = TEXT_END
+    end = LOAD + (len(exe) - 0x800)
+    run_lo: int | None = None
+    run_hi = 0
+    while guest + 4 <= end:
+        word = _exe_word(exe, guest)
+        if word in known:
+            if run_lo is None:
+                run_lo = guest
+            run_hi = guest
+        elif run_lo is not None:
+            runs.append((run_lo, run_hi))
+            run_lo = None
+        guest += 4
+    if run_lo is not None:
+        runs.append((run_lo, run_hi))
+    return runs
+
+
+def _referenced_pointer_words(exe: bytes, spans: list[tuple[int, int, str]], starts: list[int]) -> set[int]:
+    """Pointer words whose table is loaded or formed by code."""
+    refs: set[int] = set()
+    for start, end, _name in spans:
+        body = _words(exe, start, end)
+        for addr, _at in _formed_addresses(body, start):
+            refs.add(addr)
+        for addr, _at in _loaded_addresses(exe, body, start):
+            refs.add(addr)
+    good: set[int] = set()
+    for lo, hi in _pointer_runs(exe, starts):
+        if not any(lo <= addr <= hi for addr in refs):
+            continue
+        addr = lo
+        while addr <= hi:
+            good.add(addr)
+            addr += 4
+    return good
+
+
 def propagate(existing: list[dict[str, str]]) -> list[dict[str, str]]:
     """Call-graph rules. They do not replace an earlier rule."""
     if not EXE.is_file():
@@ -726,9 +781,10 @@ def propagate(existing: list[dict[str, str]]) -> list[dict[str, str]]:
             "This is the game root, not a library helper."
         )
     starts = [start for start, _end, _name in spans]
+    good_words = _referenced_pointer_words(exe, spans, starts)
     for off in range(0x800, len(exe) - 3, 4):
         guest = LOAD + (off - 0x800)
-        if guest < TEXT_END:
+        if guest < TEXT_END or guest not in good_words:
             continue
         word = int.from_bytes(exe[off:off + 4], "little")
         func = _func_at(starts, word)
@@ -741,6 +797,14 @@ def propagate(existing: list[dict[str, str]]) -> list[dict[str, str]]:
             game_from[func] = (
                 f"rule 5: pointer word at 0x{guest:08x} in the data image."
             )
+        game_queue.append(func)
+    for func in _trace_entries():
+        if func in blocked or func in known or func in game_from:
+            continue
+        end = next((item[1] for item in spans if item[0] == func), func + 4)
+        if not _code_entry(exe, func, end):
+            continue
+        game_from[func] = "rule 5: jalr target in the stage-1 trace."
         game_queue.append(func)
     reached: set[int] = set()
     while game_queue:

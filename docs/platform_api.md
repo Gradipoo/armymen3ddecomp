@@ -28,7 +28,7 @@ it, `jalr`s it, or loads it from a pointer slot. `jalr` with a
 register that is not a constant in that window is not counted.
 
 LIBRARY functions called from GAME: 158 direct, 2 added by the indirect scan.
-CD-RELATED on the old libcd scan: 21 direct, 0 added by indirect scan.
+CD-RELATED on the old libcd scan: 28 direct, 0 added by indirect scan.
 The adopted boundary above replaces that scan. Its CD-RELATED count is 4.
 
 ## `a1` on `cb_data`
