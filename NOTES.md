@@ -1,5 +1,9 @@
 # NOTES
 
+## Session 2026-11-24 (Stage 1 batch)
+
+- [C1] [BLOCKING] Pause and sync hooks at `0x8005bda4`, `0x8005be50`, `0x8005be64`, `0x8005be9c`, and `0x8005bef8` are clean, not verified. The boundary log has no entry at `0x800452ac`, so batch 1 cannot be marked verified. Batches 2 and 3 are not decompiled. Clean instructions in the list: 945 of 13406.
+
 ## Session 2026-11-24 (GPU hash kind)
 
 - [C1] [BLOCKING] The 61494 GPU words are not rasterized. VRAM is written only for GP0 `0xA0` uploads. The display hash is a crop of that buffer, not a screenshot.

@@ -4,6 +4,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+static int sync_done(void *ctx, uint32_t mode)
+{
+    (void)ctx;
+    (void)mode;
+    return 2;
+}
+
 static int pump_idle(void *ctx)
 {
     (void)ctx;
@@ -439,6 +446,26 @@ int main(void)
         if (!saw)
             return fail("next mismatch");
     }
+
+    memset(&block, 0, sizeof block);
+    block.hook8 = 0x80074a50u;
+    log.n = 0;
+    cd_cb_sync(&block, 0x102, 0, &ops);
+    if (expect_line(&log, 0, "guest 80074a50 00000002 00000000"))
+        return 1;
+    log.control_ret = 0;
+    cd_pause(&block, &ops);
+    if ((block.status & 2u) != 0)
+        return fail("pause kept");
+    log.control_ret = 1;
+    cd_pause(&block, &ops);
+    if ((block.status & 2u) == 0)
+        return fail("pause bit");
+    ops.cd_sync = sync_done;
+    if (cd_service_pause(&block, &ops) != 0)
+        return fail("service pause");
+    if ((block.status & 2u) != 0)
+        return fail("pause clear");
 
     printf("file layer ok\n");
     return 0;

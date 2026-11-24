@@ -1121,15 +1121,15 @@ address,name,status,tag,library,confidence,notes
 0x8005b708,func_8005B708,,GAME,,med,"rule 5: direct call from 0x80065894, reached from 0x800251f8."
 0x8005b960,func_8005B960,,GAME,,med,"rule 5: direct call from 0x8005b9a8, reached from 0x800251f8."
 0x8005b9a8,func_8005B9A8,,GAME,,med,"rule 5: direct call from 0x8006623c, reached from 0x800251f8."
-0x8005bda4,func_8005BDA4,,GAME,,med,rule 5: pointer passed to LIBRARY 0x80081a40. LIBRARY to GAME callback.
+0x8005bda4,func_8005BDA4,clean,GAME,,med,rule 5: pointer passed to LIBRARY 0x80081a40. LIBRARY to GAME callback.
 0x8005bdd0,func_8005BDD0,clean,GAME,,med,rule 5: pointer passed to LIBRARY 0x80081a54. LIBRARY to GAME callback.
-0x8005bdfc,func_8005BDFC,,GAME,,med,rule 5: pointer passed to LIBRARY 0x80081a54. LIBRARY to GAME callback.
+0x8005bdfc,func_8005BDFC,clean,GAME,,med,rule 5: pointer passed to LIBRARY 0x80081a54. LIBRARY to GAME callback.
 0x8005be28,func_8005BE28,,GAME,,med,"rule 5: direct call from 0x8007424c, reached from 0x800251f8."
 0x8005be3c,func_8005BE3C,,GAME,,med,"rule 5: direct call from 0x8007466c, reached from 0x800251f8."
-0x8005be50,func_8005BE50,,GAME,,med,"rule 5: direct call from 0x8007424c, reached from 0x800251f8."
-0x8005be64,func_8005BE64,,GAME,,med,rule 5: address formed at 0x8005beac in 0x8005be9c.
-0x8005be9c,func_8005BE9C,,GAME,,med,"rule 5: direct call from 0x8007424c, reached from 0x800251f8."
-0x8005bef8,func_8005BEF8,,GAME,,med,"rule 5: direct call from 0x8006411c, reached from 0x800251f8."
+0x8005be50,func_8005BE50,clean,GAME,,med,"rule 5: direct call from 0x8007424c, reached from 0x800251f8."
+0x8005be64,func_8005BE64,clean,GAME,,med,rule 5: address formed at 0x8005beac in 0x8005be9c.
+0x8005be9c,func_8005BE9C,clean,GAME,,med,"rule 5: direct call from 0x8007424c, reached from 0x800251f8."
+0x8005bef8,func_8005BEF8,clean,GAME,,med,"rule 5: direct call from 0x8006411c, reached from 0x800251f8."
 0x8005bf80,func_8005BF80,clean,GAME,,med,rule 5: pointer word at 0x800b3b68 in the data image.
 0x8005c014,func_8005C014,,GAME,,med,"rule 5: direct call from 0x8007424c, reached from 0x800251f8."
 0x8005c058,func_8005C058,,GAME,,med,"rule 5: direct call from 0x8005c11c, reached from 0x800251f8."

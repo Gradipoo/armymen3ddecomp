@@ -104,6 +104,7 @@ typedef struct CdOps {
     int (*read)(void *ctx, uint32_t sectors, uint32_t dest, uint32_t mode);
     int (*read_sync)(void *ctx);
     int (*control)(void *ctx, uint32_t cmd, const uint8_t *param);
+    int (*cd_sync)(void *ctx, uint32_t mode);
     void (*on_guest)(void *ctx, guest_addr_t fn, uint32_t a0, uint32_t a1);
     uint32_t (*take_name)(void *ctx, char *name);
     void (*prepare_read)(void *ctx);
@@ -141,6 +142,22 @@ void cd_cb_ready(const CdInitBlock *block, uint32_t a0, uint32_t a1, CdOps *ops)
 /* 0x8005be28 and 0x8005be3c. Return the previous hook. */
 guest_addr_t cd_set_hook8(CdInitBlock *block, guest_addr_t fn);
 guest_addr_t cd_set_data_hook(CdInitBlock *block, guest_addr_t fn);
+guest_addr_t cd_set_ready_hook(CdInitBlock *block, guest_addr_t fn);
+
+/* 0x8005bda4. Masks a0 to 8 bits and forwards through hook8. */
+void cd_cb_sync(const CdInitBlock *block, uint32_t a0, uint32_t a1, CdOps *ops);
+
+/* 0x8005be64. Clears hook8 and bit 1 of 0x800d89bc. */
+void cd_drop_pause(CdInitBlock *block);
+
+/* 0x8005be9c. Sets the pause hook, sets bit 1, and issues command 9.
+   A zero return from CdControl drops the pause bit. */
+void cd_pause(CdInitBlock *block, CdOps *ops);
+
+/* 0x8005bef8. While bit 1 is set, asks cd_sync. Returns
+   CD_COMMAND12_HANG if the bit is still set after 8 tries. Does not
+   clear the bit itself. */
+int cd_service_pause(CdInitBlock *block, CdOps *ops);
 
 /* 0x8005c1a0. Returns 1 only when Setloc is accepted, CdRead returns
    nonzero, and CdReadSync returns 0. */

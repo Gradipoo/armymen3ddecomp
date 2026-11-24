@@ -58,6 +58,51 @@ guest_addr_t cd_set_data_hook(CdInitBlock *block, guest_addr_t fn)
     return prev;
 }
 
+guest_addr_t cd_set_ready_hook(CdInitBlock *block, guest_addr_t fn)
+{
+    guest_addr_t prev = block->ready_hook;
+    block->ready_hook = fn;
+    return prev;
+}
+
+void cd_cb_sync(const CdInitBlock *block, uint32_t a0, uint32_t a1, CdOps *ops)
+{
+    if (block->hook8 == 0 || !ops->on_guest)
+        return;
+    ops->on_guest(ops->ctx, block->hook8, a0 & 0xffu, a1);
+}
+
+void cd_drop_pause(CdInitBlock *block)
+{
+    block->hook8 = 0;
+    block->status &= ~2u;
+}
+
+void cd_pause(CdInitBlock *block, CdOps *ops)
+{
+    int result;
+    cd_set_hook8(block, 0x8005be64u);
+    block->status |= 2u;
+    result = ops->control(ops->ctx, 9, 0);
+    if (result == 0)
+        cd_drop_pause(block);
+}
+
+int cd_service_pause(CdInitBlock *block, CdOps *ops)
+{
+    int spins = 0;
+    while (block->status & 2u) {
+        int value;
+        if (spins >= 8 || !ops->cd_sync)
+            return CD_COMMAND12_HANG;
+        spins += 1;
+        value = ops->cd_sync(ops->ctx, 1);
+        if (value == 2 || value == 5)
+            cd_drop_pause(block);
+    }
+    return 0;
+}
+
 int cd_read_sectors(uint32_t dest, uint32_t lba, uint32_t sectors, CdOps *ops)
 {
     uint8_t pos[4];
