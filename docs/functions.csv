@@ -230,7 +230,7 @@ address,name,status,tag,library,confidence,notes
 0x80022a24,func_80022A24,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80022ae4,func_80022AE4,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80022b9c,func_80022B9C,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
-0x80022c1c,func_80022C1C,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x80022c1c,func_80022C1C,,GAME,,med,GAME coverage. Pointer formed at 0x8002547c in 0x800251f8 and jalr. Calls 0x8006ed3c.
 0x80022dc0,func_80022DC0,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80022e0c,func_80022E0C,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80022e78,func_80022E78,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
@@ -1085,7 +1085,7 @@ address,name,status,tag,library,confidence,notes
 0x80059a94,func_80059A94,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80059a9c,func_80059A9C,,GAME,,med,"rule 5: direct call from 0x80059de4, reached from 0x800251f8."
 0x80059b2c,func_80059B2C,,GAME,,med,"rule 5: direct call from 0x8005b3d4, reached from 0x800251f8."
-0x80059bc8,func_80059BC8,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x80059bc8,func_80059BC8,,GAME,,med,GAME coverage. Pointer word at 0x800b3b00. Clears a block through 0x8007f920.
 0x80059c30,func_80059C30,,GAME,,med,"rule 5: direct call from 0x8005b708, reached from 0x800251f8."
 0x80059c68,func_80059C68,,GAME,,med,"rule 5: direct call from 0x80059d2c, reached from 0x800251f8."
 0x80059ca4,func_80059CA4,,GAME,,med,"rule 5: direct call from 0x80065894, reached from 0x800251f8."
@@ -1130,7 +1130,7 @@ address,name,status,tag,library,confidence,notes
 0x8005be64,func_8005BE64,,GAME,,med,"rule 5: direct call from 0x8005bef8, reached from 0x800251f8."
 0x8005be9c,func_8005BE9C,,GAME,,med,"rule 5: direct call from 0x80075e10, reached from 0x800251f8."
 0x8005bef8,func_8005BEF8,,GAME,,med,"rule 5: direct call from 0x8006411c, reached from 0x800251f8."
-0x8005bf80,func_8005BF80,clean,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x8005bf80,func_8005BF80,clean,GAME,,med,GAME coverage. Pointer words at 0x800b3b68 and 0x800b5b88. CD init: callbacks, CdControlB 1, CdDiskReady.
 0x8005c014,func_8005C014,,GAME,,med,"rule 5: direct call from 0x80075198, reached from 0x800251f8."
 0x8005c058,func_8005C058,,GAME,,med,"rule 5: direct call from 0x8005c11c, reached from 0x800251f8."
 0x8005c0fc,func_8005C0FC,,GAME,,med,"rule 5: direct call from 0x800759f4, reached from 0x800251f8."
@@ -1141,7 +1141,7 @@ address,name,status,tag,library,confidence,notes
 0x8005c3e0,func_8005C3E0,,GAME,,med,"rule 5: direct call from 0x8005c514, reached from 0x800251f8."
 0x8005c514,func_8005C514,,GAME,,med,"rule 5: direct call from 0x8005c7d8, reached from 0x800251f8."
 0x8005c7d8,func_8005C7D8,,GAME,,med,"rule 5: direct call from 0x8005c980, reached from 0x800251f8."
-0x8005c874,func_8005C874,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x8005c874,func_8005C874,,GAME,,med,GAME coverage. Pointer word at 0x800b3b8c. Clears memory and calls 0x8005c7d8.
 0x8005c928,func_8005C928,,GAME,,med,"rule 5: direct call from 0x8005d374, reached from 0x800251f8."
 0x8005c980,func_8005C980,,GAME,,med,"rule 5: direct call from 0x8005d374, reached from 0x800251f8."
 0x8005c9b0,func_8005C9B0,,GAME,,med,"rule 5: direct call from 0x8005cc50, reached from 0x800251f8."
@@ -1238,7 +1238,7 @@ address,name,status,tag,library,confidence,notes
 0x80061ec4,func_80061EC4,,GAME,,med,"rule 5: direct call from 0x80029864, reached from 0x800251f8."
 0x80061f80,func_80061F80,,GAME,,med,"rule 5: direct call from 0x80062434, reached from 0x800251f8."
 0x80062100,func_80062100,,GAME,,med,"rule 5: direct call from 0x80062434, reached from 0x800251f8."
-0x80062194,func_80062194,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x80062194,func_80062194,,GAME,,med,GAME coverage. Pointer word at 0x800b5948. Clears a block through 0x8007f920.
 0x800621dc,func_800621DC,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
 0x80062278,func_80062278,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x800622f0,func_800622F0,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
@@ -1250,7 +1250,7 @@ address,name,status,tag,library,confidence,notes
 0x80062688,func_80062688,,GAME,,med,"rule 5: direct call from 0x80063668, reached from 0x800251f8."
 0x80062714,func_80062714,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80062780,func_80062780,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
-0x800627c8,func_800627C8,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x800627c8,func_800627C8,,GAME,,med,GAME coverage. Address formed at 0x8006299c and passed as a callback into 0x8006326c.
 0x800627d4,func_800627D4,,GAME,,med,"rule 5: direct call from 0x8001d590, reached from 0x800251f8."
 0x80062b48,func_80062B48,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80062b54,func_80062B54,,GAME,,med,"rule 5: direct call from 0x80062f98, reached from 0x800251f8."
@@ -1259,7 +1259,7 @@ address,name,status,tag,library,confidence,notes
 0x80062f98,func_80062F98,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
 0x80063014,func_80063014,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80063064,func_80063064,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
-0x80063208,func_80063208,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x80063208,func_80063208,,GAME,,med,GAME coverage. Immediate at 0x800468ec in GAME 0x8004646c.
 0x8006326c,func_8006326C,,GAME,,med,"rule 5: direct call from 0x800627d4, reached from 0x800251f8."
 0x800633f0,func_800633F0,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80063454,func_80063454,,GAME,,med,"rule 5: direct call from 0x80062b54, reached from 0x800251f8."
@@ -1273,19 +1273,19 @@ address,name,status,tag,library,confidence,notes
 0x80063780,func_80063780,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
 0x800637b0,func_800637B0,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x8006384c,func_8006384C,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
-0x800638b8,func_800638B8,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
-0x80063b08,func_80063B08,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x800638b8,func_800638B8,,GAME,,med,GAME coverage. Address formed at 0x80025528 in 0x800251f8 and jalr. Calls 0x80062434.
+0x80063b08,func_80063B08,,GAME,,med,GAME coverage. Pointer word at 0x800b595c. Clears a block through 0x8007f920.
 0x80063b34,func_80063B34,,GAME,,med,"rule 5: direct call from 0x80023794, reached from 0x800251f8."
 0x80063ed8,func_80063ED8,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
 0x80064110,func_80064110,,GAME,,med,"rule 5: direct call from 0x80023848, reached from 0x800251f8."
 0x8006411c,func_8006411C,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
-0x80064420,func_80064420,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x80064420,func_80064420,,GAME,,med,GAME coverage. Address formed at 0x8006f128 in 0x8006eeb8 and jalr. Calls 0x8006f12c.
 0x80064440,func_80064440,,GAME,,med,"rule 5: direct call from 0x800266c8, reached from 0x800251f8."
 0x8006444c,func_8006444C,,GAME,,med,"rule 5: direct call from 0x8005d374, reached from 0x800251f8."
 0x80064458,func_80064458,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80064464,func_80064464,,GAME,,med,"rule 5: direct call from 0x80060c30, reached from 0x800251f8."
 0x80064470,func_80064470,,GAME,,med,"rule 5: direct call from 0x80060d90, reached from 0x800251f8."
-0x8006447c,func_8006447C,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x8006447c,func_8006447C,,GAME,,med,GAME coverage. Address formed at 0x80070fac in GAME 0x8006f19c and jalr.
 0x800644a8,func_800644A8,,GAME,,med,"rule 5: direct call from 0x80023c18, reached from 0x800251f8."
 0x800644bc,func_800644BC,,GAME,,med,"rule 5: direct call from 0x80023c18, reached from 0x800251f8."
 0x800644d4,func_800644D4,,GAME,,med,"rule 5: direct call from 0x80071624, reached from 0x800251f8."
@@ -1294,7 +1294,7 @@ address,name,status,tag,library,confidence,notes
 0x80064500,func_80064500,,GAME,,med,"rule 5: direct call from 0x80071624, reached from 0x800251f8."
 0x8006450c,func_8006450C,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80064518,func_80064518,,GAME,,med,"rule 5: direct call from 0x80071624, reached from 0x800251f8."
-0x80064528,func_80064528,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x80064528,func_80064528,,GAME,,med,GAME coverage. Pointer word at 0x800b599c. Calls 0x80065348.
 0x80064588,func_80064588,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
 0x800645a8,func_800645A8,,GAME,,med,"rule 5: direct call from 0x80064d6c, reached from 0x800251f8."
 0x800645e4,func_800645E4,,GAME,,med,"rule 5: direct call from 0x80064d6c, reached from 0x800251f8."
@@ -1309,7 +1309,7 @@ address,name,status,tag,library,confidence,notes
 0x800652b4,func_800652B4,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
 0x80065304,func_80065304,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80065320,func_80065320,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
-0x80065348,func_80065348,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x80065348,func_80065348,,GAME,,med,GAME coverage. Direct jal at 0x8005f220 and 0x80064560.
 0x800653a4,func_800653A4,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
 0x80065428,func_80065428,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
 0x8006558c,func_8006558C,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
@@ -1352,8 +1352,8 @@ address,name,status,tag,library,confidence,notes
 0x8006eba4,func_8006EBA4,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x8006ebb0,func_8006EBB0,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x8006ebbc,func_8006EBBC,,GAME,,med,"rule 5: direct call from 0x80060c30, reached from 0x800251f8."
-0x8006ed3c,func_8006ED3C,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
-0x8006eeb8,func_8006EEB8,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x8006ed3c,func_8006ED3C,,GAME,,med,GAME coverage. Direct jal at 0x80022c38.
+0x8006eeb8,func_8006EEB8,,GAME,,med,GAME coverage. Direct jal at 0x80022d98. Forms 0x80064420.
 0x8006f12c,func_8006f12c,,GAME,,med,"amendment 3: inline GTE and scratchpad are allowed in game code. scratchpad stores at 0x1F800380-0x1F8003FF, no I/O"
 0x8006f19c,func_8006f19c,,GAME,,med,"amendment 3: inline GTE and scratchpad are allowed in game code. one mfc2 and scratchpad 0x1F80038a/0x1F8003dc/0x1F8003e0, callers in the game range"
 0x80070fb0,func_80070fb0,,GAME,,med,"amendment 3: inline GTE and scratchpad are allowed in game code. scratchpad 0x1F800380-0x1F8003FF, no I/O"
@@ -1387,8 +1387,8 @@ address,name,status,tag,library,confidence,notes
 0x80073e70,func_80073E70,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
 0x80073e8c,func_80073E8C,,GAME,,med,"rule 5: direct call from 0x8007424c, reached from 0x800251f8."
 0x80073eec,func_80073EEC,,GAME,,med,"rule 5: direct call from 0x80074024, reached from 0x800251f8."
-0x80073f10,func_80073F10,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
-0x80073fb0,func_80073FB0,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x80073f10,func_80073F10,,GAME,,med,GAME coverage. Direct jal at 0x80074940 in the CD file layer. 2048-byte ring step.
+0x80073fb0,func_80073FB0,,GAME,,med,GAME coverage. Direct jal at 0x8007469c in the CD file layer. Window cursor.
 0x80074024,func_80074024,,GAME,,med,"rule 5: direct call from 0x80074da8, reached from 0x800251f8."
 0x80074144,func_80074144,,GAME,,med,"rule 5: direct call from 0x80074360, reached from 0x800251f8."
 0x800741b8,func_800741B8,clean,GAME,,med,"rule 5: direct call from 0x8007424c, reached from 0x800251f8."
@@ -1449,7 +1449,7 @@ address,name,status,tag,library,confidence,notes
 0x80077508,func_80077508,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80077540,func_80077540,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x800775b4,func_800775B4,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
-0x80077680,func_80077680,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x80077680,func_80077680,,GAME,,med,GAME coverage. Direct jal at 0x80077c18. Coverage entered 0x80077878 inside the span.
 0x80077db4,func_80077DB4,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80077e90,func_80077E90,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80077f68,func_80077F68,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
@@ -1496,7 +1496,7 @@ address,name,status,tag,library,confidence,notes
 0x8007a4e4,func_8007A4E4,,GAME,,med,"rule 5: direct call from 0x8007a540, reached from 0x800251f8."
 0x8007a540,func_8007A540,,GAME,,med,"rule 5: direct call from 0x8007a628, reached from 0x800251f8."
 0x8007a628,func_8007A628,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
-0x8007a750,func_8007A750,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x8007a750,func_8007A750,,GAME,,med,GAME coverage. Direct jal at 0x80022d90.
 0x8007a7c4,func_8007A7C4,,GAME,,med,"rule 5: direct call from 0x8007a7fc, reached from 0x800251f8."
 0x8007a7fc,func_8007A7FC,,GAME,,med,"rule 5: direct call from 0x8005d374, reached from 0x800251f8."
 0x8007ab9c,func_8007AB9C,,GAME,,med,"rule 5: direct call from 0x8001be8c, reached from 0x800251f8."
@@ -1585,7 +1585,7 @@ address,name,status,tag,library,confidence,notes
 0x8007eea4,func_8007EEA4,,GAME,,med,"rule 5: direct call from 0x8004b8a4, reached from 0x800251f8."
 0x8007efa8,func_8007EFA8,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
 0x8007f040,func_8007F040,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
-0x8007f04c,func_8007F04C,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x8007f04c,func_8007F04C,,GAME,,med,GAME coverage. Direct jal at 0x800341cc 0x8004337c and 0x800448a8. Coverage entered 0x8007f0b8. Pointer at 0x800c5450.
 0x8007f3c8,func_8007F3C8,,GAME,,med,"rule 5: direct call from 0x8005d374, reached from 0x800251f8."
 0x8007f598,func_8007F598,,LIBRARY,libgpu,med,"rule 5: direct callee of LIBRARY 0x800872f0. Call-graph helper, not a stored callback."
 0x8007f658,func_8007F658,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
@@ -2055,7 +2055,7 @@ address,name,status,tag,library,confidence,notes
 0x80096dac,func_80096DAC,,LIBRARY,libetc,med,"rule 5: direct callee of LIBRARY 0x8009650c. Call-graph helper, not a stored callback."
 0x800973f4,PadInitMtap,,LIBRARY,libetc,high,rule 1: tools/sdk_names.txt; PsyQ name PadInitMtap -> libetc
 0x80097c74,_padInitMtapSeq,,LIBRARY,libetc,high,rule 1: tools/sdk_names.txt; PsyQ name _padInitMtapSeq -> libetc
-0x80097ca8,func_80097CA8,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x80097ca8,func_80097CA8,,GAME,,med,GAME coverage. Direct jal at 0x80097eec. Address also formed at 0x80097c78. Coverage also entered 0x80097f18.
 0x80098300,_mtapFailAuto,,LIBRARY,libetc,high,rule 1: tools/sdk_names.txt; PsyQ name _mtapFailAuto -> libetc
 0x80098704,setRC2wait,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name setRC2wait -> libapi
 0x80098724,chkRC2wait,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name chkRC2wait -> libapi

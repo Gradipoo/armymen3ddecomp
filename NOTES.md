@@ -1,5 +1,9 @@
 # NOTES
 
+## Session 2026-11-24 (Stage plan tags)
+
+- [C1] [BLOCKING] The 21 UNKNOWN functions that ran before vblank 2649 are GAME. Evidence is the jal, the formed pointer, or the table word, written on each row in `docs/functions.csv`.
+
 ## Session 2026-11-24 (Phase C stage plan)
 
 - [C1] [BLOCKING] Coverage copy stopped at vblank 2649, legal logged. Flip set is 45 functions at vblank 0 because GPU DMA had already run. Legal set is 336 functions: 150 GAME, 165 LIBRARY, 21 UNKNOWN. `0x8005d374` did not run. `DrawOTag` did not run. `docs/stage_plan.md`.
