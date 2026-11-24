@@ -59,10 +59,7 @@ def write_symbols(rows: list[tuple[int, str, str]]) -> None:
         lines.append(f"{name} = 0x{addr:08X}; // type:func")
     text = "\n".join(lines) + "\n"
     (ROOT / "config" / "symbol_addrs.txt").write_text(text, encoding="utf-8", newline="\n")
-    ledger = ["address,name,status,notes"]
-    for addr, name, note in rows:
-        ledger.append(f"0x{addr:08x},{name},,{note}")
-    (ROOT / "docs" / "functions.csv").write_text("\n".join(ledger) + "\n", encoding="utf-8", newline="\n")
+    # docs/functions.csv is written by tools/tag_functions.py.
 
 
 def write_disc(disc) -> None:

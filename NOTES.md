@@ -11,6 +11,13 @@
 - `python3 tools/splat_check.py` rebuilt the five ROM-order segments and matched the executable: SHA-256 `21a82128237e0da39a7ecbdb2ac85623ca535f94e4f825456699c83dd1ba46a4`, 745472 bytes. The linker script groups by section type, so it is not the file image. The hash check is the ROM-order rebuild.
 - Symbols: 385 entries in `config/symbol_addrs.txt` and `docs/functions.csv` (initial PC, `fn_8007466c`, and `tools/sdk_names.txt`). `config/disc_files.tsv` has 300 files. `config/cdda_tracks.txt` track 2 INDEX 01 is absolute LBA 33547. The repo license is already GPL-3.0-or-later in `LEGAL.md`. That is not an open license question.
 
+## Session 2026-11-23 (D3a tags v1)
+
+- [D3a] [BLOCKING] High-confidence tags are in `config/function_tags.csv`. Rule 1 marks every `tools/sdk_names.txt` name LIBRARY. Counts: libgte 65, libcard 52, libcd 48, libgpu 42, libetc 41, libspu 37, libapi 35, libc 30, other 22, libsnd 11. `docs/functions.csv` carries the same tag columns. Capstone 5.0.7 is in `build/venv`.
+- [D3a] [BLOCKING] Rule 3: `entry_point` at `0x8007f9f8` is LIBRARY/other. Capstone shows `lui $a0, 0x1f80` and `lui $a1, 0x1f80` at `0x8007fa10`. That is PsyQ startup, not game code.
+- [D3a] [BLOCKING] `fn_8007466c` is GAME. Capstone on the splat span `0x8007466c` through `0x80074b4c` finds no `0x1f80` access and no cop2. `python3 tools/lib_boundary_check.py` printed `unknown 0`, `library_to_game 0`, and `lib boundary ok`. The other splat functions are still untagged. D3a is not done.
+
+
 
 ## Discovered facts
 
