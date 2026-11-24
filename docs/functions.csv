@@ -1,5 +1,5 @@
 address,name,status,tag,library,confidence,notes
-0x80010000,func_80010000,,GAME,,med,rule 5: address formed at 0x8005fadc in 0x8005f928.
+0x80010000,func_80010000,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80010c7c,func_80010C7C,,GAME,,med,rule 5: pointer table word at 0x8007f9c4 loaded at 0x80024bd4.
 0x80010c90,func_80010C90,,GAME,,med,rule 5: pointer word at 0x800be774 in the data image.
 0x80010ce4,func_80010CE4,,GAME,,med,rule 5: pointer word at 0x800be7dc in the data image.
@@ -187,7 +187,7 @@ address,name,status,tag,library,confidence,notes
 0x8001e204,func_8001E204,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x8001e20c,func_8001E20C,,GAME,,med,rule 5: pointer word at 0x800bf0a4 in the data image.
 0x8001e22c,func_8001E22C,,GAME,,med,"rule 5: direct call from 0x8004646c, reached from 0x800251f8."
-0x8001e2d8,func_8001E2D8,,GAME,,med,rule 5: pointer word at 0x800bf2ac in the data image.
+0x8001e2d8,func_8001E2D8,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x8001ee98,func_8001EE98,,GAME,,med,rule 5: pointer word at 0x800bf1dc in the data image.
 0x8001eea0,func_8001EEA0,,GAME,,med,"rule 5: direct call from 0x8001ef00, reached from 0x800251f8."
 0x8001ef00,func_8001EF00,,GAME,,med,"rule 5: direct call from 0x80058318, reached from 0x800251f8."
@@ -339,7 +339,7 @@ address,name,status,tag,library,confidence,notes
 0x8002bae8,func_8002BAE8,,GAME,,med,"rule 5: direct call from 0x800430a8, reached from 0x800251f8."
 0x8002c0a0,func_8002C0A0,,GAME,,med,"rule 5: direct call from 0x80030b08, reached from 0x800251f8."
 0x8002c170,func_8002C170,,GAME,,med,"rule 5: direct call from 0x800125ac, reached from 0x800251f8."
-0x8002c520,func_8002C520,,GAME,,med,rule 5: pointer word at 0x800c0048 in the data image.
+0x8002c520,func_8002C520,,GAME,,med,"rule 5: direct call from 0x800430a8, reached from 0x800251f8."
 0x8002f008,func_8002F008,,GAME,,med,"rule 5: direct call from 0x800421ac, reached from 0x800251f8."
 0x8002f0dc,func_8002F0DC,,GAME,,med,"rule 5: direct call from 0x800125ac, reached from 0x800251f8."
 0x8002f4c4,func_8002F4C4,,GAME,,med,"rule 5: direct call from 0x800125ac, reached from 0x800251f8."
@@ -364,7 +364,7 @@ address,name,status,tag,library,confidence,notes
 0x80030680,func_80030680,,GAME,,med,"rule 5: direct call from 0x80044f94, reached from 0x800251f8."
 0x8003071c,func_8003071C,,GAME,,med,"rule 5: direct call from 0x8004b334, reached from 0x800251f8."
 0x80030a34,func_80030A34,,GAME,,med,rule 5: pointer word at 0x800be7bc in the data image.
-0x80030a3c,func_80030A3C,,GAME,,med,"rule 5: direct call from 0x8002c520, reached from 0x800251f8."
+0x80030a3c,func_80030A3C,,GAME,,med,"rule 5: direct call from 0x8004a00c, reached from 0x800251f8."
 0x80030b08,func_80030B08,,GAME,,med,rule 5: pointer word at 0x800be7ac in the data image.
 0x80030b8c,func_80030B8C,,GAME,,med,rule 5: pointer word at 0x800be79c in the data image.
 0x80030b94,func_80030B94,,GAME,,med,rule 5: pointer word at 0x800be7a4 in the data image.
@@ -961,7 +961,7 @@ address,name,status,tag,library,confidence,notes
 0x80052bdc,func_80052BDC,,GAME,,med,rule 5: pointer word at 0x800c2b48 in the data image.
 0x80052c2c,func_80052C2C,,GAME,,med,rule 5: pointer word at 0x800c2b00 in the data image.
 0x80052e08,func_80052E08,,GAME,,med,"rule 5: direct call from 0x80056178, reached from 0x800251f8."
-0x80052fa4,func_80052FA4,,GAME,,med,rule 5: pointer word at 0x800c2c20 in the data image.
+0x80052fa4,func_80052FA4,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x800535cc,func_800535CC,,GAME,,med,"rule 5: direct call from 0x80053740, reached from 0x800251f8."
 0x8005372c,func_8005372C,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80053740,func_80053740,,GAME,,med,rule 5: pointer word at 0x800c29f4 in the data image.
@@ -1005,7 +1005,7 @@ address,name,status,tag,library,confidence,notes
 0x80056e64,func_80056E64,,GAME,,med,"rule 5: direct call from 0x800439d0, reached from 0x800251f8."
 0x80056ef4,func_80056EF4,,GAME,,med,rule 5: pointer word at 0x800c5440 in the data image.
 0x80056f4c,func_80056F4C,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
-0x80057108,func_80057108,,GAME,,med,"rule 5: direct call from 0x80052fa4, reached from 0x800251f8."
+0x80057108,func_80057108,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x8005719c,func_8005719C,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80057358,func_80057358,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80057538,func_80057538,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
@@ -1377,7 +1377,7 @@ address,name,status,tag,library,confidence,notes
 0x80071f54,func_80071F54,,GAME,,med,"rule 5: direct call from 0x80023c18, reached from 0x800251f8."
 0x80071f94,func_80071F94,,GAME,,med,"rule 5: direct call from 0x80026b4c, reached from 0x800251f8."
 0x80071fe4,func_80071FE4,,GAME,,med,"rule 5: direct call from 0x8001b870, reached from 0x800251f8."
-0x80072000,func_80072000,,GAME,,med,rule 5: pointer word at 0x800b3b84 in the data image.
+0x80072000,func_80072000,,GAME,,med,"rule 5: direct call from 0x8004f2d4, reached from 0x800251f8."
 0x8007393c,func_8007393C,,GAME,,med,"rule 5: direct call from 0x80022c1c, reached from 0x800251f8."
 0x80073bb8,func_80073BB8,,GAME,,med,"rule 5: direct call from 0x8007d714, reached from 0x800251f8."
 0x80073c2c,func_80073C2C,,GAME,,med,"rule 5: direct call from 0x80022810, reached from 0x800251f8."

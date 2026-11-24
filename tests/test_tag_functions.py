@@ -142,6 +142,10 @@ class TagFunctionTest(unittest.TestCase):
             row = found[addr]
             self.assertEqual(row["tag"], "GAME", hex(addr))
             self.assertTrue(row["evidence"].startswith("rule 5"), row["evidence"])
+        # The load address is stored in the data image and is not code.
+        self.assertNotEqual(found[0x80010000]["tag"], "GAME")
+        library = [row for row in found.values() if row["tag"] == "LIBRARY"]
+        self.assertTrue(all(row["tag"] != "GAME" for row in library))
 
 
 class PlatformApiTest(unittest.TestCase):

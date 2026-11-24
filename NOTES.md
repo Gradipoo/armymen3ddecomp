@@ -1,5 +1,9 @@
 # NOTES
 
+## Session 2026-11-24 (Tag audit)
+
+- [C1] [BLOCKING] Of 20 newly tagged GAME samples, 18 return and start with a stack prologue or `jr ra`. `0x80010000` is data (first word `0x800b3b00`) and is UNKNOWN again. `0x80015620` is code with a prologue whose return sits past the sampled window. Of 20 UNKNOWN samples, all 20 decode as code with a return. No LIBRARY tag flipped to GAME. Counts: GAME 1312, LIBRARY 468, UNKNOWN 283. The libcd scan is 21 because GAME now includes the file-layer callers. The platform boundary stays 4 calls.
+
 ## Session 2026-11-24 (Stage 1 batch)
 
 - [C1] [BLOCKING] Pause and sync hooks at `0x8005bda4`, `0x8005be50`, `0x8005be64`, `0x8005be9c`, and `0x8005bef8` are clean, not verified. The boundary log has no entry at `0x800452ac`, so batch 1 cannot be marked verified. Batches 2 and 3 are not decompiled. Clean instructions in the list: 945 of 13406.

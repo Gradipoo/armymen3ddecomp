@@ -574,6 +574,27 @@ def _callback_targets(
     return found
 
 
+def _returns(exe: bytes, start: int, end: int) -> bool:
+    for pc in range(start, min(end, start + 0x800), 4):
+        word = _exe_word(exe, pc)
+        if word is None:
+            return False
+        if (word >> 26) == 0 and (word & 0x3F) == 8:
+            return True
+    return False
+
+
+def _code_entry(exe: bytes, start: int, end: int) -> bool:
+    """A data-image pointer is a real entry only when the body returns
+    and the first word is not itself a KSEG address."""
+    first = _exe_word(exe, start)
+    if first is None:
+        return False
+    if (first & 0xFE000000) == 0x80000000:
+        return False
+    return _returns(exe, start, end)
+
+
 def _exe_word(exe: bytes, addr: int) -> int | None:
     off = 0x800 + (addr - LOAD)
     if off < 0 or off + 4 > len(exe):
@@ -713,6 +734,9 @@ def propagate(existing: list[dict[str, str]]) -> list[dict[str, str]]:
         func = _func_at(starts, word)
         if func is None or func in blocked or func in known:
             continue
+        end = next((item[1] for item in spans if item[0] == func), func + 4)
+        if not _code_entry(exe, func, end):
+            continue
         if func not in game_from:
             game_from[func] = (
                 f"rule 5: pointer word at 0x{guest:08x} in the data image."
@@ -732,14 +756,22 @@ def propagate(existing: list[dict[str, str]]) -> list[dict[str, str]]:
             body = _words(exe, span[0], span[1])
             for addr, at in _formed_addresses(body, span[0]):
                 func = _func_at(starts, addr)
-                if func is not None:
-                    extra.append((
-                        func,
-                        f"rule 5: address formed at 0x{at:08x} in 0x{current:08x}.",
-                    ))
+                if func is None:
+                    continue
+                end = next((item[1] for item in spans if item[0] == func), func + 4)
+                if not _code_entry(exe, func, end):
+                    continue
+                extra.append((
+                    func,
+                    f"rule 5: address formed at 0x{at:08x} in 0x{current:08x}.",
+                ))
             for addr, at in _loaded_addresses(exe, body, span[0]):
                 word = _exe_word(exe, addr)
                 func = _func_at(starts, word) if word is not None else None
+                if func is not None and func == word:
+                    end = next((item[1] for item in spans if item[0] == func), func + 4)
+                    if not _code_entry(exe, func, end):
+                        func = None
                 if func is not None and func == word:
                     extra.append((
                         func,
