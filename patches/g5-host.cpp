@@ -4,7 +4,9 @@
 // Getstat, GetTN, and GetTD return 0x22 while ReadN or ReadS is active,
 // and those queries do not cancel the sector clock.
 // GetTN and GetTD report the cue's track table. Play (0x03) starts CD-DA.
-// INT1 feeds the next sector on that clock.
+// A report INT1 carries absolute minute and second in bytes 3 and 4.
+// AutoPause raises INT4 at the next track. Otherwise INT4 is the lead-out.
+// INT1 during ReadN or ReadS still feeds the next sector on the sector clock.
 // Card ops complete after two NTSC frames. Empty ports time out.
 // Delivery of SwCARD and HwCARD is from the card pump, not the CD interrupt.
 
@@ -194,6 +196,10 @@ bool g_track_ok = false;
 // INDEX 01 absolute LBA for tracks 1..N. [0] is the lead-out.
 std::vector<uint32_t> g_toc;
 bool g_cdda = false;
+// Play is 1x. The double-speed bit does not change the CD-DA sector rate.
+uint32_t g_cdda_from = 0;
+uint32_t g_cdda_base = 0;
+uint32_t g_cdda_next_report = 0;
 bool g_serving_cd = false;
 
 int g_gp0_left = 0;
@@ -490,11 +496,9 @@ void cd_command(uint8_t cmd) {
     }
     if (cmd == 0x0eu && !g_cd_params.empty()) {
         g_cd_mode = g_cd_params[0];
-        if (g_log.find("cd mode") == std::string::npos) {
-            char b[32];
-            std::snprintf(b, sizeof b, "cd mode %02x", g_cd_mode);
-            note(b);
-        }
+        char key[24];
+        std::snprintf(key, sizeof key, "cd mode %02x", g_cd_mode);
+        if (g_log.find(key) == std::string::npos) note(key);
     }
     g_cd_resp.clear();
     if (!keep) g_cd_data_ready = false;
@@ -504,6 +508,11 @@ void cd_command(uint8_t cmd) {
     } else if (cmd == 0x13) {
         int last = g_toc.size() > 1 ? static_cast<int>(g_toc.size() - 1) : 1;
         g_cd_resp = {stat, 0x01, to_bcd(last)};
+        if (g_log.find("gettn ") == std::string::npos) {
+            char b[40];
+            std::snprintf(b, sizeof b, "gettn %02x %02x", g_cd_resp[1], g_cd_resp[2]);
+            note(b);
+        }
         cd_irq(3);
     } else if (cmd == 0x14) {
         int track = g_cd_params.empty() ? 0 : bcd(g_cd_params[0]);
@@ -511,6 +520,12 @@ void cd_command(uint8_t cmd) {
         if (track >= 0 && track < static_cast<int>(g_toc.size())) lba = g_toc[static_cast<size_t>(track)];
         g_cd_resp = {stat};
         push_msf(lba);
+        if (track >= 0 && track <= 3 && g_log.find("gettd " + std::to_string(track) + " ") == std::string::npos) {
+            char b[64];
+            std::snprintf(b, sizeof b, "gettd %d lba %u msf %02x %02x %02x", track, lba, g_cd_resp[1],
+                          g_cd_resp[2], g_cd_resp[3]);
+            note(b);
+        }
         cd_irq(3);
     } else if (cmd == 0x03) {
         if (g_cd_params.size() >= 3) {
@@ -521,8 +536,13 @@ void cd_command(uint8_t cmd) {
         }
         g_cd_reading = false;
         g_cdda = true;
-        char b[48];
-        std::snprintf(b, sizeof b, "cdda play lba %u", g_cd_lba);
+        g_cdda_from = g_emu_cycle;
+        g_cdda_base = g_cd_lba;
+        // About one report per 10 sectors. psx-spx: roughly 1/8 s.
+        g_cdda_next_report = 10;
+        char b[72];
+        std::snprintf(b, sizeof b, "cdda play lba %u mode %02x n %zu", g_cd_lba, g_cd_mode,
+                      g_cd_params.size());
         note(b);
         g_cd_resp.push_back(cd_stat());
         cd_irq(3);
@@ -536,6 +556,23 @@ void cd_command(uint8_t cmd) {
                       g_cd_params[0], g_cd_params[1], g_cd_params[2], g_cd_lba, g_cd_params.size(),
                       g_cmd_pc, g_cmd_ra);
         note(b);
+        if (g_cd_lba >= 30000u && g_log.find("toc slot") == std::string::npos) {
+            uint32_t base = ram32(0x800e1594u);
+            uint32_t id = ram32(0x800e1598u);
+            char s[160];
+            std::snprintf(s, sizeof s, "toc slot base %08x id %08x start %08x end %08x", base, id,
+                          ram32(0x800e159cu), ram32(0x800e15a0u));
+            note(s);
+            char bytes[80];
+            size_t n = 0;
+            n += static_cast<size_t>(std::snprintf(bytes + n, sizeof bytes - n, "toc bytes"));
+            for (int i = 0; i < 16; i++) {
+                uint32_t p = phys_of(base + static_cast<uint32_t>(i));
+                uint8_t byte = p < k_ram ? g_ram[p] : 0;
+                n += static_cast<size_t>(std::snprintf(bytes + n, sizeof bytes - n, " %02x", byte));
+            }
+            note(bytes);
+        }
         if (g_cd_lba == 20647u && !g_slots_logged) {
             auto word = [](uint32_t addr) {
                 uint32_t p = phys_of(addr);
@@ -1433,6 +1470,7 @@ void deliver_cd_trap(Host& h) {
 }
 
 void feed_sector(Host& h);
+void cdda_service();
 
 bool Host::tick(uint32_t at) {
     pc = at;
@@ -1497,7 +1535,10 @@ bool Host::tick(uint32_t at) {
             note(b);
         }
     }
-    if (!g_in_irq && !g_in_trap) feed_sector(*this);
+    if (!g_in_irq && !g_in_trap) {
+        feed_sector(*this);
+        cdda_service();
+    }
     if (stopped) return true;
     if (at == 0x8008dbdcu) {
         static int n = 0;
@@ -1867,6 +1908,12 @@ bool Host::tick(uint32_t at) {
     if (at == 0x80062accu && g_log.find("timer out") == std::string::npos) {
         char b[48];
         std::snprintf(b, sizeof b, "timer out vblank %u", vblanks);
+        note(b);
+    }
+    if (at == 0x8005d6f4u && g_log.find("date cmp") == std::string::npos) {
+        char b[96];
+        std::snprintf(b, sizeof b, "date cmp v0 %08x %08x %08x %08x %08x", r[2], read32(0x800d89dcu),
+                      read32(0x800d89e0u), read32(0x800d89e4u), read32(0x800d89e8u));
         note(b);
     }
     if (at == 0x80064328u) {
@@ -2571,6 +2618,77 @@ void Host::swr(uint32_t cur, uint32_t addr) {
     uint32_t mask = offset == 0 ? 0u : (0xffffffffu >> ((4u - offset) * 8u));
     uint32_t merged = (word & mask) | (cur << (offset * 8));
     write32(aligned_addr, merged);
+}
+
+// Track that owns this absolute LBA. The 150 frames before INDEX 01 are that
+// track's pregap (index 0). g_toc[0] is the lead-out.
+int cdda_track(uint32_t pos, uint32_t* index1_out) {
+    int track = 1;
+    uint32_t index1 = g_toc.size() > 1 ? g_toc[1] : 0;
+    for (size_t i = 1; i < g_toc.size(); i++) {
+        uint32_t pre = g_toc[i] >= 150u ? g_toc[i] - 150u : 0u;
+        if (pos >= pre) {
+            track = static_cast<int>(i);
+            index1 = g_toc[i];
+        }
+    }
+    if (index1_out) *index1_out = index1;
+    return track;
+}
+
+uint32_t cdda_stop_at() {
+    uint32_t lead = g_toc.empty() ? 0u : g_toc[0];
+    // AutoPause (mode bit 1) ends the play at the next track. Without it the
+    // drive plays through to the lead-out. Report (bit 2) is separate.
+    if ((g_cd_mode & 0x02u) == 0) return lead;
+    uint32_t index1 = 0;
+    int track = cdda_track(g_cdda_base, &index1);
+    size_t next = static_cast<size_t>(track) + 1u;
+    if (next < g_toc.size()) return g_toc[next];
+    return lead;
+}
+
+void cdda_service() {
+    if (!g_cdda || g_in_irq || g_in_trap || g_cd_int != 0) return;
+    uint32_t elapsed = g_emu_cycle - g_cdda_from;
+    uint32_t sectors = elapsed / 451584u;
+    uint32_t pos = g_cdda_base + sectors;
+    g_cd_lba = pos;
+    uint32_t stop = cdda_stop_at();
+    if (stop != 0 && pos >= stop) {
+        g_cdda = false;
+        g_cd_resp = {0x02};
+        char b[72];
+        std::snprintf(b, sizeof b, "cdda end lba %u stop %u mode %02x", pos, stop, g_cd_mode);
+        note(b);
+        cd_irq(4);
+        return;
+    }
+    if ((g_cd_mode & 0x04u) == 0 || sectors < g_cdda_next_report) return;
+    g_cdda_next_report = sectors + 10u;
+    uint32_t index1 = 0;
+    int track = cdda_track(pos, &index1);
+    int index = pos >= index1 ? 1 : 0;
+    uint32_t rel = index ? pos - index1 : index1 - pos;
+    uint8_t ff = to_bcd(static_cast<int>(rel % 75u));
+    // psx-spx puts the odd-track flag on the relative frame. This game's
+    // sync callback reads bytes 3 and 4 as absolute minute and second
+    // (CdPosToInt, then the TOC window). Relative time there is before
+    // that window, so the callback pauses and queues the same track again.
+    if (track & 1) ff = static_cast<uint8_t>(ff | 0x80u);
+    uint8_t abs_mm = to_bcd(static_cast<int>(pos / 4500u));
+    uint8_t abs_ss = to_bcd(static_cast<int>((pos / 75u) % 60u));
+    g_cd_resp = {cd_stat(), to_bcd(track), static_cast<uint8_t>(index), abs_mm, abs_ss, ff,
+                 abs_mm, abs_ss};
+    static int n = 0;
+    if (n < 4) {
+        n++;
+        char b[96];
+        std::snprintf(b, sizeof b, "cdda report %d lba %u tr %d idx %d rel %u", n, pos, track, index,
+                      rel);
+        note(b);
+    }
+    cd_irq(1);
 }
 
 void feed_sector(Host& h) {
