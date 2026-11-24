@@ -1,5 +1,9 @@
 # NOTES
 
+## Session 2026-11-24 (Phase C command 12)
+
+- [C1] [BLOCKING] `cd_dispatch` is `0x80075198`. Command 12 returns 0 for flags `0x13`, matching `build/g3-file-read.log` line 163. It does not spin. `0x80074da8` and `0x80074bd4` stay raw. Status of the dispatcher is clean, not verified.
+
 ## Session 2026-11-24 (Phase C path table)
 
 - [C1] [BLOCKING] `path_table_find` reads `config/disc_files.tsv`. A miss returns 0. The oracle log has no missing-file open. `CdRead` leaves are 1, including line 49, and `0x8005c224` rejects 0. `CD_sync`'s -1 on line 6 is not a file miss.

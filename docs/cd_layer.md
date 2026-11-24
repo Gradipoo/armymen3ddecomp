@@ -144,6 +144,48 @@ file walk, not a second consumer of raw sectors. Audio tracks stay on
 `track_list` and `play_track`. The platform does not serve a sector
 stream. The decompiled layer asks the resolver for a path.
 
+## Command numbers
+
+`0x80075198` reads the flag word at `0x800e152c` (`0x800e1508+0x24`).
+Bit 0 clear returns 0 (`0x800751d0`). A command above 16 returns 0.
+Otherwise it jumps through the table at `0x800c3f10`.
+
+| cmd | address | effect |
+|---:|---|---|
+| 0 | `0x80075204` | stores the first argument at `0x800e1528` and returns 1 |
+| 1 | `0x8007522c` | matches the bytes `cd:` or `ms:` |
+| 2 | `0x800752a0` | calls `0x8005c014`, then returns 3 or 11 from the mask 6 |
+| 3, 6, 8, 11, 14, 15 | `0x800753fc` | returns 0 |
+| 4, 7 | `0x80075310` | returns 1 |
+| 5 | `0x800752d0` | calls `0x8005cc50` |
+| 9 | `0x80075318` | calls `0x800744f0` |
+| 10 | `0x8007533c` | calls `0x80074da8` |
+| 12 | `0x80075370` | returns 1 when `(flags & 6) == 6` and bit 6 is clear |
+| 13 | `0x800753bc` | calls `0x80074360` unless mask 6 is 6 and bits `0x48` are clear |
+| 16 | `0x80075404` | returns the word at `0x800e1568` unless mask 6 is 6 |
+
+Command 12 is the status poll. `build/g3-file-read.log` line 163 is
+`cmd12 flags 00000013 masked 00000002`, and line 165 is
+`skip ret 00000000`. `0x13 & 6` is 2, not 6, so the return is 0.
+`cd_dispatch` does that check once. The retail code at `0x800753b4`
+spins while a wait word is nonzero. The decompiled function does not
+spin.
+
+## Flag word `0x800e152c`
+
+| bit | mask | name | evidence |
+|---:|---:|---|---|
+| 0 | 1 | `UNKNOWN_BIT_0` | `0x800751d0` returns early when it is clear |
+| 1 | 2 | `CD_FLAG_BIT1` | half of mask 6, which command 12 requires |
+| 2 | 4 | `CD_FLAG_DATA_DONE` | `0x80074200`. Log `bit2 fn a0 00000002 ra 80074750` (`build/g3-file-read.log` line 1016) |
+| 3 | 8 | `CD_FLAG_PAST_WINDOW` | set at `0x80074884` when the end is outside the 2048-byte window |
+| 4 | `0x10` | `UNKNOWN_BIT_4` | ORed at `0x80074b10` after ReadN is accepted |
+| 5 | `0x20` | `UNKNOWN_BIT_5` | tested at `0x80074a0c` |
+| 6 | `0x40` | `UNKNOWN_BIT_6` | command 12 returns 0 when it is set. No watched store turns it on from a clear word |
+
+`0x800741b8` ORs bit 2, then ANDs with `-0x81`, which clears bit 0 and
+bit 7. `0x8007424c` ANDs with `-0x19`, which clears bits 3 and 4.
+
 ## By-design divergences
 
 The decompiled file layer in `src/cd/file_layer.c` does not issue DMA

@@ -226,6 +226,7 @@ int main(void)
     uint32_t cursor = 0x10;
     uint32_t next = 0;
     uint32_t flags = 0;
+    CdFileState state;
     uint8_t rec[48];
     const char *oracle = "build/oracle-bnd.log";
 
@@ -324,6 +325,26 @@ int main(void)
         return fail("oracle sync leave");
     if (!log_has(oracle, "a1 00013000"))
         return fail("oracle third bcr");
+
+    /* build/g3-file-read.log line 163: flags 00000013, command 12, return 0.
+       Line 165 is skip ret 00000000. */
+    memset(&state, 0, sizeof state);
+    state.flags = 0x13;
+    if (!log_has("build/g3-file-read.log", "cmd12 flags 00000013 masked 00000002"))
+        return fail("log cmd12");
+    if (cd_dispatch(&state, 12, 0, 0) != 0)
+        return fail("cmd 12 flags 13");
+    state.flags = 0x1f;
+    if (cd_dispatch(&state, 12, 0, 0) != 1)
+        return fail("cmd 12 flags 1f");
+    state.flags = 0;
+    if (cd_dispatch(&state, 12, 0, 0) != 0)
+        return fail("cmd 12 bit0");
+    cd_note_bytes(&state, 2, &ops);
+    if ((state.flags & CD_FLAG_DATA_DONE) == 0)
+        return fail("bit2");
+    if ((state.flags & CD_FLAG_UNKNOWN_BIT_0) != 0)
+        return fail("bit0 cleared");
 
     printf("file layer ok\n");
     return 0;

@@ -1122,7 +1122,7 @@ address,name,status,tag,library,confidence,notes
 0x8005b960,func_8005B960,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x8005b9a8,func_8005B9A8,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x8005bda4,func_8005BDA4,,GAME,,med,rule 5: pointer passed to LIBRARY 0x80081a40. LIBRARY to GAME callback.
-0x8005bdd0,func_8005BDD0,,GAME,,med,rule 5: pointer passed to LIBRARY 0x80081a54. LIBRARY to GAME callback.
+0x8005bdd0,func_8005BDD0,clean,GAME,,med,rule 5: pointer passed to LIBRARY 0x80081a54. LIBRARY to GAME callback.
 0x8005bdfc,func_8005BDFC,,GAME,,med,rule 5: pointer passed to LIBRARY 0x80081a54. LIBRARY to GAME callback.
 0x8005be28,func_8005BE28,,GAME,,med,"rule 5: direct call from 0x80075bc8, reached from 0x800251f8."
 0x8005be3c,func_8005BE3C,,GAME,,med,"rule 5: direct call from 0x8007b3e4, reached from 0x800251f8."
@@ -1130,14 +1130,14 @@ address,name,status,tag,library,confidence,notes
 0x8005be64,func_8005BE64,,GAME,,med,"rule 5: direct call from 0x8005bef8, reached from 0x800251f8."
 0x8005be9c,func_8005BE9C,,GAME,,med,"rule 5: direct call from 0x80075e10, reached from 0x800251f8."
 0x8005bef8,func_8005BEF8,,GAME,,med,"rule 5: direct call from 0x8006411c, reached from 0x800251f8."
-0x8005bf80,func_8005BF80,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
+0x8005bf80,func_8005BF80,clean,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x8005c014,func_8005C014,,GAME,,med,"rule 5: direct call from 0x80075198, reached from 0x800251f8."
 0x8005c058,func_8005C058,,GAME,,med,"rule 5: direct call from 0x8005c11c, reached from 0x800251f8."
 0x8005c0fc,func_8005C0FC,,GAME,,med,"rule 5: direct call from 0x800759f4, reached from 0x800251f8."
-0x8005c11c,func_8005C11C,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
+0x8005c11c,func_8005C11C,clean,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
 0x8005c13c,func_8005C13C,,GAME,,med,"rule 5: direct call from 0x8005d374, reached from 0x800251f8."
 0x8005c1a0,func_8005C1A0,,GAME,,med,"rule 5: direct call from 0x8005c928, reached from 0x800251f8."
-0x8005c254,func_8005C254,,GAME,,med,"rule 5: direct call from 0x8005c7d8, reached from 0x800251f8."
+0x8005c254,func_8005C254,clean,GAME,,med,"rule 5: direct call from 0x8005c7d8, reached from 0x800251f8."
 0x8005c3e0,func_8005C3E0,,GAME,,med,"rule 5: direct call from 0x8005c514, reached from 0x800251f8."
 0x8005c514,func_8005C514,,GAME,,med,"rule 5: direct call from 0x8005c7d8, reached from 0x800251f8."
 0x8005c7d8,func_8005C7D8,,GAME,,med,"rule 5: direct call from 0x8005c980, reached from 0x800251f8."
@@ -1391,15 +1391,15 @@ address,name,status,tag,library,confidence,notes
 0x80073fb0,func_80073FB0,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80074024,func_80074024,,GAME,,med,"rule 5: direct call from 0x80074da8, reached from 0x800251f8."
 0x80074144,func_80074144,,GAME,,med,"rule 5: direct call from 0x80074360, reached from 0x800251f8."
-0x800741b8,func_800741B8,,GAME,,med,"rule 5: direct call from 0x8007424c, reached from 0x800251f8."
+0x800741b8,func_800741B8,clean,GAME,,med,"rule 5: direct call from 0x8007424c, reached from 0x800251f8."
 0x8007424c,func_8007424C,,GAME,,med,"rule 5: direct call from 0x80074360, reached from 0x800251f8."
 0x80074360,func_80074360,,GAME,,med,"rule 5: direct call from 0x80075198, reached from 0x800251f8."
 0x800744f0,func_800744F0,,GAME,,med,"rule 5: direct call from 0x80075198, reached from 0x800251f8."
 0x8007466c,fn_8007466c,,GAME,,high,"symbol file and call-8007466c.md; capstone 0x8007466c-0x80074b4c has no I/O, BIOS, or kernel-table access"
-0x80074b4c,func_80074B4C,,GAME,,med,"rule 5: direct call from 0x80074bd4, reached from 0x800251f8."
-0x80074bd4,func_80074BD4,,GAME,,med,"rule 5: direct call from 0x80074da8, reached from 0x800251f8."
-0x80074da8,func_80074DA8,,GAME,,med,"rule 5: direct call from 0x80075198, reached from 0x800251f8."
-0x80075198,func_80075198,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
+0x80074b4c,func_80074B4C,raw,GAME,,med,"rule 5: direct call from 0x80074bd4, reached from 0x800251f8."
+0x80074bd4,func_80074BD4,raw,GAME,,med,"rule 5: direct call from 0x80074da8, reached from 0x800251f8."
+0x80074da8,func_80074DA8,raw,GAME,,med,"rule 5: direct call from 0x80075198, reached from 0x800251f8."
+0x80075198,func_80075198,clean,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
 0x80075554,func_80075554,,GAME,,med,"rule 5: direct call from 0x8005d374, reached from 0x800251f8."
 0x8007562c,func_8007562C,,GAME,,med,"rule 5: direct call from 0x80075e10, reached from 0x800251f8."
 0x8007569c,func_8007569C,,GAME,,med,"rule 5: direct call from 0x80075e10, reached from 0x800251f8."
@@ -2059,3 +2059,6 @@ address,name,status,tag,library,confidence,notes
 0x80098300,_mtapFailAuto,,LIBRARY,libetc,high,rule 1: tools/sdk_names.txt; PsyQ name _mtapFailAuto -> libetc
 0x80098704,setRC2wait,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name setRC2wait -> libapi
 0x80098724,chkRC2wait,,LIBRARY,libapi,high,rule 1: tools/sdk_names.txt; PsyQ name chkRC2wait -> libapi
+0x800749a0,func_800749A0,raw,GAME,,med,sync callback. Command byte 1 installs 0x8007490c and reads 3 words.
+0x80074a90,func_80074A90,clean,GAME,,med,game byte 2 issues libcd command 6 and ORs UNKNOWN_BIT_4.
+0x8007538c,func_8007538C,clean,GAME,,med,command 12 inside 0x80075198. Returns 1 when mask 6 is 6 and bit 6 is clear.

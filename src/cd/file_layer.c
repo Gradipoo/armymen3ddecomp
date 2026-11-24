@@ -152,3 +152,59 @@ int cd_open_record(uint32_t cursor, uint32_t end, const uint8_t *rec,
     *cursor_out = cursor + 12;
     return 1;
 }
+
+void cd_arm_read(CdOps *ops)
+{
+    if (ops->set_mode)
+        ops->set_mode(ops->ctx, 0xa0);
+}
+
+void cd_note_bytes(CdFileState *state, uint32_t cmd, CdOps *ops)
+{
+    guest_addr_t fn;
+    uint32_t saved;
+
+    cmd &= 0xffu;
+    if (cmd != 2)
+        state->misses += 1u;
+    state->flags |= CD_FLAG_DATA_DONE;
+    fn = state->notify;
+    saved = state->result60;
+    state->slot48 = 0;
+    state->slot4c = 0;
+    state->notify = 0;
+    state->saved60 = saved;
+    state->flags &= ~0x81u;
+    if (fn != 0 && ops->on_guest)
+        ops->on_guest(ops->ctx, fn, state->at20, cmd == 2 ? 1u : 0u);
+}
+
+uint32_t cd_dispatch(CdFileState *state, uint32_t cmd, const uint32_t *args,
+                     uint32_t saved_s0)
+{
+    if ((state->flags & CD_FLAG_UNKNOWN_BIT_0) == 0)
+        return 0;
+    if (cmd >= 0x11u)
+        return 0;
+    if (cmd == 12) {
+        if ((state->flags & 6u) == 6u &&
+            (state->flags & CD_FLAG_UNKNOWN_BIT_6) == 0)
+            return 1;
+        (void)args;
+        return 0;
+    }
+    if (cmd == 16) {
+        if ((state->flags & 6u) == 6u)
+            return 0;
+        return state->result60;
+    }
+    if (cmd == 4 || cmd == 7)
+        return 1;
+    if (cmd == 3 || cmd == 6 || cmd == 8 || cmd == 11 || cmd == 14 || cmd == 15)
+        return 0;
+    if (cmd == 0 && args) {
+        state->at20 = args[0];
+        return 1;
+    }
+    return saved_s0;
+}

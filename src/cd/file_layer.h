@@ -32,6 +32,63 @@ _Static_assert(sizeof(CdFileRec) == 12, "cursor stride is 12");
 _Static_assert(offsetof(CdFileRec, size) == 4, "size word");
 _Static_assert(offsetof(CdFileRec, name) == 8, "name pointer word");
 
+/* Guest block at 0x800e1508. The init at 0x800742e8 clears 0x80 bytes.
+   Every field is a guest word. No host pointer is stored here. */
+typedef struct CdFileState {
+    uint32_t head[5];
+    uint32_t count;
+    uint32_t misses;
+    uint32_t at1c;
+    uint32_t at20;
+    uint32_t flags;
+    uint32_t at28;
+    uint32_t limit;
+    uint32_t at30;
+    uint32_t at34;
+    uint32_t cursor;
+    uint32_t cursor_end;
+    uint32_t pos;
+    uint32_t at44;
+    uint32_t slot48;
+    uint32_t slot4c;
+    uint32_t at50;
+    uint32_t at54;
+    uint32_t at58;
+    guest_addr_t notify;
+    uint32_t result60;
+    uint32_t saved60;
+    uint32_t at68;
+    uint32_t lba_bytes;
+    uint32_t at70;
+    uint32_t tail[3];
+} CdFileState;
+
+_Static_assert(sizeof(CdFileState) == 0x80, "file state is 0x80 bytes");
+_Static_assert(offsetof(CdFileState, count) == 0x14, "retry count");
+_Static_assert(offsetof(CdFileState, misses) == 0x18, "miss count");
+_Static_assert(offsetof(CdFileState, flags) == 0x24, "flag word 0x800e152c");
+_Static_assert(offsetof(CdFileState, limit) == 0x2c, "ring limit");
+_Static_assert(offsetof(CdFileState, cursor) == 0x38, "byte cursor");
+_Static_assert(offsetof(CdFileState, pos) == 0x40, "setloc bytes");
+_Static_assert(offsetof(CdFileState, slot48) == 0x48, "cleared by 0x8007420c");
+_Static_assert(offsetof(CdFileState, notify) == 0x5c, "notify pointer");
+_Static_assert(offsetof(CdFileState, result60) == 0x60, "command 16 result");
+_Static_assert(offsetof(CdFileState, lba_bytes) == 0x6c, "byte position");
+
+/* Bit 1 is half of the mask 6 that command 12 requires.
+   Bit 2 is set at 0x80074200 when the byte count finishes.
+   Bit 3 is set at 0x80074884 when the end falls outside the window.
+   The other bits stay UNKNOWN_BIT_n. */
+enum {
+    CD_FLAG_UNKNOWN_BIT_0 = 1u << 0,
+    CD_FLAG_BIT1 = 1u << 1,
+    CD_FLAG_DATA_DONE = 1u << 2,
+    CD_FLAG_PAST_WINDOW = 1u << 3,
+    CD_FLAG_UNKNOWN_BIT_4 = 1u << 4,
+    CD_FLAG_UNKNOWN_BIT_5 = 1u << 5,
+    CD_FLAG_UNKNOWN_BIT_6 = 1u << 6
+};
+
 typedef struct CdOps {
     void *ctx;
     void (*clear)(void *ctx, void *dst, uint32_t n);
@@ -51,6 +108,7 @@ typedef struct CdOps {
     uint32_t (*take_name)(void *ctx, char *name);
     void (*prepare_read)(void *ctx);
     void (*command_error)(void *ctx, uint32_t code);
+    void (*set_mode)(void *ctx, uint32_t mode);
 } CdOps;
 
 /* CD_getsector at 0x80083548 / 0x80083554. One block in the high half,
@@ -85,5 +143,17 @@ void cd_command(CdInitBlock *block, uint32_t cmd, uint32_t *flags,
    writes the slot and sets *cursor_out to cursor+12. */
 int cd_open_record(uint32_t cursor, uint32_t end, const uint8_t *rec,
                    CdFileRec *out, uint32_t *cursor_out, CdOps *ops);
+
+/* 0x8005c11c. Passes 0xa0 to 0x8005c058. */
+void cd_arm_read(CdOps *ops);
+
+/* 0x800741b8. ORs bit 2, then clears bits 0 and 7 of the flag word. */
+void cd_note_bytes(CdFileState *state, uint32_t cmd, CdOps *ops);
+
+/* 0x80075198. Command 12 is the entry at 0x80075370.
+   Returns 0 when bit 0 is clear, or when command 12's mask is not 6
+   and the wait word is 0. Does not spin on the flag word. */
+uint32_t cd_dispatch(CdFileState *state, uint32_t cmd, const uint32_t *args,
+                     uint32_t saved_s0);
 
 #endif
