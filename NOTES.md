@@ -1,5 +1,10 @@
 # NOTES
 
+## Session 2026-11-23 (A1 reachable GTE commands)
+
+- [A1] [BLOCKING] The text has 91 GTE command words. 51 sit in functions reached from `entry_point` (`0x8007f9f8`) by direct `jal` or `j`. `jalr` is not followed. `docs/gte_ops.md` now counts only that closure. The 24 untagged command words are instructions: 21 have a cop2 move within three instructions, and `0x80071624` is entered by callers with a stack prologue as the next word. `func_8007F04C` holds the other three (`0x8007f23c`, `0x8007f28c`, `0x8007f3a8`) and is outside the closure. Callers of that function are `0x800341cc`, `0x8004337c`, and `0x800448a8`.
+- [A1] [COLLATERAL] 40 command words are outside the closure, including 8 in `func_80066DAC`. 7 of those set `mx`, `v`, or `cv` on an opcode other than MVMVA. The RTPS body at `0x80066c2c` is also outside the closure. `tests.test_gte_census` passed.
+
 ## Session 2026-11-23 (A2 kernel table)
 
 - [A2] [BLOCKING] `0x800783e4` and `0x800785fc` load the kernel table at physical `0x200` through `0x220`. Rule 3 tags both LIBRARY/other. The boundary check still prints `lib boundary ok`. Tags are 435: LIBRARY 407, GAME 25, UNKNOWN 3.

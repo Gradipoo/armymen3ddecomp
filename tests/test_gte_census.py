@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The GTE command count uses a raw bit mask, not the census decoder."""
 
+import bisect
 import importlib.util
 import struct
 import unittest
@@ -84,6 +85,59 @@ class GteCommandTest(unittest.TestCase):
         ]
         self.assertEqual(sorted(census_cmds), sorted(found))
         self.assertGreater(len(census_cmds), 0)
+
+    def test_reachable_command_count(self):
+        exe = EXE.read_bytes()
+        ranges = CENSUS.spans()
+        starts = [start for start, _end, _name in ranges]
+
+        def func_at(addr):
+            index = bisect.bisect_right(starts, addr) - 1
+            if index < 0:
+                return None
+            start, end, _name = ranges[index]
+            if start <= addr < end:
+                return start
+            return None
+
+        edges = {}
+        for start, end, _name in ranges:
+            edges[start] = set()
+            off = FILE_OFF + (start - LOAD)
+            for addr in range(start, end, 4):
+                word = struct.unpack_from("<I", exe, off + (addr - start))[0]
+                opcode = word >> 26
+                if opcode not in (2, 3):
+                    continue
+                dest = ((word & 0x3FFFFFF) << 2) | 0x80000000
+                callee = func_at(dest)
+                if callee is not None and callee != start:
+                    edges[start].add(callee)
+        seen = set()
+        stack = [func_at(0x8007F9F8)]
+        while stack:
+            current = stack.pop()
+            if current in seen or current is None:
+                continue
+            seen.add(current)
+            stack.extend(edges[current])
+        tool = CENSUS.reachable_funcs(exe, ranges)
+        self.assertEqual(tool, seen)
+        reachable_cmds = []
+        all_cmds = []
+        for start, end, _name in ranges:
+            off = FILE_OFF + (start - LOAD)
+            for addr in range(start, end, 4):
+                word = struct.unpack_from("<I", exe, off + (addr - start))[0]
+                if independent_command(word) is None:
+                    continue
+                all_cmds.append(addr)
+                if start in seen:
+                    reachable_cmds.append(addr)
+        self.assertEqual(len(all_cmds), 91)
+        self.assertEqual(len(reachable_cmds), 51)
+        self.assertNotIn(0x8007F23C, reachable_cmds)
+        self.assertIn(0x8006EC84, reachable_cmds)
 
 
 if __name__ == "__main__":
