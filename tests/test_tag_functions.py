@@ -73,7 +73,6 @@ class TagFunctionTest(unittest.TestCase):
         self.assertEqual(row["tag"], "LIBRARY")
         self.assertEqual(row["library"], "libcd")
         self.assertIn("rule 4", row["evidence"])
-        self.assertNotIn(0x800251F8, found)
         kernel = found[0x800783E4]
         self.assertEqual(kernel["tag"], "LIBRARY")
         self.assertIn("kernel table", kernel["evidence"])
@@ -111,6 +110,24 @@ class TagFunctionTest(unittest.TestCase):
             seen += 1
             self.assertEqual(found[addr]["tag"], "LIBRARY", hex(addr))
         self.assertGreaterEqual(seen, 9)
+
+    def test_call_graph_does_not_default_game(self):
+        found = {int(row["address"], 16): row for row in TAGS.rows()}
+        root = found[0x800251F8]
+        self.assertEqual(root["tag"], "GAME")
+        self.assertIn("game root", root["evidence"])
+        callback = found[0x8005BDA4]
+        self.assertEqual(callback["tag"], "GAME")
+        self.assertIn("callback", callback["evidence"])
+        helpers = [
+            row for row in found.values()
+            if row["evidence"].startswith("rule 5: direct callee of LIBRARY")
+        ]
+        self.assertGreater(len(helpers), 50)
+        self.assertTrue(all(row["tag"] == "LIBRARY" for row in helpers))
+        unknown = [row for row in found.values() if row["tag"] == "UNKNOWN"]
+        self.assertGreater(len(unknown), 100)
+        self.assertTrue(all(row["evidence"].strip() for row in unknown))
 
 
 if __name__ == "__main__":

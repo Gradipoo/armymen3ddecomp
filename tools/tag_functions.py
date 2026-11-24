@@ -20,6 +20,7 @@ import bisect
 import csv
 import re
 import sys
+from collections import deque
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -209,6 +210,7 @@ def rows() -> list[dict[str, str]]:
     found.extend(extra_tags())
     found.extend(string_xref_rows(found))
     found.extend(kernel_table_rows(found))
+    found.extend(propagate(found))
     found.sort(key=lambda item: int(item["address"], 16))
     apply_bios_stubs(found)
     return found
@@ -462,6 +464,219 @@ def kernel_table_rows(existing: list[dict[str, str]]) -> list[dict[str, str]]:
             "evidence": (
                 "rule 3: capstone effective address is the kernel table "
                 f"at physical 0x200-0x3FF ({why}). LIBRARY only."
+            ),
+        })
+    return rows
+
+
+# The last jal in entry_point. The earlier jals are the startup fill and compare.
+GAME_ROOT = 0x800251F8
+
+
+def _spans() -> list[tuple[int, int, str]]:
+    labels = sorted(set(glabel_starts()))
+    if not labels:
+        return []
+    starts = [addr for addr, _name in labels]
+    spans = []
+    for index, (addr, name) in enumerate(labels):
+        end = starts[index + 1] if index + 1 < len(starts) else TEXT_END
+        if end > TEXT_END:
+            end = TEXT_END
+        if addr < LOAD or addr >= TEXT_END or end <= addr:
+            continue
+        spans.append((addr, end, name))
+    return spans
+
+
+def _words(exe: bytes, start: int, end: int) -> list[int]:
+    off = 0x800 + (start - LOAD)
+    return [
+        int.from_bytes(exe[off + index:off + index + 4], "little")
+        for index in range(0, end - start, 4)
+    ]
+
+
+def _func_at(starts: list[int], addr: int) -> int | None:
+    index = bisect.bisect_right(starts, addr) - 1
+    if index < 0:
+        return None
+    start = starts[index]
+    end = starts[index + 1] if index + 1 < len(starts) else TEXT_END
+    if start <= addr < end and start < TEXT_END:
+        return start
+    return None
+
+
+def _direct_callees(exe: bytes, spans: list[tuple[int, int, str]]) -> dict[int, set[int]]:
+    starts = [start for start, _end, _name in spans]
+    edges: dict[int, set[int]] = {start: set() for start, _end, _name in spans}
+    for start, end, _name in spans:
+        for word in _words(exe, start, end):
+            opcode = word >> 26
+            if opcode not in (2, 3):
+                continue
+            dest = ((word & 0x3FFFFFF) << 2) | 0x80000000
+            callee = _func_at(starts, dest)
+            if callee is not None and callee != start:
+                edges[start].add(callee)
+    return edges
+
+
+def _callback_targets(
+    exe: bytes,
+    spans: list[tuple[int, int, str]],
+    library: set[int],
+) -> dict[int, set[int]]:
+    """Function pointers passed in a0-a3 to a LIBRARY jal.
+
+    The library function stores that pointer. The target is a
+    LIBRARY-to-GAME edge, not a helper.
+    """
+    starts = [start for start, _end, _name in spans]
+    found: dict[int, set[int]] = {}
+    for start, end, _name in spans:
+        data = _words(exe, start, end)
+        for index, word in enumerate(data):
+            if (word >> 26) != 3:
+                continue
+            dest = _func_at(starts, ((word & 0x3FFFFFF) << 2) | 0x80000000)
+            if dest not in library:
+                continue
+            window = list(range(max(0, index - 6), index))
+            if index + 1 < len(data):
+                window.append(index + 1)
+            for slot in window:
+                formed = data[slot]
+                opcode = formed >> 26
+                reg = (formed >> 16) & 31
+                if opcode not in (0x09, 0x0D) or reg not in (4, 5, 6, 7):
+                    continue
+                base = (formed >> 21) & 31
+                for prior in range(slot - 1, max(-1, slot - 8), -1):
+                    lui = data[prior]
+                    if (lui >> 26) != 0x0F or ((lui >> 16) & 31) != base:
+                        continue
+                    hi = lui & 0xFFFF
+                    field = formed & 0xFFFF
+                    if opcode == 0x09:
+                        signed = field - 0x10000 if field & 0x8000 else field
+                        addr = ((hi << 16) + signed) & 0xFFFFFFFF
+                    else:
+                        addr = ((hi << 16) | field) & 0xFFFFFFFF
+                    if _func_at(starts, addr) == addr and addr not in library:
+                        found.setdefault(addr, set()).add(dest)
+                    break
+    return found
+
+
+def propagate(existing: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Call-graph rules. They do not replace an earlier rule."""
+    if not EXE.is_file():
+        return []
+    exe = EXE.read_bytes()
+    spans = _spans()
+    if not spans:
+        return []
+    known = {int(item["address"], 16): item for item in existing}
+    names = {start: name for start, _end, name in spans}
+    library = {addr for addr, item in known.items() if item["tag"] == "LIBRARY"}
+    callees = _direct_callees(exe, spans)
+    callbacks = _callback_targets(exe, spans, library)
+    parent: dict[int, set[int]] = {}
+    helper_lib: dict[int, str] = {}
+    seen = set(library)
+    queue = deque(library)
+
+    def caller_library(addr: int) -> str:
+        if addr in known:
+            return known[addr]["library"] or "other"
+        return helper_lib.get(addr, "other")
+
+    while queue:
+        current = queue.popleft()
+        for nxt in callees[current]:
+            if nxt == GAME_ROOT or nxt in callbacks or nxt in known:
+                continue
+            if nxt in seen:
+                if nxt in helper_lib and helper_lib[nxt] != caller_library(current):
+                    helper_lib[nxt] = "other"
+                continue
+            parent[nxt] = {current}
+            helper_lib[nxt] = caller_library(current)
+            seen.add(nxt)
+            queue.append(nxt)
+    rows: list[dict[str, str]] = []
+    for addr, callers in parent.items():
+        library_name = helper_lib[addr]
+        caller = min(callers)
+        rows.append({
+            "address": f"0x{addr:08x}",
+            "name": names[addr],
+            "tag": "LIBRARY",
+            "library": library_name,
+            "confidence": "med",
+            "evidence": (
+                f"rule 5: direct callee of LIBRARY 0x{caller:08x}. "
+                "Call-graph helper, not a stored callback."
+            ),
+        })
+    blocked = set(library) | set(parent)
+    game_from: dict[int, str] = {}
+    game_queue = deque([GAME_ROOT])
+    for target, setters in callbacks.items():
+        game_queue.append(target)
+        if target not in known and target not in blocked:
+            setter = min(setters)
+            game_from[target] = (
+                f"rule 5: pointer passed to LIBRARY 0x{setter:08x}. "
+                "LIBRARY to GAME callback."
+            )
+    if GAME_ROOT not in known and GAME_ROOT not in blocked:
+        game_from[GAME_ROOT] = (
+            "rule 5: jal at 0x8007fae4 in entry_point. "
+            "This is the game root, not a library helper."
+        )
+    reached: set[int] = set()
+    while game_queue:
+        current = game_queue.popleft()
+        if current in reached or current in blocked:
+            continue
+        if current in known and known[current]["tag"] == "LIBRARY":
+            continue
+        reached.add(current)
+        for nxt in callees.get(current, ()):
+            if nxt not in reached:
+                game_queue.append(nxt)
+                if nxt not in game_from and nxt not in known and nxt not in blocked:
+                    game_from[nxt] = (
+                        f"rule 5: direct call from 0x{current:08x}, "
+                        f"reached from 0x{GAME_ROOT:08x}."
+                    )
+    for addr, evidence in game_from.items():
+        if addr in known or addr in blocked or addr not in names:
+            continue
+        rows.append({
+            "address": f"0x{addr:08x}",
+            "name": names[addr],
+            "tag": "GAME",
+            "library": "",
+            "confidence": "med",
+            "evidence": evidence,
+        })
+    claimed = {int(item["address"], 16) for item in rows} | set(known)
+    for start, _end, name in spans:
+        if start in claimed:
+            continue
+        rows.append({
+            "address": f"0x{start:08x}",
+            "name": name,
+            "tag": "UNKNOWN",
+            "library": "",
+            "confidence": "low",
+            "evidence": (
+                "rule 5: not a library helper and not reached from "
+                f"0x{GAME_ROOT:08x} by a direct call or a callback registration."
             ),
         })
     return rows
