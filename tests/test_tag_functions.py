@@ -129,6 +129,20 @@ class TagFunctionTest(unittest.TestCase):
         self.assertGreater(len(unknown), 100)
         self.assertTrue(all(row["evidence"].strip() for row in unknown))
 
+    def test_pointer_and_game_callees_are_game(self):
+        found = {int(row["address"], 16): row for row in TAGS.rows()}
+        # Formed in the game root, loaded from a pointer table, or called
+        # from a function that was already tagged GAME.
+        for addr in (
+            0x80022C1C, 0x80059BC8, 0x8005BF80, 0x8005C874, 0x80062194,
+            0x800627C8, 0x800638B8, 0x80063B08, 0x80064420, 0x8006447C,
+            0x80064528, 0x80065348, 0x8006ED3C, 0x8006EEB8, 0x80073F10,
+            0x80073FB0, 0x80077680, 0x8007A750, 0x8007F04C,
+        ):
+            row = found[addr]
+            self.assertEqual(row["tag"], "GAME", hex(addr))
+            self.assertTrue(row["evidence"].startswith("rule 5"), row["evidence"])
+
 
 class PlatformApiTest(unittest.TestCase):
     def test_cd_related_count(self):
@@ -140,11 +154,11 @@ class PlatformApiTest(unittest.TestCase):
         extra = api.indirect_library(exe, sites)
         cd = [addr for addr in sites if table[addr]["library"] == "libcd"]
         cd_extra = [addr for addr in extra if table[addr]["library"] == "libcd"]
-        self.assertEqual(len(cd), 20)
+        self.assertEqual(len(cd), 21)
         self.assertIn(0x80083F0C, cd)
         text = (root / "docs" / "platform_api.md").read_text(encoding="utf-8")
         self.assertIn("CD-RELATED for this boundary: 4.", text)
-        self.assertIn("20 direct, 0 added by indirect scan.", text)
+        self.assertIn("21 direct, 0 added by indirect scan.", text)
         self.assertIn("0x8007f9f8", text)
         self.assertIn("0x800251f8", text)
         self.assertIn("jtb=800b7580", text)

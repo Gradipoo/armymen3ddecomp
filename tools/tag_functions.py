@@ -287,6 +287,10 @@ def extra_tags() -> list[dict[str, str]]:
 
 
 def write(found: list[dict[str, str]]) -> None:
+    previous: dict[str, str] = {}
+    if LEDGER.is_file():
+        for row in csv.DictReader(LEDGER.open(encoding="utf-8")):
+            previous[row["address"]] = row.get("status", "")
     fields = ["address", "name", "tag", "library", "confidence", "evidence"]
     with TAGS.open("w", encoding="utf-8", newline="\n") as handle:
         writer = csv.DictWriter(handle, fields)
@@ -302,7 +306,7 @@ def write(found: list[dict[str, str]]) -> None:
             writer.writerow({
                 "address": item["address"],
                 "name": item["name"],
-                "status": "",
+                "status": previous.get(item["address"], ""),
                 "tag": item["tag"],
                 "library": item["library"],
                 "confidence": item["confidence"],
@@ -570,6 +574,66 @@ def _callback_targets(
     return found
 
 
+def _exe_word(exe: bytes, addr: int) -> int | None:
+    off = 0x800 + (addr - LOAD)
+    if off < 0 or off + 4 > len(exe):
+        return None
+    return int.from_bytes(exe[off:off + 4], "little")
+
+
+def _formed_addresses(data: list[int], base_pc: int) -> list[tuple[int, int]]:
+    """Addresses built by lui plus addiu or ori. Any register."""
+    found: list[tuple[int, int]] = []
+    for index, word in enumerate(data):
+        if (word >> 26) != 0x0F:
+            continue
+        reg = (word >> 16) & 31
+        hi = word & 0xFFFF
+        for step in range(1, 8):
+            if index + step >= len(data):
+                break
+            formed = data[index + step]
+            opcode = formed >> 26
+            if opcode not in (0x09, 0x0D) or ((formed >> 21) & 31) != reg:
+                continue
+            field = formed & 0xFFFF
+            if opcode == 0x09:
+                signed = field - 0x10000 if field & 0x8000 else field
+                addr = ((hi << 16) + signed) & 0xFFFFFFFF
+            else:
+                addr = ((hi << 16) | field) & 0xFFFFFFFF
+            found.append((addr, base_pc + (index + step) * 4))
+            break
+    return found
+
+
+def _loaded_addresses(exe: bytes, data: list[int], base_pc: int) -> list[tuple[int, int]]:
+    """Addresses a lw can name from a lui plus addiu in this function."""
+    found: list[tuple[int, int]] = []
+    for index, word in enumerate(data):
+        if (word >> 26) != 0x23:
+            continue
+        base = (word >> 21) & 31
+        field = word & 0xFFFF
+        disp = field - 0x10000 if field & 0x8000 else field
+        for prior in range(index - 1, max(-1, index - 12), -1):
+            add = data[prior]
+            if (add >> 26) != 0x09 or ((add >> 16) & 31) != base:
+                continue
+            src = (add >> 21) & 31
+            lo = add & 0xFFFF
+            lo = lo - 0x10000 if lo & 0x8000 else lo
+            for lui_at in range(prior - 1, max(-1, prior - 8), -1):
+                lui = data[lui_at]
+                if (lui >> 26) != 0x0F or ((lui >> 16) & 31) != src:
+                    continue
+                addr = (((lui & 0xFFFF) << 16) + lo + disp) & 0xFFFFFFFF
+                found.append((addr, base_pc + index * 4))
+                break
+            break
+    return found
+
+
 def propagate(existing: list[dict[str, str]]) -> list[dict[str, str]]:
     """Call-graph rules. They do not replace an earlier rule."""
     if not EXE.is_file():
@@ -624,6 +688,9 @@ def propagate(existing: list[dict[str, str]]) -> list[dict[str, str]]:
     blocked = set(library) | set(parent)
     game_from: dict[int, str] = {}
     game_queue = deque([GAME_ROOT])
+    for addr, item in known.items():
+        if item["tag"] == "GAME":
+            game_queue.append(addr)
     for target, setters in callbacks.items():
         game_queue.append(target)
         if target not in known and target not in blocked:
@@ -637,6 +704,20 @@ def propagate(existing: list[dict[str, str]]) -> list[dict[str, str]]:
             "rule 5: jal at 0x8007fae4 in entry_point. "
             "This is the game root, not a library helper."
         )
+    starts = [start for start, _end, _name in spans]
+    for off in range(0x800, len(exe) - 3, 4):
+        guest = LOAD + (off - 0x800)
+        if guest < TEXT_END:
+            continue
+        word = int.from_bytes(exe[off:off + 4], "little")
+        func = _func_at(starts, word)
+        if func is None or func in blocked or func in known:
+            continue
+        if func not in game_from:
+            game_from[func] = (
+                f"rule 5: pointer word at 0x{guest:08x} in the data image."
+            )
+        game_queue.append(func)
     reached: set[int] = set()
     while game_queue:
         current = game_queue.popleft()
@@ -645,14 +726,47 @@ def propagate(existing: list[dict[str, str]]) -> list[dict[str, str]]:
         if current in known and known[current]["tag"] == "LIBRARY":
             continue
         reached.add(current)
+        span = next((item for item in spans if item[0] == current), None)
+        extra: list[tuple[int, str]] = []
+        if span is not None:
+            body = _words(exe, span[0], span[1])
+            for addr, at in _formed_addresses(body, span[0]):
+                func = _func_at(starts, addr)
+                if func is not None:
+                    extra.append((
+                        func,
+                        f"rule 5: address formed at 0x{at:08x} in 0x{current:08x}.",
+                    ))
+            for addr, at in _loaded_addresses(exe, body, span[0]):
+                word = _exe_word(exe, addr)
+                func = _func_at(starts, word) if word is not None else None
+                if func is not None and func == word:
+                    extra.append((
+                        func,
+                        f"rule 5: pointer table word at 0x{addr:08x} "
+                        f"loaded at 0x{at:08x}.",
+                    ))
+                    for step in range(1, 64):
+                        follow = _exe_word(exe, addr + step * 4)
+                        nxt = _func_at(starts, follow) if follow is not None else None
+                        if nxt is None or nxt != follow:
+                            break
+                        extra.append((
+                            nxt,
+                            f"rule 5: pointer table word at 0x{addr + step * 4:08x} "
+                            f"beside the load at 0x{at:08x}.",
+                        ))
         for nxt in callees.get(current, ()):
+            extra.append((
+                nxt,
+                f"rule 5: direct call from 0x{current:08x}, "
+                f"reached from 0x{GAME_ROOT:08x}.",
+            ))
+        for nxt, evidence in extra:
             if nxt not in reached:
                 game_queue.append(nxt)
                 if nxt not in game_from and nxt not in known and nxt not in blocked:
-                    game_from[nxt] = (
-                        f"rule 5: direct call from 0x{current:08x}, "
-                        f"reached from 0x{GAME_ROOT:08x}."
-                    )
+                    game_from[nxt] = evidence
     for addr, evidence in game_from.items():
         if addr in known or addr in blocked or addr not in names:
             continue

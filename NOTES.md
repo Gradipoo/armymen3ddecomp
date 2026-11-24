@@ -1,5 +1,9 @@
 # NOTES
 
+## Session 2026-11-24 (Tagger pointers)
+
+- [C1] [BLOCKING] Rule 5 now starts from every GAME tag, follows addresses a function forms, and follows pointer words in the data image. UNKNOWN 937 to 279. GAME 1316. LIBRARY stays 468. The libcd scan from GAME is 21 direct.
+
 ## Session 2026-11-24 (Stage 1 list and hashes)
 
 - [C1] [BLOCKING] Flip set is vblank 1320, 162 functions. Legal set stays vblank 2649, 171 GAME and 165 LIBRARY after the retag. Title was not reached. VRAM and display hashes are in `docs/stage_plan.md`. The work list is `docs/stage1_functions.tsv`, 13406 instructions, callees first.
