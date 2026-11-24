@@ -137,11 +137,16 @@ class PlatformApiTest(unittest.TestCase):
         api = load("platform_api.py")
         sites = api.game_calls(exe)
         table = api.tags()
+        extra = api.indirect_library(exe, sites)
         cd = [addr for addr in sites if table[addr]["library"] == "libcd"]
+        cd_extra = [addr for addr in extra if table[addr]["library"] == "libcd"]
         self.assertEqual(len(cd), 20)
         self.assertIn(0x80083F0C, cd)
         text = (root / "docs" / "platform_api.md").read_text(encoding="utf-8")
-        self.assertIn("CD-RELATED: 20", text)
+        self.assertIn(
+            f"CD-RELATED: {len(cd)} direct, {len(cd_extra)} added by indirect scan.",
+            text,
+        )
         self.assertIn("0x8007f9f8", text)
         self.assertIn("0x800251f8", text)
         self.assertIn("jtb=800b7580", text)

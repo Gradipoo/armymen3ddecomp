@@ -1,13 +1,27 @@
 # Platform API
 
-Each entry is a LIBRARY function that GAME code calls with `jal`
-or `j`. The return register is `v0`. A signature is recorded only
-when the oracle log or the oracle notes give a value. Otherwise the
-argument values are not in the log.
+Direct calls are `jal` (opcode 3) and `j` (opcode 2) inside a
+function tagged GAME whose target function is tagged LIBRARY.
+That scan is the 158. Indirect calls are a GAME function that
+forms a LIBRARY address with `lui` plus `addiu` or `ori`, stores
+it, `jalr`s it, or loads it from a pointer slot. `jalr` with a
+register that is not a constant in that window is not counted.
 
-LIBRARY functions called from GAME: 158.
-CD-RELATED: 20.
+LIBRARY functions called from GAME: 158 direct, 2 added by the indirect scan.
+CD-RELATED: 20 direct, 0 added by indirect scan.
 CD-RELATED is yes when the function's library tag is libcd.
+The direct count is a lower bound until the indirect scan, which
+is included here.
+
+Among the 937 UNKNOWN functions, none is a direct callee of a
+libcd function, none forms a `DiskError`, `CD timeout`, `Cdl`,
+`CD_sync`, `CD_ready`, `CdGetToc`, or `CdRead` string, and none
+forms a CD register (`0x1F801800` through `0x1F801803`) or DMA3
+(`0x1F8010B0` through `0x1F8010BF`).
+
+The return register is `v0`. A logged argument is copied from
+`build/g5-window.log` or the oracle notes. Otherwise the log has
+no argument values.
 
 ## Direct LIBRARY to GAME calls
 
@@ -27,6 +41,11 @@ CD-RELATED is yes when the function's library tag is libcd.
 | `0x8008572c` | `0x80088610` | DMACallback |
 | `0x8008ef18` | `0x8005abd0` | MemCardCallback |
 | `0x8008ef18` | `0x8005afac` | MemCardCallback |
+
+## Added by the indirect scan
+
+- `SsUtVibrateOn` `0x8003b558` library `libsnd` CD-RELATED no. formed by GAME `0x8003b59c`.
+- `SsUtVibrateOff_8003b560` `0x8003b560` library `libsnd` CD-RELATED no. formed by GAME `0x8003b59c`.
 
 ## Called from GAME
 

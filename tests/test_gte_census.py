@@ -138,6 +138,11 @@ class GteCommandTest(unittest.TestCase):
         self.assertEqual(len(reachable_cmds), 51)
         self.assertNotIn(0x8007F23C, reachable_cmds)
         self.assertIn(0x8006EC84, reachable_cmds)
+        doc = (ROOT / "docs" / "gte_ops.md").read_text(encoding="utf-8")
+        self.assertIn("0x8007f23c", doc)
+        self.assertIn("REACHABLE-INDIRECT", doc)
+        self.assertIn("0x8006d87c", doc)
+        self.assertIn("| DATA |", doc)
 
 
 if __name__ == "__main__":

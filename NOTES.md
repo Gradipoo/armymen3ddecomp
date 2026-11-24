@@ -1,5 +1,10 @@
 # NOTES
 
+## Session 2026-11-24 (Phase A close)
+
+- [A1] [BLOCKING] All 91 command words stay in `docs/gte_ops.md`. 51 are REACHABLE-DIRECT, 3 are REACHABLE-INDIRECT, 30 are UNREACHED, 7 are DATA. The three in `func_8007F04C` are reached because `0x800251f8` forms `0x80022c1c`, which reaches `0x8006f12c`, which jumps to `0x8007f178`. The three direct callers of `0x8007f04c` are unreached. `func_80066DAC` has no call and no pointer. Its GPF at `0x80066de8` is an instruction and is UNREACHED. The other seven words there have non-MVMVA fields or opcode `0x18`, and no cop2 move within 8 words. Two copies of `0x4b4ebe10` share the neighbors `0x00132c2c` and `0x39633718`.
+- [A5] [BLOCKING] The 158 library calls are `jal` and `j` from functions tagged GAME to functions tagged LIBRARY. The indirect scan adds 2 (`SsUtVibrateOn`, `SsUtVibrateOff`), neither libcd. CD-RELATED: 20 direct, 0 added by indirect scan. None of the 937 UNKNOWN functions is a libcd callee, forms a CD diagnostic string, or forms the CD or DMA3 registers. Phase A closes here.
+
 ## Session 2026-11-23 (A5 platform API)
 
 - [A5] [BLOCKING] `docs/platform_api.md` lists every LIBRARY function that GAME code calls with `jal` or `j`. Count: 158. CD-RELATED: 20, all of them tagged libcd. The oracle log `build/g5-window.log` records `ResetGraph` jtb `800b7580` env `800b`, `SysEnqIntRP` priority 2 structure `0x800e3ab8`, and the `CD_sync` / `CD_init` debug lines. `CdGetToc` and `CdDiskReady` values are the oracle notes: GetTN `01 21`, frame forced to 0, mode 1 busy while Getstat is `0x82`. Other entries have no logged arguments. Return register is `v0`. `tests.test_tag_functions.PlatformApiTest` and the boundary check passed.

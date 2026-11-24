@@ -167,6 +167,102 @@ def direct_callees(exe: bytes, ranges: list[tuple[int, int, str]]) -> dict[int, 
     return edges
 
 
+def _bodies(exe: bytes, ranges: list[tuple[int, int, str]]) -> dict[int, list[int]]:
+    return {start: words(exe, start, end) for start, end, _name in ranges}
+
+
+def _refs(exe: bytes, data: list[int], starts: set[int]) -> list[int]:
+    """Function starts this body forms, stores, jalrs, or loads from a slot."""
+    found: list[int] = []
+    count = len(data)
+    for index, word in enumerate(data):
+        if (word >> 26) != 0x0F:
+            continue
+        reg = (word >> 16) & 31
+        hi = word & 0xFFFF
+        for step in range(1, 8):
+            if index + step >= count:
+                break
+            formed = data[index + step]
+            opcode = formed >> 26
+            if ((formed >> 21) & 31) != reg:
+                continue
+            if opcode not in (0x09, 0x0D):
+                break
+            field = formed & 0xFFFF
+            signed = field - 0x10000 if field & 0x8000 else field
+            if opcode == 0x09:
+                addr = ((hi << 16) + signed) & 0xFFFFFFFF
+            else:
+                addr = ((hi << 16) | field) & 0xFFFFFFFF
+            dest = (formed >> 16) & 31
+            if addr in starts:
+                found.append(addr)
+            for follow in range(index + step + 1, min(count, index + step + 12)):
+                use = data[follow]
+                use_op = use >> 26
+                if ((use >> 16) & 31) == dest and use_op in (0x0F, 0x09, 0x0D):
+                    break
+                if use_op == 0x23 and ((use >> 21) & 31) == dest:
+                    disp = use & 0xFFFF
+                    if disp & 0x8000:
+                        disp -= 0x10000
+                    slot = (addr + disp) & 0xFFFFFFFF
+                    off = FILE_OFF + (slot - LOAD)
+                    if 0 <= off <= len(exe) - 4 and off % 4 == 0:
+                        pointed = int.from_bytes(exe[off:off + 4], "little")
+                        if pointed in starts:
+                            found.append(pointed)
+                if use_op in (0x28, 0x29, 0x2B) and ((use >> 16) & 31) == dest and addr in starts:
+                    found.append(addr)
+                if use_op == 0 and (use & 0x3F) == 9 and ((use >> 21) & 31) == dest and addr in starts:
+                    found.append(addr)
+            break
+    return found
+
+
+def indirect_funcs(exe: bytes, ranges: list[tuple[int, int, str]], direct: set[int]) -> set[int]:
+    """Functions reached by a formed pointer, a pointer load, or jal/j from those."""
+    starts = {start for start, _end, _name in ranges if LOAD <= start < TEXT_END}
+    bodies = _bodies(exe, ranges)
+    edges = direct_callees(exe, ranges)
+    found: set[int] = set()
+    frontier = set(direct)
+    changed = True
+    guard = 0
+    while changed and guard < 30:
+        guard += 1
+        changed = False
+        for func in list(frontier):
+            for target in _refs(exe, bodies.get(func, []), starts):
+                if target not in direct and target not in found:
+                    found.add(target)
+                    frontier.add(target)
+                    changed = True
+            if func in found:
+                for nxt in edges.get(func, ()):
+                    if nxt not in direct and nxt not in found:
+                        found.add(nxt)
+                        frontier.add(nxt)
+                        changed = True
+    return found
+
+
+def is_data_word(data: list[int], index: int, item: tuple) -> bool:
+    """Non-MVMVA field junk, or an unknown opcode, with no cop2 move within 8 words."""
+    if item[1] in OPCODES and item[1] == 0x12:
+        return False
+    if item[1] in OPCODES and item[5] == 0 and item[6] == 0 and item[7] == 0:
+        return False
+    for step in range(max(0, index - 8), min(len(data), index + 9)):
+        if step == index:
+            continue
+        other = classify(data[step])
+        if other is not None and other[0] != "command":
+            return False
+    return True
+
+
 def reachable_funcs(exe: bytes, ranges: list[tuple[int, int, str]]) -> set[int]:
     """Functions reached from ENTRY by direct jal and j only."""
     edges = direct_callees(exe, ranges)
@@ -274,6 +370,7 @@ def render(
     command_total: int,
     command_reach: int,
     outside_note: str,
+    command_lines: list[str],
 ) -> str:
     lines = [
         "# GTE operations",
@@ -286,13 +383,29 @@ def render(
         "bit 19. `mfc2`, `cfc2`, `mtc2`, and `ctc2` count the `rd` field.",
         "`lwc2` and `swc2` count the `rt` field.",
         "",
-        f"The text holds {command_total} command words. A function is reachable",
-        "when a direct `jal` or `j` chain from `entry_point`",
-        f"(`0x{ENTRY:08x}`) reaches it. `jalr` is not followed.",
-        f"{command_reach} command words sit in that closure. {outside_note}",
-        "The tables below count only reachable functions. game is every",
-        "reachable GAME tag. libgte is every reachable function tagged",
-        "libgte. other is every remaining reachable span.",
+        f"The text holds {command_total} command words. Every one is listed",
+        "below. REACHABLE-DIRECT means a `jal` or `j` chain from",
+        f"`entry_point` (`0x{ENTRY:08x}`) reaches the function, including a",
+        "jump into its body. REACHABLE-INDIRECT means a reached function",
+        "forms, stores, or loads the address, or `jalr`s a constant target,",
+        "and later `jal` or `j` edges are followed from there.",
+        f"{command_reach} words are REACHABLE-DIRECT. {outside_note}",
+        "",
+        "`func_8007F04C` is REACHABLE-INDIRECT. `entry_point` calls",
+        "`0x800251f8`, which forms `0x80022c1c`. That calls `0x8006eeb8`,",
+        "which forms `0x80064420`, which calls `0x8006f12c`, which jumps to",
+        "`0x8007f178` inside `func_8007F04C`. The three direct callers",
+        "`0x8003412c`, `0x80043260`, and `0x80044864` are themselves unreached.",
+        "The three command words there have cop2 moves beside them.",
+        "",
+        "`func_80066DAC` has no `jal`, `j`, pointer word, or lui/addiu of",
+        "its address. One word, the GPF at `0x80066de8`, sits in an",
+        "instruction stream (`mtc2` before it, `mfc2` after it) and is",
+        "UNREACHED. The other seven are DATA: `mx`, `v`, or `cv` is set on",
+        "a non-MVMVA opcode, or the opcode is not in the psx-spx list",
+        "(`0x18` at `0x8006d87c`), and no cop2 move is within 8 words.",
+        "Two of them repeat: `0x4b4ebe10` has the same neighbors",
+        "`0x00132c2c` and `0x39633718` at `0x800696a0` and `0x80069d9c`.",
         "",
         "The body at `0x80066c2c` loads VXY0 and VZ0, executes RTPS",
         "(`0x4a180001`), reads SZ3, and stores SXY2. It is outside the",
@@ -310,6 +423,12 @@ def render(
         "| address | function | in closure | evidence |",
         "|---|---|---|---|",
         *other_rows,
+        "",
+        "## All command words",
+        "",
+        "| address | command | function | class |",
+        "|---|---|---|---|",
+        *command_lines,
         "",
     ]
     if suspect:
@@ -364,12 +483,15 @@ def main() -> int:
     who = groups()
     ranges = spans()
     reached = reachable_funcs(exe, ranges)
+    indirect = indirect_funcs(exe, ranges, reached)
     counts = {"libgte": Counter(), "game": Counter(), "other": Counter()}
     command_total = 0
     command_reach = 0
     outside_by_name: Counter = Counter()
     odd_field_outside = 0
     other_rows: list[str] = []
+    command_lines: list[str] = []
+    class_count: Counter = Counter()
     for start, end, name in ranges:
         bucket = who.get(start, "other")
         data = words(exe, start, end)
@@ -386,6 +508,18 @@ def main() -> int:
                 outside_by_name[name] += 1
                 if item[1] != 0x12 and (item[5] or item[6] or item[7]):
                     odd_field_outside += 1
+            if is_data_word(data, index, item):
+                label = "DATA"
+            elif start in reached:
+                label = "REACHABLE-DIRECT"
+            elif start in indirect:
+                label = "REACHABLE-INDIRECT"
+            else:
+                label = "UNREACHED"
+            class_count[label] += 1
+            command_lines.append(
+                f"| `0x{addr:08x}` | {detail(item)} | `{name}` | {label} |"
+            )
             if bucket == "other":
                 other_rows.append(
                     f"| `0x{addr:08x}` | `{name}` | "
@@ -398,23 +532,22 @@ def main() -> int:
         item for item in suspect_commands(exe, ranges)
         if func_at(ranges, item[0]) in reached
     ]
-    dac = outside_by_name.get("func_80066DAC", 0)
     outside_note = (
-        f"{command_total - command_reach} are outside it, "
-        f"including {dac} in `func_80066DAC`. "
-        f"{odd_field_outside} of those outside words set `mx`, `v`, or `cv` "
-        "on an opcode other than MVMVA."
+        f"Classes: {class_count['REACHABLE-DIRECT']} REACHABLE-DIRECT, "
+        f"{class_count['REACHABLE-INDIRECT']} REACHABLE-INDIRECT, "
+        f"{class_count['UNREACHED']} UNREACHED, "
+        f"{class_count['DATA']} DATA."
     )
     OUT.write_text(
         render(
             counts, odd, suspect, other_rows,
-            command_total, command_reach, outside_note,
+            command_total, command_reach, outside_note, command_lines,
         ),
         encoding="utf-8",
         newline="\n",
     )
     print(f"wrote {OUT}")
-    print(f"commands {command_total} reachable {command_reach}")
+    print(f"commands {command_total} reachable {command_reach} {dict(class_count)}")
     for bucket, rows in counts.items():
         commands = sum(count for key, count in rows.items() if key[0] == "command")
         print(bucket, sum(rows.values()), "ops", commands, "commands", len(rows), "kinds")

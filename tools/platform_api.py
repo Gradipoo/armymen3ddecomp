@@ -134,26 +134,151 @@ def cd_related(row: dict[str, str]) -> bool:
     return row["library"] == "libcd"
 
 
+def indirect_library(exe: bytes, direct_sites: dict[int, list[int]]) -> dict[int, str]:
+    """LIBRARY targets a reached function forms, stores, loads, or jalrs.
+
+    The direct set is jal/j from a function tagged GAME. This adds targets
+    that are not in that set. The reason string says how the address is used.
+    """
+    ranges = spans()
+    starts = {start for start, _end, _name in ranges}
+    start_list = [start for start, _end, _name in ranges]
+    table = tags()
+    game = {addr for addr, row in table.items() if row["tag"] == "GAME"}
+    library = {addr for addr, row in table.items() if row["tag"] == "LIBRARY"}
+    direct = set(direct_sites)
+    found: dict[int, str] = {}
+
+    def words_of(start: int, end: int) -> list[int]:
+        off = FILE_OFF + (start - LOAD)
+        return [
+            int.from_bytes(exe[off + index:off + index + 4], "little")
+            for index in range(0, end - start, 4)
+        ]
+
+    for start, end, _name in ranges:
+        if start not in game:
+            continue
+        data = words_of(start, end)
+        count = len(data)
+        for index, word in enumerate(data):
+            if (word >> 26) != 0x0F:
+                continue
+            reg = (word >> 16) & 31
+            hi = word & 0xFFFF
+            for step in range(1, 8):
+                if index + step >= count:
+                    break
+                formed = data[index + step]
+                opcode = formed >> 26
+                if ((formed >> 21) & 31) != reg or opcode not in (0x09, 0x0D):
+                    continue
+                field = formed & 0xFFFF
+                signed = field - 0x10000 if field & 0x8000 else field
+                if opcode == 0x09:
+                    addr = ((hi << 16) + signed) & 0xFFFFFFFF
+                else:
+                    addr = ((hi << 16) | field) & 0xFFFFFFFF
+                if addr in library and addr not in direct:
+                    found.setdefault(addr, f"formed by GAME `0x{start:08x}`")
+                break
+    # One step of jal/j from those new targets is not itself a new API entry
+    # unless the target is LIBRARY. Pointer loads are included above when the
+    # formed address is the function. Slot loads:
+    for start, end, _name in ranges:
+        if start not in game and start not in starts:
+            continue
+        if start not in game:
+            continue
+        data = words_of(start, end)
+        count = len(data)
+        for index, word in enumerate(data):
+            if (word >> 26) != 0x0F:
+                continue
+            reg = (word >> 16) & 31
+            hi = word & 0xFFFF
+            for step in range(1, 8):
+                if index + step >= count:
+                    break
+                formed = data[index + step]
+                opcode = formed >> 26
+                if ((formed >> 21) & 31) != reg or opcode not in (0x09, 0x0D):
+                    continue
+                field = formed & 0xFFFF
+                signed = field - 0x10000 if field & 0x8000 else field
+                if opcode == 0x09:
+                    base = ((hi << 16) + signed) & 0xFFFFFFFF
+                else:
+                    base = ((hi << 16) | field) & 0xFFFFFFFF
+                dest = (formed >> 16) & 31
+                for follow in range(index + step + 1, min(count, index + step + 12)):
+                    use = data[follow]
+                    if (use >> 26) == 0x23 and ((use >> 21) & 31) == dest:
+                        disp = use & 0xFFFF
+                        if disp & 0x8000:
+                            disp -= 0x10000
+                        slot = (base + disp) & 0xFFFFFFFF
+                        off = FILE_OFF + (slot - LOAD)
+                        if 0 <= off <= len(exe) - 4 and off % 4 == 0:
+                            pointed = int.from_bytes(exe[off:off + 4], "little")
+                            if pointed in library and pointed not in direct:
+                                found.setdefault(
+                                    pointed,
+                                    f"loaded by GAME `0x{start:08x}` from `0x{slot:08x}`",
+                                )
+                    if ((use >> 16) & 31) == dest and (use >> 26) in (0x0F, 0x09, 0x0D):
+                        break
+                break
+    return found
+
+
 def render(exe: bytes) -> str:
     table = tags()
     sites = game_calls(exe)
+    extra = indirect_library(exe, sites)
     cd = sum(1 for addr in sites if cd_related(table[addr]))
+    cd_extra = sum(1 for addr in extra if cd_related(table[addr]))
     lines = [
         "# Platform API",
         "",
-        "Each entry is a LIBRARY function that GAME code calls with `jal`",
-        "or `j`. The return register is `v0`. A signature is recorded only",
-        "when the oracle log or the oracle notes give a value. Otherwise the",
-        "argument values are not in the log.",
+        "Direct calls are `jal` (opcode 3) and `j` (opcode 2) inside a",
+        "function tagged GAME whose target function is tagged LIBRARY.",
+        "That scan is the 158. Indirect calls are a GAME function that",
+        "forms a LIBRARY address with `lui` plus `addiu` or `ori`, stores",
+        "it, `jalr`s it, or loads it from a pointer slot. `jalr` with a",
+        "register that is not a constant in that window is not counted.",
         "",
-        f"LIBRARY functions called from GAME: {len(sites)}.",
-        f"CD-RELATED: {cd}.",
+        f"LIBRARY functions called from GAME: {len(sites)} direct, "
+        f"{len(extra)} added by the indirect scan.",
+        f"CD-RELATED: {cd} direct, {cd_extra} added by indirect scan.",
         "CD-RELATED is yes when the function's library tag is libcd.",
+        "The direct count is a lower bound until the indirect scan, which",
+        "is included here.",
+        "",
+        "Among the 937 UNKNOWN functions, none is a direct callee of a",
+        "libcd function, none forms a `DiskError`, `CD timeout`, `Cdl`,",
+        "`CD_sync`, `CD_ready`, `CdGetToc`, or `CdRead` string, and none",
+        "forms a CD register (`0x1F801800` through `0x1F801803`) or DMA3",
+        "(`0x1F8010B0` through `0x1F8010BF`).",
+        "",
+        "The return register is `v0`. A logged argument is copied from",
+        "`build/g5-window.log` or the oracle notes. Otherwise the log has",
+        "no argument values.",
         "",
         EDGES,
-        "## Called from GAME",
-        "",
     ]
+    if extra:
+        lines.append("## Added by the indirect scan")
+        lines.append("")
+        for addr in sorted(extra):
+            row = table[addr]
+            related = "yes" if cd_related(row) else "no"
+            lines.append(
+                f"- `{row['name']}` `0x{addr:08x}` library `{row['library']}` "
+                f"CD-RELATED {related}. {extra[addr]}."
+            )
+        lines.append("")
+    lines.extend(["## Called from GAME", ""])
     for addr in sorted(sites):
         row = table[addr]
         related = "yes" if cd_related(row) else "no"
