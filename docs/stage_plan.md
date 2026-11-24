@@ -13,7 +13,9 @@ span in `docs/functions.csv`.
 | set | vblank | why | entries | functions | GAME | LIBRARY | UNKNOWN |
 |---|---:|---|---:|---:|---:|---:|---:|
 | first buffer activity | 0 | `gpu-dma` | 46 | 45 | 14 | 26 | 5 |
-| legal screen | 2649 | legal logged | 377 | 336 | 150 | 165 | 21 |
+| legal screen, before the retag | 2649 | legal logged | 377 | 336 | 150 | 165 | 21 |
+| first display flip | 1320 | `DrawSync` / `PutDispEnv` / `SetDispMask` | 174 | 162 | 51 | 111 | 0 |
+| legal screen, after the retag | 2649 | legal logged | 377 | 336 | 171 | 165 | 0 |
 
 The direct `jal`/`j` closure from `0x8007f9f8` is 945 functions (642 GAME,
 301 LIBRARY, 2 UNKNOWN). That closure is every direct callee, including
@@ -90,6 +92,39 @@ Entered by vblank 2649, from the coverage entries and `tools/sdk_names.txt`:
 | `PadGetState` | `0x80094fe0` | controller state |
 | `PadInitMtap` | `0x800973f4` | multitap init |
 | `_padSendAtLoadInfo` | `0x800961e0` | pad init bytes |
+
+## Sets after the flip-call bound
+
+The first row above counted the first GPU DMA, at vblank 0. The display
+flip is the first entry of `DrawSync`, `PutDispEnv`, or `SetDispMask`,
+at vblank 1320. That set has 162 functions (51 GAME, 111 LIBRARY).
+Delta from the vblank 0 set: 117 more functions.
+
+The legal-logged set is still vblank 2649. After the 21 retags it is
+171 GAME and 165 LIBRARY, and no UNKNOWN. Delta from the flip set:
+174 more functions. The title screen is not reachable in this run.
+RAM has no `TITLE` string by vblank 2649, and the earlier run to vblank
+47175 never logged a title name. There is no third set.
+
+## Stage 1 work list
+
+`docs/stage1_functions.tsv` lists the 171 GAME functions that ran by
+vblank 2649. 150 were already tagged GAME. 21 were tagged from this
+coverage run. 10 are clean. 161 are raw. None are verified. The order
+is callees first inside this set. The spans add up to 13406 instructions.
+Each row names the LIBRARY calls that function makes.
+
+## Stage 2 target
+
+At vblank 2649 the display origin is `0,240` and the size recorded from
+GP1 is 320 by 240. The VRAM hash is SHA-256 of the 1024 by 512
+halfword buffer. The display hash is SHA-256 of that 320 by 240
+rectangle. Hashes only:
+
+```
+vram     020cadb23f99acaa6f469f9794c844bc42a80adc93506581931bdb302df336e9
+display  0c5cc90b079d0d9c1ded1376357d23a9782a704a83e01731f50ccd162e246492
+```
 
 `DrawOTag` (`0x80086bbc`) was not entered. The host had counted 61494 GPU
 words by this vblank, from DMA of the packets `LoadImage`, `DrawPrim`,

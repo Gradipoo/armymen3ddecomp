@@ -88,6 +88,80 @@ uint32_t g_legal_vblank = 0;
 std::unordered_set<uint32_t> g_cover;
 bool g_flip_saved = false;
 bool g_legal_saved = false;
+bool g_title_saved = false;
+uint32_t g_legal_mark = 0;
+uint16_t g_vram[1024 * 512];
+int g_img_on = 0;
+int g_img_x = 0;
+int g_img_y = 0;
+int g_img_w = 0;
+int g_img_h = 0;
+int g_img_i = 0;
+int g_disp_x = 0;
+int g_disp_y = 0;
+int g_disp_w = 0;
+int g_disp_h = 0;
+int g_disp_set = 0;
+
+static void vram_put(uint32_t word) {
+    if (!g_img_on || g_img_w <= 0 || g_img_h <= 0) return;
+    for (int half = 0; half < 2; half++) {
+        int p = g_img_i++;
+        int x = g_img_x + (p % g_img_w);
+        int y = g_img_y + (p / g_img_w);
+        if ((unsigned)x < 1024u && (unsigned)y < 512u)
+            g_vram[y * 1024 + x] = static_cast<uint16_t>(word >> (16 * half));
+        if (g_img_i >= g_img_w * g_img_h) {
+            g_img_on = 0;
+            break;
+        }
+    }
+}
+
+static void vram_gp0(uint32_t val) {
+    static int left = 0;
+    static uint32_t cmd = 0;
+    static uint32_t buf[3];
+    static int n = 0;
+    if (g_img_on) {
+        vram_put(val);
+        return;
+    }
+    if (left == 0) {
+        cmd = val;
+        buf[0] = val;
+        n = 1;
+        uint8_t op = static_cast<uint8_t>(val >> 24);
+        left = op == 0xa0 ? 2 : 0;
+        return;
+    }
+    if (n < 3) buf[n] = val;
+    n++;
+    left--;
+    if (left == 0 && static_cast<uint8_t>(cmd >> 24) == 0xa0) {
+        g_img_x = static_cast<int>(buf[1] & 0x3ffu);
+        g_img_y = static_cast<int>((buf[1] >> 16) & 0x1ffu);
+        g_img_w = static_cast<int>(buf[2] & 0xffffu);
+        g_img_h = static_cast<int>((buf[2] >> 16) & 0xffffu);
+        if (g_img_w == 0) g_img_w = 1024;
+        if (g_img_h == 0) g_img_h = 512;
+        g_img_i = 0;
+        g_img_on = 1;
+    }
+}
+
+static void dump_vram(const char* path) {
+    std::FILE* out = std::fopen(path, "wb");
+    if (!out) return;
+    std::fwrite(g_vram, 2, 1024 * 512, out);
+    std::fclose(out);
+    std::ofstream meta("build/coverage-disp.txt");
+    meta << "disp_set " << g_disp_set << "\n";
+    meta << "disp_x " << g_disp_x << "\n";
+    meta << "disp_y " << g_disp_y << "\n";
+    meta << "disp_w " << g_disp_w << "\n";
+    meta << "disp_h " << g_disp_h << "\n";
+}
 
 static void cover(uint32_t pc) {
     if (pc >= 0x80010000u && pc < 0x800c5800u) g_cover.insert(pc);
@@ -794,6 +868,7 @@ void run_gpu_dma(Host& h) {
                 uint32_t w = 0;
                 uint32_t a = addr + 4 + i * 4;
                 if (a + 4 <= k_ram) std::memcpy(&w, g_ram + a, 4);
+                vram_gp0(w);
                 h.gpu_words++;
             }
             if (next == 0x00ffffffu || next == 0) break;
@@ -802,6 +877,13 @@ void run_gpu_dma(Host& h) {
     } else {
         uint32_t words = (d.bcr & 0xffffu) * ((d.bcr >> 16) & 0xffffu);
         if (words == 0) words = d.bcr & 0xffffu;
+        uint32_t addr = d.madr & 0x1ffffcu;
+        for (uint32_t i = 0; i < words && i < 0x40000u; i++) {
+            uint32_t a = addr + i * 4u;
+            uint32_t w = 0;
+            if (a + 4 <= k_ram) std::memcpy(&w, g_ram + a, 4);
+            vram_gp0(w);
+        }
         h.gpu_words += words;
     }
     d.chcr &= ~0x01000000u;
@@ -934,7 +1016,25 @@ void hw_write(Host& h, uint32_t phys, uint32_t val) {
         }
         return;
     }
+    if (phys == 0x1f801814) {
+        uint32_t gcmd = (val >> 24) & 0xffu;
+        if (gcmd == 0x05u) {
+            g_disp_x = static_cast<int>(val & 0x3ffu);
+            g_disp_y = static_cast<int>((val >> 10) & 0x1ffu);
+            g_disp_set = 1;
+        } else if (gcmd == 0x06u) {
+            int x1 = static_cast<int>(val & 0xfffu);
+            int x2 = static_cast<int>((val >> 12) & 0xfffu);
+            g_disp_w = x2 > x1 ? (x2 - x1) / 8 : 0;
+        } else if (gcmd == 0x07u) {
+            int y1 = static_cast<int>(val & 0x3ffu);
+            int y2 = static_cast<int>((val >> 10) & 0x3ffu);
+            g_disp_h = y2 > y1 ? y2 - y1 : 0;
+        }
+        return;
+    }
     if (phys == 0x1f801810) {
+        vram_gp0(val);
         h.gpu_words++;
         if (g_gp0_left == 0) {
             g_gp0_cmd = val;
@@ -1719,26 +1819,30 @@ bool Host::tick(uint32_t at) {
         g_gte_n++;
         g_gte_next = insns + 1000000u;
     }
-    if (!g_flip_saved) {
-        const char* why = nullptr;
-        if (pc == 0x800865c8u || pc == 0x80086bbcu || pc == 0x80086cecu || pc == 0x80086df8u ||
-            pc == 0x80086530u)
-            why = "flip-call";
-        else if (gpu_words > 0)
-            why = "gpu-dma";
-        if (why) {
-            g_flip_saved = true;
-            dump_cover("build/coverage-flip.txt", vblanks, why);
-            note("coverage flip");
-        }
+    if (!g_flip_saved &&
+        (pc == 0x800865c8u || pc == 0x80086bbcu || pc == 0x80086cecu || pc == 0x80086df8u ||
+         pc == 0x80086530u)) {
+        g_flip_saved = true;
+        dump_cover("build/coverage-flip.txt", vblanks, "flip-call");
+        note("coverage flip");
     }
     if (!g_legal_saved && g_slots_logged && g_legal_vblank != 0 &&
         vblanks >= g_legal_vblank + 300u && g_log.find("pad poll") != std::string::npos) {
         g_legal_saved = true;
         dump_cover("build/coverage-legal.txt", vblanks, "legal-logged");
+        dump_vram("build/coverage-vram-legal.bin");
+        g_legal_mark = vblanks;
         note("coverage legal");
-        std::snprintf(stop_reason, sizeof stop_reason, "frame %u screen coverage legal logged",
-                      vblanks);
+    }
+    if (!g_title_saved && g_legal_saved && ram_contains("TITLE")) {
+        g_title_saved = true;
+        dump_cover("build/coverage-title.txt", vblanks, "title-string");
+        note("coverage title");
+    }
+    if (g_legal_saved && !g_title_saved) {
+        note("coverage title unreachable");
+        std::snprintf(stop_reason, sizeof stop_reason,
+                      "frame %u screen coverage legal logged", vblanks);
         stopped = true;
         return true;
     }

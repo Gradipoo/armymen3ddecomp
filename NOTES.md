@@ -1,5 +1,9 @@
 # NOTES
 
+## Session 2026-11-24 (Stage 1 list and hashes)
+
+- [C1] [BLOCKING] Flip set is vblank 1320, 162 functions. Legal set stays vblank 2649, 171 GAME and 165 LIBRARY after the retag. Title was not reached. VRAM and display hashes are in `docs/stage_plan.md`. The work list is `docs/stage1_functions.tsv`, 13406 instructions, callees first.
+
 ## Session 2026-11-24 (Stage plan tags)
 
 - [C1] [BLOCKING] The 21 UNKNOWN functions that ran before vblank 2649 are GAME. Evidence is the jal, the formed pointer, or the table word, written on each row in `docs/functions.csv`.
