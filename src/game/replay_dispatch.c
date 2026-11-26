@@ -1,4 +1,5 @@
 #include "bk_prefix.h"
+#include "card_sync_wait.h"
 #include "fn_800452ac.h"
 #include "fn_80045aa8.h"
 #include "replay_lib.h"
@@ -22,9 +23,7 @@ int main(void)
     unsigned long reg[32];
     unsigned long mem_addr[64];
     unsigned long mem_val[64];
-    ReplayLib libs[64];
     int nmem = 0;
-    int nlib = 0;
     int i;
 
     replay_lib_reset();
@@ -52,22 +51,30 @@ int main(void)
             reg[6] = a;
         else if (strcmp(kind, "a3") == 0)
             reg[7] = a;
-        else if (strcmp(kind, "lib") == 0 && nlib < 64) {
+        else if (strcmp(kind, "lib") == 0) {
             unsigned long a1 = 0;
             unsigned long a2 = 0;
             unsigned long a3 = 0;
             unsigned long v0 = 0;
-            sscanf(line, "lib %lx %lx %lx %lx %lx %lx", &a, &b, &a1, &a2, &a3, &v0);
-            libs[nlib].target = (uint32_t)a;
-            libs[nlib].arg[0] = (uint32_t)b;
-            libs[nlib].arg[1] = (uint32_t)a1;
-            libs[nlib].arg[2] = (uint32_t)a2;
-            libs[nlib].arg[3] = (uint32_t)a3;
-            libs[nlib].v0 = (uint32_t)v0;
-            libs[nlib].nargs = 4;
-            libs[nlib].has_v0 = 1;
-            replay_lib_push(&libs[nlib]);
-            nlib++;
+            if (sscanf(line, "lib %lx %lx %lx %lx %lx %lx", &a, &b, &a1, &a2, &a3, &v0) != 6) {
+                fprintf(stderr, "invalid library call record\n");
+                return 1;
+            }
+            ReplayLib call = {
+                .target = (uint32_t)a,
+                .arg = {(uint32_t)b, (uint32_t)a1, (uint32_t)a2, (uint32_t)a3},
+                .v0 = (uint32_t)v0,
+            };
+            if (!replay_lib_push(&call)) {
+                fprintf(stderr, "too many library calls\n");
+                return 1;
+            }
+        } else if (strcmp(kind, "out") == 0) {
+            if (sscanf(line, "out %lx %lx", &a, &b) != 2 ||
+                !replay_lib_add_out((uint32_t)a, (uint32_t)b)) {
+                fprintf(stderr, "invalid library output record\n");
+                return 1;
+            }
         } else if (strcmp(kind, "mem") == 0 && nmem < 64) {
             mem_addr[nmem] = a;
             mem_val[nmem] = b;
@@ -127,6 +134,24 @@ int main(void)
             fprintf(stderr, "lib %s\n", replay_lib_error());
             return 1;
         }
+        return 0;
+    }
+    if (addr == 0x80059a9cUL) {
+        int32_t command = 0;
+        int32_t result = 0;
+        if (reg[5] == reg[6]) {
+            fprintf(stderr, "card sync output addresses must be distinct for replay\n");
+            return 1;
+        }
+        replay_lib_bind_card_words((uint32_t)reg[5], &command, (uint32_t)reg[6], &result);
+        int32_t v0 = wait_for_card_sync((uint32_t)reg[4], &command, &result);
+        if (!replay_lib_ok()) {
+            fprintf(stderr, "lib %s\n", replay_lib_error());
+            return 1;
+        }
+        printf("v0 %08x\n", (unsigned)(uint32_t)v0);
+        printf("store %08lx %08x\n", reg[5], (unsigned)(uint32_t)command);
+        printf("store %08lx %08x\n", reg[6], (unsigned)(uint32_t)result);
         return 0;
     }
     if (addr == 0x80000001UL) {

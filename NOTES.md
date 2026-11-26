@@ -33,6 +33,18 @@
   in the local commit chain. The short-form return and selector store
   at `0x80010b88` match. Expected selector `0x10` gives a mismatch against
   the maintained parser's `0x00`. The ledger records `verified-partial`.
+  Commit `627ce1a3`.
+- [Stage 1] [BLOCKING] Finished ordered VSync and MemCardSync replay and
+  the output-buffer records in the coverage copy. Checked the copy with
+  `clang++ -std=c++17 -fsyntax-only -Ibuild/f3`. The existing bounded
+  capture provided the observed values and the frozen hosts stayed in place.
+  Order 3, `0x80059a9c`, matches 26 VSync returns, 25 MemCardSync returns,
+  both output words per MemCardSync, final caller words 0 and `0xffffffff`,
+  and the delay-slot `v0` of `0xffffffff`. The taken sides at
+  `0x80059ae4` and `0x80059b00` remain open. Changing the final expected
+  result at `0x80010b40` to 0 makes replay fail. Both focused replay tests
+  passed. Evidence in `build/stage1-card-sync/` and
+  [the order 3 note](docs/research/re/call-80059a9c.md).
 
 ## Session 2026-11-24 (Delay slots and the split list)
 

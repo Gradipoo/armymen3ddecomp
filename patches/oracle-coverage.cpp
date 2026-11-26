@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <iomanip>
 #include <string>
 #include <algorithm>
 #include <unordered_map>
@@ -161,6 +162,22 @@ std::ofstream g_stage1_out;
 std::unordered_map<uint32_t, int> g_stage1_mem;
 std::unordered_set<uint64_t> g_stage1_branch;
 
+struct LibOut {
+    uint32_t addr = 0;
+    std::vector<uint8_t> bytes;
+    int total = 0;
+};
+
+struct LibFrame {
+    uint32_t fn = 0;
+    uint32_t target = 0;
+    uint32_t arg[4]{};
+    uint32_t active = 0;
+    std::vector<LibOut> outs;
+};
+
+std::vector<LibFrame> g_lib_stack;
+
 struct CdWatch {
     uint32_t target;
     uint32_t link;
@@ -200,6 +217,7 @@ static void ensure_stage1() {
         if (addr >= 0x80010000u) g_stage1_set.insert(addr);
     }
     g_stage1_out.open("build/stage1-trace.log");
+    g_stage1_out << "trace_format 2\n";
 }
 
 static uint32_t stage1_of(uint32_t pc) {
@@ -211,6 +229,35 @@ static uint32_t stage1_of(uint32_t pc) {
     uint32_t end = next == g_stage1.end() ? start + 0x400u : *next;
     if (pc < start || pc >= end) return 0;
     return start;
+}
+
+static void lib_note(uint32_t pc, uint32_t addr, const void* src, int n) {
+    if (g_probe || g_lib_stack.empty() || n <= 0 || src == nullptr) return;
+    uint32_t fn = stage1_of(pc);
+    if (fn && g_stage1_set.count(fn)) return;
+    LibFrame& frame = g_lib_stack.back();
+    if (!frame.active) return;
+    if (frame.target == 0x8008549cu) return; // VSync has no output pointer.
+    const bool card_sync = frame.target == 0x8008ef2cu;
+    if (card_sync && addr - frame.arg[1] >= 4u && addr - frame.arg[2] >= 4u)
+        return;
+    auto* bytes = static_cast<const uint8_t*>(src);
+    const bool output_start = card_sync && (addr == frame.arg[1] || addr == frame.arg[2]);
+    if (!output_start && !frame.outs.empty() &&
+        frame.outs.back().addr + frame.outs.back().total == addr) {
+        LibOut& last = frame.outs.back();
+        last.total += n;
+        int room = 64 - static_cast<int>(last.bytes.size());
+        if (room > 0)
+            last.bytes.insert(last.bytes.end(), bytes, bytes + std::min(n, room));
+        return;
+    }
+    LibOut out;
+    out.addr = addr;
+    out.total = n;
+    int take = std::min(n, 64);
+    out.bytes.assign(bytes, bytes + take);
+    frame.outs.push_back(std::move(out));
 }
 
 static void stage1_enter(uint32_t target, const uint32_t* regs, uint32_t vblank) {
@@ -229,7 +276,13 @@ static void stage1_call(uint32_t site, uint32_t target, uint32_t vblank) {
     uint32_t fn = stage1_of(site);
     if (!fn || !g_stage1_entered.count(fn) || g_stage1_left.count(fn)) return;
     int& n = g_stage1_calls[fn];
-    if (n >= 32) return;
+    if (n >= 256) {
+        if (n == 256) {
+            g_stage1_out << std::hex << "truncated " << fn << "\n";
+            n++;
+        }
+        return;
+    }
     n++;
     g_stage1_out << std::hex << "call " << fn << " to " << target << std::dec << " vblank "
                  << vblank << "\n";
@@ -2661,8 +2714,40 @@ int Host::consume(uint32_t my_ra) {
         }
         stage1_call(pc, t, vblanks);
         stage1_enter(t, r, vblanks);
+        uint32_t caller = stage1_of(pc);
+        bool watch = caller && g_stage1_set.count(caller) && g_stage1_entered.count(caller) &&
+                     !g_stage1_left.count(caller) && !g_stage1_set.count(t);
+        if (watch) {
+            LibFrame frame;
+            frame.fn = caller;
+            frame.target = t;
+            frame.arg[0] = r[4];
+            frame.arg[1] = r[5];
+            frame.arg[2] = r[6];
+            frame.arg[3] = r[7];
+            frame.active = 1;
+            g_lib_stack.push_back(std::move(frame));
+        }
         pc = t;
         host_dispatch(*this);
+        if (watch && !g_lib_stack.empty()) {
+            LibFrame frame = std::move(g_lib_stack.back());
+            g_lib_stack.pop_back();
+            g_stage1_out << std::hex << "libret " << frame.fn << " " << frame.target << " a0 "
+                         << frame.arg[0] << " a1 " << frame.arg[1] << " a2 " << frame.arg[2]
+                         << " a3 " << frame.arg[3] << " v0 " << r[2] << "\n";
+            for (const LibOut& out : frame.outs) {
+                // Other callees' captured writes have no declared output ABI yet.
+                const char* kind = frame.target == 0x8008ef2cu ? "out " : "write ";
+                g_stage1_out << std::hex << kind << frame.fn << " " << frame.target << " "
+                             << out.addr << " " << std::dec << out.total << " ";
+                for (uint8_t byte : out.bytes)
+                    g_stage1_out << std::hex << std::setw(2) << std::setfill('0') << (unsigned)byte;
+                if (out.total > static_cast<int>(out.bytes.size()))
+                    g_stage1_out << " trunc";
+                g_stage1_out << "\n";
+            }
+        }
         if (stopped || unwind) {
             g_fn_returned = true;
             return 1;
@@ -2815,6 +2900,8 @@ void Host::write8(uint32_t addr, uint32_t val) {
     if (!p) return;
     *p = static_cast<uint8_t>(val);
     stage1_mem(pc, 'S', 8, addr, val & 0xffu);
+    uint8_t byte = static_cast<uint8_t>(val);
+    lib_note(pc, addr, &byte, 1);
     note_padbyte(*this, addr, 1, val);
     watch_ra(*this, addr, 1, "b");
 }
@@ -2840,6 +2927,8 @@ void Host::write16(uint32_t addr, uint32_t val) {
     uint16_t v = static_cast<uint16_t>(val);
     std::memcpy(p, &v, 2);
     stage1_mem(pc, 'S', 16, addr, val & 0xffffu);
+    uint16_t half = static_cast<uint16_t>(val);
+    lib_note(pc, addr, &half, 2);
     watch_ra(*this, addr, 2, "h");
 }
 
@@ -2977,6 +3066,7 @@ void Host::write32(uint32_t addr, uint32_t val) {
     if (!p) return;
     std::memcpy(p, &val, 4);
     stage1_mem(pc, 'S', 32, addr & ~3u, val);
+    lib_note(pc, addr & ~3u, &val, 4);
     note_padbyte(*this, addr & ~3u, 4, val);
     watch_ra(*this, addr & ~3u, 4, "w");
     if ((addr & ~3u) == 0x800e1780u) {

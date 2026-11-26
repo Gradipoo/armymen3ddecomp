@@ -38,7 +38,7 @@ Do not weaken `pr_guard`.
 
 At the project root, the guard checks the unaligned-operation fixture and
 runs its binary when `build/f6/am3d_f6` exists. It also runs the Python unit
-suite. The lib-boundary unit module
+suite. The library replay test needs `cc`. The lib-boundary unit module
 requires Capstone. The GTE census module requires the owner EXE and splat
 split, and the tag tests require all three. If `build/` has CTest metadata,
 the guard also runs `prototype_task_9` and `prototype_playable_smoke_headless`.
