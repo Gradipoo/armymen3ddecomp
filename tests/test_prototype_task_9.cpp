@@ -35,12 +35,11 @@ int main() {
     if (result.mission_path_gpr != 0x800bfdbcu) {
         return 5;
     }
-    if (result.movement_final_state.x != config.movement_start.x ||
+    // Four 16-unit steps at 50 degrees give (+48, +40) after rounding each step.
+    if (result.movement_final_state.x != config.movement_start.x + 48 ||
+        result.movement_final_state.z != config.movement_start.z + 40 ||
         result.movement_final_state.heading != config.movement_start.heading) {
         return 6;
-    }
-    if (result.movement_final_state.z <= config.movement_start.z) {
-        return 7;
     }
     return 0;
 }

@@ -40,7 +40,8 @@ row 7 runner reads the pad through `prototype_task_7_pad_get_state` (2 until
 - `menu_s7_after_menu_budget == 8` after four scan frames
 - Down dispatch: `destination_stated`, `destination == 0x80064f14`, word `0x800c3ea4`, `tail_ran`
 - `mission_path_gpr == 0x800bfdbc`
-- Movement `z` increased; `x` and `heading` unchanged
+- Four Cross frames at the 50-degree fixture heading add 48 to `x` and
+  40 to `z`. The heading stays fixed.
 
 `ctest prototype_task_9_retail` when `build/disc/DATA/ALP1.TXT` exists:
 
@@ -58,7 +59,7 @@ SDL smoke (`am3d_prototype_playable_smoke --hidden --checkpoint`):
 `ctest prototype_playable_smoke_headless` (disc-free, no window):
 
 - Synthetic start `50`/`1252`/`50` from the pad fixture, idle pad
-- Formatted line `8 9 1316 4 1 8 0x800bfdbc 50 1252 50 0`
+- Formatted line `8 9 1292 4 1 8 0x800bfdbc 50 1252 50 0`
 - `spawn_from_pad` is `0`
 
 Related row notes: [prototype-task-7.md](prototype-task-7.md),
@@ -68,14 +69,14 @@ Related row notes: [prototype-task-7.md](prototype-task-7.md),
 
 Named gates, not a retail in-mission boot and not a gameplay compare. The
 pipeline chains the row 7 and row 8 runners. Frame budgets stay 4, 1, and 8.
-The checkpoint line is unchanged.
+The checkpoint keeps the same fields.
 
 | Gate | What it locks |
 | --- | --- |
 | Row 7 menu | `run_prototype_task_7_menu_transition`: `s7` 8 after four frames, `s7` 9 after one Down step, dispatch word `0x800c3ea4`, destination `0x80064f14`, `tail_ran` |
-| Row 8 mission | `run_prototype_task_8_mission_slice`: handoff GPR `0x800bfdbc`, 8 frames, final `z` `1316` from fixture start `50` / `1252` / `50` when `disc_root` is empty |
+| Row 8 mission | `run_prototype_task_8_mission_slice`: handoff GPR `0x800bfdbc`, 8 frames, final `z` `1292` from fixture start `50` / `1252` / `50` when `disc_root` is empty |
 | Disc-backed mission | Same row 8 runner with `config.disc_root` set. `spawn_from_pad` is 1 when `ALP1.PAD` pad index 1 loads |
-| Headless checkpoint | `prototype_playable_smoke_headless` line `8 9 1316 4 1 8 0x800bfdbc 50 1252 50 0` |
+| Headless checkpoint | `prototype_playable_smoke_headless` line `8 9 1292 4 1 8 0x800bfdbc 50 1252 50 0` |
 
 `prototype_task_9`, `prototype_task_9_retail`, and
 `prototype_playable_smoke_headless` call `run_prototype_playable_pipeline`.

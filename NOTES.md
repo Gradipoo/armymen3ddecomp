@@ -1,5 +1,18 @@
 # NOTES
 
+## Session 2026-11-26 (Stage 1 baseline)
+
+- [Stage 1] [BLOCKING] Baseline `8416d08c` failed `prototype_task_9`
+  and `prototype_playable_smoke_headless`, both at exit 6. Its Python
+  `test_cd_related_count` passed after regenerating splat output from that
+  commit. The splat round trip matched 745472 bytes. Baseline logs are in
+  `/tmp/am3d-stage1-baseline.DQtkEZ/`.
+- [Stage 1] [BLOCKING] The two prototype tests still expected straight
+  +Z movement after `1034b327` added heading-aware steps. At 50 degrees,
+  a 16-unit step rounds to X +12 and Z +10. Four steps add +48 and +40.
+  The headless checkpoint ends at Z 1292. Both corrected tests and
+  `pr_guard.py` passed. The CD-count failure is a separate worktree change.
+
 ## Session 2026-11-24 (Delay slots and the split list)
 
 - [C1] [BLOCKING] `jr` logged the leave before the delay slot, so the store at `0x800ae67c` never appeared. The leave is now after that slot. A branch-likely that is not taken annuls its delay slot. `0x80045aa8` matches the trace and is verified. Synthetic check: `tests/test_delay_slot.py`.
