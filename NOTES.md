@@ -53,6 +53,10 @@
   No boot into ALP1 currently reaches that dependency in the new build.
   [The stage plan](docs/stage_plan.md#alp1-in-the-stage-1-build) records the
   distinction. The oracle was not extended.
+  Commit `03897f59`.
+- [Stage 1] [COLLATERAL] `ROADMAP.md` points to this journal, the stage
+  plan and the ledger for current status. The ALP1 acceptance checks and
+  historical results stay in the checklist.
 
 ## Session 2026-11-24 (Delay slots and the split list)
 
