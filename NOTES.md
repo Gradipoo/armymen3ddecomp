@@ -57,6 +57,45 @@
 - [Stage 1] [COLLATERAL] `ROADMAP.md` points to this journal, the stage
   plan and the ledger for current status. The ALP1 acceptance checks and
   historical results stay in the checklist.
+  Commit `dab8e895`.
+
+### Stage 1 measurements
+
+- [Stage 1] [BLOCKING] All 172 ledger entries are present in the retained
+  trace. Four pass maintained replay, 168 lack a replay implementation.
+  The replay adapter compiled for all nine batches. The raw draft check
+  used `cc -std=c11 -include src/platform/platform_api.h -fsyntax-only`.
+  Five of 153 raw drafts passed. The rate measures host syntax only.
+- [Stage 1] [BLOCKING] Final checks passed. CTest passed 833 of 833.
+  Python ran 134 tests with one skip. `lib_boundary_check.py` reported
+  `lib boundary ok`, `splat_check.py` matched 745472 bytes, and `pr_guard.py`
+  and `progress.py --check-readme` passed. Logs are under
+  `build/stage1-execution/`.
+
+| Ledger status | Functions | Instructions |
+| --- | ---: | ---: |
+| verified | 1 | 11 |
+| verified-partial | 3 | 97 |
+| clean | 15 | 831 |
+| raw | 153 | 9,305 |
+| Total | 172 | 10,244 |
+
+Replay evidence covers 108 of 10,244 instructions in the function ledger,
+including partial results. Full branch verification covers 11 instructions.
+
+| Orders | Raw syntax pass | Compile seconds | Replay pass | Replay seconds |
+| --- | ---: | ---: | ---: | ---: |
+| 1-20 | 0/9 | 0.187 | 4/20 | 0.225 |
+| 21-40 | 0/18 | 0.345 | 0/20 | 0.140 |
+| 41-60 | 0/20 | 0.402 | 0/20 | 0.141 |
+| 61-80 | 2/16 | 0.345 | 0/20 | 0.141 |
+| 81-100 | 0/19 | 0.364 | 0/20 | 0.129 |
+| 101-120 | 0/20 | 0.387 | 0/20 | 0.134 |
+| 121-140 | 1/20 | 0.384 | 0/20 | 0.135 |
+| 141-160 | 2/20 | 0.397 | 0/20 | 0.130 |
+| 161-172 | 0/11 | 0.231 | 0/12 | 0.135 |
+
+Replay timing includes the adapter build and trace parse.
 
 ## Session 2026-11-24 (Delay slots and the split list)
 

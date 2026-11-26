@@ -118,17 +118,19 @@ RAM has no `TITLE` string by vblank 2649, and the earlier run to vblank
 CD boundary calls. It is not a list error and not a missing `jalr`.
 The call is `call 80045374 to 800452ac`.
 
-The trace file is `build/stage1-trace.log`. 154 of the stage-1 functions
-have an enter line. The batch order for verification is those functions,
-callees first, not the functions that only appear in the boundary log.
+The retained trace is `build/stage1-trace.log`. The early trace had 154
+entries. After splitting entries, every row in the current ledger has an
+enter line. The batch order is callee first.
 
 ## Stage 1 work list
 
-`docs/stage1_functions.tsv` lists the 171 GAME functions that ran by
-vblank 2649. 150 were already tagged GAME. 21 were tagged from this
-coverage run. 10 are clean. 161 are raw. None are verified. The order
-is callees first inside this set. The spans add up to 13406 instructions.
-Each row names the LIBRARY calls that function makes.
+The [Stage 1 ledger](stage1_functions.tsv) lists the current 172 GAME
+entries and the LIBRARY calls for each row. It covers 10,244 instructions.
+`python3 tools/stage1_replay.py` compares completed rows against the local
+trace. `--start` and `--count` select a batch. A replay needs the recorded
+return, stores and call order. Unseen branches keep the row at
+`verified-partial`. The [journal measurements](../NOTES.md#stage-1-measurements)
+record the latest compile and replay rates.
 
 ## ALP1 in the Stage 1 build
 
