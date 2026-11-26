@@ -15,11 +15,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DISPATCH = ROOT / "src" / "game" / "replay_dispatch.c"
 SOURCES = [
+    ROOT / "src" / "game" / "bk_prefix.c",
     ROOT / "src" / "game" / "fn_800452ac.c",
     ROOT / "src" / "game" / "fn_80045aa8.c",
     ROOT / "src" / "game" / "replay_lib.c",
 ]
-IMPLEMENTED = {0x800452AC, 0x80045AA8, 0x80000001}
+IMPLEMENTED = {0x800452AC, 0x80045AA8, 0x80059B2C, 0x80000001}
 
 
 def load_tsv(path: Path):

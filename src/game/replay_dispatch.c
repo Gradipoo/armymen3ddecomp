@@ -1,3 +1,4 @@
+#include "bk_prefix.h"
 #include "fn_800452ac.h"
 #include "fn_80045aa8.h"
 #include "replay_lib.h"
@@ -97,9 +98,6 @@ int main(void)
         Fn80045aa8Mem mem;
         uint32_t v0;
         memset(&mem, 0, sizeof mem);
-        (void)nmem;
-        (void)mem_addr;
-        (void)mem_val;
         v0 = fn_80045aa8((uint32_t)reg[4], &mem);
         printf("v0 %08lx\n", (unsigned long)v0);
         printf("store %08lx %08lx\n", 0x800d6a94UL, (unsigned long)mem.word_800d6a94);
@@ -107,6 +105,26 @@ int main(void)
         printf("store %08lx %08lx\n", 0x800ae67cUL, (unsigned long)mem.word_800ae67c);
         if (!replay_lib_ok()) {
             printf("lib %s\n", replay_lib_error());
+            return 1;
+        }
+        return 0;
+    }
+    if (addr == 0x80059b2cUL) {
+        int8_t name[5] = {0};
+        uint32_t selector;
+        bool matched;
+
+        for (i = 0; i < nmem; i++) {
+            unsigned long offset = mem_addr[i] - reg[4];
+            if (offset < sizeof name)
+                name[offset] = (int8_t)(uint8_t)mem_val[i];
+        }
+        matched = parse_bk_prefix(name, &selector);
+        printf("v0 %08x\n", (unsigned)matched);
+        if (matched)
+            printf("store %08lx %08lx\n", reg[5], (unsigned long)selector);
+        if (!replay_lib_ok()) {
+            fprintf(stderr, "lib %s\n", replay_lib_error());
             return 1;
         }
         return 0;

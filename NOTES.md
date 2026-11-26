@@ -28,6 +28,11 @@
   runs the local fixture binary when available. Both owner and disc-free
   runs passed. A deliberately failing test in the local checkout made the
   guard exit 1. Log `build/stage1-execution/guard-negative.log`.
+  Commit `8147db19`.
+- [Stage 1] [COLLATERAL] Preserved the prior order 4 (`0x80059b2c`) replay
+  in the local commit chain. The short-form return and selector store
+  at `0x80010b88` match. Expected selector `0x10` gives a mismatch against
+  the maintained parser's `0x00`. The ledger records `verified-partial`.
 
 ## Session 2026-11-24 (Delay slots and the split list)
 
