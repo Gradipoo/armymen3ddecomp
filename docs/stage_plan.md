@@ -17,10 +17,9 @@ span in `docs/functions.csv`.
 | first display flip | 1320 | `DrawSync` / `PutDispEnv` / `SetDispMask` | 174 | 162 | 51 | 111 | 0 |
 | legal screen, after the retag | 2649 | legal logged | 377 | 336 | 171 | 165 | 0 |
 
-Oracle coverage stops at the legal-screen bound, which is also where the
-block-DMA path stalls if the run continues. verified-partial is the
-expected ceiling for many functions until a later build gets past that
-stall. Further oracle timing scripts are not the way through it.
+The coverage copy stops at the legal-screen bound at VBlank 2649. The
+earlier translated host's block-DMA stall belongs to G5. See
+[ALP1 in the Stage 1 build](#alp1-in-the-stage-1-build).
 
 The direct `jal`/`j` closure from `0x8007f9f8` is 945 functions (642 GAME,
 301 LIBRARY, 2 UNKNOWN). That closure is every direct callee, including
@@ -130,6 +129,27 @@ vblank 2649. 150 were already tagged GAME. 21 were tagged from this
 coverage run. 10 are clean. 161 are raw. None are verified. The order
 is callees first inside this set. The spans add up to 13406 instructions.
 Each row names the LIBRARY calls that function makes.
+
+## ALP1 in the Stage 1 build
+
+The current evidence limit is trace coverage and boot integration. The
+retained `build/coverage-run.log` ends at `frame 2649 screen coverage legal
+logged`. That line comes from the explicit stop in the coverage copy. The
+Stage 1 runner compiles selected routines and replays individual calls from
+that capture. It has no end-to-end game boot or disc DMA.
+
+`src/cd/file_layer.c` replaces the directory walk with path-table lookups.
+The adopted platform boundary supplies loose file reads and CD audio
+operations. The local `tests/test_file_layer.c` check passed with explicit
+`CdOps` callbacks. It exercises the command-12 wait at `0x80075198`, which
+reports `CD_COMMAND12_HANG` if waiting is requested and no pump can advance
+the flags. That is an identified callback dependency. The current build
+has no observed ALP1 boot that reaches it as a blocker.
+
+The retired translated host is the one that encountered G5's disc DMA
+stall. The next ALP1 evidence requires a boot through the maintained file
+layer and its real completion callbacks. See the
+[oracle handoff](../NOTES.md#session-2026-11-23-d0-oracle-parked).
 
 ## Scene plan
 

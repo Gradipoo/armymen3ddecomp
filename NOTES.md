@@ -45,6 +45,14 @@
   result at `0x80010b40` to 0 makes replay fail. Both focused replay tests
   passed. Evidence in `build/stage1-card-sync/` and
   [the order 3 note](docs/research/re/call-80059a9c.md).
+  Commit `7215c001`.
+- [Stage 1] [BLOCKING] G5 describes the frozen translated host. The Stage 1
+  replay has no disc DMA and uses the retained legal-screen bound at VBlank
+  2649. The maintained file-layer test printed `file layer ok`. It shows
+  command 12 at `0x80075198` needs a completion pump on its waiting path.
+  No boot into ALP1 currently reaches that dependency in the new build.
+  [The stage plan](docs/stage_plan.md#alp1-in-the-stage-1-build) records the
+  distinction. The oracle was not extended.
 
 ## Session 2026-11-24 (Delay slots and the split list)
 
