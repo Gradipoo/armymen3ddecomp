@@ -15,20 +15,18 @@ CD-RELATED for this boundary: 4. Card save and load are a fifth and
 sixth call and are not CD-related. There is no sector clock, no INT
 code, and no DICR or DMA register in this list.
 
-The libcd scan below is what the current image still calls. It is not
-the boundary to implement. That scan is 158 direct `jal`/`j` calls
-from GAME to LIBRARY, plus 2 indirect `libsnd` calls. Of those, 20
-direct and 0 indirect are tagged libcd.
+The inventory below describes library targets in the current image. The
+four platform calls above define the adopted boundary.
 
 Direct calls are `jal` (opcode 3) and `j` (opcode 2) inside a
 function tagged GAME whose target function is tagged LIBRARY.
-That scan is the 158. Indirect calls are a GAME function that
+The scan counts distinct targets. Indirect calls are a GAME function that
 forms a LIBRARY address with `lui` plus `addiu` or `ori`, stores
 it, `jalr`s it, or loads it from a pointer slot. `jalr` with a
 register that is not a constant in that window is not counted.
 
-LIBRARY functions called from GAME: 158 direct, 2 added by the indirect scan.
-CD-RELATED on the old libcd scan: 23 direct, 0 added by indirect scan.
+LIBRARY functions called from GAME: 178 direct, 2 added by the indirect scan.
+CD-RELATED in the libcd scan: 24 direct, 0 added by indirect scan.
 The adopted boundary above replaces that scan. Its CD-RELATED count is 4.
 
 ## `a1` on `cb_data`

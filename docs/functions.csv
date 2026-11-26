@@ -1530,7 +1530,6 @@ address,name,status,tag,library,confidence,notes
 0x8007b334,func_8007B334,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x8007b390,func_8007b390,,GAME,,med,rule 5: address formed at 0x8007b504 in 0x8007b3e4.
 0x8007b3e4,func_8007B3E4,,GAME,,med,rule 5: jalr target in the stage-1 trace.
-0x8007b68c,func_8007B68C,,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x8007b790,func_8007B790,,GAME,,med,"rule 5: direct call from 0x8007bbc8, reached from 0x800251f8."
 0x8007b854,func_8007B854,,GAME,,med,"rule 5: direct call from 0x8007bf38, reached from 0x800251f8."
 0x8007b8cc,func_8007B8CC,,GAME,,med,"rule 5: direct call from 0x8007bbc8, reached from 0x800251f8."
@@ -1996,7 +1995,7 @@ address,name,status,tag,library,confidence,notes
 0x80090e5c,DecDCTPutEnv,,LIBRARY,other,high,rule 1: tools/sdk_names.txt; PsyQ name DecDCTPutEnv -> other
 0x80090ef4,DecDCTBufSize,,LIBRARY,other,high,rule 1: tools/sdk_names.txt; PsyQ name DecDCTBufSize -> other
 0x80090f00,DecDCTin,,LIBRARY,other,high,rule 1: tools/sdk_names.txt; PsyQ name DecDCTin -> other
-0x80090f7c,func_80090F7C,,GAME,,med,"rule 5: direct call from 0x8007bcfc, reached from 0x800251f8."
+0x80090f7c,func_80090F7C,,GAME,,med,"rule 5: direct call from 0x8007b3e4, reached from 0x800251f8."
 0x80090f9c,DecDCTinSync,,LIBRARY,other,high,rule 1: tools/sdk_names.txt; PsyQ name DecDCTinSync -> other
 0x80090fd8,DecDCToutSync,,LIBRARY,other,high,rule 1: tools/sdk_names.txt; PsyQ name DecDCToutSync -> other
 0x80091014,DecDCTinCallback,,LIBRARY,other,high,rule 1: tools/sdk_names.txt; PsyQ name DecDCTinCallback -> other

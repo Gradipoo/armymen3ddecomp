@@ -12,6 +12,15 @@
   a 16-unit step rounds to X +12 and Z +10. Four steps add +48 and +40.
   The headless checkpoint ends at Z 1292. Both corrected tests and
   `pr_guard.py` passed. The CD-count failure is a separate worktree change.
+  Commit `0c5d7103` in the local `agent/decomp` checkout under
+  `build/stage1-execution/`. The primary checkout's Git index is read-only.
+- [Stage 1] [BLOCKING] Compared splat scans at baseline and in the current
+  worktree. The 23 old libcd targets are still present. `StCdInterrupt`
+  (`0x800849ac`) was added by the sole GAME site `0x8007b69c` in
+  `0x8007b3e4`. The baseline assigned the site to UNKNOWN `0x8007b68c`.
+  An independent instruction mask gave opcode 3 and target `0x800849ac`.
+  Its return `0x8007b6a4` is inside the file layer. The platform remains at
+  four CD calls. Updated the inventory test and both CD records.
 
 ## Session 2026-11-24 (Delay slots and the split list)
 

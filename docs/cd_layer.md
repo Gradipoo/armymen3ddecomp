@@ -283,6 +283,12 @@ result.
 The file layer is `ra` in `0x8005b000`-`0x8005e000`, `0x80074000`-`0x80076000`,
 or `0x8007b000`-`0x8007c000`.
 
+The direct libcd inventory rose from 23 to 24 distinct targets after
+`0x8007b68c` was treated as a label in GAME function `0x8007b3e4`.
+The only GAME call to the added target, `StCdInterrupt` (`0x800849ac`),
+is the `jal` at `0x8007b69c`. Its return address `0x8007b6a4` is inside
+the third file-layer window. The platform boundary still has four entries.
+
 `CdGetSector` (`0x80081e44`) is called from `0x8007490c`, `0x800749a0`, and
 `0x8007b390`. `CdPosToInt` (`0x80081fcc`) is called from `0x8007490c` and
 `0x80075440` in the legal-screen trace. Those calls match the traced
