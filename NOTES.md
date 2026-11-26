@@ -21,6 +21,13 @@
   An independent instruction mask gave opcode 3 and target `0x800849ac`.
   Its return `0x8007b6a4` is inside the file layer. The platform remains at
   four CD calls. Updated the inventory test and both CD records.
+  The test, boundary check and splat byte check passed. Commit `04624a2b`.
+- [Stage 1] [BLOCKING] `pr_guard` now runs the Python unit suite with its
+  documented fixture prerequisites and the two prototype checkpoints
+  when CTest is configured. It still checks the unaligned-op fixture and
+  runs the local fixture binary when available. Both owner and disc-free
+  runs passed. A deliberately failing test in the local checkout made the
+  guard exit 1. Log `build/stage1-execution/guard-negative.log`.
 
 ## Session 2026-11-24 (Delay slots and the split list)
 
