@@ -827,7 +827,8 @@ target_include_directories(am3d_mods PUBLIC components/mods)
 add_executable(am3d src/main.cpp)
 target_link_libraries(am3d PRIVATE am3d_exe am3d_input am3d_net am3d_mods)
 
-add_executable(am3d_headless src/game/headless_boot.c src/platform/resolver.c)
+add_executable(am3d_headless src/game/headless_boot.c src/game/headless_existing.cpp src/platform/resolver.c)
+target_link_libraries(am3d_headless PRIVATE am3d_exe)
 target_include_directories(am3d_headless PRIVATE src/mem src/platform)
 set_target_properties(am3d_headless PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 

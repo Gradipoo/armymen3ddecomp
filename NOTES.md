@@ -114,6 +114,13 @@
 - The bounded run, guard, library boundary check and splat check passed.
   Ledger counts remain 153 raw, 15 clean, 3 verified-partial, 1 verified.
 
+### Headless iteration 7
+
+- Ran the existing scratchpad reset through its startup callback and matched the following descriptor order.
+  The next incomplete call is 0x8006447c. VBlank 0, no uploads.
+- The bounded run, guard, library boundary check and splat check passed.
+  Ledger counts remain 153 raw, 15 clean, 3 verified-partial, 1 verified.
+
 ## Session 2026-11-26 (Running build first)
 
 - [Stage 1] [DECISION] Native renderer and ALP1 gameplay work are paused.

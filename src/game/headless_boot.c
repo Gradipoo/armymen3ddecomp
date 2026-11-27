@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+extern void am3d_headless_reset_scratch(uint32_t *words);
+
 enum { exe_header_size = 0x800, bios_size = 0x80000 };
 
 static uint32_t read_le32(const uint8_t *bytes)
@@ -163,6 +165,15 @@ static void initialize_card_work_area(GuestMem *mem)
     guest_store_u32(mem, work_area + 4, guest_load_u32(mem, work_area + 4) | 0x10);
 }
 
+// The callback at 0x80064420 invokes the existing scratch reset.
+static void reset_scratch_workspace(GuestMem *mem)
+{
+    uint32_t words[19];
+    am3d_headless_reset_scratch(words);
+    for (size_t i = 0; i < sizeof words / sizeof words[0]; ++i)
+        guest_store_u32(mem, GUEST_SCRATCH_BASE + 0x380u + (uint32_t)(i * 4), words[i]);
+}
+
 // Select and move the next ready descriptor as in 0x8007a628.
 static uint32_t run_startup_table(GuestMem *mem, uint32_t game_stack)
 {
@@ -217,6 +228,10 @@ static uint32_t run_startup_table(GuestMem *mem, uint32_t game_stack)
             if (callback == 0x80063b08u) {
                 // call-80063b08.md. Clear all three backup count words.
                 memset(guest_ptr(mem, 0x800dd6e8u), 0, 12);
+                continue;
+            }
+            if (callback == 0x80064420u) {
+                reset_scratch_workspace(mem);
                 continue;
             }
             return callback;
