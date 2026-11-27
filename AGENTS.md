@@ -51,6 +51,10 @@ Send internal messages for decisions, changed dependencies, meaningful risks, or
 
 Read [docs/agents/WORKFLOW.md](docs/agents/WORKFLOW.md) when delegating or resuming shared work. Default: **Composer** for planning and integration; **Grok low** (`cursor-grok-4.7-low-fast`) for delegated workers. [docs/WORKERS.md](docs/WORKERS.md) holds the separate research trial queue and its additional contract. A pending task is not an executed result.
 
+The repository is the project memory. The ledger, [docs/PROGRESS.md](docs/PROGRESS.md), research notes, [docs/HANDOFF.md](docs/HANDOFF.md), [docs/agents/delegation.md](docs/agents/delegation.md), and the tests must be enough for the next session. A worker brief names the outcome, addresses, files, notes, acceptance, and constraints. It does not include the roadmap or the parent transcript. A worker reply names the result, the addresses, the files, the check, and the next dependency. Disassembly stays in `build/` or a note.
+
+Resume a worker only while its context still helps. Do not keep a worker only to fill a count. Use a stronger model for an ambiguous function. Use a faster model for a known leaf, a test, or a structured extract. When the same search is repeating, commit, update the handoff, and continue from that file. A fresh parent session exists only when a tool can start one. That limit is not a stop.
+
 ## Ask first
 
 Ask the user before any GitHub issue, pull request, or push.

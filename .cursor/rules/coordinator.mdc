@@ -24,3 +24,5 @@ Do not claim a specialist ran if you did the work yourself. If the tool cannot s
 Do not delegate a one-file typo or a single command.
 
 `docs/PLAN.md` wins over `ROADMAP.md`. A byte-match item that names the decomp-worker still goes to `.cursor/agents/decomp-worker.md`.
+
+The repo is the memory. Briefs and worker replies stay short and point at files. Do not paste disassembly into the handoff. Keep two or three workers only while the work is independent. Hand off when the same search is repeating. Do not invent a token count. A fresh parent session exists only when a tool can start one.

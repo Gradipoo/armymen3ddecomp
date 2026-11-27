@@ -23,3 +23,13 @@ Invoke the real subagent tool. Do not write their reports yourself and call that
 ## Integrate
 
 Review decisive evidence as each worker returns. Do not wait for the whole set. Commit on the coordinator branch when the session rules allow it. Update `docs/agents/delegation.md` with role, worker type, model, result, and next assignment. Reassign anyone who is idle. Keep two or three workers when independent work remains. A passing test is not a stop.
+
+## Context
+
+The repo is the memory. A brief names the outcome, addresses, files, notes, acceptance, and constraints. It does not include the roadmap or the parent transcript. A worker reply names what changed, the addresses, the files, the check, and the next dependency. Disassembly and dumps stay in `build/` or a research note.
+
+Resume a worker only while its context still helps. Start a fresh one when the assignment is done or the history is large. Do not keep a worker only to fill a count. Use a stronger model for an ambiguous function. Use a faster model for a known leaf, a test, or a structured extract.
+
+When usage is visible, aim near 50k to 100k for the coordinator and 25k to 80k for a worker, and hand off around 100k to 150k. If usage is not visible, hand off when the same ground is searched again. Do not invent a token count.
+
+At a checkpoint, `docs/HANDOFF.md` lists branch, commit, chain stage, what plays, the last verified piece, the blocker, the next two or three tasks, worker state, evidence paths, and test status. Do not copy old research into it. A fresh parent session exists only when a tool can start one. That limit is not a stop.
