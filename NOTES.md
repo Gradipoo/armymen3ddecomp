@@ -995,3 +995,16 @@ python3 tools/run_hybrid_oracle.py --show
   The current runner still relies on the copied controller for the rest
   of the CD data path. No four-entry resolver migration or post-legal
   boot was verified in this checkpoint.
+
+## Playable hybrid
+
+### Iteration 1
+
+- Served named file payloads through the existing resolver. Verified the
+  owner payload bytes against track 1 for LEGAL.BG, AM3D.BG, AM3DPAL.BG
+  and ALP1.TMS. The boot log confirms `resolver file DATA/LEGAL.BG`.
+  The shim preserves the copied controller and callback timing.
+- The bounded run reached VBlank 2649. Both legal upload hashes matched.
+  Two swaps cover 16 guest instructions. No platform entry was added.
+  Evidence is in `build/hybrid-oracle/playable-files-1.log` and the run
+  directory named there.

@@ -323,3 +323,13 @@ and does not pass DICR. `cd_getsector_bcr` computes the block-control word.
 `cd_open_record` walks one directory record and asks the resolver for
 the 8.3 name. A host test checks the open sequence against the first
 game-level calls in `build/oracle-bnd.log` when that log is present.
+
+## Hybrid payload bridge
+
+The working hybrid's `--resolve-files` mode looks up named data extents
+in `config/disc_files.tsv`. It uses the existing `resolver_read` entry
+for their payload bytes. The untranslated directory reader still reads
+ISO metadata and the copied host still schedules callbacks. The bridge
+preserves bytes past the file end in the final sector. It adds no
+platform entry. The detached completion pump and four-entry migration
+are still open.

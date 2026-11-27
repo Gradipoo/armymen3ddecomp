@@ -20,6 +20,7 @@ bool hybrid_sdl_events(bool wait);
 extern "C" {
 #include "../src/game/fn_80045aa8.h"
 #include "../src/cd/file_layer.h"
+#include "../src/platform/resolver.h"
 }
 
 #include <algorithm>
@@ -668,6 +669,63 @@ void load_track() {
 
 void note_sector_names();
 
+// Resolve named file payloads while the copied host still supplies ISO
+// metadata, headers and the observed callback schedule.
+struct FileExtent {
+    uint32_t sector;
+    uint32_t size;
+    std::string path;
+};
+
+static std::vector<FileExtent> read_file_extents() {
+    std::ifstream input("config/disc_files.tsv");
+    std::string line;
+    std::getline(input, line);
+    std::vector<FileExtent> extents;
+    while (std::getline(input, line)) {
+        const auto first = line.find('\t');
+        const auto second = line.find('\t', first + 1);
+        if (first == std::string::npos || second == std::string::npos) continue;
+        uint32_t sector = 0;
+        uint32_t size = 0;
+        if (std::sscanf(line.c_str() + first + 1, "%u\t%u", &sector, &size) == 2 && size != 0)
+            extents.push_back({sector, size, line.substr(0, first)});
+    }
+    return extents;
+}
+
+static bool resolve_file_payload(uint32_t sector, std::vector<uint8_t>& data) {
+    static const auto extents = read_file_extents();
+    static std::unordered_map<std::string, std::vector<uint8_t>> cache;
+    if (extents.empty()) {
+        note("resolver file extent table is missing or empty");
+        return false;
+    }
+    for (const auto& extent : extents) {
+        if (sector < extent.sector) continue;
+        const uint64_t offset = uint64_t{sector - extent.sector} * 2048;
+        if (offset >= extent.size) continue;
+        auto found = cache.find(extent.path);
+        if (found == cache.end()) {
+            uint8_t* bytes = nullptr;
+            size_t size = 0;
+            if (resolver_read(nullptr, "build/disc", extent.path.c_str(), &bytes, &size) != 0 ||
+                size != extent.size) {
+                std::free(bytes);
+                note("resolver file missing or wrong size: " + extent.path);
+                return false;
+            }
+            found = cache.emplace(extent.path, std::vector<uint8_t>(bytes, bytes + size)).first;
+            std::free(bytes);
+            note("resolver file " + extent.path);
+        }
+        const size_t count = std::min<uint64_t>(data.size(), extent.size - offset);
+        std::copy_n(found->second.data() + offset, count, data.begin());
+        return true;
+    }
+    return true; // The untranslated directory reader still consumes ISO metadata.
+}
+
 void read_sector(uint32_t lba) {
     g_cd_data.clear();
     g_cd_pos = 0;
@@ -700,6 +758,10 @@ void read_sector(uint32_t lba) {
         return;
     }
     g_cd_data.assign(g_track.begin() + off, g_track.begin() + off + 2048);
+    if (std::getenv("AM3D_RESOLVE_FILES") && !resolve_file_payload(lba - g_start_lba, g_cd_data)) {
+        g_cd_data.clear();
+        return;
+    }
     if (lba == 539u && g_log.find("mission.ini") == std::string::npos) {
         char b[96];
         std::snprintf(b, sizeof b,

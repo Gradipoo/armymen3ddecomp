@@ -44,6 +44,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--show", action="store_true", help="hold the legal frame in an SDL2 window")
     parser.add_argument("--zero-swaps", action="store_true", help="use all recompiled guest functions")
+    parser.add_argument("--resolve-files", action="store_true",
+                        help="read named file payloads through the resolver")
     args = parser.parse_args()
     try:
         if (ROOT / "tools" / "STOP").exists():
@@ -63,12 +65,14 @@ def main():
         (run / "build").mkdir()
         for dst, src in (
             ("docs", ROOT / "docs"),
+            ("config", ROOT / "config"),
             ("build/disc", disc),
             ("Army Men 3D (USA)", ROOT / "Army Men 3D (USA)"),
         ):
             (run / dst).symlink_to(src, target_is_directory=True)
 
-        for source in ("src/game/fn_80045aa8.c", "src/cd/file_layer.c", "src/platform/path_table.c"):
+        for source in ("src/game/fn_80045aa8.c", "src/cd/file_layer.c",
+                       "src/platform/path_table.c", "src/platform/resolver.c"):
             obj = run / (Path(source).stem + ".o")
             subprocess.run(["clang", "-std=c11", "-O2", "-Isrc/mem", "-Isrc/platform",
                             "-c", source, "-o", obj], cwd=ROOT, check=True)
@@ -89,6 +93,8 @@ def main():
 
         env = {k: v for k, v in os.environ.items() if not k.startswith("AM3D_")}
         env["AM3D_CONTINUE"] = "1"
+        if args.resolve_files:
+            env["AM3D_RESOLVE_FILES"] = "1"
         if args.zero_swaps:
             env["AM3D_ZERO_SWAPS"] = "1"
         print(f"Run logs and upload evidence: {run}", flush=True)
