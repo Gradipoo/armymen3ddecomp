@@ -23,6 +23,7 @@ typedef struct Hybrid {
     uint32_t irq_mask;
     uint32_t dma_priority;
     uint32_t exception_hook;
+    uint16_t timer1_mode;
     uint32_t remaining;
     unsigned dispatch_depth;
     jmp_buf stop;
@@ -113,6 +114,8 @@ static uint32_t load_bus(CPU *cpu, uint32_t address, unsigned width)
         return state(cpu)->irq_mask;
     if (phys == 0x1f8010f0u)
         return state(cpu)->dma_priority;
+    if (phys == 0x1f801114u)
+        return state(cpu)->timer1_mode;
     return read_le(memory(cpu, address, width, 0), width);
 }
 
@@ -126,6 +129,8 @@ static void store_bus(CPU *cpu, uint32_t address, unsigned width, uint32_t value
         state(cpu)->irq_mask = value & 0x7ffu;
     } else if (phys == 0x1f8010f0u) {
         state(cpu)->dma_priority = value;
+    } else if (phys == 0x1f801114u) {
+        state(cpu)->timer1_mode = (uint16_t)(value & 0x3ffu);
     } else {
         store_le(memory(cpu, address, width, 1), width, value);
     }

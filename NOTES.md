@@ -877,3 +877,10 @@ Leave this blank until a dump is supplied.
   Exception delivery is still pending.
 - macOS arm64 build passed. Zero swaps and swapped instructions. No
   legal-screen uploads or hashes.
+
+### Hybrid iteration 7
+
+- Recorded the timer 1 mode written during reset. The next stop was BIOS
+  B0:5B from `0x800856b4`. Timing delivery remains open.
+- macOS arm64 build passed. Zero swaps and swapped instructions. No
+  legal-screen uploads or hashes.
