@@ -18,8 +18,8 @@ description: Coordinate parallel specialist subagents for substantial Army Men 3
 
 Each brief states outcome, inputs, file ownership, evidence, and what not to touch. Specialists are `.cursor/agents/decompiler.md`, `gameplay.md`, `assets.md`, `sdk.md`, and `verification.md`.
 
-Invoke the real subagent tool. Do not write their reports yourself and call that delegation.
+Invoke the real subagent tool. Do not write their reports yourself and call that delegation. Use a worker type the tool accepts. If the specialist name is rejected, pass that specialist's file as the brief. Prefer the configured model. On a credit, permission, or availability error, retry once with an available model and record both attempts. Do not count the failed launch as a worker.
 
 ## Integrate
 
-Review decisive evidence. Commit on the coordinator branch when the session rules allow it. Update `docs/agents/delegation.md` with role, task, result, and next assignment. Reassign anyone who is idle. A passing test is not a stop.
+Review decisive evidence as each worker returns. Do not wait for the whole set. Commit on the coordinator branch when the session rules allow it. Update `docs/agents/delegation.md` with role, worker type, model, result, and next assignment. Reassign anyone who is idle. Keep two or three workers when independent work remains. A passing test is not a stop.
