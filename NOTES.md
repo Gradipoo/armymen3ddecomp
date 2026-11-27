@@ -1,5 +1,50 @@
 # NOTES
 
+## Session 2026-11-27 (post-AM3DPAL diagnosis)
+
+- The regenerated 170 million instruction probe matches the previous
+  stop: Pause at LBA 21134, then Play at LBA 33451, then Getstat and
+  GetTN with status `0x82` until VBlank 20312. The committed sequence
+  is `docs/research/re/post-am3dpal-cd.md`. The full log stays in
+  `build/`. The older notes below that name `playable-files-1.log`,
+  `playable-probe-rerun.log`, `playable-probe-3.log`, and
+  `run-blad8hkh` refer to logs that were not kept. Use the summary.
+- Direction change 4 item 1. (a) Track 2 from INDEX 01 to the next
+  track is 6944 frames, 92.59 seconds. The probe advances 49 frames.
+  (b) `CdDiskReady` returns busy (`v0` 1) while status is `0x82`.
+  (c) No Setloc and no ReadN after Play. (d) The guest waits until a
+  report leaves the window checked by `0x800758f0` (end word `0x9d9f`,
+  or more than 300 frames before start `0x8215`). The queue
+  `0x800759f4` already accepted id 2. It is not called again. The
+  hybrid controller places absolute time in report bytes 3 and 4, so
+  the four logged reports do not Pause. It also does not deliver
+  track-end inside this bound, so it does not reproduce an early end.
+- The Play is cue track 2, Menu_DATrack id 2. It starts in the pregap,
+  96 frames before INDEX 01. The 3DO logo file has 157 video frames.
+  The audio track is not that short. An early end would have to come
+  from the movie path, which this probe never reaches.
+- **S3 recommendation.** The minimal track-end event is one report
+  whose absolute minute and second, with the frame forced to 0, convert
+  at or past `0x9d9f`. `0x800758f0` then calls `0x8007569c` (Pause).
+  Getstat returns `0x02` and `CdDiskReady` can return ready. Mode
+  `0x05` has AutoPause clear, so INT4 at the next track is not the
+  event this guest uses. A fifth platform entry would be that
+  track-end report, not another read. Do not add it in this change.
+- Display. GP1 mode `0x02` is the 512-wide clock. The enabled legal
+  frame is origin `0,0`, a 2560-dot range, 512 by 240, held from
+  VBlank 2172. The frozen gate metadata is the later area at `0,240`,
+  320 by 240, and that crop is black. The window is the picture. The
+  320 by 240 record stays the hash gate. Neither value was changed.
+- Movie paths, the `St*` calls, and the sector header are in
+  `docs/formats/movie.md`. The intro call can leave on Cross or Start.
+  The logo call passes mask 0. MDEC is not implemented.
+- Proposed order, not implemented. (a) A host config to skip the intro
+  movie, documented as a platform decision, so a menu run does not wait
+  on decode. (b) Real playback: STR sectors through the existing
+  resolver, then MDEC from the psx-spx decode rules, then audio sync.
+  Do (a) before (b). Track-end remains the S3 item above. Skipping the
+  movie does not remove it, because the logo Play happens first.
+
 ## Running build first handoff
 
 - **a. Prototype expectations.** In `0c5d7103`, `prototype_task_9`
@@ -1006,8 +1051,7 @@ python3 tools/run_hybrid_oracle.py --show
   The shim preserves the copied controller and callback timing.
 - The bounded run reached VBlank 2649. Both legal upload hashes matched.
   Two swaps cover 16 guest instructions. No platform entry was added.
-  Evidence is in `build/hybrid-oracle/playable-files-1.log` and the run
-  directory named there.
+  The run log was not kept. The retained gate is the legal upload hash.
 
 ### Iteration 2
 
@@ -1020,8 +1064,8 @@ python3 tools/run_hybrid_oracle.py --show
   AM3DPAL.BG nor ALP1.TMS opened. This bound does not establish a stall.
 - Both legal upload hashes still match. Two swaps, 16 guest
   instructions, zero new platform entries. The full 790-test suite and
-  the guard, library-boundary and splat checks passed. See
-  `build/hybrid-oracle/playable-probe-rerun.log`.
+  the guard, library-boundary and splat checks passed. That probe log
+  was not kept.
 
 ### Iteration 3 and S3
 
@@ -1045,5 +1089,5 @@ python3 tools/run_hybrid_oracle.py --show
   verified view. Live input is unavailable, the renderer is upload
   only, and the gameplay decompiled share is unmeasured.
 - Reproduce with `python3 tools/run_hybrid_oracle.py --probe-past-legal`.
-  The logs are `build/hybrid-oracle/playable-probe-3.log` and
-  `build/hybrid-oracle/run-blad8hkh/build/coverage-run.log`.
+  The retained sequence is `docs/research/re/post-am3dpal-cd.md`.
+  The full log stays under `build/hybrid-oracle/` and is not committed.
