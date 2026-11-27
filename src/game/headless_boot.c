@@ -214,6 +214,11 @@ static uint32_t run_startup_table(GuestMem *mem, uint32_t game_stack)
                 guest_store_u32(mem, work_area + 0xbc, UINT32_MAX);
                 continue;
             }
+            if (callback == 0x80063b08u) {
+                // call-80063b08.md. Clear all three backup count words.
+                memset(guest_ptr(mem, 0x800dd6e8u), 0, 12);
+                continue;
+            }
             return callback;
         }
     }
