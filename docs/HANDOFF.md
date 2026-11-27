@@ -125,10 +125,12 @@ A. `sh tools/pcsx/run_alpine_probe.sh` loads the Alpine savestate. The
    Up moves the scenario actor from `0x3b640`, `0x1f29f` to `0x3b899`,
    `0x1fdd1`. The pad word at `0x800dd74c` becomes `0x10`. The add is
    `0x8004a0ec`. The halves come from an animation vector at
-   `0x80139dbc`, rotated by `ApplyMatrixSV` in `FUN_8004a1b8`. The step
-   runs every three VSyncs. See
-   [research/re/alpine-free-control.md](research/re/alpine-free-control.md)
-   and [research/re/alpine-velocity.md](research/re/alpine-velocity.md).
+   `0x80139dbc`, rotated by `RotMatrix_gte` at `0x8008d44c` and
+   `ApplyMatrixSV` in `FUN_8004a1b8`. The rotation matches the captured
+   matrices, including heading `0` and `0x400`. The animation frame
+   picker in `FUN_80011da0` is still open, so the diagnostic mover stays.
+   See [research/re/call-8008d44c.md](research/re/call-8008d44c.md) and
+   [research/re/alpine-velocity.md](research/re/alpine-velocity.md).
 B. `tools/diff_leaf.py` executes `0x80030dac` and `0x80030ba4` against
    the native functions. Both are ledger `verified` as leaves only.
 C. `python3 tools/sdk_report.py --around 0x8008c23c` lists the libgte

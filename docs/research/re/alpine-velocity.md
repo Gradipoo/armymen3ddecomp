@@ -61,5 +61,6 @@ Left writes actor `+0x144` and `+0x146` at `0x80044418` and
 `(turn word * word at 0x8009f874) >> 8`, masked with `0xfff`. `ra` is
 `0x800424a8`. The first nonzero stored values were `9` and `0x1c`.
 
-The diagnostic mover stays. The step length is the animation delta in
-`FUN_80011da0`, and `RotMatrix_gte` is not reconstructed.
+The diagnostic mover stays. `RotMatrix_gte` is reconstructed. The step
+length still comes from the animation frame chosen inside
+`FUN_80011da0`, and that picker is not reconstructed.
