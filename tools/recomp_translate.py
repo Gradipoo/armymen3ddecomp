@@ -15,6 +15,7 @@ This is a local translator. It does not import OpenTM2.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import csv
 import struct
 import sys
@@ -455,6 +456,7 @@ def translate_function(
             lines.append(f"L_{addr:08x}:")
             consts = [None] * 32
         word = image.word(addr)
+        lines.append(f"  am3d_step(c, 0x{addr:08x}u);")
         if not is_control(word):
             lines.append(f"  {emit_alu(word)}")
             apply_const(consts, word)
@@ -486,6 +488,7 @@ def delay_lines(
     if delay_addr in labels and delay_addr < end:
         lines.append(f"L_{delay_addr:08x}:")
     word = image.word(delay_addr)
+    lines.append(f"  am3d_step(c, 0x{delay_addr:08x}u);")
     # A branch in a delay slot is still emitted in program order. Its
     # control effect is not nested; the word still runs as an operation.
     lines.append(f"  {emit_alu(word)}")
@@ -590,11 +593,8 @@ def emit_direct(
         return [f"  am3d_bios(c, 0x{target:02x}u);", "  return;"]
     if start <= target < end and not call:
         return [f"  goto L_{target:08x};"]
-    if target in starts and call:
-        return [f"  F_{target:08x}(c);"]
-    if target in starts:
-        return [f"  F_{target:08x}(c);", "  return;"]
-    unnamed.append((addr, "jal-unresolved" if call else "jump-unresolved"))
+    if target not in starts:
+        unnamed.append((addr, "jal-unresolved" if call else "jump-unresolved"))
     if call:
         return [f"  am3d_dispatch(c, 0x{target:08x}u);"]
     return [f"  am3d_dispatch(c, 0x{target:08x}u);", "  return;"]
@@ -626,7 +626,7 @@ def emit_indirect(
     cases = [
         f"    case 0x{label:08x}u: goto L_{label:08x};"
         for label in sorted(labels)
-        if start <= label < end
+        if start <= label < end and (not call or label not in starts)
     ]
     body = "\n".join(cases)
     follow = "am3d_dispatch(c, dest);" if call else "am3d_dispatch(c, dest); return;"
@@ -652,6 +652,7 @@ typedef struct CPU {{
   uint32_t pc;
 }} CPU;
 
+void am3d_step(CPU *c, uint32_t pc);
 void am3d_dispatch(CPU *c, uint32_t addr);
 void am3d_bios(CPU *c, uint32_t table);
 void am3d_mult(CPU *c, uint32_t rs, uint32_t rt);
@@ -684,6 +685,9 @@ void am3d_rfe(CPU *c);
     (GEN / "cpu.h").write_text(cpu_h, encoding="utf-8")
     stub = """#include "cpu.h"
 
+int am3d_dispatch_recompiled(CPU *c, uint32_t addr);
+void am3d_dispatch(CPU *c, uint32_t addr) { (void)am3d_dispatch_recompiled(c, addr); }
+void am3d_step(CPU *c, uint32_t pc) { c->pc = pc; }
 void am3d_bios(CPU *c, uint32_t table) { (void)c; (void)table; }
 void am3d_mult(CPU *c, uint32_t rs, uint32_t rt) { (void)rs; (void)rt; c->hi = 0; c->lo = 0; }
 void am3d_multu(CPU *c, uint32_t rs, uint32_t rt) { (void)rs; (void)rt; c->hi = 0; c->lo = 0; }
@@ -710,16 +714,15 @@ void am3d_rfe(CPU *c) { (void)c; }
 """
     (GEN / "cpu_stub.c").write_text(stub, encoding="utf-8")
     cases = "\n".join(
-        f"  case 0x{addr:08x}u: F_{addr:08x}(c); return;" for addr in starts
+        f"  case 0x{addr:08x}u: F_{addr:08x}(c); return 1;" for addr in starts
     )
     dispatch = f"""#include "cpu.h"
 
-void am3d_dispatch(CPU *c, uint32_t addr) {{
+int am3d_dispatch_recompiled(CPU *c, uint32_t addr) {{
   switch (addr) {{
 {cases}
   default:
-    (void)c;
-    return;
+    return 0;
   }}
 }}
 """
@@ -773,10 +776,22 @@ def write_reports(
 
 
 def main(argv: list[str] | None = None) -> int:
+    global OUT, GEN
     parser = argparse.ArgumentParser(description="Translate a PS-X EXE to host C under build/recomp/.")
     parser.add_argument("exe", help="Path to the local PS-X EXE.")
+    parser.add_argument("--output-dir", type=Path, default=OUT,
+                        help="Local directory for generated sources and reports.")
+    parser.add_argument("--require-usa-hash", action="store_true")
     args = parser.parse_args(argv)
+    OUT = args.output_dir.resolve()
+    if ROOT / "build" not in OUT.parents:
+        parser.error("--output-dir must be under build/")
+    GEN = OUT / "gen"
     try:
+        if args.require_usa_hash:
+            digest = hashlib.sha256(Path(args.exe).read_bytes()).hexdigest()
+            if digest != "21a82128237e0da39a7ecbdb2ac85623ca535f94e4f825456699c83dd1ba46a4":
+                raise ToolError(f"unexpected USA EXE SHA-256: {digest}")
         pc, load, _size, text = read_exe(Path(args.exe))
         image = Image(pc, load, text)
         leads = read_lead_sizes(TSV)
@@ -822,7 +837,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"unnamed {len(unnamed)}")
         if skipped_addrs:
             return 2
-    except ToolError as exc:
+    except (OSError, ToolError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 0

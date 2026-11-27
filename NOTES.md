@@ -815,3 +815,24 @@ Leave this blank until a dump is supplied.
 - `python` is not on PATH. Use `python3`.
 - Ask before any GitHub issue, pull request, or push. Creating the GitHub repo waits until `gh` auth for Gradipoo is valid. This checkout does not refresh that token.
 - Do not install Ghidra or other software for a docs change. Ghidra stays optional. The import tool prints a per-OS hint when it is missing.
+
+## Hybrid build
+
+### Iteration 1
+
+- Imported exactly the two WIP translators in `12d87c0d`. Run
+  `python3 tools/host_translate.py build/disc/SLUS_004.91` for host C, or
+  `python3 tools/recomp_translate.py --require-usa-hash --output-dir
+  build/hybrid/recomp build/disc/SLUS_004.91` for the hybrid generator.
+  The EXE SHA-256 is
+  `21a82128237e0da39a7ecbdb2ac85623ca535f94e4f825456699c83dd1ba46a4`.
+  Both original generators emitted C that passed local Clang syntax checks.
+  All generated sources and owner input files stay local.
+- The old F6 host is a macOS arm64 build with headless GPU logging and no
+  SDL output. It has a CD controller model. The new arm64 hybrid links
+  generated C, a dispatch registry with zero replacements, and the resolver
+  for EXE and BIOS reads. It has no controller or sector clock.
+- The bounded zero-swap run reached the startup indirect call from
+  `0x8007a6b4` and stopped on missing translated entry `0x80076500`.
+  Zero swapped functions and instructions. No legal-screen uploads or
+  hashes. The first divergence is a translation inventory gap.

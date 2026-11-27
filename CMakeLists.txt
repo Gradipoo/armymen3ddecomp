@@ -832,6 +832,15 @@ target_link_libraries(am3d_headless PRIVATE am3d_exe)
 target_include_directories(am3d_headless PRIVATE src/mem src/platform)
 set_target_properties(am3d_headless PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 
+set(AM3D_HYBRID_GENERATED_DIR "" CACHE PATH "Local generated recompiler sources")
+if(AM3D_HYBRID_GENERATED_DIR)
+    file(GLOB am3d_hybrid_functions CONFIGURE_DEPENDS "${AM3D_HYBRID_GENERATED_DIR}/funcs_*.c")
+    add_executable(am3d_hybrid src/hybrid/main.c src/platform/resolver.c
+        "${AM3D_HYBRID_GENERATED_DIR}/dispatch.c" ${am3d_hybrid_functions})
+    target_include_directories(am3d_hybrid PRIVATE src/mem src/platform "${AM3D_HYBRID_GENERATED_DIR}")
+    set_target_properties(am3d_hybrid PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
     add_executable(test_display_fill tests/test_display_fill.cpp)
