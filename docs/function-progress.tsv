@@ -3,3 +3,4 @@ address	category	status	note	source	verification
 80076274	game	implemented	docs/research/re/call-80076274.md	components/exe/display_fill.cpp	""
 800763e0	game	implemented	docs/research/re/call-8007641c-second.md	components/exe/display_clear.cpp	""
 8007c11c	game	implemented	docs/research/re/call-8007c11c.md	components/exe/call_8007c11c.cpp	""
+8001b258	game	implemented	docs/research/re/call-8001b258.md	components/exe/call_8001b258.cpp	""
