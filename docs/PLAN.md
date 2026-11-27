@@ -52,7 +52,9 @@ Pseudocode is not reconstructed code until a note and a check say so.
 
 The live dashboard is in
 [PROGRESS.md](PROGRESS.md). This file chooses the order. [HANDOFF.md](HANDOFF.md)
-holds the current blocker and the next edit.
+holds the current blocker and the next edit. The coordinator and the
+specialist roles are in [AGENTS.md](../AGENTS.md) and, for Cursor, under
+`.cursor/`. Those files do not replace this roadmap.
 
 The seven chains, in priority order:
 

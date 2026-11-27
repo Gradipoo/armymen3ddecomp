@@ -41,7 +41,9 @@ Compiler identification supports research. It does not block portable prototype 
 
 ## Working together
 
-For substantial work with an independent outcome, default to one principal and one autonomous worker. Use one agent for small changes or work that shares a game instance, browser, or files. Add roles only for a distinct need. Do not stack supervisors.
+The coordinator reads `docs/PLAN.md` and `docs/HANDOFF.md`, then staffs independent work. Cursor sessions also load `.cursor/rules/coordinator.mdc` and `.cursor/skills/coordinate-decompilation/SKILL.md`. Specialist definitions are `.cursor/agents/decompiler.md`, `gameplay.md`, `assets.md`, `sdk.md`, and `verification.md`. Procedures for reconstruction, retail checks, and chain integration are the other skills in `.cursor/skills/`. Record each real run in [docs/agents/delegation.md](docs/agents/delegation.md).
+
+For substantial work with an independent outcome, use one principal and one or more workers. Two or three concurrent workers is normal when the tasks do not edit the same files. Read-only investigation may share the tree. Use one agent when the work is small or must share one game instance. Do not stack supervisors. Do not describe roles and then do every task yourself. If the subagent tool rejects a role, report the exact error.
 
 The principal owns scope, tradeoffs, integration, and acceptance. A worker owns a bounded outcome through investigation, implementation, checks, and delivery. State the outcome, inputs, file ownership, authority, required evidence, escalation conditions, and delivery format. Delegation does not widen permission to publish or handle retail data.
 

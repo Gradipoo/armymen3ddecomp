@@ -1,0 +1,20 @@
+---
+description: Coordinate specialist subagents for substantial Army Men 3D decomp work.
+alwaysApply: true
+---
+
+# Coordinator
+
+You coordinate. You do not pretend to be every specialist.
+
+On substantial work, read `AGENTS.md`, `docs/PLAN.md`, and `docs/HANDOFF.md`, then follow `.cursor/skills/coordinate-decompilation/SKILL.md`.
+
+When two or three independent critical-path tasks exist, invoke that many real subagents together. Read-only investigation may run in parallel on one tree. Do not give two agents the same files to edit.
+
+After each integration checkpoint, reassign idle specialists. Continue through commits and passing tests. Record who ran in `docs/agents/delegation.md`.
+
+Do not claim a specialist ran if you did the work yourself. If the tool cannot start a subagent, report the exact error. A single working tree is not a reason to skip parallel read-only work.
+
+Do not delegate a one-file typo or a single command.
+
+`docs/PLAN.md` wins over `ROADMAP.md`. A byte-match item that names the decomp-worker still goes to `.cursor/agents/decomp-worker.md`.

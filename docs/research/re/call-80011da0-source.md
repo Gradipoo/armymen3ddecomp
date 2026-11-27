@@ -17,6 +17,9 @@ and `0x800122e8`.
 The `3MDL` header research stays with the body-part meshes. The
 `MODL` check at `0x8004a750` reads `ALP1.OBJ`.
 
-`analyzeHeadless` is not installed on this machine. The Ghidra project
-`tools/ghidra/project` is present. This note is from the executable,
-the inventory, and one retail sample. It is not decompiler output.
+`analyzeHeadless` is installed at
+`/opt/homebrew/Cellar/ghidra/12.2/libexec/support/analyzeHeadless`.
+It is not on `PATH`. The Ghidra project `tools/ghidra/project` is
+present. `m2c` is at `build/analysis/venv/bin/m2c`. This note is from
+the executable, the inventory, and one retail sample. It is not
+decompiler output.

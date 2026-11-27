@@ -9,3 +9,6 @@ tools/ghidra/project/
 *.decomp.c
 __pycache__/
 .DS_Store
+
+# Agent workflow under .cursor/ is tracked. This machine's
+# .git/info/exclude also ignores .cursor/, so a new file there needs git add -f.

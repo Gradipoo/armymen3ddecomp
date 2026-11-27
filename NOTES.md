@@ -718,7 +718,7 @@ Leave this blank until a dump is supplied.
 
 - Python 3.15 is present (`python3 --version` reports 3.15.2). `python` is not on PATH. Call tools with `python3`.
 - `gh` auth for Gradipoo is invalid.
-- Ghidra is not installed. `GHIDRA_INSTALL_DIR` is unset, and `analyzeHeadless` is not on `PATH`.
+- Ghidra 12.2 is installed, but `analyzeHeadless` is not on `PATH` and `GHIDRA_INSTALL_DIR` is unset. The launcher is `/opt/homebrew/Cellar/ghidra/12.2/libexec/support/analyzeHeadless`. Another copy is `~/Library/Application Support/craft-anything/engines/ghidra/ghidra_12.1.4_PUBLIC/support/analyzeHeadless`. The project is `tools/ghidra/project` (`am3d.gpr`). `m2c` is at `build/analysis/venv/bin/m2c`.
 - The USA disc is local only. It is the folder `Army Men 3D (USA)/`. It stays untracked.
 - Reference is the PS1 USA release, serial SLUS-00491. The project is not affiliated with 3DO.
 - Our code is GPL-3.0-or-later. Full terms are in `LICENSE`. Context is in `LEGAL.md`.

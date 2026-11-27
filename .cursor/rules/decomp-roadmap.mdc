@@ -1,0 +1,14 @@
+---
+description: ROADMAP coordinator entry (go ROADMAP). Use .cursor/commands/roadmap.md; do not implement items in the main agent.
+globs: components/exe/**,components/platform/**,ROADMAP.md
+alwaysApply: false
+---
+
+# Decomp roadmap
+
+Decompilation work is done by the **decomp-worker** subagent. Coordinators
+delegate and do not do matching work themselves.
+
+Coordinator loop: [.cursor/commands/roadmap.md](../commands/roadmap.md).
+
+Worker instructions: [.cursor/agents/decomp-worker.md](../agents/decomp-worker.md).
