@@ -1991,7 +1991,7 @@ bool Host::tick(uint32_t at) {
     if (suppress_irq) return false;
     g_emu_cycle = insns;
     static const bool continue_past_legal = std::getenv("AM3D_PROBE_PAST_LEGAL") != nullptr;
-    uint32_t budget = continue_past_legal ? 120000000u : k_budget;
+    uint32_t budget = continue_past_legal ? 170000000u : k_budget;
     if (const char* diag = std::getenv("AM3D_DIAG")) {
         if (diag[0] != 0) budget *= 4u;
     }

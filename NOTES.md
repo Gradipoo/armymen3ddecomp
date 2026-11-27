@@ -1022,3 +1022,28 @@ python3 tools/run_hybrid_oracle.py --show
   instructions, zero new platform entries. The full 790-test suite and
   the guard, library-boundary and splat checks passed. See
   `build/hybrid-oracle/playable-probe-rerun.log`.
+
+### Iteration 3 and S3
+
+- The 170 million instruction probe opened `DATA/AM3DPAL.BG` through
+  the resolver and logged DMA at absolute LBA 21133, followed by DMA at
+  21134 and a completed Pause. This establishes the early transfer.
+  It does not establish a full AM3DPAL load. ALP1.TMS never opened.
+- The first sustained stop after that transfer is the remount and
+  Play/Getstat/GetTN loop. After Play at LBA 33451, status `0x82`
+  repeated through the end of the probe without another named file
+  read. The instruction bound stopped at VBlank 20312 at
+  `0x8007d238`, return `0x8007d464`, counter argument 3, before
+  any actor position was initialized. This identifies the recurring
+  wait and its surrounding I/O, with root cause still open.
+- **S3.** The resolver bridge replaces payload bytes only. Completion
+  and track handling still depend on the copied controller. Moving them
+  behind the four-entry boundary needs an evidenced completion sequence
+  for the load/remount/Play transition. No new platform entry was
+  required for the probe. Both legal upload hashes matched. Two swaps
+  cover 16 guest instructions. The macOS legal window remains the last
+  verified view. Live input is unavailable, the renderer is upload
+  only, and the gameplay decompiled share is unmeasured.
+- Reproduce with `python3 tools/run_hybrid_oracle.py --probe-past-legal`.
+  The logs are `build/hybrid-oracle/playable-probe-3.log` and
+  `build/hybrid-oracle/run-blad8hkh/build/coverage-run.log`.

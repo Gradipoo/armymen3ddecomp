@@ -103,7 +103,7 @@ def main():
         if args.zero_swaps:
             env["AM3D_ZERO_SWAPS"] = "1"
         print(f"Run logs and upload evidence: {run}", flush=True)
-        timeout = None if args.show else 300 if args.probe_past_legal else 150
+        timeout = None if args.show else 420 if args.probe_past_legal else 150
         result = subprocess.run([binary], cwd=run, env=env, timeout=timeout)
         if result.returncode not in (0, 2):
             raise ValueError(f"hybrid exited {result.returncode}")
