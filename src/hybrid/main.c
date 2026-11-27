@@ -19,6 +19,8 @@ typedef struct Hybrid {
     uint8_t *bios;
     size_t bios_size;
     uint32_t cop0[32];
+    uint32_t irq_status;
+    uint32_t irq_mask;
     uint32_t remaining;
     unsigned dispatch_depth;
     jmp_buf stop;
@@ -100,12 +102,35 @@ static void store_le(uint8_t *p, unsigned width, uint32_t value)
 
 uint32_t am3d_lbu(CPU *cpu, uint32_t address) { return read_le(memory(cpu, address, 1, 0), 1); }
 uint32_t am3d_lb(CPU *cpu, uint32_t address) { return (uint32_t)(int32_t)(int8_t)am3d_lbu(cpu, address); }
-uint32_t am3d_lhu(CPU *cpu, uint32_t address) { return read_le(memory(cpu, address, 2, 0), 2); }
+static uint32_t load_bus(CPU *cpu, uint32_t address, unsigned width)
+{
+    const uint32_t phys = guest_phys(address);
+    if (phys == 0x1f801070u)
+        return state(cpu)->irq_status;
+    if (phys == 0x1f801074u)
+        return state(cpu)->irq_mask;
+    return read_le(memory(cpu, address, width, 0), width);
+}
+
+static void store_bus(CPU *cpu, uint32_t address, unsigned width, uint32_t value)
+{
+    const uint32_t phys = guest_phys(address);
+    if (phys == 0x1f801070u) {
+        // I_STAT acknowledges an IRQ by clearing its corresponding bit.
+        state(cpu)->irq_status &= value;
+    } else if (phys == 0x1f801074u) {
+        state(cpu)->irq_mask = value & 0x7ffu;
+    } else {
+        store_le(memory(cpu, address, width, 1), width, value);
+    }
+}
+
+uint32_t am3d_lhu(CPU *cpu, uint32_t address) { return load_bus(cpu, address, 2); }
 uint32_t am3d_lh(CPU *cpu, uint32_t address) { return (uint32_t)(int32_t)(int16_t)am3d_lhu(cpu, address); }
-uint32_t am3d_lw(CPU *cpu, uint32_t address) { return read_le(memory(cpu, address, 4, 0), 4); }
+uint32_t am3d_lw(CPU *cpu, uint32_t address) { return load_bus(cpu, address, 4); }
 void am3d_sb(CPU *cpu, uint32_t addr, uint32_t value) { store_le(memory(cpu, addr, 1, 1), 1, value); }
-void am3d_sh(CPU *cpu, uint32_t addr, uint32_t value) { store_le(memory(cpu, addr, 2, 1), 2, value); }
-void am3d_sw(CPU *cpu, uint32_t addr, uint32_t value) { store_le(memory(cpu, addr, 4, 1), 4, value); }
+void am3d_sh(CPU *cpu, uint32_t addr, uint32_t value) { store_bus(cpu, addr, 2, value); }
+void am3d_sw(CPU *cpu, uint32_t addr, uint32_t value) { store_bus(cpu, addr, 4, value); }
 
 void am3d_lwl(CPU *cpu, int rt, uint32_t addr)
 {

@@ -853,3 +853,11 @@ Leave this blank until a dump is supplied.
   mask write at `0x1f801074` from `0x80085898`.
 - macOS arm64 build passed. Zero swaps and swapped instructions. No
   legal-screen uploads or hashes.
+
+### Hybrid iteration 4
+
+- Added IRQ status and mask semantics used by reset. The bounded run passed
+  the mask write and stopped at the DMA priority write to `0x1f8010f0`
+  from `0x800858b4`.
+- macOS arm64 build passed. Zero swaps and swapped instructions. No
+  legal-screen uploads or hashes.
