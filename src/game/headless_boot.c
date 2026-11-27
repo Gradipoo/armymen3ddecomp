@@ -153,6 +153,16 @@ static int startup_descriptor_ready(GuestMem *mem, StartupTable table, uint32_t 
     return -1;
 }
 
+// Memory-card work area initialization at 0x80059bc8.
+static void initialize_card_work_area(GuestMem *mem)
+{
+    const uint32_t work_area = 0x800d8458u;
+    memset(guest_ptr(mem, work_area), 0, 0x55c);
+    for (uint32_t offset = 0x24; offset >= 8; offset -= 4)
+        guest_store_u32(mem, work_area + offset, 0xffff0000u);
+    guest_store_u32(mem, work_area + 4, guest_load_u32(mem, work_area + 4) | 0x10);
+}
+
 // Select and move the next ready descriptor as in 0x8007a628.
 static uint32_t run_startup_table(GuestMem *mem, uint32_t game_stack)
 {
@@ -192,6 +202,10 @@ static uint32_t run_startup_table(GuestMem *mem, uint32_t game_stack)
             printf("startup call %08" PRIx32 " slot %08" PRIx32
                    " descriptor %08" PRIx32 " order %" PRIu32 "\n",
                    callback, slot, descriptor, order);
+            if (callback == 0x80059bc8u) {
+                initialize_card_work_area(mem);
+                continue;
+            }
             return callback;
         }
     }
