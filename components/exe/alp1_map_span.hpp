@@ -23,6 +23,16 @@ inline int map_cell_texture(std::uint32_t word) {
     return slot == 0 ? -1 : slot - 1;
 }
 
+// Cell address from 0x80027060 through 0x80027088. Returns the byte offset
+// from the map body, or -1 when the position is outside the tested range.
+inline int map_body_offset(std::int32_t world_x, std::int32_t world_z) {
+    if (world_x < 0 || world_z < 0 || world_x > 0x3ffff || world_z > 0x3ffff)
+        return -1;
+    const int cell_x = world_x >> 10;
+    const int cell_z = world_z >> 10;
+    return (((cell_z + 1) << 8) + cell_x) << 2;
+}
+
 struct TmsDirectory {
     bool ok = false;
     unsigned count = 0;

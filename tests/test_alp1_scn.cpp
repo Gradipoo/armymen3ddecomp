@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "alp1_scn.hpp"
+#include "alp1_map_span.hpp"
 
 #include <cstdint>
 #include <vector>
@@ -26,5 +27,7 @@ int main() {
         return 3;
     if (player.cell_x != 237u || player.cell_y != 124u)
         return 4;
+    if (am3d::exe::map_body_offset(0x3b640, 0x1f29f) != 0x1f7b4)
+        return 5;
     return 0;
 }

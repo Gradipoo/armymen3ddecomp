@@ -105,6 +105,12 @@ void enter_alp1_session(NativeSession& session, const std::filesystem::path& dis
         }
     }
     next.world = next.spawn;
+    if (next.scenario_player) {
+        next.world.x = next.scenario_x;
+        next.world.z = next.scenario_z;
+        // The record's flag byte is not a proven heading.
+        next.world.heading = 0;
+    }
     session = next;
 }
 
@@ -122,8 +128,10 @@ void step_native_session(NativeSession& session, const PadState& pad) {
             session.startup_marker_green = true;
             session.alternate_color = false;
         }
+        // The PAD patch is around the ambush marker. It must not clamp the
+        // scenario actor. The step itself is still the diagnostic mover.
         const exe::Alp1TerrainPatch* patch =
-            session.terrain_loaded ? &session.terrain : nullptr;
+            (session.scenario_player || !session.terrain_loaded) ? nullptr : &session.terrain;
         exe::step_alp1_live_buttons_bounded(session.world, held, patch);
         session.x = 240u;
         session.y = 112u;

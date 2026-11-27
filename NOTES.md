@@ -1,5 +1,15 @@
 # NOTES
 
+## Session 2026-11-27 (one player position)
+
+- When the scenario reader finds a type-5 player name, `world` starts
+  at that actor. `spawn` stays the PAD ambush marker. The diagnostic
+  step no longer clamps that actor to the PAD patch. Heading stays 0.
+  The flag byte is not a look direction.
+- The ground query at `0x80027060` for `0x3b640`, `0x1f29f` is body
+  offset `0x1f7b4`. `JEEP.PAI` is a name in `ALP1.MDL`. It is not the
+  type-5 actor name, and its mesh is not decoded.
+
 ## Session 2026-11-27 (scenario spawn)
 
 - PAD index 1 at 50, 1252 is the ambush marker in `ALP1.TXT`. The

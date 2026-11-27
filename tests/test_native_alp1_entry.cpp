@@ -100,5 +100,23 @@ int main() {
     write_map(map.size());
     enter_alp1_session(session, scratch.root);
     if (session.spawn_ground) return 15;
+    std::vector<std::uint8_t> scn(0x90, 0);
+    scn[0x60] = 1;
+    scn[0x64] = 0x05;
+    scn[0x65] = 0x80;
+    scn[0x68] = 0xa2;
+    scn[0x69] = 0x1d;
+    scn[0x6c] = 0x5b;
+    scn[0x6d] = 0x10;
+    scn[0x73] = 12;
+    const char* actor = "GreenSarge1";
+    for (int i = 0; actor[i] != 0; ++i)
+        scn[0x74 + i] = static_cast<std::uint8_t>(actor[i]);
+    { std::ofstream out(scratch.root / "DATA/ALP1.SCN", std::ios::binary);
+      out.write(reinterpret_cast<const char*>(scn.data()), static_cast<std::streamsize>(scn.size())); }
+    enter_alp1_session(session, scratch.root);
+    if (!session.scenario_player || session.spawn.x != 120 || session.world.x != 0x3b640 ||
+        session.world.z != 0x1f29f || session.world.heading != 0)
+        return 16;
     return 0;
 }
