@@ -22,6 +22,7 @@ typedef struct Hybrid {
     uint32_t irq_status;
     uint32_t irq_mask;
     uint32_t dma_priority;
+    uint32_t exception_hook;
     uint32_t remaining;
     unsigned dispatch_depth;
     jmp_buf stop;
@@ -210,6 +211,12 @@ void am3d_rfe(CPU *cpu)
 void am3d_bios(CPU *cpu, uint32_t table)
 {
     uint32_t operation = cpu->r[9];
+    if (table == 0xb0 && operation == 0x19) {
+        // HookEntryInt records the guest buffer used by exception delivery.
+        state(cpu)->exception_hook = cpu->r[4];
+        cpu->r[2] = 0;
+        return;
+    }
     if (table == 0xb0 && operation == 0x35 && cpu->r[4] == 1) {
         // The B0 write wrapper at 0x80080c5c uses handle 1 for terminal output.
         uint32_t address = cpu->r[5], length = cpu->r[6];

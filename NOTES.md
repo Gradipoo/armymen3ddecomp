@@ -869,3 +869,11 @@ Leave this blank until a dump is supplied.
   the first unresolved operation.
 - macOS arm64 build passed. Zero swaps and swapped instructions. No
   legal-screen uploads or hashes.
+
+### Hybrid iteration 6
+
+- Recorded the guest exception-hook buffer through BIOS B0:19. Reset
+  advanced to the timer mode write at `0x1f801114` from `0x80085e78`.
+  Exception delivery is still pending.
+- macOS arm64 build passed. Zero swaps and swapped instructions. No
+  legal-screen uploads or hashes.
