@@ -1,5 +1,69 @@
 # NOTES
 
+## Running build first handoff
+
+- **a. Prototype expectations.** In `0c5d7103`, `prototype_task_9`
+  changed X from the starting X (50) to 98 and Z from any increase over
+  1252 to exactly 1292. Heading remains 50. The headless playable smoke
+  changed the logged Z from 1316 to 1292. `1034b327` changed the shared
+  movement code and the Task 8 spec before these assertions were fixed.
+  Four Cross steps use the rounded 16-unit heading vector
+  `(round(16 sin 50°), round(16 cos 50°)) = (12, 10)`. The old values
+  described the straight-Z prototype. Keep both changes. They serve
+  the prototype row 9 menu-to-mission diagnostic, outside the legal gate.
+- **b. CD boundary.** A direct opcode scan gives two calls to
+  `StCdInterrupt` at `0x800849ac`. GAME `0x8007b3e4` calls it at
+  `0x8007b69c`. LIBRARY `CdRead2` calls it at `0x80084268`.
+  The direct caller of `0x8007b3e4` is `0x8006411c` at `0x8006417c`.
+  The GAME caller checks then clears `0x800e1c1c`. The interrupt
+  routine checks stream state at `0x800e1c2c` and `0x800e1c18`,
+  reads through the DMA register pointer at `0x800b63b8`, and can
+  update `0x800e1c1c`, `0x800e1c30`, and `0x800b63e0`. Its other
+  path enters the CD sync wrapper at `0x80081a20`. This is a game
+  streaming call into libcd within the file-layer window, with no
+  evidence for a fifth platform operation. Keep the four-call boundary.
+- **c. Remeasurement.** The ledger still contains 172 rows. The sole
+  instruction-count change between `bfe9f401` and `7215c001` is
+  `0x8007b3e4` from 170 to 235. Treating `0x8007b68c` as a label
+  extends the measured span to `0x8007b790`, adding 65 words.
+  The total goes from 10,179 to 10,244. This is a remeasurement of
+  the same work list.
+- **d. Collector rerun.** Built the revised collector from a byte-for-byte
+  source copy and linked it against the retained oracle objects, replacing
+  only the host object. The 120-second timeout and the oracle's VBlank
+  2649 stop bounded the run. The new format-2 trace contains 172 entries,
+  1,868 library returns with `v0`, 50 declared MemCardSync output-buffer
+  records, and 22,699 other write observations without a declared output
+  ABI. Replay passed 4 rows and reported 168 absent implementations.
+  The copied oracle VRAM is byte-identical to the frozen reference.
+  Logs and the new trace are in `build/stage1-execution/handoff-oracle/`.
+- **e. WIP audit.** Keep these changes parked on `wip/primary-local-edits`.
+  Git attributes its two snapshots to Gradify (`78820525`, `d3f1d818`).
+  Those snapshots identify the recorder and do not establish the
+  original author of uncommitted work.
+  - `alp1_mission_*` and their tests cover startup orders, movement,
+    goals, ambush/patrol and win diagnostics for the playable ALP1 slice.
+    The earlier movement history credits Gradify and Cursor in
+    `1034b327`. Review the WIP mission rules after the legal gate.
+  - Prototype test additions cover the NEW GAME confirm and native ALP1
+    handoff. The Task 9 baseline was recorded by Gradify in `23b60144`.
+    Review these as prototype checks after the legal gate.
+  - `tools/pcsx/e8_paired_frames.lua` samples ALP1 frames and GPU submits
+    for the E8 comparison. The tracked Lua tooling began with Gradify's
+    `ab139b82`. Keep captures local and use them as comparison evidence.
+  - `track_b_retail_reference_gate.sh` runs function comparison checks
+    for Track B. `host_translate.py` and `recomp_translate.py` generate
+    local host C for translation experiments and the F-series reference
+    path. All three first appear in the WIP snapshot `d3f1d818`.
+    Keep them available for reference and fallback evaluation.
+  - The historical PCSX-Redux install was recorded as dev build 443
+    (`7637751d`). The November 26 executable was identified by SHA-256
+    in the [format note](docs/formats/alp1-scn-map-spawn.md); that run
+    did not capture a version string. The runs used the interpreter,
+    debugger, OpenBIOS, Fast Boot off, and disposable memory-card copies
+    with scripted inputs. These were comparison references only.
+    No emulator code or data was copied into the tracked repository.
+
 ## Session 2026-11-26 (Running build first)
 
 - [Stage 1] [DECISION] Native renderer and ALP1 gameplay work are paused.
