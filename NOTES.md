@@ -1,5 +1,16 @@
 # NOTES
 
+## Session 2026-11-27 (name copy and position callers)
+
+- Both name sides of `0x80034210` call `0x80010d38`. `0x80010d8c`
+  stores `v0` at `+0x74` and calls `strcpy`. When the stack word is 0,
+  `0x80034290` calls the unnamed word at offset `0x8c`.
+- `0x80018724` and `0x800378b0` both stop before their calls to
+  `0x80030ba4`. Neither is shown to be the per-frame update.
+- `0x80033218` stops at `beq` `0x80033264`. The model-name load is past it.
+- HEAD for this note is `7ff660ef`. The placement leaf compare is still
+  the only retail instruction check, and it is not a ledger promotion.
+
 ## Session 2026-11-27 (actor prefix and position stores)
 
 - `0x80034210` stops at the unknown `bne` at `0x80034258` after

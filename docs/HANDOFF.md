@@ -57,18 +57,25 @@ Actor facts, not yet a rendered body:
   The four retail words match that assignment. See
   [research/re/call-80030dac-diff.md](research/re/call-80030dac-diff.md).
   That compare is not a ledger promotion.
-- `0x80034210` saves the actor and the coordinates, then `strcmp`s the
-  name with `greensarge1`. The `bne` at `0x80034258` is unknown. The
-  `greensarge` choice is past that branch. See
-  [research/re/call-80034210.md](research/re/call-80034210.md).
+- `0x80034210` compares the name with `greensarge1`. A match passes
+  `greensarge` at `0x800c0170` to `0x80010d38`. Any other name passes
+  that name. See [research/re/call-80034260.md](research/re/call-80034260.md)
+  and [research/re/call-8003426c.md](research/re/call-8003426c.md).
+  When the next stack word is 0, `0x80034290` calls the word at offset
+  `0x8c`. That target is unnamed. See
+  [research/re/call-80034290.md](research/re/call-80034290.md).
+- `0x80010d8c` stores `v0` at actor `+0x74` and `strcpy` copies the
+  source name into that buffer. `v0` is whatever `0x8001b17c` left.
 - Stores that can write `+0x18`, `+0x1c`, and `+0x20` are listed in
   [research/re/actor-frame-position.md](research/re/actor-frame-position.md).
   No one of them is shown to run every frame. `0x80030ba4` adds three
-  words. One caller is inside `0x80018724`, at `0x80018828`.
-- `strcpy` at `0x80010d94` copies the model name into the buffer at
-  actor `+0x74`. The load at `0x80033280` passes that word to `strcmp`.
-  The branch at `0x80033264` is unknown. See
-  [research/re/actor-model-name-reader.md](research/re/actor-model-name-reader.md).
+  words. The caller inside `0x80018724` stops at unknown branches before
+  `0x80018828`. The caller at `0x800378b0` stops at the unknown `beq`
+  at `0x800378e4`, before `0x80037a64`.
+- The reader at `0x80033218` compares zero with the signed word at
+  actor `+0xc` and stops at `0x80033264`. The load of `+0x74` at
+  `0x80033280` is past that branch. See
+  [research/re/call-80033218.md](research/re/call-80033218.md).
 - `0x800272a4` samples ground height. `0x80031354` calls it during init.
 - `JEEP.PAI` is a name in `ALP1.MDL`. It is not the type-5 model string.
 - The flag byte in the scenario record is not a proven heading.
@@ -99,9 +106,9 @@ Model loading does not block movement reconstruction.
 
 A. Repeatable retail Alpine run, with a watch on actor `+0x18` and `+0x1c`.
 B. Differential check of one reconstructed function against MIPS.
-C. Continue `0x80034210` from `0x80034260` when `strcmp` returns 0, and from `0x8003426c` when it does not. One side per note.
-D. Note the caller at `0x80018724` that reaches `0x80030ba4`. Replace the diagnostic mover only after that update is shown to run every frame.
-E. Reconstruct `0x8001b258`, then the `strcpy` at `0x80010d94`. The reader at `0x80033280` is already cited. Do not invent a mesh.
+C. Continue `0x80034210` from `0x800342bc`, after the unnamed `jalr`, and from `0x80034284` when the stack word is not 0. One side per note.
+D. The two traced callers of `0x80030ba4` stop on unknown branches. Next, note the third `jal` at `0x8003de80`. Replace the diagnostic mover only after an update is shown to run every frame.
+E. Continue `0x80033218` from `0x8003326c` when the word at `+0xc` is greater than 0. That is the side toward the load at `0x80033280`. Do not invent a mesh.
 F. Camera, then collision, using the same coordinates as the actor.
 G. Combat, AI, objectives, failure, and victory.
 
