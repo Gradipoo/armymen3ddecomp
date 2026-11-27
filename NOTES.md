@@ -861,3 +861,11 @@ Leave this blank until a dump is supplied.
   from `0x800858b4`.
 - macOS arm64 build passed. Zero swaps and swapped instructions. No
   legal-screen uploads or hashes.
+
+### Hybrid iteration 5
+
+- Added the DMA priority register latch used by reset. The recompiled reset
+  path advanced to BIOS B0:19 at `0x80085dd4`. This hook registration is
+  the first unresolved operation.
+- macOS arm64 build passed. Zero swaps and swapped instructions. No
+  legal-screen uploads or hashes.
