@@ -206,6 +206,14 @@ static uint32_t run_startup_table(GuestMem *mem, uint32_t game_stack)
                 initialize_card_work_area(mem);
                 continue;
             }
+            if (callback == 0x80062194u) {
+                // call-80062194.md and its two sentinel stores.
+                const uint32_t work_area = 0x800dd488u;
+                memset(guest_ptr(mem, work_area), 0, 0x1e0);
+                guest_store_u32(mem, work_area, UINT32_MAX);
+                guest_store_u32(mem, work_area + 0xbc, UINT32_MAX);
+                continue;
+            }
             return callback;
         }
     }

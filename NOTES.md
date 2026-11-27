@@ -100,6 +100,13 @@
 - The bounded run, guard, library boundary check and splat check passed.
   Ledger counts remain 153 raw, 15 clean, 3 verified-partial, 1 verified.
 
+### Headless iteration 5
+
+- Cleared the work area at the second callback and initialized both sentinel words.
+  The next incomplete call is 0x80063b08. VBlank 0, no uploads.
+- The bounded run, guard, library boundary check and splat check passed.
+  Ledger counts remain 153 raw, 15 clean, 3 verified-partial, 1 verified.
+
 ## Session 2026-11-26 (Running build first)
 
 - [Stage 1] [DECISION] Native renderer and ALP1 gameplay work are paused.
