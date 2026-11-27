@@ -412,7 +412,16 @@ bool g_cd_cont = false;
 uint8_t g_cd_mode = 0;
 // One translated instruction is one emulated cycle. The R3000 clock is
 // 33868800 Hz. A sector is 150/s at double speed and 75/s at single speed.
+// Two host shortcuts advance the frame counter without spending a frame
+// of cycles. A negative VSync reads the counter, and the host also steps
+// that counter once per call. The VSync wait loop is cut after 64 spins.
+// During CD-DA play each of those steps credits one NTSC frame
+// (33868800/60 cycles). Retail is 75 CD frames per 60 vblanks. Crediting
+// before play moves the scripted pad edge, so the credit stays off until
+// Play has started.
+constexpr uint32_t k_ntsc_frame_cycles = 33868800u / 60u;
 uint32_t g_emu_cycle = 0;
+uint32_t g_vsync_credit = 0;
 uint32_t g_cd_due = 0;
 bool g_cd_due_on = false;
 bool g_sector_live = false;
@@ -1989,7 +1998,7 @@ bool Host::tick(uint32_t at) {
     r[0] = 0;
     if (stopped || unwind) return true;
     if (suppress_irq) return false;
-    g_emu_cycle = insns;
+    g_emu_cycle = insns + g_vsync_credit;
     static const bool continue_past_legal = std::getenv("AM3D_PROBE_PAST_LEGAL") != nullptr;
     uint32_t budget = continue_past_legal ? 170000000u : k_budget;
     if (const char* diag = std::getenv("AM3D_DIAG")) {
@@ -2699,6 +2708,7 @@ bool Host::tick(uint32_t at) {
         uint32_t n = read32(0x800b7528u) + 1u;
         write32(0x800b7528u, n);
         vblanks = n;
+        if (g_cdda) g_vsync_credit += k_ntsc_frame_cycles;
         if ((vblanks % 60u) == 0) check_names(*this);
         maybe_stop_screen(*this);
         if (vblanks >= 1900u) g_tail_done = true;
@@ -2828,7 +2838,10 @@ int Host::consume(uint32_t my_ra) {
             last_wait = t;
             hot_n = 0;
             force_pulses++;
-            if (vsync) force_pulses = 0;
+            if (vsync) {
+                force_pulses = 0;
+                if (g_cdda) g_vsync_credit += k_ntsc_frame_cycles;
+            }
             pulse_vblank(vsync);
             if (force_pulses > 30 && !clean) {
                 std::snprintf(stop_reason, sizeof stop_reason, "wait 0x%08x did not return", t);

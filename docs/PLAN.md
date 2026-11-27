@@ -17,7 +17,43 @@ with 3DO. Follow [LEGAL.md](../LEGAL.md) and [AGENTS.md](../AGENTS.md).
 
 ## Current position
 
-Updated November 21, 2026. The repo has a disc reader, SDL2 display and
+Updated November 27, 2026. The short-term milestone is a playable Alpine
+mission. The long-term goal is a native program, without a PS1 emulator
+or BIOS, that preserves retail gameplay, graphics, audio, physics, and
+behavior on macOS, Linux, and Windows.
+
+Success for this milestone is a native executable that can launch, select
+a vehicle, enter Alpine, drive, fight, complete the mission objectives,
+and reach the victory screen. A hybrid-assisted playthrough is an
+intermediate check. It is not that success. A black framebuffer, a
+finished instruction budget, or a reached address is not a visual or
+gameplay milestone.
+
+The hybrid host on `agent/decomp` shows the legal screen and then waits
+in the Menu_DATrack play at LBA 33451. The VSync wait was shortcut after
+64 spins while CD audio still counted instructions, so thousands of
+vblanks passed for only a few dozen audio frames. The shortcut now
+credits one NTSC frame to the device clock. Movie decode stays deferred.
+A development-only movie skip is the next startup step if the play still
+blocks the menu.
+
+Work stays on the path from startup to one Alpine completion. Full MDEC
+playback, soundtrack parity, other missions, the save system, peripheral
+emulation, and presentation upgrades wait until that mission is playable.
+Hybrid execution is a research tool. Reconstructed native functions and
+portable SDK equivalents are the runtime. Development shortcuts stay
+opt-in and reversible.
+
+| Area | Where it stands |
+| --- | --- |
+| Decompiled functions | Ledger in [PROGRESS.md](PROGRESS.md). Most of the boot path is still raw or guest code. |
+| Native subsystems | Disc reader, SDL2 display and pad boundary, file resolver, and the four CD platform calls. No mission runtime. |
+| Guest dependencies | The legal screen and the post-legal CD loop still run in the hybrid interpreter. |
+| Visual | Legal artwork is shown at 512 by 240. The main menu and Alpine are not. |
+| Gameplay | No vehicle selection, driving, combat, or mission result. |
+| Hosts | Disc-free CI is the cross-platform check. The hybrid probe is macOS so far. |
+
+The repo has a disc reader, SDL2 display and
 controller boundary, FRONT.TIM upload, a reconstructed submission wrapper,
 and native menu and mission diagnostic runners. The latest local work is
 summarized in [PROTOTYPE.md](PROTOTYPE.md) and its row 7 through 9 records.
@@ -68,7 +104,9 @@ has a tested macOS ARM64 setup. Other host toolchains need their own checks.
 
 ## Prototype priorities
 
-The next priority is a running native screen. Compiler identification is
+The Alpine mission above is the critical path. The rows below are retained
+diagnostic fixtures. Do not start the next row while the startup play loop
+or the mission path is the blocker. Compiler identification is
 useful research, but it is not a prerequisite for a portable prototype.
 Use [PROTOTYPE.md](PROTOTYPE.md) for the source review, ordered work, and
 acceptance checks behind this priority change.
@@ -87,7 +125,8 @@ another wrapper is not the next milestone.
 | 5 | Make the declared movement sequence visible in that world. | Live input moves a placeholder player, release stops movement, and the camera keeps the player visible. Replace movement and ground/collision stand-ins one at a time using cited game logic. A fixed input sequence reproduces positions and contact outcomes at named checkpoints. Host-designed movement alone does not establish retail agreement. |
 | 6 | Complete one playable mission slice, then connect normal entry. | From a fresh native start, enter the chosen mission, traverse the declared route and perform one defined mission interaction with repeatable results. Compare the required behavior against retail. Then connect the menu's actual mission selection and load path. Keep art, enemy, sound and movie work limited to what this slice needs. |
 
-The next implementation change is order 1, not another PCSX capture.
+The next implementation change is the Alpine path, not another PCSX capture
+and not the next prototype row.
 Each row may need several changes; keep each implementation change to one
 gap or stand-in. The development loop and diagnostic stand-ins are interim
 engineering milestones. They do not lower the first running scene or

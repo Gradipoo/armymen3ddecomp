@@ -49,6 +49,25 @@ ReadN during that play.
 `CdDiskReady` in mode 1 stays busy while Getstat is `0x82` rather than
 `0x02`. That is the gate. It is not a missing data read.
 
+## Clock
+
+From Play to the budget stop is 7539 vblanks and 49 CD frames. Retail NTSC
+is 75 CD frames per 60 vblanks, so those vblanks are about 9424 CD frames.
+The host counts one instruction as one cycle and prices a CD frame at
+451584 cycles. A negative `VSync` reads the counter at `0x800b7528`, and
+the host also adds one to that counter on entry. That step does not spend
+564480 cycles. Arming the missing frame credit from boot moves the
+scripted pad edge and misses the legal screen. The credit is therefore
+added only while CD-DA play is active. One NTSC frame is `33868800/60`
+cycles. The host does not invent a track-end interrupt.
+
+With that credit the same 170 million instruction bound reaches LBA 40594,
+past the stored end `0x9d9f` (40351). The guest then issues Pause (`0x09`)
+from `0x8005bed8`. IRQ 3 and IRQ 2 both return status `0x02`. The next
+guest commands are Setloc `07 26 01` and Play at LBA 33451 again. The
+budget still ends in `0x8007d40c` (counter 3, return `0x8007d464`). The
+legal upload hashes are unchanged.
+
 Classification:
 
 - (a) The play is far longer than this bound. The budget is not a stall

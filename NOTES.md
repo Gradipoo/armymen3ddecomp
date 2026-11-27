@@ -1,5 +1,24 @@
 # NOTES
 
+## Session 2026-11-27 (VSync clock)
+
+- The 7539 vblanks after Play were host frame steps. The 49 CD frames
+  were instructions divided by 451584. A negative `VSync` reads
+  `0x800b7528`, and the host adds one to that counter on entry without
+  spending a NTSC frame (564480 cycles). Root counter 3 keeps moving.
+  Crediting the frame from boot misses the scripted pad edge at VBlank
+  4501 and never saves the legal image. The credit is armed only while
+  CD-DA play is active.
+- The corrected probe still matches both legal hashes. Play reaches LBA
+  40594, past end word `0x9d9f`. The guest Pauses (`0x09`, status
+  `0x02` on IRQ 3 and IRQ 2) and then Setloc/Play of LBA 33451 again.
+  The 170 million instruction bound still ends in `0x8007d40c`. No
+  platform entry was added. Details are in
+  `docs/research/re/post-am3dpal-cd.md`.
+- Roadmap: Alpine is the short-term milestone in `docs/PLAN.md`. Movie
+  decode stays deferred. The replay of track 2 is the next startup
+  fact to explain before a movie skip.
+
 ## Session 2026-11-27 (post-AM3DPAL diagnosis)
 
 - The regenerated 170 million instruction probe matches the previous
