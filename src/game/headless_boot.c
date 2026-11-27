@@ -244,6 +244,11 @@ static uint32_t run_startup_table(GuestMem *mem, uint32_t game_stack)
                 guest_store_u32(mem, 0x800dd6fcu, 0);
                 continue;
             }
+            if (callback == 0x80073910u) {
+                // call-80073910.md. The call clears this startup work area.
+                memset(guest_ptr(mem, 0x800e14f0u), 0, 0x18);
+                continue;
+            }
             return callback;
         }
     }
