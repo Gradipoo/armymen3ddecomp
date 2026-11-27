@@ -177,7 +177,21 @@ void am3d_rfe(CPU *cpu)
     *status = (*status & ~0xfu) | ((*status >> 2) & 0xfu);
 }
 
-void am3d_bios(CPU *cpu, uint32_t table) { stop(cpu, "unsupported BIOS table", table); }
+void am3d_bios(CPU *cpu, uint32_t table)
+{
+    uint32_t operation = cpu->r[9];
+    if (table == 0xb0 && operation == 0x35 && cpu->r[4] == 1) {
+        // The B0 write wrapper at 0x80080c5c uses handle 1 for terminal output.
+        uint32_t address = cpu->r[5], length = cpu->r[6];
+        if (guest_phys(address) > GUEST_RAM_BYTES ||
+            length > GUEST_RAM_BYTES - guest_phys(address))
+            stop(cpu, "invalid terminal write buffer", address);
+        const uint8_t *bytes = state(cpu)->mem.ram + guest_phys(address);
+        cpu->r[2] = (uint32_t)fwrite(bytes, 1, length, stdout);
+        return;
+    }
+    stop(cpu, "unsupported BIOS call", (table << 8) | operation);
+}
 void am3d_syscall(CPU *cpu, uint32_t code) { stop(cpu, "unsupported syscall", code); }
 void am3d_break(CPU *cpu, uint32_t code) { stop(cpu, "guest break", code); }
 void am3d_cop(CPU *cpu, uint32_t word) { stop(cpu, "unsupported instruction", word); }

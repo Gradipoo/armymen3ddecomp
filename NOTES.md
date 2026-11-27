@@ -845,3 +845,11 @@ Leave this blank until a dump is supplied.
 - First divergence is now the unhandled BIOS B0:35 write call at
   `0x80080c64`, with return PC `0x80080ac0`. Zero swaps and swapped
   instructions. No legal-screen uploads or hashes.
+
+### Hybrid iteration 3
+
+- Implemented the BIOS terminal-write path and captured the generated
+  ResetGraph diagnostic. The first unresolved operation moved to the IRQ
+  mask write at `0x1f801074` from `0x80085898`.
+- macOS arm64 build passed. Zero swaps and swapped instructions. No
+  legal-screen uploads or hashes.
