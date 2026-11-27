@@ -70,11 +70,11 @@ Direct mission development entry reuses the owner PAD spawn loader:
 
 Use `--mission ALP1 --synthetic` for a disc-free zero spawn. An explicit
 owner root with missing or unreadable ALP1.PAD fails instead of falling back.
-The console reports starting and final X, Z and heading. D-pad movement is
-now in a separate world state in this mode, projected onto a blank diagnostic
-viewport. Terrain, camera, collision and movement remain stand-ins. This
-development entry bypasses menu reconstruction and does not establish a
-retail mission boot. See [the entry record](research/re/native-alp1-entry.md).
+The console reports starting and final X, Z and heading. The viewport shows
+one ground triangle from the ALP1 MAP near the Downed Chopper start. A flat
+synthetic triangle appears in disc-free mode. The camera, collision and
+movement are host stand-ins. This development entry opens ALP1 directly.
+See [the ground triangle record](research/re/alp1-spawn-ground-triangle.md).
 
 `--capture` saves a local BMP under `build/platform/`. Captures from a
 future game renderer may contain assets and must stay local. `--hidden`

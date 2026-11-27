@@ -6,10 +6,65 @@
 #include "alp1_mission_live_movement.hpp"
 #include "alp1_mission_startup_trigger.hpp"
 #include <algorithm>
-#include <limits>
 #include <stdexcept>
 
 namespace am3d::platform {
+
+namespace {
+
+struct ScreenPoint {
+    std::int64_t x;
+    std::int64_t y;
+};
+
+std::int64_t edge(ScreenPoint from, ScreenPoint to, ScreenPoint point) {
+    return (to.x - from.x) * (point.y - from.y) -
+           (to.y - from.y) * (point.x - from.x);
+}
+
+void draw_spawn_ground(const NativeSession& session,
+                       const exe::DisplayFillState& drawing, FillVram& vram) {
+    using Triangle = exe::Alp1SpawnGroundTriangle;
+    // gap: host projection pairs the retained idle query with the PAD marker.
+    constexpr Triangle synthetic{{0, 0, 0}};
+    const auto triangle = session.spawn_ground.value_or(synthetic);
+    const auto& elevation = triangle.elevations;
+    const int query_elevation =
+        (elevation[0] * Triangle::query_row_fraction +
+         elevation[1] * (Triangle::cell_size - Triangle::query_column_fraction -
+                         Triangle::query_row_fraction) +
+         elevation[2] * Triangle::query_column_fraction) / Triangle::cell_size;
+    const std::int64_t x = 240 + std::int64_t(session.spawn.x) - session.world.x;
+    const std::int64_t y = 112 - (std::int64_t(session.spawn.z) - session.world.z);
+    const auto project = [&](int column, int row, int sample) -> ScreenPoint {
+        return {x + (column - Triangle::query_column_fraction) / 16,
+                y + (row - Triangle::query_row_fraction) / 16 -
+                    (sample - query_elevation) / 8};
+    };
+    auto a = project(0, Triangle::cell_size, elevation[0]);
+    auto b = project(0, 0, elevation[1]);
+    const auto c = project(Triangle::cell_size, 0, elevation[2]);
+    const auto area = edge(a, b, c);
+    if (area == 0) return;
+    if (area < 0) std::swap(a, b);
+    const auto left = std::max<std::int64_t>(0, a.x);
+    const auto right = std::min<std::int64_t>(511, c.x);
+    const auto top = std::max<std::int64_t>(0, std::min({a.y, b.y, c.y}));
+    const auto bottom = std::min<std::int64_t>(239, std::max({a.y, b.y, c.y}));
+    constexpr std::uint16_t ground_color = 0x2a8a;
+    for (auto py = top; py <= bottom; ++py) {
+        for (auto px = left; px <= right; ++px) {
+            const ScreenPoint point{px, py};
+            if (edge(a, b, point) >= 0 && edge(b, c, point) >= 0 && edge(c, a, point) >= 0) {
+                vram.write_pixel((drawing.origin_x + static_cast<unsigned>(px)) % FillVram::width,
+                                 (drawing.origin_y + static_cast<unsigned>(py)) % FillVram::height,
+                                 ground_color);
+            }
+        }
+    }
+}
+
+}  // namespace
 
 void enter_alp1_session(NativeSession& session, const std::filesystem::path& disc_root) {
     NativeSession next{};
@@ -29,6 +84,7 @@ void enter_alp1_session(NativeSession& session, const std::filesystem::path& dis
             next.terrain = patch.patch;
             next.terrain_loaded = true;
         }
+        next.spawn_ground = exe::load_alp1_spawn_ground_triangle(disc_root);
         next.startup_trigger_armed =
             exe::load_alp1_startup_trigger_from_disc_root(disc_root);
     }
@@ -74,36 +130,9 @@ void draw_native_session(const NativeSession& session,
     if (!session.alp1 && front_size != 0 && !paint_front_tim(front_bytes, front_size,
             drawing.origin_x + 234, drawing.origin_y + 56, vram, nullptr))
         throw std::runtime_error("FRONT.TIM does not match the measured format");
-    if (session.alp1 && session.terrain_loaded) {
-        std::int16_t min_sample = session.terrain.samples.front();
-        std::int16_t max_sample = session.terrain.samples.front();
-        for (const std::int16_t sample : session.terrain.samples) {
-            min_sample = std::min(min_sample, sample);
-            max_sample = std::max(max_sample, sample);
-        }
-        const int range = std::max(1, int(max_sample) - int(min_sample));
-        for (std::size_t row = 0u; row < exe::kAlp1TerrainPatchHeight; ++row) {
-            for (std::size_t col = 0u; col < exe::kAlp1TerrainPatchWidth; ++col) {
-                const std::size_t index = row * exe::kAlp1TerrainPatchWidth + col;
-                const std::int16_t sample = session.terrain.samples[index];
-                const std::int32_t wx =
-                    session.terrain.origin_x + static_cast<std::int32_t>(col);
-                const std::int32_t wz =
-                    session.terrain.origin_z + static_cast<std::int32_t>(row);
-                const std::uint32_t color =
-                    0x001010u * static_cast<std::uint32_t>(((int(sample) - int(min_sample)) * 240) / range);
-                const unsigned px = static_cast<unsigned>(std::clamp<std::int64_t>(
-                    240 + std::int64_t(wx) - session.world.x, 0, 494));
-                const unsigned py = static_cast<unsigned>(std::clamp<std::int64_t>(
-                    112 - (std::int64_t(wz) - session.world.z), 0, 222));
-                exe::fill_display(color,
-                    {drawing.origin_x, drawing.origin_y, static_cast<std::uint16_t>(px),
-                     static_cast<std::uint16_t>(py), static_cast<std::uint16_t>(px + 2),
-                     static_cast<std::uint16_t>(py + 2)}, vram);
-            }
-        }
+    if (session.alp1) {
+        draw_spawn_ground(session, drawing, vram);
     }
-    // gap: terrain colors are host diagnostics, not retail textured ground.
     std::uint32_t marker_color = 0xffffffu;
     if (session.alternate_color) {
         marker_color = 0x0000ffu;

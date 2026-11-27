@@ -26,6 +26,7 @@ struct NativeSession {
     exe::MissionMovementStartState world{};
     bool terrain_loaded = false;
     exe::Alp1TerrainPatch terrain{};
+    std::optional<exe::Alp1SpawnGroundTriangle> spawn_ground;
     bool startup_trigger_armed = false;
     bool startup_trigger_fired = false;
     bool startup_marker_green = false;

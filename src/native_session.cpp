@@ -53,14 +53,14 @@ int main(int argc, char** argv) {
                       << (session.spawn_from_pad ? "owner-pad" : "synthetic")
                       << " x=" << session.world.x << " z=" << session.world.z
                       << " heading=" << session.world.heading
-                      << " terrain=" << (session.terrain_loaded ? "owner-patch" : "missing")
+                      << " terrain=" << (session.spawn_ground ? "owner-map-triangle" : "synthetic-triangle")
                       << " startup_trigger="
                       << (session.startup_trigger_armed ? "armed" : "off")
                       << "\n";
         }
         const auto front = alp1 ? std::vector<std::uint8_t>{} :
             am3d::platform::load_front_tim_disc_bytes(disc_root);
-        am3d::platform::SdlPlatform host(alp1 ? "Army Men 3D ALP1 development - terrain stand-in" :
+        am3d::platform::SdlPlatform host(alp1 ? "Army Men 3D ALP1 development - ground triangle" :
             "Army Men 3D native session - diagnostic", 640, 480, hidden);
         am3d::platform::FillVram vram;
         am3d::exe::DisplayBufferState display;

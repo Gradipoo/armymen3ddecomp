@@ -73,5 +73,32 @@ int main() {
     if (!session.startup_trigger_fired || !session.startup_marker_green || session.frames != 1u) {
         return 10;
     }
+    // Synthetic words exercise the cited offsets and mask with unrelated flag bits.
+    constexpr std::size_t cell = 0x1fbc8;
+    std::vector<std::uint8_t> map(cell + 4);
+    map[cell] = 0x63; map[cell + 1] = 0xa1;
+    map[cell - 0x400] = 0x65; map[cell - 0x3ff] = 0x61;
+    map[cell - 0x3fc] = 0x06; map[cell - 0x3fb] = 0xe2;
+    const auto write_map = [&](std::size_t size) {
+        std::ofstream out(scratch.root / "DATA/ALP1.MAP", std::ios::binary);
+        out.write(reinterpret_cast<const char*>(map.data()), size);
+    };
+    write_map(map.size());
+    enter_alp1_session(session, scratch.root);
+    if (!session.spawn_ground ||
+        session.spawn_ground->elevations != std::array<int, 3>{0x160, 0x160, 0x200}) return 11;
+    FillVram vram;
+    draw_native_session(session, {0, 256}, vram, nullptr, 0);
+    if (vram.pixel(260, 256 + 97) == vram.pixel(280, 256 + 97)) return 12;
+    write_map(cell + 3);
+    enter_alp1_session(session, scratch.root);
+    if (session.spawn_ground) return 13;
+    draw_native_session(session, {0, 256}, vram, nullptr, 0);
+    if (vram.pixel(260, 256 + 97) != vram.pixel(280, 256 + 97) ||
+        vram.pixel(210, 256 + 110) == vram.pixel(280, 256 + 97)) return 14;
+    map[cell] |= 8;
+    write_map(map.size());
+    enter_alp1_session(session, scratch.root);
+    if (session.spawn_ground) return 15;
     return 0;
 }

@@ -20,6 +20,24 @@ std::int16_t read_s16(const std::uint8_t* data, std::size_t offset) {
 
 }  // namespace
 
+std::optional<Alp1SpawnGroundTriangle> load_alp1_spawn_ground_triangle(
+    const std::filesystem::path& disc_root) {
+    // MAP load and neighbor offsets at 0x8002717c through 0x80027204.
+    constexpr std::size_t cell = 0x1fbc8;
+    constexpr std::size_t previous_row = cell - 0x400;
+    std::vector<std::uint8_t> bytes(cell + 4);
+    const auto read = am3d::platform::read_disc_data_file(
+        disc_root / MissionSliceDeclaration::kMapPath, bytes.size(), bytes.data());
+    if (!read.ok || read.bytes_read < bytes.size() || (bytes[cell] & 8u) != 0u) {
+        return std::nullopt;
+    }
+    const auto elevation = [&bytes](std::size_t offset) {
+        return read_s16(bytes.data(), offset) & 0x1fe0;
+    };
+    return Alp1SpawnGroundTriangle{{
+        elevation(cell), elevation(previous_row), elevation(previous_row + 4)}};
+}
+
 Alp1TerrainPatchResult parse_alp1_terrain_patch_from_map(
     const std::uint8_t* map_bytes, std::size_t map_size, std::int32_t origin_x,
     std::int32_t origin_z) {

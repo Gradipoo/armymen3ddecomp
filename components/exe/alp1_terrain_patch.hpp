@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 
 namespace am3d::exe {
 
@@ -28,6 +29,18 @@ struct Alp1TerrainPatchResult {
     bool ok = false;
     Alp1TerrainPatch patch{};
 };
+
+// One ground-query triangle from the Downed Chopper start.
+// See docs/research/re/alp1-spawn-ground-triangle.md.
+struct Alp1SpawnGroundTriangle {
+    static constexpr int cell_size = 0x400;
+    static constexpr int query_column_fraction = 0x214;
+    static constexpr int query_row_fraction = 0xc3;
+    std::array<int, 3> elevations{};
+};
+
+std::optional<Alp1SpawnGroundTriangle> load_alp1_spawn_ground_triangle(
+    const std::filesystem::path& disc_root);
 
 // Behavior reference: docs/research/re/alp1-terrain-patch.md.
 Alp1TerrainPatchResult parse_alp1_terrain_patch_from_map(
