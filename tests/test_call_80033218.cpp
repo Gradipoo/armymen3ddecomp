@@ -46,21 +46,24 @@ int main() {
         "mesh", "mesh");
     if (matched.compared != 1 || matched.word_8 != 0x40u || matched.table_address != 0x40u ||
         matched.table_word != 0x80u || matched.name_word != 0x90u || matched.name_compared != 1 ||
-        matched.name_compare != 0 || matched.stack_14 != 0x14u) {
+        matched.name_compare != 0 || matched.stack_14 != 0x14u || matched.match_word != 1u ||
+        matched.match_copy != 1u) {
         return 1;
     }
 
     const am3d::exe::Call80033218Prefix unmatched = am3d::exe::call_80033218(
         0x11u, 0x22u, 0x33u, 0x44u, 0x14u, 0x18u, positive_actor.data(), slot.data(), record.data(),
         "mesh", "other");
-    if (unmatched.name_compared != 1 || unmatched.name_compare == 0) {
+    if (unmatched.name_compared != 1 || unmatched.name_compare == 0 || unmatched.match_word != 0u ||
+        unmatched.match_copy != 0u) {
         return 1;
     }
 
     const am3d::exe::Call80033218Prefix skipped = am3d::exe::call_80033218(
         0x11u, 0x22u, 0x33u, 0x44u, 0x14u, 0x18u, actor.data(), slot.data(), record.data(), "mesh",
         "mesh");
-    if (skipped.compared != 0 || skipped.word_8 != 0u || skipped.name_compared != 0) {
+    if (skipped.compared != 0 || skipped.word_8 != 0u || skipped.name_compared != 0 ||
+        skipped.match_word != 0u) {
         return 1;
     }
     return 0;

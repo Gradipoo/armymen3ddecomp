@@ -19,8 +19,8 @@ std::uint32_t load_le(const std::uint8_t* src) {
 
 }
 
-// Behavior reference: docs/research/re/call-80033218.md and
-// docs/research/re/call-8003326c.md.
+// Behavior reference: docs/research/re/call-80033218.md,
+// docs/research/re/call-8003326c.md, and docs/research/re/call-8003329c.md.
 Call80033218Prefix call_80033218(std::uint32_t actor, std::uint32_t second, std::uint32_t third,
                                  std::uint32_t fourth, std::uint32_t stack_14, std::uint32_t stack_18,
                                  const std::uint8_t* actor_bytes, const std::uint8_t* slot_bytes,
@@ -43,6 +43,8 @@ Call80033218Prefix call_80033218(std::uint32_t actor, std::uint32_t second, std:
     kept.name_word = 0;
     kept.name_compared = 0;
     kept.name_compare = 0;
+    kept.match_word = 0;
+    kept.match_copy = 0;
     if (actor_bytes != nullptr) {
         kept.word_c = load_le(actor_bytes + kActorWordC);
         const auto signed_word = static_cast<std::int32_t>(kept.word_c);
@@ -70,7 +72,17 @@ Call80033218Prefix call_80033218(std::uint32_t actor, std::uint32_t second, std:
         kept.name_compared = 1;
         kept.name_compare = std::strcmp(stack_text, record_text);
     }
-    // gap: beq at 0x8003328c compares the strcmp result with zero. The side is not known.
+    // beq at 0x8003328c. A zero strcmp result is the taken side at 0x8003329c.
+    if (kept.name_compared == 0 || kept.name_compare != 0) {
+        // gap: fall-through at 0x80033294. strcmp did not return zero.
+        return kept;
+    }
+    if (actor_bytes != nullptr) {
+        kept.match_word = load_le(actor_bytes + kActorWordC);
+    }
+    // The delay slot copies that word into a2.
+    kept.match_copy = kept.match_word;
+    // gap: bne at 0x800332a4 compares zero with the reloaded word. The side is not known.
     return kept;
 }
 
