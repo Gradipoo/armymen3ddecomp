@@ -33,6 +33,9 @@ int main() {
     if (am3d::exe::call_80048398_duration(1, 0x20) != 66) {
         return 1;
     }
+    if (am3d::exe::call_80048398_duration(-2, 1) != -1) {
+        return 1;
+    }
     if (am3d::exe::call_80048398_duration(2, 0x20) != 99) {
         return 2;
     }

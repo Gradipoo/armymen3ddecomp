@@ -8,6 +8,7 @@
 #include "mission_pack.hpp"
 #include "alp1_map_span.hpp"
 #include "alp1_scn.hpp"
+#include "rifle_lca.hpp"
 #include <cstdio>
 #include <fstream>
 #include <vector>
@@ -135,6 +136,16 @@ void enter_alp1_session(NativeSession& session, const std::filesystem::path& dis
         } else {
             next.terrain_view = exe::load_alp1_terrain_view(disc_root, 128u, 128u);
         }
+        std::ifstream mdl_in(disc_root / "DATA" / "ALP1.MDL", std::ios::binary);
+        if (mdl_in) {
+            std::vector<std::uint8_t> mdl((std::istreambuf_iterator<char>(mdl_in)),
+                                          std::istreambuf_iterator<char>());
+            std::int32_t count = 0;
+            if (exe::read_rifle_walk_clip(mdl.data(), mdl.size(), next.walk_frames, count)) {
+                next.walk.count = count;
+                next.walk.heading = 0;
+            }
+        }
     }
     next.world = next.spawn;
     if (next.scenario_player) {
@@ -153,7 +164,8 @@ void step_native_session(NativeSession& session, const PadState& pad) {
     session.quit = pad.quit || (pad.connected && (pad.pressed & (1u << 3)));
     if (session.quit) return;
     const std::uint16_t held = pad.connected ? pad.held() : 0u;
-    // gap: diagnostic movement replaces retail player/camera updates.
+    // gap: left, right, down, and Cross still use the diagnostic mover.
+    // Up uses the RIFLE.LCA clip when that chunk was loaded.
     const int dx = int((held >> 5) & 1u) - int((held >> 7) & 1u);
     const int dy = int((held >> 6) & 1u) - int((held >> 4) & 1u);
     if (session.alp1) {
@@ -166,7 +178,21 @@ void step_native_session(NativeSession& session, const PadState& pad) {
         // scenario actor. The step itself is still the diagnostic mover.
         const exe::Alp1TerrainPatch* patch =
             (session.scenario_player || !session.terrain_loaded) ? nullptr : &session.terrain;
-        exe::step_alp1_live_buttons_bounded(session.world, held, patch);
+        std::uint16_t diagnostic = held;
+        if (!session.walk_frames.empty() && (held & (1u << 4)) != 0u) {
+            // Up is the original forward clip. Other buttons stay on the
+            // diagnostic path. The walk runs every third host frame.
+            if ((session.frames % 3u) == 0u) {
+                session.walk.frames = session.walk_frames.data();
+                session.walk.position.x = static_cast<std::uint32_t>(session.world.x);
+                session.walk.position.z = static_cast<std::uint32_t>(session.world.z);
+                exe::step_alpine_forward(session.walk);
+                session.world.x = static_cast<std::int32_t>(session.walk.position.x);
+                session.world.z = static_cast<std::int32_t>(session.walk.position.z);
+            }
+            diagnostic = static_cast<std::uint16_t>(held & ~std::uint16_t(1u << 4));
+        }
+        exe::step_alp1_live_buttons_bounded(session.world, diagnostic, patch);
         session.x = 240u;
         session.y = 112u;
     } else {

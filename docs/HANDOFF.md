@@ -110,22 +110,21 @@ screenshot from a moving actor.
 [PLAN.md](PLAN.md) is the roadmap. [PROGRESS.md](PROGRESS.md) is the
 chain dashboard. This file is the current task.
 
-Chain 1 is at stage 2. After Cross, Up moves actor `0x80139f54`.
-The verified pieces are `RotMatrix_gte` at `0x8008d44c`,
-`ApplyMatrixSV` at `0x8008c23c`, the quotient division at `0x80011fe8`,
-the half multiply at `0x8001201c`, and the position add at `0x8004a0ec`.
-The diagnostic mover stays until the frame picker is reconstructed.
+Branch `agent/decomp`. Chain 1 forward Up is stage 5. Other buttons
+are still diagnostic. Chain 2 stays at the `3MDL` body-part header.
 
-Next edit: walk the `RIFLE.LCA` cursor the way `FUN_80048398` does, then
-feed those rewritten halves to the forward loop. The raw run is in
-`DATA/ALP1.MDL`. Scale `0x20` turns durations `1, 1, 2` into `66, 66, 99`
-and frame `(-28, 27, 0)` into `(-56, 54, 0)`. See
-[research/re/call-80048398.md](research/re/call-80048398.md).
-`3MDL` stays with the body meshes until a trace links it to this word.
+Up loads `RIFLE.LCA` through `read_rifle_walk_clip`, plays it with
+`step_alpine_forward`, and adds the result to the actor. Evidence:
+[research/re/call-80048398.md](research/re/call-80048398.md). Test:
+`rifle_lca`. No worker is running.
 
-Do not open another static prologue that stops on actor offset `0x9c`.
-Do not add another diagnostic mover. Chains 2 through 7 are listed in
-the dashboard and stay behind this picker unless this chain is blocked.
+Next:
+1. Heading write at `0x80044418`, then walk with that 12-bit angle.
+2. Stop and clip end. Do not invent wrap.
+3. Soldier mesh from the `3MDL` body parts, after the header.
+
+Blocker: turning is a different function. Do not hardcode degrees.
+Do not open another prologue that stops on actor offset `0x9c`.
 
 ## Checks
 

@@ -8,9 +8,11 @@
 #include "alp1_terrain_patch.hpp"
 #include "alp1_map_span.hpp"
 #include "alp1_scn.hpp"
+#include "alpine_walk_state.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <vector>
 
 namespace am3d::platform {
 
@@ -43,6 +45,9 @@ struct NativeSession {
     char model_name[16]{};
     bool startup_trigger_fired = false;
     bool startup_marker_green = false;
+    // Forward walk from RIFLE.LCA. Empty until that chunk is read.
+    std::vector<exe::AnimFrame80011da0> walk_frames;
+    exe::AlpineWalkState walk{};
 };
 
 // Empty root selects an original synthetic spawn at zero. An explicit owner

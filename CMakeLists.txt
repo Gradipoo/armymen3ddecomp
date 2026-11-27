@@ -236,6 +236,8 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/alp1_scn.cpp
     components/exe/alp1_glb_map_index.cpp
     components/exe/mdl_directory.cpp
+    components/exe/rifle_lca.cpp
+    components/exe/alpine_walk.cpp
     components/exe/alp1_terrain_patch.cpp
     components/exe/alp1_mission_live_movement.cpp
     components/exe/alp1_mission_startup_trigger.cpp
@@ -1610,6 +1612,9 @@ if(BUILD_TESTING)
     add_executable(test_call_80048398 tests/test_call_80048398.cpp)
     target_link_libraries(test_call_80048398 PRIVATE am3d_exe)
     add_test(NAME call_80048398 COMMAND test_call_80048398)
+    add_executable(test_rifle_lca tests/test_rifle_lca.cpp)
+    target_link_libraries(test_rifle_lca PRIVATE am3d_exe)
+    add_test(NAME rifle_lca COMMAND test_rifle_lca)
     add_executable(test_call_8006658c tests/test_call_8006658c.cpp)
     target_link_libraries(test_call_8006658c PRIVATE am3d_exe)
     add_test(NAME call_8006658c COMMAND test_call_8006658c)

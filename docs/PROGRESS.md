@@ -59,25 +59,23 @@ match, 7 exercised in native gameplay. A diagnostic stand-in does not
 reach stages 5 through 7. Do not invent a percentage.
 
 Chain: player input to movement.
-Current stage: 2. The forward frame loop inside `FUN_80011da0` matches
-three Up calls. The whole function and the native step do not.
-Native integration: diagnostic mover only.
-Retail verification: Up, neutral, and release move actor `0x80139f54`.
-The forward loop, `RotMatrix_gte`, `ApplyMatrixSV`, the quotient, the
-half multiply, and the position add match captured values. Reverse
-playback and the end-of-clip calls do not.
-Observable behavior: not in the native window.
-Remaining dependencies: the cursor walk inside `FUN_80048398` that
-finds the `RIFLE.LCA` clip. The two rewrites of that clip match the
-sampled walk frames. Heading update at `0x80044418`. Ground probe
-`0x80027010`.
-Supported native paths: none. Forward walking is reconstructed in
-pieces and is not integrated.
-Unsupported original paths: reverse playback, clip-end callbacks,
-idle, stopping, and turning.
-Next implementation task: decode one `3MDL` chunk until its expanded
-bytes contain the duration halves 66, 66, 99. Then connect the forward
-loop to the verified rotate and position add.
+Current stage: 5 for forward Up. `read_lca_clip` walks `RIFLE.LCA` and
+`step_alpine_forward` adds the decoded clip. Other buttons are still
+the diagnostic mover, so the chain is not at 6.
+Native integration: Up, when `DATA/ALP1.MDL` is loaded. Every third
+host frame, budget `0x32`, heading 0.
+Retail verification: durations 66, 66, 99 and samples
+`(-43, 40, 0)`, `(-7, 164, 0)`, `(6, 195, 0)`, then `(0, 149, 0)`,
+`(0, 170, 0)`, `(1, 206, 0)` come from the file. See
+`tests/test_rifle_lca.cpp`.
+Observable behavior: Up moves the native actor by those adds.
+Remaining dependencies: heading update at `0x80044418`. Clip wrap.
+Ground probe `0x80027010`.
+Supported native paths: forward Up from `RIFLE.LCA` ordinal 1.
+Unsupported original paths: reverse playback, clip wrap, idle,
+stopping, turning, and the other d-pad buttons.
+Next implementation task: heading at `0x80044418`, then walk after a
+turn. Do not hardcode a degree step.
 
 Chain: original assets to player rendering.
 Current stage: 1. The type-5 name is `greensarge`. The model pointer is
