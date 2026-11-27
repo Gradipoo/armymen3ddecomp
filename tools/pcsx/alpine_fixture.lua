@@ -25,6 +25,9 @@ end
 
 local STATE = env_string("PCSX_STATE")
 local PAD = env_string("PCSX_PAD")
+local PAD_FROM = tonumber(env_string("PCSX_PAD_FROM") or "12")
+local PAD_UNTIL = tonumber(env_string("PCSX_PAD_UNTIL") or "0")
+local SHOT = env_string("PCSX_SHOT")
 local FRAMES = tonumber(env_string("PCSX_FRAMES") or "90")
 local OUT = env_string("PCSX_OUT") or "build/research/behavior/alpine-fixture.txt"
 local SAVE = env_string("PCSX_SAVE")
@@ -42,6 +45,7 @@ local WORDS = {
     { "derived_x", 0x8013a524 },
     { "derived_z", 0x8013a528 },
     { "counter", 0x800b7528 },
+    { "pad_word", 0x800dd74c },
 }
 
 local function read_word(address)
@@ -71,17 +75,32 @@ local function write_report()
     print("am3d report " .. OUT)
 end
 
+local function save_shot()
+    if not SHOT then
+        return
+    end
+    local shot = PCSX.GPU.takeScreenShot()
+    local parent = string.match(SHOT, "^(.*)/[^/]+$")
+    if parent and os.execute then
+        os.execute("mkdir -p " .. string.format("%q", parent))
+    end
+    local file = assert(io.open(SHOT, "wb"))
+    file:write(string.format("AM3D %d %d %d\n", shot.width, shot.height, shot.data.size))
+    file:write(ffi.string(shot.data.data, shot.data.size))
+    file:close()
+    print("am3d shot " .. SHOT)
+end
 local function save_state()
     if not SAVE then
         return
     end
-    local shot = PCSX.createSaveState()
+    local state = PCSX.createSaveState()
     local parent = string.match(SAVE, "^(.*)/[^/]+$")
     if parent and os.execute then
         os.execute("mkdir -p " .. string.format("%q", parent))
     end
     local file = assert(io.open(SAVE, "wb"))
-    file:write(ffi.string(shot.data, shot.size))
+    file:write(ffi.string(state.data, state.size))
     file:close()
     print("am3d save " .. SAVE)
 end
@@ -102,13 +121,18 @@ PCSX.Events.createEventListener("GPU::Vsync", function()
                 before[item[1]] = read_word(item[2])
             end
         end
-        if PAD and frame == 12 then
+        if PAD and frame == PAD_FROM then
             PCSX.SIO0.slots[1].pads[1].setOverride(tonumber(PAD))
             print("am3d pad " .. PAD)
+        end
+        if PAD and PAD_UNTIL > 0 and frame == PAD_UNTIL then
+            PCSX.SIO0.slots[1].pads[1].clearOverride(tonumber(PAD))
+            print("am3d pad release " .. PAD)
         end
         if frame >= FRAMES then
             write_report()
             save_state()
+            save_shot()
             PCSX.quit(0)
         end
     end)
