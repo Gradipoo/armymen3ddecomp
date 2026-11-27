@@ -72,10 +72,12 @@ Actor facts, not yet a rendered body:
   words. The caller inside `0x80018724` stops at unknown branches before
   `0x80018828`. The caller at `0x800378b0` stops at the unknown `beq`
   at `0x800378e4`, before `0x80037a64`.
-- The reader at `0x80033218` compares zero with the signed word at
-  actor `+0xc` and stops at `0x80033264`. The load of `+0x74` at
-  `0x80033280` is past that branch. See
-  [research/re/call-80033218.md](research/re/call-80033218.md).
+- The reader at `0x80033218` loads the word at actor `+0x8` when the
+  signed word at `+0xc` is greater than 0, then `strcmp`s the stack
+  name with the word at `+0x74`. The `beq` at `0x8003328c` is unknown.
+  See [research/re/call-8003326c.md](research/re/call-8003326c.md).
+- The third caller of `0x80030ba4` is inside `0x8003dd70`. It stops at
+  the unknown `beq` at `0x8003dda4`, on the word at offset `0x9c`.
 - `0x800272a4` samples ground height. `0x80031354` calls it during init.
 - `JEEP.PAI` is a name in `ALP1.MDL`. It is not the type-5 model string.
 - The flag byte in the scenario record is not a proven heading.
@@ -107,8 +109,8 @@ Model loading does not block movement reconstruction.
 A. Repeatable retail Alpine run, with a watch on actor `+0x18` and `+0x1c`.
 B. Differential check of one reconstructed function against MIPS.
 C. Continue `0x80034210` from `0x800342bc`, after the unnamed `jalr`, and from `0x80034284` when the stack word is not 0. One side per note.
-D. The two traced callers of `0x80030ba4` stop on unknown branches. Next, note the third `jal` at `0x8003de80`. Replace the diagnostic mover only after an update is shown to run every frame.
-E. Continue `0x80033218` from `0x8003326c` when the word at `+0xc` is greater than 0. That is the side toward the load at `0x80033280`. Do not invent a mesh.
+D. All three traced callers of `0x80030ba4` stop before the call, each on a compare of the word at offset `0x9c` or an earlier unknown branch. Do not chip those prologues again. Find a different store stream, starting from the inline adds at `0x8003d030`.
+E. On a name match, `0x8003329c` reloads the word at `+0xc` and stops at the unknown `bne` at `0x800332a4`. Continue from `0x800332ac` when that word is 0, and from `0x80033320` when it is not. One side per note. Do not invent a mesh.
 F. Camera, then collision, using the same coordinates as the actor.
 G. Combat, AI, objectives, failure, and victory.
 

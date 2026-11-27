@@ -8,8 +8,8 @@
 - `0x80018724` and `0x800378b0` both stop before their calls to
   `0x80030ba4`. Neither is shown to be the per-frame update.
 - `0x80033218` stops at `beq` `0x80033264`. The model-name load is past it.
-- HEAD for this note is `7ff660ef`. The placement leaf compare is still
-  the only retail instruction check, and it is not a ledger promotion.
+- HEAD is `af88b3d2` plus the name-match side at `0x8003329c`, which
+  reloads actor `+0xc` and stops at `bne` `0x800332a4`.
 
 ## Session 2026-11-27 (actor prefix and position stores)
 
