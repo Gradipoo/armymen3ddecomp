@@ -47,6 +47,29 @@ struct TexturedMapSpan {
     std::vector<std::uint16_t> pixels;
 };
 
+// 0x80026d04. For each column from start_x through 255, and each row,
+// bits 5-12 are multiplied by factor and shifted right 8, then stored.
+// Index is x + y*256. The retail body loads the grid from 0x800a0238.
+void map_scale_height_bits(std::uint32_t* cells, std::uint8_t factor, std::uint32_t start_x);
+
+// A perspective view of a cell window. X and Z are cell*1024, from the
+// shift by 10 at 0x80027060. Y is bits 5-12. This is not the gameplay camera.
+struct TerrainView {
+    bool ok = false;
+    unsigned width = 0;
+    unsigned height = 0;
+    unsigned cell_x = 0;
+    unsigned cell_y = 0;
+    std::vector<std::uint16_t> pixels;
+};
+
+TerrainView project_map_window(const std::uint8_t* map, std::size_t map_size,
+                               const std::uint8_t* tms, std::size_t tms_size,
+                               unsigned cell_x, unsigned cell_y,
+                               unsigned cols, unsigned rows);
+
+TerrainView load_alp1_terrain_view(const std::filesystem::path& disc_root);
+
 // GLB span 0 begins at file offset 0xe00, which is cell x 123, y 3.
 TexturedMapSpan textured_map_span(const std::uint8_t* map, std::size_t map_size,
                                   const std::uint8_t* tms, std::size_t tms_size,

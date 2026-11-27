@@ -33,7 +33,7 @@ struct NativeSession {
     std::uint32_t mission_map_bytes = 0;
     std::uint32_t mission_tms_bytes = 0;
     std::uint32_t mission_tms_slots = 0;
-    exe::TexturedMapSpan terrain_span{};
+    exe::TerrainView terrain_view{};
     bool startup_trigger_fired = false;
     bool startup_marker_green = false;
 };

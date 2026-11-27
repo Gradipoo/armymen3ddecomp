@@ -1,5 +1,14 @@
 # NOTES
 
+## Session 2026-11-27 (heightfield quads)
+
+- `0x80027010` maps world X and Z with `>> 10`. One cell is 1024 units.
+  `0x80026d04` is transcribed as `map_scale_height_bits`. The view does
+  not call it. Cells 112,112 through 144,144 are projected as triangles.
+  The PAD corner is flat, so it is not the picture. UV is the texture
+  center, not a cited mapping. `0x8004c124` still only opens `.scn` and
+  then the four sarge names. No gameplay camera yet.
+
 ## Session 2026-11-27 (textured MAP span)
 
 - TMS records are a length plus one TIM. 61 are 4-bit, 2 are 8-bit,

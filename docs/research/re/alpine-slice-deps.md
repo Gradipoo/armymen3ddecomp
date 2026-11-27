@@ -23,7 +23,7 @@ not open any `DATA/ALP1.*` file.
 | --- | --- | --- |
 | `DATA/ALP1.PAD` | Spawn and heading | One record parsed. Not the retail loader. |
 | `DATA/ALP1.TXT` | Mission script text | One startup needle. Not the script VM. |
-| `DATA/ALP1.MAP` | Terrain | 256 by 256 cells. One 16 by 16 textured window is drawn. Not the world. |
+| `DATA/ALP1.MAP` | Terrain | 256 by 256 cells. A 32 by 32 window near the center is projected as triangles. Not the world. |
 | `DATA/ALP1.SCN` | Object records | Header evidence only. |
 | `DATA/ALP1.MDL` | Models | Not loaded. |
 | `DATA/ALP1.TMS` | Textures | 64 TIMs decoded. Not uploaded as VRAM pages. |

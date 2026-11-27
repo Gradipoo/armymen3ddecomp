@@ -134,6 +134,173 @@ TexturedMapSpan textured_map_span(const std::uint8_t* map, std::size_t map_size,
     return span;
 }
 
+void map_scale_height_bits(std::uint32_t* cells, std::uint8_t factor, std::uint32_t start_x) {
+    if (cells == nullptr)
+        return;
+    for (std::uint32_t x = start_x; x < kMapGrid; ++x) {
+        for (std::uint32_t y = 0; y < kMapGrid; ++y) {
+            std::uint32_t& word = cells[x + y * kMapGrid];
+            const std::uint32_t field = ((word & 0x1fe0u) >> 5) * factor;
+            word = (word & ~0x1fe0u) | ((field >> 8) << 5);
+        }
+    }
+}
+
+struct Camera {
+    int x;
+    int y;
+    int z;
+};
+
+struct Proj {
+    int x;
+    int y;
+    int depth;
+    bool ok;
+};
+
+Proj project_point(Camera camera, int wx, int wy, int wz) {
+    const int depth = camera.z - wz;
+    Proj out{0, 0, depth, false};
+    if (depth < 256)
+        return out;
+    out.x = 110 + (wx - camera.x) * 160 / depth;
+    out.y = 70 - (wy - camera.y) * 160 / depth;
+    out.ok = true;
+    return out;
+}
+
+void paint_span(TerrainView& view, int x, int y, std::uint16_t color) {
+    if (!view.ok && view.pixels.empty())
+        return;
+    if (x < 0 || y < 0 || static_cast<unsigned>(x) >= view.width ||
+        static_cast<unsigned>(y) >= view.height || color == 0)
+        return;
+    view.pixels[static_cast<unsigned>(y) * view.width + static_cast<unsigned>(x)] = color;
+}
+
+void fill_tri(TerrainView& view, Proj a, Proj b, Proj c, std::uint16_t color) {
+    if (!a.ok || !b.ok || !c.ok || color == 0)
+        return;
+    int min_x = a.x < b.x ? a.x : b.x;
+    min_x = min_x < c.x ? min_x : c.x;
+    int max_x = a.x > b.x ? a.x : b.x;
+    max_x = max_x > c.x ? max_x : c.x;
+    int min_y = a.y < b.y ? a.y : b.y;
+    min_y = min_y < c.y ? min_y : c.y;
+    int max_y = a.y > b.y ? a.y : b.y;
+    max_y = max_y > c.y ? max_y : c.y;
+    if (min_x < 0)
+        min_x = 0;
+    if (min_y < 0)
+        min_y = 0;
+    if (max_x >= static_cast<int>(view.width))
+        max_x = static_cast<int>(view.width) - 1;
+    if (max_y >= static_cast<int>(view.height))
+        max_y = static_cast<int>(view.height) - 1;
+    const int area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    if (area == 0)
+        return;
+    for (int y = min_y; y <= max_y; ++y) {
+        for (int x = min_x; x <= max_x; ++x) {
+            const int w0 = (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
+            const int w1 = (c.x - b.x) * (y - b.y) - (c.y - b.y) * (x - b.x);
+            const int w2 = (a.x - c.x) * (y - c.y) - (a.y - c.y) * (x - c.x);
+            if ((area > 0 && w0 >= 0 && w1 >= 0 && w2 >= 0) ||
+                (area < 0 && w0 <= 0 && w1 <= 0 && w2 <= 0))
+                paint_span(view, x, y, color);
+        }
+    }
+}
+
+std::uint16_t texture_color(const std::vector<PsxTim>& images, int index, int height) {
+    const PsxTim* image = texture_for(images, index);
+    if (image == nullptr || image->pixels.empty()) {
+        const unsigned shade = static_cast<unsigned>(height & 31u);
+        return static_cast<std::uint16_t>((shade << 10) | (shade << 5) | shade);
+    }
+    const std::size_t at = (image->height / 2u) * image->width + image->width / 2u;
+    const std::uint16_t color = image->pixels[at];
+    return color != 0 ? color : static_cast<std::uint16_t>(0x421u);
+}
+
+TerrainView project_map_window(const std::uint8_t* map, std::size_t map_size,
+                               const std::uint8_t* tms, std::size_t tms_size,
+                               unsigned cell_x, unsigned cell_y,
+                               unsigned cols, unsigned rows) {
+    TerrainView view{};
+    const std::size_t need = kMapHeader + static_cast<std::size_t>(kMapGrid) * kMapGrid * 4u;
+    if (map == nullptr || map_size < need || cols < 2u || rows < 2u)
+        return view;
+    if (cell_x + cols > kMapGrid || cell_y + rows > kMapGrid)
+        return view;
+    std::vector<PsxTim> images;
+    if (tms != nullptr && tms_size >= 4u) {
+        const unsigned count = read_le32(tms);
+        std::size_t at = 4u + static_cast<std::size_t>(count) * 16u;
+        images.reserve(count);
+        for (unsigned i = 0; i < count && at + 4u <= tms_size; ++i) {
+            const unsigned length = read_le32(tms + at);
+            at += 4u;
+            if (at + length > tms_size)
+                break;
+            images.push_back(decode_psx_tim(tms + at, length));
+            at += length;
+        }
+    }
+    view.width = 220;
+    view.height = 140;
+    view.cell_x = cell_x;
+    view.cell_y = cell_y;
+    view.pixels.assign(static_cast<std::size_t>(view.width) * view.height, 0);
+    view.ok = true;
+    const unsigned mid_x = cell_x + cols / 2u;
+    const unsigned mid_y = cell_y + rows / 2u;
+    const std::size_t mid_at = kMapHeader + (static_cast<std::size_t>(mid_y) * kMapGrid + mid_x) * 4u;
+    // 0x8002708c subtracts the masked 0x1fe0 fields, so that is the
+    // elevation unit used here, not the shifted count from bits 5-12.
+    const int mid_h = static_cast<int>(read_le32(map + mid_at) & 0x1fe0u);
+    const Camera camera{
+        static_cast<int>(mid_x) * 1024,
+        mid_h + 1200,
+        static_cast<int>(cell_y + rows + 3u) * 1024,
+    };
+    auto height_at = [&](unsigned x, unsigned y) {
+        const std::size_t at = kMapHeader + (static_cast<std::size_t>(y) * kMapGrid + x) * 4u;
+        return static_cast<int>(read_le32(map + at) & 0x1fe0u);
+    };
+    auto word_at = [&](unsigned x, unsigned y) {
+        const std::size_t at = kMapHeader + (static_cast<std::size_t>(y) * kMapGrid + x) * 4u;
+        return read_le32(map + at);
+    };
+    for (unsigned y = 0; y < rows - 1u; ++y) {
+        for (unsigned x = 0; x < cols - 1u; ++x) {
+            const unsigned cx = cell_x + x;
+            const unsigned cy = cell_y + y;
+            const std::uint32_t word = word_at(cx, cy);
+            const std::uint16_t color = texture_color(images, map_cell_texture(word), height_at(cx, cy));
+            const Proj p00 = project_point(camera, static_cast<int>(cx) * 1024, height_at(cx, cy),
+                                           static_cast<int>(cy) * 1024);
+            const Proj p10 = project_point(camera, static_cast<int>(cx + 1u) * 1024, height_at(cx + 1u, cy),
+                                           static_cast<int>(cy) * 1024);
+            const Proj p11 = project_point(camera, static_cast<int>(cx + 1u) * 1024,
+                                           height_at(cx + 1u, cy + 1u), static_cast<int>(cy + 1u) * 1024);
+            const Proj p01 = project_point(camera, static_cast<int>(cx) * 1024, height_at(cx, cy + 1u),
+                                           static_cast<int>(cy + 1u) * 1024);
+            fill_tri(view, p00, p10, p11, color);
+            fill_tri(view, p00, p11, p01, color);
+        }
+    }
+    return view;
+}
+
+TerrainView load_alp1_terrain_view(const std::filesystem::path& disc_root) {
+    const auto map = read_file(disc_root / "DATA" / "ALP1.MAP");
+    const auto tms = read_file(disc_root / "DATA" / "ALP1.TMS");
+    // Cells around the map center vary in height. The PAD spawn corner does not.
+    return project_map_window(map.data(), map.size(), tms.data(), tms.size(), 112u, 112u, 32u, 32u);
+}
+
 TexturedMapSpan load_alp1_textured_span(const std::filesystem::path& disc_root) {
     const auto map = read_file(disc_root / "DATA" / "ALP1.MAP");
     const auto tms = read_file(disc_root / "DATA" / "ALP1.TMS");

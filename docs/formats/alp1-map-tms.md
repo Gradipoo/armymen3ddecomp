@@ -44,7 +44,21 @@ scales. `0x8001ddf0` reads bits 13 through 18 as `(word >> 13) & 0x3f`
 and subtracts 1. A stored 0 means no texture. Values 1 through 64 select
 TMS images 0 through 63. On this file that field has 64 distinct values.
 
-GLB span 0 starts at file offset `0xe00`. That is word 891 of the grid,
-cell x 123, y 3. The native window paints a 16 by 16 cell square from
-there. Each cell is 4 by 4 screen pixels sampled from its TIM. This is
-one textured patch, not the whole map and not a retail camera view.
+`0x80027010` turns a world position into a cell with `>> 10`, so one
+cell is 1024 units on X and Z. It rejects a coordinate above `0x3ffff`,
+which is the far edge of a 256 by 1024 map. The PAD numbers 50 and 1252
+fall in cell column 0, where every height sample is 17. The heights
+that change are nearer the middle of the grid.
+
+`0x80026d04` multiplies bits 5-12 by a factor and writes them back.
+The native copy of that arithmetic is `map_scale_height_bits`. The
+window does not apply it, because the caller that passes the factor
+was not found. The picture uses the file bits.
+
+The window projects cells 112,112 through 144,144. Each cell is two
+triangles. Y is the masked field `word & 0x1fe0`, the value
+`0x8002708c` subtracts, so the surface is not flat.
+The color is the center texel of the TMS image selected by bits 13-18.
+UV orientation, polygon winding, and the gameplay camera are not
+established. GLB's six dwords still are not a second mesh. They point
+into this same file, and span 0 is the flat corner already measured.

@@ -53,5 +53,23 @@ int main() {
     }
     if (!painted)
         return 5;
+    const auto view = am3d::exe::load_alp1_terrain_view(root);
+    if (!view.ok || view.cell_x != 112u || view.width != 220u)
+        return 6;
+    unsigned colors = 0;
+    std::uint16_t seen[8] = {};
+    for (std::uint16_t color : view.pixels) {
+        if (color == 0)
+            continue;
+        bool known = false;
+        for (unsigned i = 0; i < colors; ++i) {
+            if (seen[i] == color)
+                known = true;
+        }
+        if (!known && colors < 8u)
+            seen[colors++] = color;
+    }
+    if (colors < 2u)
+        return 7;
     return 0;
 }

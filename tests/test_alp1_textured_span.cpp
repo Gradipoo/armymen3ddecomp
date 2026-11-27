@@ -62,5 +62,9 @@ int main() {
                                                    123u, 3u, 1u, 1u, 2u);
     if (!span.ok || span.pixels.size() != 4 || span.pixels[1] == 0)
         return 6;
+    std::vector<std::uint32_t> cells(256u * 256u, 0x3404e223u);
+    am3d::exe::map_scale_height_bits(cells.data(), 98, 0);
+    if (cells[0] != 0x3404e0c3u || cells[255u + 255u * 256u] != 0x3404e0c3u)
+        return 7;
     return 0;
 }
