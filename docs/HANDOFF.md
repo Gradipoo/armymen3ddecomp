@@ -109,7 +109,7 @@ Model loading does not block movement reconstruction.
 A. Repeatable retail Alpine run, with a watch on actor `+0x18` and `+0x1c`.
 B. Differential check of one reconstructed function against MIPS.
 C. Continue `0x80034210` from `0x800342bc`, after the unnamed `jalr`, and from `0x80034284` when the stack word is not 0. One side per note.
-D. All three traced callers of `0x80030ba4` stop before the call, each on a compare of the word at offset `0x9c` or an earlier unknown branch. Do not chip those prologues again. Find a different store stream, starting from the inline adds at `0x8003d030`.
+D. The add at `0x8003d030` is inside `0x8003cefc`, which stops at the same kind of compare of the word at offset `0x9c`. Do not open another prologue of that shape. Differentially check the add leaf at `0x80030ba4` against its retail words. Replace the diagnostic mover only after a store is shown to run every frame.
 E. On a name match, `0x8003329c` reloads the word at `+0xc` and stops at the unknown `bne` at `0x800332a4`. Continue from `0x800332ac` when that word is 0, and from `0x80033320` when it is not. One side per note. Do not invent a mesh.
 F. Camera, then collision, using the same coordinates as the actor.
 G. Combat, AI, objectives, failure, and victory.
