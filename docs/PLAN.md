@@ -42,6 +42,14 @@ A hardcoded captured delta, a constant speed, or a diagnostic mover
 does not count as that subset. Unsupported paths stay named.
 Diagnostic code stays in a separate development path.
 
+Read a whole function before adding another arithmetic fragment.
+`python tools/analyze_function.py ADDRESS` lists that function's
+callers, callees, and SDK names from the executable. The Ghidra
+project is `tools/ghidra/project`. `python tools/ghidra/import.py
+--decompile ADDRESS` writes pseudocode under `build/ghidra/` when
+`analyzeHeadless` is installed. Generated C stays out of git.
+Pseudocode is not reconstructed code until a note and a check say so.
+
 The live dashboard is in
 [PROGRESS.md](PROGRESS.md). This file chooses the order. [HANDOFF.md](HANDOFF.md)
 holds the current blocker and the next edit.

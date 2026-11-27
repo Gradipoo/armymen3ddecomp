@@ -67,9 +67,9 @@ The forward loop, `RotMatrix_gte`, `ApplyMatrixSV`, the quotient, the
 half multiply, and the position add match captured values. Reverse
 playback and the end-of-clip calls do not.
 Observable behavior: not in the native window.
-Remaining dependencies: the transform from a `3MDL` section into the
-duration halves. The header is shared by movement and by the body-part
-meshes. Heading update at `0x80044418`. Ground probe `0x80027010`.
+Remaining dependencies: the writer of animation pointer `0x80139318`.
+The `3MDL` header is a separate mesh dependency, not this pointer.
+Heading update at `0x80044418`. Ground probe `0x80027010`.
 Supported native paths: none. Forward walking is reconstructed in
 pieces and is not integrated.
 Unsupported original paths: reverse playback, clip-end callbacks,
