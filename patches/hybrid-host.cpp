@@ -14,6 +14,7 @@
 
 extern "C" {
 #include "../src/game/fn_80045aa8.h"
+#include "../src/cd/file_layer.h"
 }
 
 #include <algorithm>
@@ -1578,6 +1579,20 @@ static void run_card_word_reset(Host& h) {
     g_fn_returned = true;
 }
 
+static void run_set_ready_hook(Host& h) {
+    if (h.tick(0x8005be50u)) return;
+    constexpr uint32_t block_address = 0x800d89b8u;
+    constexpr uint32_t hook_address = block_address + offsetof(CdInitBlock, ready_hook);
+    CdInitBlock block{};
+    block.ready_hook = h.read32(hook_address);
+    const uint32_t previous = cd_set_ready_hook(&block, h.r[4]);
+    h.write32(hook_address, block.ready_hook);
+    h.end_normal(3, block_address);
+    h.end_normal(2, previous);
+    stage1_leave(0x8005be50u, previous, h.vblanks);
+    g_fn_returned = true;
+}
+
 struct Replacement {
     uint32_t entry;
     Fn function;
@@ -1585,6 +1600,7 @@ struct Replacement {
 
 static constexpr Replacement replacements[] = {
     {0x80045aa8u, run_card_word_reset},
+    {0x8005be50u, run_set_ready_hook},
 };
 
 static Fn replacement_for(uint32_t pc) {

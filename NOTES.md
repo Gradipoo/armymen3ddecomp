@@ -954,3 +954,16 @@ Leave this blank until a dump is supplied.
 - The BIOS-free macOS run reached VBlank 2649 with both unchanged
   baseline hashes and identical display metadata. Logs are in
   `build/hybrid-oracle/swap-1/`.
+
+### Iteration 3
+
+- Replaced the file-layer ready-hook setter at `0x8005be50` with
+  `cd_set_ready_hook`. Total active swaps are 2 functions and 16 guest
+  instructions. The adapter preserves the guest pointer and prior-hook
+  return. This setter does no file reads. The remaining CD data path
+  still uses the copied host's controller and sector timing.
+- The BIOS-free run reached VBlank 2649. Both upload hashes and the
+  final display metadata matched. Logs are in `build/hybrid-oracle/swap-2/`.
+- The timestamped trace selects the 512x240 origin at `0,0` on VBlank
+  2169, enables it on VBlank 2171 and disables it on VBlank 2640.
+  This identifies the frame interval to hold in the SDL window.
