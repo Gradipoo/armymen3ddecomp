@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <vector>
+
+namespace am3d::exe {
+
+// MAP body is file+0x14, 256 by 256 words. 0x80026d04 walks that grid.
+// Bits 5-12 are the field that walk scales. Bits 13-18 are the texture
+// slot at 0x8001ddf0: (word >> 13) & 0x3f, then minus 1. Zero means none.
+inline constexpr unsigned kMapGrid = 256u;
+inline constexpr std::size_t kMapHeader = 0x14u;
+
+inline int map_cell_height(std::uint32_t word) {
+    return static_cast<int>((word >> 5) & 0xffu);
+}
+
+inline int map_cell_texture(std::uint32_t word) {
+    const int slot = static_cast<int>((word >> 13) & 0x3fu);
+    return slot == 0 ? -1 : slot - 1;
+}
+
+struct TmsDirectory {
+    bool ok = false;
+    unsigned count = 0;
+    // Parallel to the 16-byte names. Each image is one TIM.
+    std::vector<std::uint16_t> widths;
+    std::vector<std::uint16_t> heights;
+    std::vector<unsigned> flags;
+};
+
+// Owner ALP1.TMS: word 0 is the name count, then 16-byte names, then one
+// record per name. A record is a little-endian byte length and that many
+// TIM bytes. 64 records fill the file.
+TmsDirectory read_tms_directory(const std::uint8_t* bytes, std::size_t size);
+
+struct TexturedMapSpan {
+    bool ok = false;
+    unsigned cell_x = 0;
+    unsigned cell_y = 0;
+    unsigned cols = 0;
+    unsigned rows = 0;
+    unsigned scale = 0;
+    std::vector<std::uint16_t> pixels;
+};
+
+// GLB span 0 begins at file offset 0xe00, which is cell x 123, y 3.
+TexturedMapSpan textured_map_span(const std::uint8_t* map, std::size_t map_size,
+                                  const std::uint8_t* tms, std::size_t tms_size,
+                                  unsigned cell_x, unsigned cell_y,
+                                  unsigned cols, unsigned rows, unsigned scale);
+
+TexturedMapSpan load_alp1_textured_span(const std::filesystem::path& disc_root);
+
+}  // namespace am3d::exe

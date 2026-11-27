@@ -63,7 +63,10 @@ or a reached address.
 | Id | Milestone | State |
 | --- | --- | --- |
 | A1 | Original main menu | Hybrid loads `DATA/FRONT.TIM`. Not shown. |
-| V1 | MAP and TMS bytes | Native suffix walk records both sizes. TMS names are counted. Not drawn. |
+| V1a | MAP and TMS names and sizes | Done. Suffix walk. |
+| V1b | TMS payloads decoded | 64 TIMs. Flags `0x8`, `0x9`, and `0x2`. |
+| V1c | MAP cell records | 256 by 256 words at file+`0x14`. Height bits and texture slot cited. |
+| V2a | First textured span | 16 by 16 cells from GLB span 0, painted in the Alpine window. Not a retail camera view. |
 | B1 | Direct Alpine entry | Native diagnostic, plus the suffix-walk sizes. Retail loader not entered. |
 | B2 | Alpine terrain and scenery | One MAP triangle. Not the retail view. |
 | B3 | Vehicle and camera | Not started. |

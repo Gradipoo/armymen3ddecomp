@@ -1,5 +1,16 @@
 # NOTES
 
+## Session 2026-11-27 (textured MAP span)
+
+- TMS records are a length plus one TIM. 61 are 4-bit, 2 are 8-bit,
+  1 is 16-bit. `decode_psx_tim` expands those three.
+- The MAP body at `0x14` is 256 by 256 words. `0x80026d04` scales bits
+  5-12. `0x8001ddf0` uses bits 13-18 minus 1 as the TMS index.
+- The Alpine window paints 16 by 16 cells from GLB span 0 (cell 123, 3),
+  4 screen pixels per cell, sampled from that TIM. The old triangle
+  remains. This is not a gameplay camera and not the full landscape.
+- Startup timing was not changed.
+
 ## Session 2026-11-27 (mission suffix walk)
 
 - `0x8004c124` appends `.scn` and opens that path. `ALP1.MAP` and

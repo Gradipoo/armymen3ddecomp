@@ -6,6 +6,7 @@
 #include "pad_state.hpp"
 #include "mission_movement_slice.hpp"
 #include "alp1_terrain_patch.hpp"
+#include "alp1_map_span.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -32,6 +33,7 @@ struct NativeSession {
     std::uint32_t mission_map_bytes = 0;
     std::uint32_t mission_tms_bytes = 0;
     std::uint32_t mission_tms_slots = 0;
+    exe::TexturedMapSpan terrain_span{};
     bool startup_trigger_fired = false;
     bool startup_marker_green = false;
 };

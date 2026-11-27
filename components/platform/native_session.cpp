@@ -6,6 +6,7 @@
 #include "alp1_mission_live_movement.hpp"
 #include "alp1_mission_startup_trigger.hpp"
 #include "mission_pack.hpp"
+#include "alp1_map_span.hpp"
 #include <algorithm>
 #include <stdexcept>
 
@@ -92,6 +93,7 @@ void enter_alp1_session(NativeSession& session, const std::filesystem::path& dis
         next.mission_map_bytes = pack.map_bytes;
         next.mission_tms_bytes = pack.tms_bytes;
         next.mission_tms_slots = pack.tms_name_slots;
+        next.terrain_span = exe::load_alp1_textured_span(disc_root);
     }
     next.world = next.spawn;
     session = next;
@@ -137,6 +139,18 @@ void draw_native_session(const NativeSession& session,
         throw std::runtime_error("FRONT.TIM does not match the measured format");
     if (session.alp1) {
         draw_spawn_ground(session, drawing, vram);
+        if (session.terrain_span.ok) {
+            const auto& span = session.terrain_span;
+            const unsigned pitch = span.cols * span.scale;
+            for (unsigned y = 0; y < span.rows * span.scale; ++y) {
+                for (unsigned x = 0; x < pitch; ++x) {
+                    const std::uint16_t color = span.pixels[y * pitch + x];
+                    if (color == 0)
+                        continue;
+                    vram.write_pixel(drawing.origin_x + 8u + x, drawing.origin_y + 140u + y, color);
+                }
+            }
+        }
     }
     std::uint32_t marker_color = 0xffffffu;
     if (session.alternate_color) {

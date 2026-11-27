@@ -26,5 +26,25 @@ loader records the file size. It does not decode terrain.
 
 `DATA/ALP1.TMS` is 296992 bytes. The first little-endian word is 64.
 Each of the next 64 slots is 16 bytes and holds one TIM name. The first
-slot is `ROCKS.TIM`. All 64 slots are non-empty. The bytes after the
-name table are the texture payload. This note does not decode a TIM.
+slot is `ROCKS.TIM`. All 64 slots are non-empty.
+
+After the names, each texture is a little-endian byte length and then
+that many bytes. There are 64 such records and they consume the file.
+Every record is a TIM (`0x10`). 61 use flag `0x8` (4-bit, color table).
+Two use flag `0x9` (8-bit, color table). One uses flag `0x2` (16-bit,
+no color table). The block lengths inside each TIM match the record
+length. `decode_psx_tim` expands those three depths. A palette index of
+0 is left unpainted.
+
+## MAP cells
+
+The bytes at file offset `0x14` are a 256 by 256 grid of words.
+`0x80026d04` walks all 65536 words. Bits 5 through 12 are the field it
+scales. `0x8001ddf0` reads bits 13 through 18 as `(word >> 13) & 0x3f`
+and subtracts 1. A stored 0 means no texture. Values 1 through 64 select
+TMS images 0 through 63. On this file that field has 64 distinct values.
+
+GLB span 0 starts at file offset `0xe00`. That is word 891 of the grid,
+cell x 123, y 3. The native window paints a 16 by 16 cell square from
+there. Each cell is 4 by 4 screen pixels sampled from its TIM. This is
+one textured patch, not the whole map and not a retail camera view.
