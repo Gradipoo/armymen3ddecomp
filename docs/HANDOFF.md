@@ -119,7 +119,9 @@ A. `sh tools/pcsx/run_alpine_probe.sh` loads the Alpine savestate. The
    written by `sw v0, 0x64(s1)` at `0x80019084` in `FUN_80018c28`.
    `s1` is `0x8013a4c0`. It keeps the scenario position at `+0x1c` and
    `+0x20` and adds a signed half to the base at `+0x3c`. The sum is the
-   word that moves. See [research/re/call-80019074.md](research/re/call-80019074.md).
+   word that moves. That sum is `ApplyMatrixSV` at `0x8008c23c` of the
+   short vector `(0, 0x1c00, 0)`. See
+   [research/re/call-8008c23c.md](research/re/call-8008c23c.md).
 B. `tools/diff_leaf.py` executes `0x80030dac` and `0x80030ba4` against
    the native functions. Both are ledger `verified` as leaves only.
 C. Use the watch to name the `jalr` target at offset `0x8c` and the side
