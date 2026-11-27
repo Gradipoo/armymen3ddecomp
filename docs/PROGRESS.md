@@ -59,18 +59,19 @@ match, 7 exercised in native gameplay. A diagnostic stand-in does not
 reach stages 5 through 7. Do not invent a percentage.
 
 Chain: player input to movement.
-Current stage: 2. The retail path after the objective text is known.
+Current stage: 2. The forward frame loop inside `FUN_80011da0` matches
+three Up calls. The whole function and the native step do not.
 Native integration: diagnostic mover only.
 Retail verification: Up, neutral, and release move actor `0x80139f54`.
-`RotMatrix_gte`, `ApplyMatrixSV`, the quotient division, the half
-multiply, and the position add match captured values. The whole step
-does not.
+The forward loop, `RotMatrix_gte`, `ApplyMatrixSV`, the quotient, the
+half multiply, and the position add match captured values. Reverse
+playback and the end-of-clip calls do not.
 Observable behavior: not in the native window.
-Remaining dependencies: `FUN_80011da0` frame picker and its animation
-record. Heading update at `0x80044418`. Ground probe `0x80027010`.
-Next implementation task: reconstruct the displacement path inside
-`FUN_80011da0` from the retail frame record, then wire it to the
-verified rotate, multiply, and add.
+Remaining dependencies: the loader that builds the animation record at
+`0x80140f5c`. Heading update at `0x80044418`. Ground probe `0x80027010`.
+Next implementation task: find the resource that supplies the frame
+halves at `0x801cae46`, then connect the forward loop to the verified
+rotate and position add. Do not hardcode the captured deltas.
 
 Chain: original assets to player rendering.
 Current stage: 1. The type-5 name is `greensarge`. The model pointer is

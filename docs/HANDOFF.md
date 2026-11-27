@@ -116,10 +116,11 @@ The verified pieces are `RotMatrix_gte` at `0x8008d44c`,
 the half multiply at `0x8001201c`, and the position add at `0x8004a0ec`.
 The diagnostic mover stays until the frame picker is reconstructed.
 
-Next edit: the displacement path inside `FUN_80011da0`. Recover the
-animation record it reads, the frame index, the duration, and the three
-halves. Verify that path against a retail Up step. Then connect it to
-the verified rotate, multiply, and add.
+Next edit: the resource that fills animation `0x80140f5c`. The forward
+loop in `FUN_80011da0` already matches three Up vectors (`-43, 40`,
+`-7, 164`, and `6, 195`). Wire that loop to the verified rotate and
+position add only after the frame halves come from the original
+resource. Do not hardcode those captured deltas.
 
 Do not open another static prologue that stops on actor offset `0x9c`.
 Do not add another diagnostic mover. Chains 2 through 7 are listed in

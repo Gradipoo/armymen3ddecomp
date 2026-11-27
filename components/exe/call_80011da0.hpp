@@ -1,6 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+
 #include <cstdint>
+
 namespace am3d::exe {
-void call_80011da0(std::uint16_t& at_14, std::uint16_t& at_16, std::uint16_t& at_18);
+
+// One frame of the record FUN_80011da0 reads. The duration is a half
+// from the table at animation +28. The three halves are the record at
+// animation +32, eight bytes apart.
+struct AnimFrame80011da0 {
+    std::int16_t x = 0;
+    std::int16_t y = 0;
+    std::int16_t z = 0;
+    std::int32_t duration = 1;
+};
+
+// Forward playback, flag byte 0 clear. This is the loop from the
+// fall-through at 0x80011fc0 through the budget subtract at 0x800122f0.
+// Reverse playback and the indirect end-of-clip calls are not included.
+struct Play80011da0 {
+    std::int32_t index = 0;
+    std::int32_t time = 0;
+    std::uint16_t x = 0;
+    std::uint16_t y = 0;
+    std::uint16_t z = 0;
+};
+
+Play80011da0 call_80011da0(const AnimFrame80011da0* frames, std::int32_t count,
+                           std::int32_t index, std::int32_t time, std::int32_t budget);
+
 }
