@@ -116,10 +116,9 @@ The verified pieces are `RotMatrix_gte` at `0x8008d44c`,
 the half multiply at `0x8001201c`, and the position add at `0x8004a0ec`.
 The diagnostic mover stays until the frame picker is reconstructed.
 
-Next edit: the writer of the word at `0x80139318`. That word is the
-animation record `FUN_80011da0` loads. The object is `0x80139da8`,
-the table base is `0x801392e8`, and the slot byte is 2. See
-[research/re/call-80011da0-source.md](research/re/call-80011da0-source.md).
+Next edit: `FUN_80048398`, which returns the animation record stored by
+`FUN_800113cc` at `0x800114bc`. `FUN_800111cc` copies it to `0x80139318`.
+See [research/re/call-80011da0-source.md](research/re/call-80011da0-source.md).
 `3MDL` stays with the body meshes until a trace links it to this word.
 
 Do not open another static prologue that stops on actor offset `0x9c`.
