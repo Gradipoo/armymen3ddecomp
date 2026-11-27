@@ -124,8 +124,11 @@ A. `sh tools/pcsx/run_alpine_probe.sh` loads the Alpine savestate. The
    replay. A tap of Cross removes the objective text. From that state,
    Up moves the scenario actor from `0x3b640`, `0x1f29f` to `0x3b899`,
    `0x1fdd1`. The pad word at `0x800dd74c` becomes `0x10`. The add is
-   `0x8004a0ec`. See
-   [research/re/alpine-free-control.md](research/re/alpine-free-control.md).
+   `0x8004a0ec`. The halves come from an animation vector at
+   `0x80139dbc`, rotated by `ApplyMatrixSV` in `FUN_8004a1b8`. The step
+   runs every three VSyncs. See
+   [research/re/alpine-free-control.md](research/re/alpine-free-control.md)
+   and [research/re/alpine-velocity.md](research/re/alpine-velocity.md).
 B. `tools/diff_leaf.py` executes `0x80030dac` and `0x80030ba4` against
    the native functions. Both are ledger `verified` as leaves only.
 C. `python3 tools/sdk_report.py --around 0x8008c23c` lists the libgte

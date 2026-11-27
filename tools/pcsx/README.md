@@ -183,5 +183,10 @@ sh tools/pcsx/run_alpine_fixtures.sh
 Each button reloads the same savestate. Reports stay in
 `build/research/behavior/alpine-buttons/`. The result is
 [../../docs/research/re/alpine-button-sweep.md](../../docs/research/re/alpine-button-sweep.md).
-Directional buttons match neutral. Cross copies a saved pair onto the
-base. The scenario actor does not translate.
+From the original savestate, directional buttons match neutral and the
+face buttons dismiss the objective text. After that, Up translates the
+actor. See
+[../../docs/research/re/alpine-velocity.md](../../docs/research/re/alpine-velocity.md).
+
+`alpine_velocity.lua` loads `PCSX_STATE`, holds `PCSX_PAD`, and logs
+the animation rotate at `0x8004a1f0`. Reports stay under `build/`.
