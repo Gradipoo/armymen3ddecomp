@@ -167,8 +167,8 @@ script arms them after the load. It watches writes at `0x80139f6c` and
 Pad index 4 is the override the existing Alpine driver uses at frame
 4200. It is not a new button map.
 
-A 300 VSync run, and a later 1200 VSync run with the pad held, armed the
-watches and logged no write and no execution at those addresses. Ten
-frames after the load the PC was `0x8007d2d8`. That state did not show
-the per-frame store. The command is the repeatable entry. The movement
-function is still unnamed.
+A 1200 VSync run with the pad held logged no execution of `0x80030ba4`,
+`0x80030dac`, or `0x8003d030`, and no write of actor `0x80139f54` at
+`+0x18` or `+0x1c`. The mission picture and the store that does run are
+in [../../docs/research/re/alpine-up-movement.md](../../docs/research/re/alpine-up-movement.md).
+Use `run_alpine_probe.sh` to repeat the activity check.

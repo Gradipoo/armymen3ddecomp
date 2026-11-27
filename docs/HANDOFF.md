@@ -112,11 +112,12 @@ screenshot from a moving actor.
 The unknown compares and the indirect call are missing live values. Do not
 open another static prologue that stops on actor offset `0x9c`.
 
-A. `sh tools/pcsx/run_alpine_watch.sh` loads the local Alpine savestate
-   and arms write watches after the load. A 300 VSync run logged no hit
-   on `0x80030ba4`, `0x80030dac`, `0x8003d030`, or actor `0x80139f54`
-   offsets `0x18` and `0x1c`. Ten frames after the load the PC was
-   `0x8007d2d8`. The movement store is still unnamed.
+A. `sh tools/pcsx/run_alpine_probe.sh` loads the Alpine savestate. The
+   picture is the mission. The counter at `0x800b7528` advances once per
+   VSync. Pad override 4 reads back as Up. The scenario actor at
+   `0x80139f54` does not move. The word at `0x8013a524` does. It is
+   written by `sw v0, 0x64(s1)` at `0x80019084` in `FUN_80018c28`.
+   See [research/re/alpine-up-movement.md](research/re/alpine-up-movement.md).
 B. `tools/diff_leaf.py` executes `0x80030dac` and `0x80030ba4` against
    the native functions. Both are ledger `verified` as leaves only.
 C. Use the watch to name the `jalr` target at offset `0x8c` and the side

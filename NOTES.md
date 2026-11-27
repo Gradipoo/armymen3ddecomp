@@ -1,5 +1,13 @@
 # NOTES
 
+## Session 2026-11-27 (Alpine savestate is the mission)
+
+- `run_alpine_probe.sh` loads `before-input.sstate`. The picture is the
+  mission. `0x800b7528` advances once per VSync. Up is read back from
+  the pad.
+- `0x80139f54+0x18` stays `0x3b640`. The word that moves is `0x8013a524`,
+  written by `sw v0, 0x64(s1)` at `0x80019084`.
+
 ## Session 2026-11-27 (instruction authority)
 
 - [docs/PLAN.md](docs/PLAN.md) is the roadmap. This file and the research
