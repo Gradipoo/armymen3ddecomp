@@ -8,6 +8,9 @@
 #include "mission_pack.hpp"
 #include "alp1_map_span.hpp"
 #include "alp1_scn.hpp"
+#include <cstdio>
+#include <fstream>
+#include <vector>
 #include <algorithm>
 #include <stdexcept>
 
@@ -99,15 +102,46 @@ void enter_alp1_session(NativeSession& session, const std::filesystem::path& dis
             next.scenario_player = true;
             next.scenario_x = player.world_x;
             next.scenario_z = player.world_z;
+            char lowered[16]{};
+            for (std::size_t i = 0; i < sizeof lowered - 1u && player.name[i] != 0; ++i) {
+                char ch = player.name[i];
+                if (ch >= 'A' && ch <= 'Z')
+                    ch = static_cast<char>(ch - 'A' + 'a');
+                lowered[i] = ch;
+            }
+            const char* model = exe::actor_model_name(lowered);
+            std::snprintf(next.model_name, sizeof next.model_name, "%s", model);
             next.terrain_view = exe::load_alp1_terrain_view(disc_root, player.cell_x, player.cell_y);
+            std::ifstream map_in(disc_root / "DATA" / "ALP1.MAP", std::ios::binary);
+            if (map_in) {
+                std::vector<std::uint8_t> map((std::istreambuf_iterator<char>(map_in)),
+                                              std::istreambuf_iterator<char>());
+                const std::size_t need =
+                    exe::kMapHeader + static_cast<std::size_t>(exe::kMapGrid) * exe::kMapGrid * 4u;
+                if (map.size() >= need) {
+                    std::vector<std::uint32_t> cells(exe::kMapGrid * exe::kMapGrid);
+                    for (std::size_t i = 0; i < cells.size(); ++i) {
+                        const std::size_t at = exe::kMapHeader + i * 4u;
+                        cells[i] = static_cast<std::uint32_t>(map[at]) |
+                                   (static_cast<std::uint32_t>(map[at + 1]) << 8) |
+                                   (static_cast<std::uint32_t>(map[at + 2]) << 16) |
+                                   (static_cast<std::uint32_t>(map[at + 3]) << 24);
+                    }
+                    next.actor_elevation =
+                        exe::map_ground_height(cells.data(), player.world_x, player.world_z);
+                    next.actor_elevation_valid = true;
+                }
+            }
         } else {
             next.terrain_view = exe::load_alp1_terrain_view(disc_root, 128u, 128u);
         }
     }
     next.world = next.spawn;
     if (next.scenario_player) {
-        next.world.x = next.scenario_x;
-        next.world.z = next.scenario_z;
+        exe::ActorPlace placed{};
+        exe::actor_place(placed, next.scenario_x, next.scenario_z, 0);
+        next.world.x = placed.x;
+        next.world.z = placed.z;
         // The record's flag byte is not a proven heading.
         next.world.heading = 0;
     }

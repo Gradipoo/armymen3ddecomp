@@ -68,7 +68,7 @@ or a reached address.
 | V1c | MAP cell records | 256 by 256 words at file+`0x14`. Height bits and texture slot cited. |
 | V2a | Diagnostic textured patch | 16 by 16 flat cells. Superseded as the window picture. |
 | V2b | Terrain quads | A 32 by 32 window. XZ is cell times 1024. Y is the masked elevation field. One texture sample per cell. |
-| G1a | Scenario spawn | The session position comes from the type-5 scenario record. PAD 50, 1252 stays the ambush marker. No vehicle mesh. |
+| G1a | Scenario spawn | Session position comes from the type-5 record. Its model name is `greensarge`, not the jeep. Ground height uses `0x800272a4`. No mesh yet. |
 | B1 | Direct Alpine entry | Native diagnostic, plus the suffix-walk sizes. Retail loader not entered. |
 | B2 | Alpine terrain and scenery | One MAP triangle. Not the retail view. |
 | B3 | Vehicle and camera | Not started. |

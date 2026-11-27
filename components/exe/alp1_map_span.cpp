@@ -134,6 +134,53 @@ TexturedMapSpan textured_map_span(const std::uint8_t* map, std::size_t map_size,
     return span;
 }
 
+std::int32_t map_ground_height(const std::uint32_t* cells, std::int32_t world_x,
+                               std::int32_t world_z) {
+    if (cells == nullptr || world_x < 0 || world_z < 0 || world_x > 0x3ffff || world_z > 0x3ffff)
+        return 0;
+    const std::int32_t cell_x = world_x >> 10;
+    std::int32_t frac_x = world_x - (cell_x << 10);
+    const std::int32_t cell_z = world_z >> 10;
+    const std::int32_t frac_z = world_z - (cell_z << 10);
+    auto word = [&](int cx, int cz) -> std::uint32_t {
+        if (cx < 0 || cz < 0 || cx >= static_cast<int>(kMapGrid) || cz >= static_cast<int>(kMapGrid))
+            return 0;
+        return cells[static_cast<std::size_t>(cz) * kMapGrid + static_cast<std::size_t>(cx)];
+    };
+    const std::uint32_t north = word(cell_x, cell_z + 1);
+    const std::int32_t h00 = static_cast<std::int32_t>(word(cell_x, cell_z) & 0x1fe0u);
+    const std::int32_t h10 = static_cast<std::int32_t>(word(cell_x + 1, cell_z) & 0x1fe0u);
+    const std::int32_t h01 = static_cast<std::int32_t>(north & 0x1fe0u);
+    const std::int32_t h11 = static_cast<std::int32_t>(word(cell_x + 1, cell_z + 1) & 0x1fe0u);
+    std::int32_t base;
+    std::int32_t other;
+    std::int32_t across;
+    if ((north & 8u) == 0u) {
+        frac_x = 0x3ff - frac_x;
+        base = h10;
+        other = h01;
+        across = h00;
+    } else {
+        base = h00;
+        other = h11;
+        across = h10;
+    }
+    if (frac_z < frac_x) {
+        if (frac_x == 0)
+            return base;
+        const std::int32_t rise = (frac_x * (other - base)) >> 10;
+        const std::int32_t span = (frac_x * (across - base)) >> 10;
+        const std::int32_t delta = rise - span;
+        return (frac_z * delta) / frac_x + base + span;
+    }
+    if (frac_z == 0)
+        return base;
+    const std::int32_t rise = (frac_z * (other - base)) >> 10;
+    const std::int32_t span = (frac_z * (across - base)) >> 10;
+    const std::int32_t delta = rise - span;
+    return (frac_x * delta) / frac_z + base + span;
+}
+
 void map_scale_height_bits(std::uint32_t* cells, std::uint8_t factor, std::uint32_t start_x) {
     if (cells == nullptr)
         return;

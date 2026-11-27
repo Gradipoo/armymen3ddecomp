@@ -38,6 +38,9 @@ struct NativeSession {
     bool scenario_player = false;
     std::int32_t scenario_x = 0;
     std::int32_t scenario_z = 0;
+    std::int32_t actor_elevation = 0;
+    bool actor_elevation_valid = false;
+    char model_name[16]{};
     bool startup_trigger_fired = false;
     bool startup_marker_green = false;
 };

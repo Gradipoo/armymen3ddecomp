@@ -2,7 +2,9 @@
 #include "alp1_scn.hpp"
 #include "alp1_map_span.hpp"
 
+#include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 int main() {
@@ -29,5 +31,26 @@ int main() {
         return 4;
     if (am3d::exe::map_body_offset(0x3b640, 0x1f29f) != 0x1f7b4)
         return 5;
+    am3d::exe::ActorPlace placed{};
+    am3d::exe::actor_place(placed, 0x3b640, 0x1f29f, 0);
+    if (placed.x != 0x3b640 || placed.z != 0x1f29f || placed.third != 0)
+        return 6;
+    if (std::strcmp(am3d::exe::actor_model_name("greensarge1"), "greensarge") != 0)
+        return 11;
+    if (std::strcmp(am3d::exe::actor_model_name("tansarge"), "tansarge") != 0)
+        return 7;
+    std::vector<std::uint32_t> cells(256u * 256u, 0);
+    cells[1] = 0x1fe0u;
+    if (am3d::exe::map_ground_height(cells.data(), 1023, 0) != 0x1fe0)
+        return 8;
+    if (am3d::exe::map_ground_height(cells.data(), -1, 0) != 0)
+        return 9;
+    std::fill(cells.begin(), cells.end(), 0);
+    cells[0] = 0x1000u;
+    cells[1] = 0x800u;
+    cells[256] = 0x1fe0u | 8u;
+    cells[257] = 0x400u;
+    if (am3d::exe::map_ground_height(cells.data(), 512, 512) != 0xa00)
+        return 10;
     return 0;
 }

@@ -1,5 +1,19 @@
 # NOTES
 
+## Session 2026-11-27 (actor create and ground height)
+
+- The type-5 name match calls `0x80034210`. `0x8001d434` lowercases
+  the name through `0x8007ff80`. `greensarge1` then selects the model
+  string `greensarge` at `0x800c0170`. Other names are stored as
+  themselves. `JEEP.PAI` is not that string.
+- `0x80010d38` copies the chosen name onto the actor at `+0x74`.
+- `0x80030dac` stores x at `+0x18`, z at `+0x1c`, and a third word at
+  `+0x20`.
+- `0x800272a4` is the ground-height sample used by `0x80031354` during
+  actor init. `map_ground_height` is that function. The session stores
+  its result when a full map is present. The per-frame simulation loop
+  was not found from this init chain. No model triangles were decoded.
+
 ## Session 2026-11-27 (one player position)
 
 - When the scenario reader finds a type-5 player name, `world` starts

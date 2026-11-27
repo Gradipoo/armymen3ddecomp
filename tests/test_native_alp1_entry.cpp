@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <cstring>
 #include <stdexcept>
 #include <vector>
 
@@ -116,7 +117,8 @@ int main() {
       out.write(reinterpret_cast<const char*>(scn.data()), static_cast<std::streamsize>(scn.size())); }
     enter_alp1_session(session, scratch.root);
     if (!session.scenario_player || session.spawn.x != 120 || session.world.x != 0x3b640 ||
-        session.world.z != 0x1f29f || session.world.heading != 0)
+        session.world.z != 0x1f29f || session.world.heading != 0 ||
+        std::strcmp(session.model_name, "greensarge") != 0)
         return 16;
     return 0;
 }

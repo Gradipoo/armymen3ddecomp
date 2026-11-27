@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 
 namespace am3d::exe {
@@ -15,6 +16,28 @@ inline std::int32_t scn_world_x(std::int32_t raw) {
 
 inline std::int32_t scn_world_z(std::int32_t raw) {
     return 0x3fdff - (raw << 5);
+}
+
+// 0x80034250. The name has already been lowercased by 0x8001d434.
+// A match against greensarge1 selects the model name greensarge.
+// Any other name is stored unchanged.
+// 0x80030dac. Stores the three placement words at actor +0x18, +0x1c, +0x20.
+struct ActorPlace {
+    std::int32_t x = 0;
+    std::int32_t z = 0;
+    std::int32_t third = 0;
+};
+
+inline void actor_place(ActorPlace& actor, std::int32_t x, std::int32_t z, std::int32_t third) {
+    actor.x = x;
+    actor.z = z;
+    actor.third = third;
+}
+
+inline const char* actor_model_name(const char* lowered_name) {
+    if (lowered_name != nullptr && std::strcmp(lowered_name, "greensarge1") == 0)
+        return "greensarge";
+    return lowered_name != nullptr ? lowered_name : "";
 }
 
 struct ScnPlayer {

@@ -25,6 +25,11 @@ inline int map_cell_texture(std::uint32_t word) {
 
 // Cell address from 0x80027060 through 0x80027088. Returns the byte offset
 // from the map body, or -1 when the position is outside the tested range.
+// 0x800272a4. Bilinear sample of the 0x1fe0 field. Returns 0 outside
+// the map. The grid is the body the retail code loads from 0x800a0238.
+std::int32_t map_ground_height(const std::uint32_t* cells, std::int32_t world_x,
+                               std::int32_t world_z);
+
 inline int map_body_offset(std::int32_t world_x, std::int32_t world_z) {
     if (world_x < 0 || world_z < 0 || world_x > 0x3ffff || world_z > 0x3ffff)
         return -1;
