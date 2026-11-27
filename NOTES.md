@@ -135,6 +135,24 @@
 - The bounded run, guard, library boundary check and splat check passed.
   Ledger counts remain 153 raw, 15 clean, 3 verified-partial, 1 verified.
 
+### Headless iteration 10
+
+- Returned through the empty hook at 0x80076500 and matched the next startup descriptor.
+  The next incomplete call is 0x80077fb0. VBlank 0, no uploads.
+- The bounded run, guard, library boundary check and splat check passed.
+  Ledger counts remain 153 raw, 15 clean, 3 verified-partial, 1 verified.
+- **S3.** Stopped at the tenth iteration. The maintained runner reached
+  startup table order 8, before timing or file service. Its first missing
+  callback, `0x80077fb0`, clears 0x98 bytes at `0x800e1780` through
+  the call at `0x80077fc4`. The later boot and the platform completion,
+  timing, pad and GPU upload paths still require integration. There are
+  no new-build hashes to compare. The full local Release suite passed
+  790 of 790 CTests.
+- A separate recompiled Mac stopgap is warranted only for an immediate
+  runnable Mac checkpoint. The existing frozen Mac reference already
+  supplies upload evidence. A packaged stopgap would leave the maintained
+  runner's legal-screen gate open. No fallback work was started.
+
 ## Session 2026-11-26 (Running build first)
 
 - [Stage 1] [DECISION] Native renderer and ALP1 gameplay work are paused.

@@ -209,7 +209,7 @@ static uint32_t run_startup_table(GuestMem *mem, uint32_t game_stack)
         guest_store_u32(mem, slot, descriptor);
         guest_store_u32(mem, descriptor + 8, order);
         if (callback != 0) {
-            // gap: cross the first missing startup callback at 0x8007a6b4.
+            // Dispatch the translated startup callbacks in the order selected above.
             printf("startup call %08" PRIx32 " slot %08" PRIx32
                    " descriptor %08" PRIx32 " order %" PRIu32 "\n",
                    callback, slot, descriptor, order);
@@ -249,6 +249,10 @@ static uint32_t run_startup_table(GuestMem *mem, uint32_t game_stack)
                 memset(guest_ptr(mem, 0x800e14f0u), 0, 0x18);
                 continue;
             }
+            // The callback at 0x80076500 returns through ra; its delay slot is nop.
+            if (callback == 0x80076500u)
+                continue;
+            // gap: dispatch the remaining startup callbacks.
             return callback;
         }
     }
