@@ -54,10 +54,16 @@ for this run: the intro already returned through the retail mask check.
 
 ## Where the budget ends
 
-After `DATA/AM3DPAL.BG`, the frame waits in `0x8005e1e0` (`0x8007d40c`,
-counter 3, return `0x8007d464`). The music loop runs during that wait.
-The 170 million instruction bound expires there. This is the same wait
-the file layer uses between large reads. It is not the movie gate.
+After `DATA/AM3DPAL.BG`, the frame waits at `0x8005e1e0`. That site
+calls `0x8007d40c` with argument 3, then `0x80076164` at `0x8005e1e8`.
+`0x8007d40c` returns when the counter-3 word at `0x800e1980` changes.
+`0x8007cc18` adds 1 to that word when `0x800e197c` is 0. The wait is
+one tick of that counter between file work. The music loop runs while
+the main thread is inside it. The 170 million instruction bound expires
+before the tick is observed. This is the file-layer pace, not a missed
+CD event and not the movie gate. A single clock for instructions,
+vblanks, and root counters is still open. The legal pad script stays
+on vblank numbers.
 
 ## Timing debt
 

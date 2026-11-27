@@ -1,5 +1,18 @@
 # NOTES
 
+## Session 2026-11-27 (mission suffix walk)
+
+- `0x8004c124` appends `.scn` and opens that path. `ALP1.MAP` and
+  `ALP1.TMS` are requested earlier by the `%s%d.xxx` walk at
+  `0x80025af4`. The order is `.tms .mdl .glb .obj .ai .map .scn .txt`.
+  `.mis` is only when `0x8009f820` is 2. `mission_pack` follows that
+  walk for stem `ALP` and index 1. Owner ALP1.MAP is 262164 bytes.
+  Owner ALP1.TMS is 296992 bytes with 64 TIM name slots. The texture
+  bytes are not decoded. `--mission ALP1` stores those sizes. The
+  triangle is still a diagnostic.
+- The counter-3 wait at `0x8005e1e0` returns when `0x800e1980` changes.
+  The budget expires inside that tick. No clock change in this batch.
+
 ## Session 2026-11-27 (track replay and Alpine audit)
 
 - The second Play of LBA 33451 is `0x80046388` requeueing the id saved

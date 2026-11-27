@@ -63,7 +63,8 @@ or a reached address.
 | Id | Milestone | State |
 | --- | --- | --- |
 | A1 | Original main menu | Hybrid loads `DATA/FRONT.TIM`. Not shown. |
-| B1 | Direct Alpine entry | Native diagnostic only. Retail loader not entered. |
+| V1 | MAP and TMS bytes | Native suffix walk records both sizes. TMS names are counted. Not drawn. |
+| B1 | Direct Alpine entry | Native diagnostic, plus the suffix-walk sizes. Retail loader not entered. |
 | B2 | Alpine terrain and scenery | One MAP triangle. Not the retail view. |
 | B3 | Vehicle and camera | Not started. |
 | B4 | Drive with player input | Host stand-in movement only. |

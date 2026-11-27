@@ -5,6 +5,7 @@
 #include "alp1_terrain_patch.hpp"
 #include "alp1_mission_live_movement.hpp"
 #include "alp1_mission_startup_trigger.hpp"
+#include "mission_pack.hpp"
 #include <algorithm>
 #include <stdexcept>
 
@@ -87,6 +88,10 @@ void enter_alp1_session(NativeSession& session, const std::filesystem::path& dis
         next.spawn_ground = exe::load_alp1_spawn_ground_triangle(disc_root);
         next.startup_trigger_armed =
             exe::load_alp1_startup_trigger_from_disc_root(disc_root);
+        const auto pack = exe::load_mission_pack_from_disc_root(disc_root, "ALP", 1);
+        next.mission_map_bytes = pack.map_bytes;
+        next.mission_tms_bytes = pack.tms_bytes;
+        next.mission_tms_slots = pack.tms_name_slots;
     }
     next.world = next.spawn;
     session = next;

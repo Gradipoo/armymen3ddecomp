@@ -28,6 +28,10 @@ struct NativeSession {
     exe::Alp1TerrainPatch terrain{};
     std::optional<exe::Alp1SpawnGroundTriangle> spawn_ground;
     bool startup_trigger_armed = false;
+    // Sizes from the 0x80025af4 suffix walk. Zero means that file was absent.
+    std::uint32_t mission_map_bytes = 0;
+    std::uint32_t mission_tms_bytes = 0;
+    std::uint32_t mission_tms_slots = 0;
     bool startup_trigger_fired = false;
     bool startup_marker_green = false;
 };

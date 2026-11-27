@@ -23,10 +23,10 @@ not open any `DATA/ALP1.*` file.
 | --- | --- | --- |
 | `DATA/ALP1.PAD` | Spawn and heading | One record parsed. Not the retail loader. |
 | `DATA/ALP1.TXT` | Mission script text | One startup needle. Not the script VM. |
-| `DATA/ALP1.MAP` | Terrain | One bounded triangle. Not a world. |
+| `DATA/ALP1.MAP` | Terrain | Size recorded by the suffix walk. One bounded triangle. Not a world. |
 | `DATA/ALP1.SCN` | Object records | Header evidence only. |
 | `DATA/ALP1.MDL` | Models | Not loaded. |
-| `DATA/ALP1.TMS` | Textures | Not loaded. |
+| `DATA/ALP1.TMS` | Textures | 64 name slots read. Payload not decoded. |
 | `DATA/ALP1.GLB` | Level globals | Not loaded. |
 | `DATA/ALP1.MIS` | Mission parameters | Not loaded. |
 | `DATA/ALP1.OBJ` | Object table | Not loaded. |
