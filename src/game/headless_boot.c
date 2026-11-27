@@ -234,6 +234,16 @@ static uint32_t run_startup_table(GuestMem *mem, uint32_t game_stack)
                 reset_scratch_workspace(mem);
                 continue;
             }
+            if (callback == 0x8006447cu) {
+                // call-8006447c.md. The scratch reset at 0x80070fb0
+                // is identical to 0x8006f12c.
+                reset_scratch_workspace(mem);
+                guest_store_u32(mem, 0x800dd700u, 0);
+                // call-800644a8.md.
+                guest_store_u32(mem, 0x800dd6f8u, 0);
+                guest_store_u32(mem, 0x800dd6fcu, 0);
+                continue;
+            }
             return callback;
         }
     }
