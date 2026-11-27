@@ -1008,3 +1008,17 @@ python3 tools/run_hybrid_oracle.py --show
   Two swaps cover 16 guest instructions. No platform entry was added.
   Evidence is in `build/hybrid-oracle/playable-files-1.log` and the run
   directory named there.
+
+### Iteration 2
+
+- The first continuation exposed a diagnostic scan on every instruction
+  after the gate. Limited the probe to one TITLE scan at the legal
+  checkpoint. The rerun then passed the scripted Cross check at VBlank
+  2837 and opened `DATA/AM3D.BG` through the resolver at LBA 21012.
+- The 120 million instruction budget expired at `0x800870cc`, VBlank
+  10145, while AM3D.BG activity was still in progress. Neither
+  AM3DPAL.BG nor ALP1.TMS opened. This bound does not establish a stall.
+- Both legal upload hashes still match. Two swaps, 16 guest
+  instructions, zero new platform entries. The full 790-test suite and
+  the guard, library-boundary and splat checks passed. See
+  `build/hybrid-oracle/playable-probe-rerun.log`.

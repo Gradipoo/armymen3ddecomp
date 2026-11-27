@@ -42,7 +42,10 @@ def verify_gate(directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--show", action="store_true", help="hold the legal frame in an SDL2 window")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--show", action="store_true", help="hold the legal frame in an SDL2 window")
+    mode.add_argument("--probe-past-legal", action="store_true",
+                      help="log a bounded headless continuation with resolver-backed file payloads")
     parser.add_argument("--zero-swaps", action="store_true", help="use all recompiled guest functions")
     parser.add_argument("--resolve-files", action="store_true",
                         help="read named file payloads through the resolver")
@@ -93,12 +96,15 @@ def main():
 
         env = {k: v for k, v in os.environ.items() if not k.startswith("AM3D_")}
         env["AM3D_CONTINUE"] = "1"
-        if args.resolve_files:
+        if args.probe_past_legal:
+            env["AM3D_PROBE_PAST_LEGAL"] = "1"
+        if args.resolve_files or args.probe_past_legal:
             env["AM3D_RESOLVE_FILES"] = "1"
         if args.zero_swaps:
             env["AM3D_ZERO_SWAPS"] = "1"
         print(f"Run logs and upload evidence: {run}", flush=True)
-        result = subprocess.run([binary], cwd=run, env=env, timeout=None if args.show else 150)
+        timeout = None if args.show else 300 if args.probe_past_legal else 150
+        result = subprocess.run([binary], cwd=run, env=env, timeout=timeout)
         if result.returncode not in (0, 2):
             raise ValueError(f"hybrid exited {result.returncode}")
         verify_gate(run)

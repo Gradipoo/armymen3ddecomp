@@ -1990,7 +1990,8 @@ bool Host::tick(uint32_t at) {
     if (stopped || unwind) return true;
     if (suppress_irq) return false;
     g_emu_cycle = insns;
-    uint32_t budget = k_budget;
+    static const bool continue_past_legal = std::getenv("AM3D_PROBE_PAST_LEGAL") != nullptr;
+    uint32_t budget = continue_past_legal ? 120000000u : k_budget;
     if (const char* diag = std::getenv("AM3D_DIAG")) {
         if (diag[0] != 0) budget *= 4u;
     }
@@ -2148,20 +2149,23 @@ bool Host::tick(uint32_t at) {
         dump_cover("build/coverage-flip.txt", vblanks, "flip-call");
         note("coverage flip");
     }
+    bool reached_legal_checkpoint = false;
     if (!g_legal_saved && g_slots_logged && g_legal_vblank != 0 &&
         vblanks >= g_legal_vblank + 300u && g_log.find("pad poll") != std::string::npos) {
         g_legal_saved = true;
+        reached_legal_checkpoint = true;
         dump_cover("build/coverage-legal.txt", vblanks, "legal-logged");
         dump_vram("build/coverage-vram-legal.bin");
         g_legal_mark = vblanks;
         note("coverage legal");
     }
-    if (!g_title_saved && g_legal_saved && ram_contains("TITLE")) {
+    if (!g_title_saved && g_legal_saved && (!continue_past_legal || reached_legal_checkpoint) &&
+        ram_contains("TITLE")) {
         g_title_saved = true;
         dump_cover("build/coverage-title.txt", vblanks, "title-string");
         note("coverage title");
     }
-    if (g_legal_saved && !g_title_saved) {
+    if (g_legal_saved && !g_title_saved && !continue_past_legal) {
         note("coverage title unreachable");
         std::snprintf(stop_reason, sizeof stop_reason,
                       "frame %u screen coverage legal logged", vblanks);
