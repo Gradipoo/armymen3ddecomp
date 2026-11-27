@@ -123,15 +123,15 @@ and [research/re/call-80043df4.md](research/re/call-80043df4.md). Tests:
 `rifle_lca`, `call_80044220`.
 
 Next:
-1. End of the walk clip. The branch that chooses another cycle is not
-   cited. Do not invent wrap.
-2. Idle and stopping.
-3. The `3MDL` groups in [research/re/alp1-3mdl-section.md](research/re/alp1-3mdl-section.md).
-   The reader is still unknown.
+1. Clip wrap and idle stay blocked. `beqz` at `0x800120a4` tests the
+   word at animation `+4`. That word is unknown. One end steps the
+   index back by one. It does not store 0. Do not invent wrap.
+2. The `3MDL` expander is `FUN_80058908`. The 6-byte walk is
+   `FUN_800587ac`. The section halfwords are still unmapped.
 
-Blocker: clip wrap is a different branch inside `FUN_80011da0`. The
-Left samples 221 then 266 are not the constant input `-128` at scale
-`0x32`. Do not hardcode degrees.
+Blocker: animation `+4` for another walk cycle. The Left samples 221
+then 266 are not the constant input `-128` at scale `0x32`. Do not
+hardcode degrees.
 
 ## Checks
 

@@ -76,27 +76,30 @@ this constant input.
 Observable behavior: Up moves the native actor by the rotated clip.
 Left and Right change the 12-bit heading and do not add the diagnostic
 5-degree step.
-Remaining dependencies: clip wrap. The writer of the later heading
-samples 221 and 266. Ground probe `0x80027010`.
+Remaining dependencies: the word at animation `+4`, which `beqz` at
+`0x800120a4` tests. See
+[research/re/call-80011da0-end.md](research/re/call-80011da0-end.md).
+Ground probe `0x80027010`. The later heading samples 221 and 266.
 Supported native paths: forward Up from `RIFLE.LCA` ordinal 1. Left
 and Right on the undivided heading path, including a walk step at a
-nonzero 12-bit heading.
+nonzero 12-bit heading. Playback stops at the last frame. It does not
+wrap.
 Unsupported original paths: reverse playback, clip wrap, idle,
 stopping, and Down. The signed byte at pad record `+0xa` is passed as 0.
-Next implementation task: the end-of-clip branch in `FUN_80011da0`.
-Do not invent a wrap. Do not hardcode a degree step.
+Next implementation task: blocked on the word at animation `+4`.
+Do not invent a wrap. Continue the `3MDL` reader at `0x80058908`.
 
 Chain: original assets to player rendering.
 Current stage: 1. The type-5 name is `greensarge`. The model pointer is
 actor `+0x74`.
 Native integration: none. No substitute mesh.
 Retail verification: a screenshot shows a green soldier from behind.
-Remaining dependencies: the same `3MDL` body parts in `DATA/ALP1.MDL`
-(`HEAD.PAI`, `TORSO.PAI`, `LLEG.PAI`, `RLEG.PAI`). Their header is
-read. The geometry after the header is not.
-Next implementation task: name the retail reader of the 6-byte groups
-before the section at payload `+0x16c`. See
-[research/re/alp1-3mdl-section.md](research/re/alp1-3mdl-section.md).
+Remaining dependencies: `FUN_80058908` reads past the six-word header
+and calls `FUN_800587ac` with a 6-byte stride. See
+[research/re/alp1-3mdl-reader.md](research/re/alp1-3mdl-reader.md).
+The section halfwords are not mapped.
+Next implementation task: the 6-byte walk in `FUN_800587ac` after the
+section halfwords are named.
 
 Chain: player position to gameplay camera.
 Current stage: 1. A rotated offset was observed and is not player

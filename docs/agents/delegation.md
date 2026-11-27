@@ -4,6 +4,8 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-27 | decompiler | How `FUN_80011da0` ends a clip. Do not invent wrap. | `beqz` at `0x800120a4` tests animation `+4`. That word is unknown. One side stores index minus one and returns. The other copies byte `+0xf`. Note `call-80011da0-end.md`. | Blocked. No wrap in the native step. |
+| 2026-11-27 | assets | Name the function that reads a `3MDL` payload past the six-word header. | `FUN_80058908` calls `FUN_800587ac`, which advances by 6. `addiu` at `0x80058970` adds `0x154`. That immediate is not unique. Note `alp1-3mdl-reader.md`. | Map the section halfwords before porting the walk. |
 | 2026-11-27 | decompiler | Heading stores at `0x80044418`, then the only `sw` of actor `+0x298`. | `FUN_80044220`. Both halves get one masked value. `FUN_80043d18` stores `-128` for pad bit `0x80` and `127` for bit `0x20`. Notes `call-80044418.md` and `call-80043df4.md`. | Integrated. Later samples 221 then 266 stay open. |
 | 2026-11-27 | assets | Bytes after the `3MDL` header of one body part. No `RIFLE.LCA` work. | `TORSO.PAI` at file `0xb78` is 6-byte signed `i16` triplets through `0x154` bytes. Note `alp1-3mdl-section.md`. | The retail reader of those groups. |
 | 2026-11-27 | gameplay | Where the clip index stops, and how host frames relate to the three-VSync step. Read only. | Index stops at `count - 1`. Wrap branch is not cited. Up, and now heading, run when `frames % 3 == 0`. | Do not invent wrap. |
