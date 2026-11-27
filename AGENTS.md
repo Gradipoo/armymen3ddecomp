@@ -8,13 +8,13 @@ This file is the instruction set. It is the same for every agent. People can fol
 
 Read [README.md](README.md), [CONTRIBUTING.md](CONTRIBUTING.md), [LEGAL.md](LEGAL.md), and [docs/PLAN.md](docs/PLAN.md).
 
-`docs/PLAN.md` is the roadmap. Read it. Do not rewrite it in a normal gap change.
+`docs/PLAN.md` is the roadmap. Read it. Do not rewrite it in a normal gap change. [docs/HANDOFF.md](docs/HANDOFF.md) is the current state and the next task. [NOTES.md](NOTES.md) holds open technical questions. Research notes are evidence. [ROADMAP.md](ROADMAP.md), [docs/NEXT.md](docs/NEXT.md), and [docs/stage_plan.md](docs/stage_plan.md) are historical. They do not override this file or `docs/PLAN.md`.
 
 For prototype work, also read [docs/PROTOTYPE.md](docs/PROTOTYPE.md) and [docs/PLATFORM.md](docs/PLATFORM.md). They distinguish the working platform test from the game loop and record backend limits.
 
 ## Choose the next outcome
 
-The active outcome is the playable Alpine mission in [docs/PLAN.md](docs/PLAN.md) and [docs/HANDOFF.md](docs/HANDOFF.md). Direct `--mission ALP1` entry is enough for that short-term goal. The prototype rows in the plan are retained fixtures. Do not start the next prototype row while actor creation, the greensarge model, or retail movement is still open.
+The active outcome is the playable Alpine mission in [docs/PLAN.md](docs/PLAN.md) and [docs/HANDOFF.md](docs/HANDOFF.md). Direct `--mission ALP1` entry is enough for that short-term goal. The current phase is retail reference execution and differential checks, then original movement. The prototype rows in the plan are retained fixtures. Do not start the next prototype row, another diagnostic terrain preview, or another diagnostic mover while actor creation, the greensarge model, or retail movement is still open.
 
 One commit is one gap, one reconstructed function, or one stand-in. State the expected result and its acceptance check before editing that commit. The boot-note rules later in this file still govern boot slices. They do not choose the Alpine task.
 

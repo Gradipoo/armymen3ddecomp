@@ -1,4 +1,9 @@
-# Decompilation roadmap (agent queue)
+# Decompilation roadmap (historical agent queue)
+
+The active roadmap is [docs/PLAN.md](docs/PLAN.md). The active state is
+[docs/HANDOFF.md](docs/HANDOFF.md). Do not start at the first unchecked row
+below unless PLAN.md names that row. Checked and blocked rows stay as
+records of the attempt named on the line.
 
 Agents: read this file when the user asks to work the decomp roadmap, row N,
 or "go ROADMAP". Milestone narrative stays in [docs/PLAN.md](docs/PLAN.md).

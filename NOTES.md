@@ -1,5 +1,15 @@
 # NOTES
 
+## Session 2026-11-27 (instruction authority)
+
+- [docs/PLAN.md](docs/PLAN.md) is the roadmap. This file and the research
+  notes do not override it. [ROADMAP.md](ROADMAP.md), [docs/NEXT.md](docs/NEXT.md),
+  and [docs/stage_plan.md](docs/stage_plan.md) are historical.
+- The current phase is a retail write watch and `tools/diff_leaf.py`.
+  Another static walk of offset `0x9c` is not the task.
+- The diagnostic mover in `step_native_session` stays marked `// gap:`.
+  It is not original movement.
+
 ## Session 2026-11-27 (name copy and position callers)
 
 - Both name sides of `0x80034210` call `0x80010d38`. `0x80010d8c`

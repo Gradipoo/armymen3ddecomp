@@ -1,6 +1,8 @@
-# Next
+# Next (historical)
 
-Later agents follow this file. Leave [PLAN.md](PLAN.md) alone. This is a prototype. The next step is small. It is not a playable port.
+This file is a prototype note from the scaffold. [PLAN.md](PLAN.md) is the
+roadmap. [HANDOFF.md](HANDOFF.md) is the current task. The instructions
+below do not choose the Alpine phase.
 
 ## Goal
 

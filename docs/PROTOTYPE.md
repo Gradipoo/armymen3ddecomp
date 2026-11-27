@@ -11,9 +11,8 @@ decomp. Keep compiler calibration as supporting research. Reuse a tested
 PS1 graphics implementation if a small adapter passes our required checks.
 Do not write a full GPU, GTE, SPU, and CD runtime before testing that option.
 
-The recommended order is retail observation, graphics trial, one file and
-texture path, one screen loop, then one mission. Each change still closes
-one gap or replaces one stand-in under AGENTS.md.
+The recommended order below is a historical fixture order. The November 27
+infrastructure phase in [PLAN.md](PLAN.md) chooses the current work.
 
 ## What exists now
 

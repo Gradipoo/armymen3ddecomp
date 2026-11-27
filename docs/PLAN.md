@@ -18,6 +18,10 @@ with 3DO. Follow [LEGAL.md](../LEGAL.md) and [AGENTS.md](../AGENTS.md).
 ## Current position
 
 Updated November 27, 2026. Read [HANDOFF.md](HANDOFF.md) before editing.
+This file is the authoritative roadmap. [../ROADMAP.md](../ROADMAP.md),
+[NEXT.md](NEXT.md), and [stage_plan.md](stage_plan.md) are historical
+records. [PROTOTYPE.md](PROTOTYPE.md) keeps the older fixture rows. None
+of those override the phase below.
 
 Long-term: a native decompilation of the USA PS1 game for macOS, Linux,
 and Windows, with no MIPS interpreter and no PS1 BIOS.
@@ -30,13 +34,26 @@ movement step is not playable retail behavior. A black framebuffer, a
 finished instruction budget, or a reached address is not a visual or
 gameplay milestone.
 
-Resume from `agent/decomp` at `bedd463e` or later. The session position
+Resume from `agent/decomp` at `492091b1` or later. The session position
 comes from the type-5 scenario actor. Its model name is `greensarge`.
 Ground height uses `0x800272a4`. The PAD record at 50, 1252 stays an
 ambush marker. No player mesh is drawn. The per-frame simulation loop
-is not identified. The 16-byte placement leaf at `0x80030dac` matches
-its retail stores and is not a ledger promotion. No other original
-function is differentially verified against MIPS execution.
+is not identified. The placement leaf `0x80030dac` and the add leaf
+`0x80030ba4` match short MIPS executions. That is not gameplay.
+
+The current phase is infrastructure, then gameplay. Approximate effort
+until the first tools are in use: retail reference and traces, differential
+checks, native reconstruction, model loading, then integration. After a
+repeatable Alpine watch and one ledger-verified leaf, most of the effort
+returns to original movement and combat. Reference emulators and the leaf
+interpreter stay development tools. The finished game does not link them.
+
+The repeated unknown branches are missing runtime values, not missing
+disassembly. `strcmp` and the word at actor `+0xc` are data. The compare
+of offset `0x9c` is the same unstated object word in several prologues.
+The `jalr` through offset `0x8c` needs the live function pointer. Do not
+open another static prologue of that shape. A retail write watch and an
+execution breakpoint are the next evidence.
 
 Startup fidelity, full movie decoding, nonessential menus, perfect
 texture mapping, and more diagnostic terrain previews stay behind the
@@ -52,7 +69,7 @@ opt-in and reversible.
 
 | Area | Where it stands |
 | --- | --- |
-| Decompiled functions | Ledger in [PROGRESS.md](PROGRESS.md). Alpine additions are listed in [HANDOFF.md](HANDOFF.md). None are differentially verified. |
+| Decompiled functions | Ledger in [PROGRESS.md](PROGRESS.md). Alpine additions are listed in [HANDOFF.md](HANDOFF.md). Leaf checks are not a playable mission. |
 | Native subsystems | Disc reader, SDL2, resolver, four CD calls, TIM decode, MAP grid, scenario placement. |
 | Guest dependencies | Retail actor create, PAI reader, simulation loop, camera, and combat are still guest code. |
 | Visual | Legal screen on the hybrid. Alpine window shows diagnostic terrain at the scenario cell. No player mesh. |
@@ -72,27 +89,39 @@ Completed, with the evidence named in [HANDOFF.md](HANDOFF.md):
 - Model name `greensarge` and ground-height sample `0x800272a4`.
 
 Remaining work, in critical-path order. Model loading does not block
-movement reconstruction.
+movement reconstruction. Diagnostic terrain, diagnostic movement, startup
+timing, full movie decoding, nonessential menus, and perfect graphics stay
+behind this list. Do not repeat a static walk that already stopped on the
+same unstated word.
+
+Infrastructure:
 
 - [ ] Repeatable retail Alpine reference execution.
-- [ ] Runtime debugging and actor-state watchpoints.
-- [ ] Original-function differential verification.
-- [ ] Complete actor initialization.
-- [ ] Original player model loading.
-- [ ] Original simulation loop.
-- [ ] Player input and movement.
-- [ ] Gameplay camera.
-- [ ] Terrain and object collision.
-- [ ] Enemy actors and AI.
-- [ ] Weapons and combat.
-- [ ] Damage and health.
-- [ ] Mission objectives and HUD.
-- [ ] Mission failure and restart.
-- [ ] Mission completion and victory.
-- [ ] Complete native Alpine playthrough.
-- [ ] macOS runtime verification.
-- [ ] Linux runtime verification.
-- [ ] Windows runtime verification.
+- [ ] Watch writes of actor `+0x18` and `+0x1c`.
+- [ ] Capture the indirect target at offset `0x8c` and the compare at offset `0x9c`.
+- [ ] Differential execution of one complete original leaf, then the ledger row.
+- [ ] Keep that check runnable from the public tests.
+
+Gameplay, after those checks exist:
+
+- [ ] Resolve actor initialization and who receives control.
+- [ ] Identify and reconstruct the original per-frame update.
+- [ ] Replace the diagnostic mover with that behavior.
+- [ ] Load and draw the original player model.
+- [ ] Camera, collision, enemies, weapons, objectives, failure, and victory.
+- [ ] One native Alpine playthrough on macOS, Linux, and Windows.
+
+Subsystem disposition. Do not delete a working piece because it is secondary.
+
+| Subsystem | Class | Disposition |
+| --- | --- | --- |
+| Disc reader, SDL2, TIM decode, MAP grid, scenario placement | Native host code | Keep. Scenario placement is reconstructed input, not the retail frame loop. |
+| `0x80030dac`, `0x80030ba4`, ground height, height scale | Reconstructed, pending or under differential check | Keep. A leaf match is not gameplay. |
+| `--mission ALP1` button step and terrain window | Diagnostic | Keep the tests. The `// gap:` mover is not original movement. Do not add another one. |
+| PAD index 1 | Diagnostic marker | Keep as the ambush marker. It is not the player spawn. |
+| Hybrid interpreter and headless CD path | Reference infrastructure | Keep for research. It is not the native runtime and it is not the Alpine watch. |
+| PCSX-Redux scripts | Reference infrastructure | Extend for write watches. Do not import the emulator into the game. |
+| Movies, menu music, startup counter | Deferred | Recorded. Not the current phase. |
 
 The original main menu is a later entry path. Hybrid loading of
 `DATA/FRONT.TIM` is not that menu. Disc-free CI is not a playthrough.

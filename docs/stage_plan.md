@@ -1,4 +1,8 @@
-# Stage plan
+# Stage plan (historical)
+
+This is the November coverage record for the legal screen. [PLAN.md](PLAN.md)
+is the roadmap. [HANDOFF.md](HANDOFF.md) is the current task. The rows below
+do not choose the Alpine phase.
 
 Counts are from `patches/oracle-coverage.cpp`, a copy of the oracle host.
 Guest behavior is unchanged. The run stops at the legal-logged bound.
