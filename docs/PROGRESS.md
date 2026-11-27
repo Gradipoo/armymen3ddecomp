@@ -67,11 +67,16 @@ The forward loop, `RotMatrix_gte`, `ApplyMatrixSV`, the quotient, the
 half multiply, and the position add match captured values. Reverse
 playback and the end-of-clip calls do not.
 Observable behavior: not in the native window.
-Remaining dependencies: the loader that builds the animation record at
-`0x80140f5c`. Heading update at `0x80044418`. Ground probe `0x80027010`.
-Next implementation task: find the resource that supplies the frame
-halves at `0x801cae46`, then connect the forward loop to the verified
-rotate and position add. Do not hardcode the captured deltas.
+Remaining dependencies: the `3MDL` body decoder for the named chunks
+in `DATA/ALP1.MDL`. Heading update at `0x80044418`. Ground probe
+`0x80027010`.
+Supported native paths: none. Forward walking is reconstructed in
+pieces and is not integrated.
+Unsupported original paths: reverse playback, clip-end callbacks,
+idle, stopping, and turning.
+Next implementation task: decode one `3MDL` chunk until its expanded
+bytes contain the duration halves 66, 66, 99. Then connect the forward
+loop to the verified rotate and position add.
 
 Chain: original assets to player rendering.
 Current stage: 1. The type-5 name is `greensarge`. The model pointer is

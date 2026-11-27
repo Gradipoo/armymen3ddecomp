@@ -116,11 +116,13 @@ The verified pieces are `RotMatrix_gte` at `0x8008d44c`,
 the half multiply at `0x8001201c`, and the position add at `0x8004a0ec`.
 The diagnostic mover stays until the frame picker is reconstructed.
 
-Next edit: the resource that fills animation `0x80140f5c`. The forward
-loop in `FUN_80011da0` already matches three Up vectors (`-43, 40`,
-`-7, 164`, and `6, 195`). Wire that loop to the verified rotate and
-position add only after the frame halves come from the original
-resource. Do not hardcode those captured deltas.
+Next edit: decode the `3MDL` payload inside `DATA/ALP1.MDL`. The
+directory is 24 named chunks, including `TORSO.PAI` and `LLEG.PAI`.
+The runtime frame halves are not stored as those int16s in the file.
+The forward loop in `FUN_80011da0` already matches three Up vectors.
+Wire it only after those halves are produced by the decoder. Do not
+hardcode the captured deltas. Reverse playback stays unsupported and
+does not block the forward subset.
 
 Do not open another static prologue that stops on actor offset `0x9c`.
 Do not add another diagnostic mover. Chains 2 through 7 are listed in

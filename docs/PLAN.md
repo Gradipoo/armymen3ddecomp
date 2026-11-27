@@ -35,14 +35,22 @@ Stages, in order:
 6. End-to-end behavior verified against retail.
 7. Exercised successfully during native gameplay.
 
-Do not promote a chain from one verified leaf. The live dashboard is in
+Do not promote a chain from one verified leaf. A verified subset may
+be integrated before every branch of the chain is reconstructed.
+The subset must still be original behavior from original assets.
+A hardcoded captured delta, a constant speed, or a diagnostic mover
+does not count as that subset. Unsupported paths stay named.
+Diagnostic code stays in a separate development path.
+
+The live dashboard is in
 [PROGRESS.md](PROGRESS.md). This file chooses the order. [HANDOFF.md](HANDOFF.md)
 holds the current blocker and the next edit.
 
 The seven chains, in priority order:
 
-1. Player input to movement. Immediate. The frame picker `FUN_80011da0`
-   is the blocker.
+1. Player input to movement. Immediate. Integrate forward walking
+   once the animation record is read from `ALP1.MDL`. Reverse
+   playback does not block that subset.
 2. Original assets to the visible player. Parallel with chain 1. No
    substitute mesh.
 3. Player position to the gameplay camera. A development camera may be
