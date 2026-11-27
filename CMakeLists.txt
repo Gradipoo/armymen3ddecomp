@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(am3d LANGUAGES CXX)
+project(am3d LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -826,6 +826,10 @@ target_include_directories(am3d_mods PUBLIC components/mods)
 
 add_executable(am3d src/main.cpp)
 target_link_libraries(am3d PRIVATE am3d_exe am3d_input am3d_net am3d_mods)
+
+add_executable(am3d_headless src/game/headless_boot.c src/platform/resolver.c)
+target_include_directories(am3d_headless PRIVATE src/mem src/platform)
+set_target_properties(am3d_headless PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 
 include(CTest)
 if(BUILD_TESTING)

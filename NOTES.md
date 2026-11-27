@@ -64,6 +64,17 @@
     with scripted inputs. These were comparison references only.
     No emulator code or data was copied into the tracked repository.
 
+### Headless iteration 1
+
+- The maintained `am3d_headless` target loads the owner EXE and local BIOS
+  through the resolver and executes the startup fills and BIOS comparison.
+  A bounded run matched the revised trace at the call to `0x800251f8`,
+  including its argument words and BIOS flag 0. VBlank 0, no uploads.
+  The first divergence is the unimplemented game entry at `0x800251f8`.
+- The ledger stays at 153 raw, 15 clean, 3 verified-partial, 1 verified.
+  The focused entry check, `pr_guard`, `lib_boundary_check` and
+  `splat_check` passed.
+
 ## Session 2026-11-26 (Running build first)
 
 - [Stage 1] [DECISION] Native renderer and ALP1 gameplay work are paused.
