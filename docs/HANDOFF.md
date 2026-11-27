@@ -72,10 +72,11 @@ Actor facts, not yet a rendered body:
   words. The caller inside `0x80018724` stops at unknown branches before
   `0x80018828`. The caller at `0x800378b0` stops at the unknown `beq`
   at `0x800378e4`, before `0x80037a64`.
-- The reader at `0x80033218` loads the word at actor `+0x8` when the
-  signed word at `+0xc` is greater than 0, then `strcmp`s the stack
-  name with the word at `+0x74`. The `beq` at `0x8003328c` is unknown.
-  See [research/re/call-8003326c.md](research/re/call-8003326c.md).
+- The reader at `0x80033218` `strcmp`s the stack name with the word at
+  `+0x74`. A match with a nonzero count continues at `0x80033320`. That
+  side calls `0x80010d38`, then calls the word at offset `0x8c`. That
+  target is unnamed. See
+  [research/re/call-80033320.md](research/re/call-80033320.md).
 - The third caller of `0x80030ba4` is inside `0x8003dd70`. It stops at
   the unknown `beq` at `0x8003dda4`, on the word at offset `0x9c`.
 - `0x800272a4` samples ground height. `0x80031354` calls it during init.
@@ -112,8 +113,8 @@ Model loading does not block movement reconstruction.
 A. Repeatable retail Alpine run, with a watch on actor `+0x18` and `+0x1c`.
 B. Differential check of one reconstructed function against MIPS.
 C. Continue `0x80034210` from `0x800342bc`, after the unnamed `jalr`, and from `0x80034284` when the stack word is not 0. One side per note.
-D. The add at `0x8003d030` is inside `0x8003cefc`, which stops at the same kind of compare of the word at offset `0x9c`. Do not open another prologue of that shape. Differentially check the add leaf at `0x80030ba4` against its retail words. Replace the diagnostic mover only after a store is shown to run every frame.
-E. On a name match, `0x8003329c` reloads the word at `+0xc` and stops at the unknown `bne` at `0x800332a4`. Continue from `0x800332ac` when that word is 0, and from `0x80033320` when it is not. One side per note. Do not invent a mesh.
+D. `0x80030ba4` matches its retail adds. Do not open another prologue that stops on the word at offset `0x9c`. Replace the diagnostic mover only after a store is shown to run every frame.
+E. `0x80033320` stops at the unnamed `jalr` through offset `0x8c`. The zero-count side at `0x800332ac` is still open. Do not invent a mesh.
 F. Camera, then collision, using the same coordinates as the actor.
 G. Combat, AI, objectives, failure, and victory.
 
