@@ -14,9 +14,28 @@ For prototype work, also read [docs/PROTOTYPE.md](docs/PROTOTYPE.md) and [docs/P
 
 ## Choose the next outcome
 
-Follow the prototype priorities in the roadmap. Choose one runnable improvement or one observation that removes a specific block. State the expected result and its acceptance check before editing. Keep implementation changes to one gap or one stand-in.
+The active outcome is the playable Alpine mission in [docs/PLAN.md](docs/PLAN.md) and [docs/HANDOFF.md](docs/HANDOFF.md). Direct `--mission ALP1` entry is enough for that short-term goal. The prototype rows in the plan are retained fixtures. Do not start the next prototype row while actor creation, the greensarge model, or retail movement is still open.
 
-Start with one observed retail screen and its required services. The first outcomes are the screen observation record and a synthetic graphics trial. Choose later gaps from that screen's file reads, graphics submission, callbacks, timing, and input. Do not widen the inventory or add unrelated block implementations without a need from the selected outcome.
+One commit is one gap, one reconstructed function, or one stand-in. State the expected result and its acceptance check before editing that commit. The boot-note rules later in this file still govern boot slices. They do not choose the Alpine task.
+
+## Continue
+
+A discovery, a passing test, a reconstructed function, or a commit is a checkpoint. After that commit's checks pass, start the next unblocked item on the Alpine critical path. Do not end the session only because one commit succeeded.
+
+Continue independent work when one task is blocked. Model loading does not block movement reconstruction. Parallelize only independent outcomes. Do not repeat a research method that already failed. Change the method. The handoff records the methods that already failed.
+
+Do not ask for approval of routine implementation these rules already allow. Still ask before a GitHub issue, pull request, or push, and before a new platform entry.
+
+Stop the session only for one of these, and say which one:
+
+- `tools/STOP` is present, or another stated stop in this file applies.
+- Git is read-only.
+- An existing rule needs an owner decision.
+- Every permitted task is blocked.
+- A runtime or context limit is reached.
+- The playable Alpine milestone in the plan is met.
+
+Verification stays mandatory. Run `python tools/pr_guard.py` and the tests the change can affect. Do not weaken them. A host test is not agreement with the retail game. A portable decoder, a diagnostic view, or a coordinate helper is not a reconstructed original function.
 
 Compiler identification supports research. It does not block portable prototype code. A source review, installed tool, successful build, or address citation does not prove a backend works or a game function is complete. Record proposed, tried, passed, and adopted work separately. Keep function status in the progress ledger.
 

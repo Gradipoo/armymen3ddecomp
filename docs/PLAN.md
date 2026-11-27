@@ -17,27 +17,30 @@ with 3DO. Follow [LEGAL.md](../LEGAL.md) and [AGENTS.md](../AGENTS.md).
 
 ## Current position
 
-Updated November 27, 2026. The short-term milestone is a playable Alpine
-mission. The long-term goal is a native program, without a PS1 emulator
-or BIOS, that preserves retail gameplay, graphics, audio, physics, and
-behavior on macOS, Linux, and Windows.
+Updated November 27, 2026. Read [HANDOFF.md](HANDOFF.md) before editing.
 
-Success for this milestone is a native executable that can launch, select
-a vehicle, enter Alpine, drive, fight, complete the mission objectives,
-and reach the victory screen. A hybrid-assisted playthrough is an
-intermediate check. It is not that success. A black framebuffer, a
+Long-term: a native decompilation of the USA PS1 game for macOS, Linux,
+and Windows, with no MIPS interpreter and no PS1 BIOS.
+
+Short-term: a playable Alpine mission. Direct `--mission ALP1` entry is
+acceptable. Entering through the original menus is later.
+
+A hybrid run, a diagnostic triangle, a texture preview, or a host
+movement step is not playable retail behavior. A black framebuffer, a
 finished instruction budget, or a reached address is not a visual or
 gameplay milestone.
 
-The hybrid host shows the legal screen, opens `MOVIES/3DO.STR` and
-`MOVIES/INTRO.STR`, and the scripted Cross edge returns from the intro.
-It then loads `DATA/FRONT.TIM` and the front-end models. Menu music at
-LBA 33451 loops on purpose after Pause. The instruction bound still
-expires in the counter-3 wait at `0x8005e1e0`. No `DATA/ALP1.*` file
-opens. Movie decode stays deferred. The direct Alpine entry remains a
-diagnostic triangle, not the retail mission. See
-[menu-datrack-replay.md](research/re/menu-datrack-replay.md) and
-[alpine-slice-deps.md](research/re/alpine-slice-deps.md).
+Resume from `agent/decomp` at `bedd463e` or later. The session position
+comes from the type-5 scenario actor. Its model name is `greensarge`.
+Ground height uses `0x800272a4`. The PAD record at 50, 1252 stays an
+ambush marker. No player mesh is drawn. The per-frame simulation loop
+is not identified. No original function is differentially verified
+against MIPS execution.
+
+Startup fidelity, full movie decoding, nonessential menus, perfect
+texture mapping, and more diagnostic terrain previews stay behind the
+playable mission. The hybrid legal screen, the menu-music loop, and the
+counter-3 file wait are recorded and are not the next task.
 
 Work stays on the path from startup to one Alpine completion. Full MDEC
 playback, soundtrack parity, other missions, the save system, peripheral
@@ -48,38 +51,50 @@ opt-in and reversible.
 
 | Area | Where it stands |
 | --- | --- |
-| Decompiled functions | Ledger in [PROGRESS.md](PROGRESS.md). Most of the boot path is still raw or guest code. |
-| Native subsystems | Disc reader, SDL2 display and pad boundary, file resolver, and the four CD platform calls. No mission runtime. |
-| Guest dependencies | The legal screen and the post-legal CD loop still run in the hybrid interpreter. |
-| Visual | Legal artwork is shown at 512 by 240. Front-end files are read and not shown. Alpine is not shown. |
-| Gameplay | No vehicle selection, driving, combat, or mission result. |
-| Hosts | Disc-free CI is the cross-platform check. The hybrid probe is macOS so far. |
+| Decompiled functions | Ledger in [PROGRESS.md](PROGRESS.md). Alpine additions are listed in [HANDOFF.md](HANDOFF.md). None are differentially verified. |
+| Native subsystems | Disc reader, SDL2, resolver, four CD calls, TIM decode, MAP grid, scenario placement. |
+| Guest dependencies | Retail actor create, PAI reader, simulation loop, camera, and combat are still guest code. |
+| Visual | Legal screen on the hybrid. Alpine window shows diagnostic terrain at the scenario cell. No player mesh. |
+| Gameplay | Diagnostic button step only. Not retail movement. |
+| Hosts | Disc-free CI builds three hosts. No Linux or Windows playthrough. |
 
 Milestone order for the slice. A does not block B. Identified means the
 retail path is cited. Hybrid means the interpreter reached it. Native
 means our code performs it. Shown means a real frame, not a black buffer
 or a reached address.
 
-| Id | Milestone | State |
-| --- | --- | --- |
-| A1 | Original main menu | Hybrid loads `DATA/FRONT.TIM`. Not shown. |
-| V1a | MAP and TMS names and sizes | Done. Suffix walk. |
-| V1b | TMS payloads decoded | 64 TIMs. Flags `0x8`, `0x9`, and `0x2`. |
-| V1c | MAP cell records | 256 by 256 words at file+`0x14`. Height bits and texture slot cited. |
-| V2a | Diagnostic textured patch | 16 by 16 flat cells. Superseded as the window picture. |
-| V2b | Terrain quads | A 32 by 32 window. XZ is cell times 1024. Y is the masked elevation field. One texture sample per cell. |
-| G1a | Scenario spawn | Session position comes from the type-5 record. Its model name is `greensarge`, not the jeep. Ground height uses `0x800272a4`. No mesh yet. |
-| B1 | Direct Alpine entry | Native diagnostic, plus the suffix-walk sizes. Retail loader not entered. |
-| B2 | Alpine terrain and scenery | One MAP triangle. Not the retail view. |
-| B3 | Vehicle and camera | Not started. |
-| B4 | Drive with player input | Host stand-in movement only. |
-| B5 | Collision and physics | Not started. |
-| B6 | Weapons and enemies | Not started. |
-| B7 | Mission objectives | One TXT needle. Not the script VM. |
-| B8 | Complete, fail, restart | Not started. |
-| B9 | Fully native playthrough | Not started. |
-| B10 | macOS, Linux, and Windows | Disc-free CI only. |
-| A2 | Alpine through the original menus | Not started. Retail files stay unopened. |
+Completed, with the evidence named in [HANDOFF.md](HANDOFF.md):
+
+- Mission asset suffix order, TMS TIM records, and the 256 by 256 MAP grid.
+- Diagnostic textured patch and diagnostic elevated quads.
+- Scenario placement of the type-5 actor, separate from the PAD ambush marker.
+- Model name `greensarge` and ground-height sample `0x800272a4`.
+
+Remaining work, in critical-path order. Model loading does not block
+movement reconstruction.
+
+- [ ] Repeatable retail Alpine reference execution.
+- [ ] Runtime debugging and actor-state watchpoints.
+- [ ] Original-function differential verification.
+- [ ] Complete actor initialization.
+- [ ] Original player model loading.
+- [ ] Original simulation loop.
+- [ ] Player input and movement.
+- [ ] Gameplay camera.
+- [ ] Terrain and object collision.
+- [ ] Enemy actors and AI.
+- [ ] Weapons and combat.
+- [ ] Damage and health.
+- [ ] Mission objectives and HUD.
+- [ ] Mission failure and restart.
+- [ ] Mission completion and victory.
+- [ ] Complete native Alpine playthrough.
+- [ ] macOS runtime verification.
+- [ ] Linux runtime verification.
+- [ ] Windows runtime verification.
+
+The original main menu is a later entry path. Hybrid loading of
+`DATA/FRONT.TIM` is not that menu. Disc-free CI is not a playthrough.
 
 The repo has a disc reader, SDL2 display and
 controller boundary, FRONT.TIM upload, a reconstructed submission wrapper,

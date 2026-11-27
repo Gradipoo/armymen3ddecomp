@@ -1,5 +1,21 @@
 # NOTES
 
+## Handoff 2026-11-27
+
+The resume point is [docs/HANDOFF.md](docs/HANDOFF.md). Branch
+`agent/decomp`. The parent of this documentation commit is `bedd463e`.
+
+Do not treat the diagnostic terrain window or the diagnostic button
+step as the mission. The next work is a retail Alpine trace with a
+watch on actor `+0x18`, then the per-frame update, in parallel with
+the PAI reader for the name stored at actor `+0x74`. Model loading
+does not block movement reconstruction.
+
+Checks: `python3 tools/pr_guard.py`, `python3 tools/lib_boundary_check.py`,
+`python3 tools/splat_check.py`, `python3 -m unittest discover -s tests`,
+and `ctest --test-dir build -C Release --output-on-failure`. Disc-free
+CI is in `.github/workflows/ci.yml`. A host test is not retail agreement.
+
 ## Session 2026-11-27 (actor create and ground height)
 
 - The type-5 name match calls `0x80034210`. `0x8001d434` lowercases

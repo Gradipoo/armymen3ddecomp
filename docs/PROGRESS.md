@@ -48,6 +48,29 @@ Each row has one current status:
 
 The ledger columns are `address`, `category`, `status`, `note`, `source`,
 and `verification`. Evidence paths are relative to the repository root.
+
+## Alpine slice categories
+
+These categories are not interchangeable. A portable decoder, a diagnostic
+view, or a coordinate helper is not a reconstructed original function.
+`python tools/progress.py` still reports the inventory ledger. It does not
+count the rows below. As of the handoff at `bedd463e`:
+
+| Category | State |
+| --- | --- |
+| Inventoried | 1,869 functions in the first export. |
+| Identified | Cited in the handoff and the research notes. Not all are ledger rows. |
+| Completely reconstructed | `0x80030dac` actor place. `0x800272a4` ground height, as a structured port of the listing. `0x80026d04` height-bit scale. The scale function is not called by the view. |
+| Instruction fragments | Scenario coordinate shifts, the cell address at `0x80027060`, and the `greensarge1` model-name choice inside `0x80034210`. |
+| Unit-tested | The functions and fragments above, on synthetic values and owner file fields. |
+| Differentially verified | None. No reconstructed body has been compared with MIPS execution. |
+| Integrated into native execution | Scenario position, model name, actor place, and ground height, inside `--mission ALP1`. |
+| Exercised during gameplay | None. The button step is diagnostic. |
+| Native subsystems | Disc, SDL2, resolver, TIM decode, MAP grid, scenario reader. |
+| Guest dependencies | PAI reader, simulation loop, camera, collision, combat. |
+| Visual milestones | Diagnostic terrain at the scenario cell. Not a retail view. |
+| Playable milestones | None. |
+| Cross-platform | Disc-free CI. No Linux or Windows runtime of the mission. |
 Leave unused fields empty. Evidence must stay in public repository files.
 The verification record states the check, result, scope, and remaining gaps.
 It may link to a test. A test file alone does not record a passing result.
