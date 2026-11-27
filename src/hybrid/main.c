@@ -24,6 +24,7 @@ typedef struct Hybrid {
     uint32_t dma_priority;
     uint32_t exception_hook;
     uint16_t timer1_mode;
+    int clear_pad_irq;
     uint32_t remaining;
     unsigned dispatch_depth;
     jmp_buf stop;
@@ -219,6 +220,12 @@ void am3d_bios(CPU *cpu, uint32_t table)
     if (table == 0xb0 && operation == 0x19) {
         // HookEntryInt records the guest buffer used by exception delivery.
         state(cpu)->exception_hook = cpu->r[4];
+        cpu->r[2] = 0;
+        return;
+    }
+    if (table == 0xb0 && operation == 0x5b) {
+        // ChangeClearPAD controls the BIOS pad IRQ acknowledgement flag.
+        state(cpu)->clear_pad_irq = cpu->r[4] != 0;
         cpu->r[2] = 0;
         return;
     }

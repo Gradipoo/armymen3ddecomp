@@ -884,3 +884,25 @@ Leave this blank until a dump is supplied.
   B0:5B from `0x800856b4`. Timing delivery remains open.
 - macOS arm64 build passed. Zero swaps and swapped instructions. No
   legal-screen uploads or hashes.
+
+### Hybrid iteration 8 and S3
+
+- The bounded run passed BIOS B0:5B and reached BIOS C0:0A
+  (`ChangeClearRCnt`) at `0x800856c4`, with return address
+  `0x80085bd8`. This is still ResetGraph startup. The runner has no
+  VBlank delivery yet. The C0 service is the first unresolved operation.
+- S3 at eight iterations. The maintained hybrid generated no legal-screen
+  upload buffer or display rectangle, so the zero-replacement hash gate
+  did not pass. Zero functions and zero instructions were swapped in every
+  iteration. The resolver currently loads the EXE and BIOS. The game
+  file-service boundary, completion pump, timing delivery and GPU upload
+  still need integration. The run did not reach AM3DPAL or ALP1.TMS.
+- The hybrid links and runs headlessly on macOS arm64. The legacy host and
+  the hybrid have no SDL presenter. The full Release suite passed 790 of
+  790 CTests. The guard, library boundary and splat checks passed.
+- Reproduction after generation:
+  `cmake -S . -B build/hybrid/cmake -DAM3D_HYBRID_GENERATED_DIR="$PWD/build/hybrid/recomp/gen" -DCMAKE_BUILD_TYPE=Release`,
+  then `cmake --build build/hybrid/cmake --target am3d_hybrid`.
+  The bounded runs used `am3d_hybrid build/disc build/bios`, a 50 million
+  instruction budget, a dispatch depth bound and a 15-second outer timeout.
+  Logs are under `build/hybrid/`.
