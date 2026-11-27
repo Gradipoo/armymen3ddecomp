@@ -60,5 +60,14 @@ int main() {
         chunks[4].payload_size != 0x1e4u || !chunks[7].magic_ok || chunks[7].name != "LLEG.PAI") {
         return 4;
     }
+    const std::size_t torso = chunks[4].file_offset + 4u;
+    am3d::exe::MdlPayloadHeader header;
+    if (!am3d::exe::read_mdl_payload_header(file.data() + torso, chunks[4].payload_size, header)) {
+        return 5;
+    }
+    if (header.version != 1 || header.count_a != 9 || header.count_b != 14 ||
+        header.scale != 0x1000u || header.section_offset != 0x16cu) {
+        return 6;
+    }
     return 0;
 }

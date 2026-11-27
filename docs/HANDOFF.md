@@ -116,13 +116,11 @@ The verified pieces are `RotMatrix_gte` at `0x8008d44c`,
 the half multiply at `0x8001201c`, and the position add at `0x8004a0ec`.
 The diagnostic mover stays until the frame picker is reconstructed.
 
-Next edit: decode the `3MDL` payload inside `DATA/ALP1.MDL`. The
-directory is 24 named chunks, including `TORSO.PAI` and `LLEG.PAI`.
-The runtime frame halves are not stored as those int16s in the file.
-The forward loop in `FUN_80011da0` already matches three Up vectors.
-Wire it only after those halves are produced by the decoder. Do not
-hardcode the captured deltas. Reverse playback stays unsupported and
-does not block the forward subset.
+Next edit: the function that turns a `3MDL` section into the duration
+halves at `0x801cae34`. The payload header is known. `TORSO.PAI` is
+version 1, counts 9 and 14, scale `0x1000`, section `0x16c`. The same
+header is shared by the body parts. The stored triples are not the
+walk frames. `ALP1.OBJ` is a `MODL` file and is not this decoder.
 
 Do not open another static prologue that stops on actor offset `0x9c`.
 Do not add another diagnostic mover. Chains 2 through 7 are listed in

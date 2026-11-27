@@ -52,4 +52,19 @@ bool read_mdl_directory(const std::uint8_t* bytes, std::size_t size, std::vector
     return cursor == size;
 }
 
+bool read_mdl_payload_header(const std::uint8_t* payload, std::size_t size, MdlPayloadHeader& out) {
+    if (payload == nullptr || size < 24) {
+        return false;
+    }
+    if (!(payload[0] == '3' && payload[1] == 'M' && payload[2] == 'D' && payload[3] == 'L')) {
+        return false;
+    }
+    out.version = read_u32(payload + 4);
+    out.count_a = read_u32(payload + 8);
+    out.count_b = read_u32(payload + 12);
+    out.scale = read_u32(payload + 16);
+    out.section_offset = read_u32(payload + 20);
+    return out.section_offset + 2 <= size;
+}
+
 }
