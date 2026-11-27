@@ -67,9 +67,10 @@ The forward loop, `RotMatrix_gte`, `ApplyMatrixSV`, the quotient, the
 half multiply, and the position add match captured values. Reverse
 playback and the end-of-clip calls do not.
 Observable behavior: not in the native window.
-Remaining dependencies: `FUN_80026874`, the call at `0x80011048`
-that runs before the animation record is built. Heading update at
-`0x80044418`. Ground probe `0x80027010`.
+Remaining dependencies: the cursor walk inside `FUN_80048398` that
+finds the `RIFLE.LCA` clip. The two rewrites of that clip match the
+sampled walk frames. Heading update at `0x80044418`. Ground probe
+`0x80027010`.
 Supported native paths: none. Forward walking is reconstructed in
 pieces and is not integrated.
 Unsupported original paths: reverse playback, clip-end callbacks,

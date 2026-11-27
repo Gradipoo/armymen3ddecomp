@@ -4,7 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
-| 2026-11-27 | decompiler | `FUN_80048398`: arguments, resource lookup, and where the returned record is created. Read only. | Assigned to `decomp-worker` on Grok 4.7 medium. | Cite the source of the record or the failed search. |
+| 2026-11-27 | decompiler | `FUN_80048398`: arguments, resource lookup, and where the returned record is created. Read only. | Leaf. No calls. Rewrites a cursor already on the object. `RIFLE.LCA` in `ALP1.MDL` holds raw `1, 1, 2` and `(-28, 27, 0)`, which become the sampled walk frames. | Walk that cursor in native code. Do not hardcode the results. |
 | 2026-11-27 | assets | Follow the pointer chain from `FUN_80048398` to a file. Do not assume `ALP1.MDL`. Read only. | No file name. `FUN_80048398` has no calls. `FUN_800113cc` only calls the allocator and that parser. The prior call is `0x80026874` at `0x80011048`. | Trace `FUN_80026874` for the bytes it leaves on the object. |
 | 2026-11-27 | gameplay | Name the native types needed to call the six walk functions once `FUN_80048398` can supply frames. Do not invent frame data. Do not edit `native_session.cpp`. | `components/exe/alpine_walk_state.hpp` holds index, time, frames, count, heading, and position. Frames stay empty. The mover was not changed. | Attach it only after `FUN_80048398` fills the frames. |
 | 2026-11-27 | decompiler | Higher-level pass on `FUN_80011da0` and the writer of `0x80139318`. Read only. | `sw` at `0x800114bc` in `FUN_800113cc` stores the record from `FUN_80048398`. `FUN_800111cc` copies it at `0x800112a0` onto slot 2. | Done. Next assignment is `FUN_80048398`. |

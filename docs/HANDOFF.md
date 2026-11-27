@@ -116,9 +116,11 @@ The verified pieces are `RotMatrix_gte` at `0x8008d44c`,
 the half multiply at `0x8001201c`, and the position add at `0x8004a0ec`.
 The diagnostic mover stays until the frame picker is reconstructed.
 
-Next edit: `FUN_80026874`, called at `0x80011048` immediately before
-`FUN_800113cc`. That is the first function in this chain that can name
-a resource. `FUN_80048398` only reads bytes already on the object.
+Next edit: walk the `RIFLE.LCA` cursor the way `FUN_80048398` does, then
+feed those rewritten halves to the forward loop. The raw run is in
+`DATA/ALP1.MDL`. Scale `0x20` turns durations `1, 1, 2` into `66, 66, 99`
+and frame `(-28, 27, 0)` into `(-56, 54, 0)`. See
+[research/re/call-80048398.md](research/re/call-80048398.md).
 `3MDL` stays with the body meshes until a trace links it to this word.
 
 Do not open another static prologue that stops on actor offset `0x9c`.

@@ -250,6 +250,7 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/call_80065638.cpp
     components/exe/call_80065b08.cpp
     components/exe/call_80011da0.cpp
+    components/exe/call_80048398.cpp
     components/exe/call_8006658c.cpp
     components/exe/call_800710cc.cpp
     components/exe/call_800710dc.cpp
@@ -1606,6 +1607,9 @@ if(BUILD_TESTING)
     add_executable(test_call_80011da0 tests/test_call_80011da0.cpp)
     target_link_libraries(test_call_80011da0 PRIVATE am3d_exe)
     add_test(NAME call_80011da0 COMMAND test_call_80011da0)
+    add_executable(test_call_80048398 tests/test_call_80048398.cpp)
+    target_link_libraries(test_call_80048398 PRIVATE am3d_exe)
+    add_test(NAME call_80048398 COMMAND test_call_80048398)
     add_executable(test_call_8006658c tests/test_call_8006658c.cpp)
     target_link_libraries(test_call_8006658c PRIVATE am3d_exe)
     add_test(NAME call_8006658c COMMAND test_call_8006658c)
