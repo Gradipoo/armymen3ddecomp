@@ -1,5 +1,43 @@
 # NOTES
 
+## Session 2026-11-26 (Running build first)
+
+- [Stage 1] [DECISION] Native renderer and ALP1 gameplay work are paused.
+  The maintained headless build must reach the legal screen and match
+  both upload-only hashes in [the stage plan](docs/stage_plan.md#stage-2-target).
+  The oracle remains frozen. The previous Alpine disc boots were
+  PCSX-Redux interpreter runs with Lua breakpoints.
+- [Stage 1] [COLLATERAL] The last three reports served the following
+  purposes. None satisfied a running-build milestone.
+  - The terrain commit report verified a native SDL diagnostic window.
+    It supplied no headless legal-screen or upload-hash evidence.
+  - The next-steps report proposed ALP1 spawn, terrain, and movement work.
+    It was a prototype plan with no execution evidence.
+  - The SCN spawn report established a retail file and position trace.
+    That evidence is filed under [formats](docs/formats/alp1-scn-map-spawn.md).
+    It supplied no maintained headless-build evidence.
+- [Stage 1] [BLOCKING] The primary checkout is on `agent/decomp`. A
+  temporary file could be created, written, and removed in `.git`.
+  The 790 currently registered CTests match the primary baseline by name.
+  The full set difference from the historical 833-test log is the 43
+  registrations added on `wip/primary-local-edits`. That branch also
+  adds the nine Python tests that account for the historical 134 versus
+  current 125. The CI progress command is `tools/progress.py` without
+  flags on this branch. The WIP branch adds `--check-readme`, which
+  the current checkout rejects.
+- [Stage 1] [BLOCKING] The SDL2 Release build and all 790 CTests passed.
+  Python ran 125 tests with one skip. The guard, library boundary check,
+  splat byte check, CI progress command, owner track check, and standalone
+  file-layer test passed.
+- [Stage 1] [BLOCKING] The retained oracle VRAM buffer reproduces both
+  target hashes at VBlank 2649. The maintained Stage 1 replay reproduced
+  four individual rows, with 168 unavailable implementations. The current
+  `am3d` entry point extracts the disc and prints EXE information.
+  It has no integrated headless boot path or upload producer for the
+  legal-screen comparison. Gate and audit logs are in
+  `build/stage1-execution/handoff-*.log`.
+  The handoff questions a through e are pending the handoff text.
+
 ## Session 2026-11-26 (Primary checkout recheck)
 
 - [Stage 1] [BLOCKING] The primary `agent/decomp` is at
