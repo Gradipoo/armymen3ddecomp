@@ -7,3 +7,4 @@ address	category	status	note	source	verification
 80030dac	game	verified	docs/research/re/call-80030dac.md	components/exe/call_80030dac.cpp	docs/research/re/call-80030dac-verified.md
 80030ba4	game	verified	docs/research/re/call-80030ba4.md	components/exe/call_80030ba4.cpp	docs/research/re/call-80030ba4-verified.md
 8008c23c	game	verified	docs/research/re/call-8008c23c.md	components/exe/call_8008c23c.cpp	docs/research/re/call-8008c23c-verified.md
+8008c29c	game	verified	docs/research/re/call-8008c29c.md	components/exe/call_8008c29c.cpp	docs/research/re/call-8008c29c-verified.md

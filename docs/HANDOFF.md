@@ -125,9 +125,11 @@ A. `sh tools/pcsx/run_alpine_probe.sh` loads the Alpine savestate. The
 B. `tools/diff_leaf.py` executes `0x80030dac` and `0x80030ba4` against
    the native functions. Both are ledger `verified` as leaves only.
 C. `python3 tools/sdk_report.py --around 0x8008c23c` lists the libgte
-   neighbors. `RotMatrixZYX` at `0x8008ccdc` is named and not
-   reconstructed. `0x8007ab9c` stays game code. The moving pair is still
-   a rotated offset, not confirmed player translation.
+   neighbors. `TransMatrix` at `0x8008c29c` copies three words and is
+   verified. `ApplyMatrix` at `0x8008c1ec` is the 32-bit form of the
+   same multiply. `RotMatrixZYX` is named and not reconstructed.
+   `0x8007ab9c` stays game code. The moving pair is still a rotated
+   offset, not confirmed player translation.
 D. Replace the diagnostic mover only after the authoritative player
    position is identified. Model loading stays behind that.
 

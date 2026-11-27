@@ -67,6 +67,20 @@ CASES = {
         "a3": 0xFC1A,
         "integrate": True,
     },
+    "8008c29c": {
+        "address": 0x8008C29C,
+        "words": (
+            0x8CA80000, 0x8CA90004, 0x8CAA0008, 0xAC880014, 0xAC890018,
+            0xAC8A001C, 0x00801021, 0x03E00008, 0x00000000,
+        ),
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "a1": 0x3B640,
+        "a2": 0x1F29F,
+        "a3": 0x871,
+        "trans": True,
+    },
 }
 
 
@@ -183,6 +197,7 @@ def native_result(name: str, case: dict) -> tuple[int, int, int, int]:
             str(ROOT / "components" / "exe" / "call_80030dac.cpp"),
             str(ROOT / "components" / "exe" / "call_80030ba4.cpp"),
             str(ROOT / "components" / "exe" / "call_80019074.cpp"),
+            str(ROOT / "components" / "exe" / "call_8008c29c.cpp"),
             "-o",
             str(binary),
         ],
@@ -233,6 +248,13 @@ def run_case(name: str, exe: Path | None) -> None:
             load32(mem, s1 + 0x6C),
             load32(mem, sp + 0x50),
         )
+    elif case.get("trans"):
+        src = 0x2000
+        store32(mem, src, case["a1"])
+        store32(mem, src + 4, case["a2"])
+        store32(mem, src + 8, case["a3"])
+        v0 = execute(case["words"], base, src, 0, 0, mem)
+        mips = (load32(mem, base + 0x14), load32(mem, base + 0x18), load32(mem, base + 0x1C), v0)
     else:
         store32(mem, base + 0x18, case["x"])
         store32(mem, base + 0x1C, case["y"])

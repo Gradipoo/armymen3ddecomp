@@ -2,6 +2,7 @@
 // Development driver. The native game does not link this file.
 #include "call_80019074.hpp"
 #include "call_80030ba4.hpp"
+#include "call_8008c29c.hpp"
 #include "call_80030dac.hpp"
 
 #include <cstdint>
@@ -42,6 +43,14 @@ int main(int argc, char** argv) {
         y = applied.at_68;
         z = applied.at_6c;
         v0 = applied.x_delta;
+    } else if (std::strcmp(argv[1], "8008c29c") == 0) {
+        std::uint32_t matrix[8] = {};
+        const std::uint32_t vec[3] = {a1, a2, a3};
+        std::uint32_t* returned = am3d::exe::call_8008c29c(matrix, vec);
+        x = matrix[5];
+        y = matrix[6];
+        z = matrix[7];
+        v0 = returned == matrix ? 0x1000u : 0u;
     } else {
         return 2;
     }
