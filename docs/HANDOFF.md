@@ -87,7 +87,10 @@ Actor facts, not yet a rendered body:
 ## What is not verified
 
 The 16-byte placement leaf at `0x80030dac` matches its retail stores.
-No other reconstructed body has been compared with MIPS execution.
+The 40-byte add at `0x80030ba4` matches its retail adds and the returned
+word. See [research/re/call-80030ba4-diff.md](research/re/call-80030ba4-diff.md).
+Neither compare is a ledger promotion. No other reconstructed body has
+been compared with MIPS execution.
 Arithmetic tests and owner-file reads are not retail differential
 verification. There is no new retail gameplay screenshot from a moving
 actor.
