@@ -1,5 +1,16 @@
 # NOTES
 
+## Session 2026-11-27 (actor prefix and position stores)
+
+- `0x80034210` stops at the unknown `bne` at `0x80034258` after
+  `strcmp` with `greensarge1`. The host prefix is `call_80034210`.
+- `0x80030dac` matches the four retail stores. Not a ledger promotion.
+- No single per-frame writer of `+0x18` is known. The add leaf is
+  `0x80030ba4`. One caller is `0x80018828` inside `0x80018724`.
+- The model-name copy is `strcpy` at `0x80010d94`. The reader load is
+  `0x80033280`. The branch at `0x80033264` is unknown. Next callee is
+  `0x8001b258`.
+
 ## Handoff 2026-11-27
 
 The resume point is [docs/HANDOFF.md](docs/HANDOFF.md). Branch

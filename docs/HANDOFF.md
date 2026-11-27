@@ -54,6 +54,21 @@ Actor facts, not yet a rendered body:
 - That match calls `0x80034210`. The model string stored for greensarge1
   is `greensarge` at `0x800c0170`, copied by `0x80010d38` to actor `+0x74`.
 - `0x80030dac` writes x at `+0x18`, z at `+0x1c`, and a third word at `+0x20`.
+  The four retail words match that assignment. See
+  [research/re/call-80030dac-diff.md](research/re/call-80030dac-diff.md).
+  That compare is not a ledger promotion.
+- `0x80034210` saves the actor and the coordinates, then `strcmp`s the
+  name with `greensarge1`. The `bne` at `0x80034258` is unknown. The
+  `greensarge` choice is past that branch. See
+  [research/re/call-80034210.md](research/re/call-80034210.md).
+- Stores that can write `+0x18`, `+0x1c`, and `+0x20` are listed in
+  [research/re/actor-frame-position.md](research/re/actor-frame-position.md).
+  No one of them is shown to run every frame. `0x80030ba4` adds three
+  words. One caller is inside `0x80018724`, at `0x80018828`.
+- `strcpy` at `0x80010d94` copies the model name into the buffer at
+  actor `+0x74`. The load at `0x80033280` passes that word to `strcmp`.
+  The branch at `0x80033264` is unknown. See
+  [research/re/actor-model-name-reader.md](research/re/actor-model-name-reader.md).
 - `0x800272a4` samples ground height. `0x80031354` calls it during init.
 - `JEEP.PAI` is a name in `ALP1.MDL`. It is not the type-5 model string.
 - The flag byte in the scenario record is not a proven heading.
@@ -62,9 +77,11 @@ Actor facts, not yet a rendered body:
 
 ## What is not verified
 
-No reconstructed body has been compared with MIPS execution. Arithmetic
-tests and owner-file reads are not retail differential verification.
-There is no new retail gameplay screenshot from a moving actor.
+The 16-byte placement leaf at `0x80030dac` matches its retail stores.
+No other reconstructed body has been compared with MIPS execution.
+Arithmetic tests and owner-file reads are not retail differential
+verification. There is no new retail gameplay screenshot from a moving
+actor.
 
 ## Do not repeat
 
@@ -82,9 +99,9 @@ Model loading does not block movement reconstruction.
 
 A. Repeatable retail Alpine run, with a watch on actor `+0x18` and `+0x1c`.
 B. Differential check of one reconstructed function against MIPS.
-C. Finish actor creation from `0x80034210`, including the call at `0x80010d38`.
-D. Name and reconstruct the per-frame position update. Replace the diagnostic mover only with that behavior.
-E. Find the reader of the string at actor `+0x74` and render that model.
+C. Continue `0x80034210` from `0x80034260` when `strcmp` returns 0, and from `0x8003426c` when it does not. One side per note.
+D. Note the caller at `0x80018724` that reaches `0x80030ba4`. Replace the diagnostic mover only after that update is shown to run every frame.
+E. Reconstruct `0x8001b258`, then the `strcpy` at `0x80010d94`. The reader at `0x80033280` is already cited. Do not invent a mesh.
 F. Camera, then collision, using the same coordinates as the actor.
 G. Combat, AI, objectives, failure, and victory.
 

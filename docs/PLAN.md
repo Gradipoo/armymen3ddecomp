@@ -34,8 +34,9 @@ Resume from `agent/decomp` at `bedd463e` or later. The session position
 comes from the type-5 scenario actor. Its model name is `greensarge`.
 Ground height uses `0x800272a4`. The PAD record at 50, 1252 stays an
 ambush marker. No player mesh is drawn. The per-frame simulation loop
-is not identified. No original function is differentially verified
-against MIPS execution.
+is not identified. The 16-byte placement leaf at `0x80030dac` matches
+its retail stores and is not a ledger promotion. No other original
+function is differentially verified against MIPS execution.
 
 Startup fidelity, full movie decoding, nonessential menus, perfect
 texture mapping, and more diagnostic terrain previews stay behind the

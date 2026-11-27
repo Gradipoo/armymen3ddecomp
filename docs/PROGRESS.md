@@ -63,7 +63,7 @@ count the rows below. As of the handoff at `bedd463e`:
 | Completely reconstructed | `0x80030dac` actor place. `0x800272a4` ground height, as a structured port of the listing. `0x80026d04` height-bit scale. The scale function is not called by the view. |
 | Instruction fragments | Scenario coordinate shifts, the cell address at `0x80027060`, and the `greensarge1` model-name choice inside `0x80034210`. |
 | Unit-tested | The functions and fragments above, on synthetic values and owner file fields. |
-| Differentially verified | None. No reconstructed body has been compared with MIPS execution. |
+| Differentially verified | The 16-byte leaf `0x80030dac` matches its retail stores. That compare is not a ledger promotion. No other body has been compared with MIPS execution. |
 | Integrated into native execution | Scenario position, model name, actor place, and ground height, inside `--mission ALP1`. |
 | Exercised during gameplay | None. The button step is diagnostic. |
 | Native subsystems | Disc, SDL2, resolver, TIM decode, MAP grid, scenario reader. |
