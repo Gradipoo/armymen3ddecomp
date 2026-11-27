@@ -906,3 +906,23 @@ Leave this blank until a dump is supplied.
   The bounded runs used `am3d_hybrid build/disc build/bios`, a 50 million
   instruction budget, a dispatch depth bound and a 15-second outer timeout.
   Logs are under `build/hybrid/`.
+
+## Reuse the working host
+
+### Iteration 1
+
+- Copied `patches/oracle-coverage.cpp` byte for byte into
+  `patches/hybrid-host.cpp`. The frozen tag and `patches/g5-host.cpp`
+  were untouched. Linked the copy against the retained macOS arm64 F3/F6
+  translation objects under `build/f6/obj/`, excluding the old host.
+  The imported C generators use a different ABI. This baseline uses the
+  same translated objects as the frozen coverage run.
+- Both bounded zero-swap runs reached VBlank 2649, display origin
+  `0,240`, size `320x240`. Both matched VRAM
+  `020cadb23f99acaa6f469f9794c844bc42a80adc93506581931bdb302df336e9`
+  and display
+  `0c5cc90b079d0d9c1ded1376357d23a9782a704a83e01731f50ccd162e246492`.
+  One run had no BIOS directory. The runtime gate does not need a BIOS.
+  No BIOS was copied into the source tree or created by the hybrid build.
+  The pre-existing ignored BIOS input files in `build/bios/` were left
+  in place. Logs are in `build/hybrid-oracle/{baseline,no-bios}/`.
