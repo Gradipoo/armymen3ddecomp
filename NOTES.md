@@ -926,3 +926,31 @@ Leave this blank until a dump is supplied.
   No BIOS was copied into the source tree or created by the hybrid build.
   The pre-existing ignored BIOS input files in `build/bios/` were left
   in place. Logs are in `build/hybrid-oracle/{baseline,no-bios}/`.
+
+### Legal-screen GP0 and GP1 trace
+
+- An instrumented local copy recorded all 61,494 GP0 words through the
+  gate. One GP0 `A0` upload writes a 512x240 image at VRAM `0,0`.
+  Its pixels contain the complete legal artwork. Four GP0 `02` packets
+  are black framebuffer clears before and after that image. There are
+  no sprites or polygons in this interval. The legal artwork needs
+  LoadImage alone. No primitive implementation is needed to show it.
+- GP1 selects `0,0`, display mode `0x02` and an enabled display after
+  the upload. Its 2,560-dot horizontal range in 512-wide mode gives
+  512 pixels. The final gate instead selects `0,240` in 320-wide mode.
+  The final crop consists entirely of zeros and its SHA-256 is the
+  frozen display target. Showing that final crop would produce a black
+  window. The presenter should retain the earlier GP1-enabled legal
+  frame while the headless path continues to the frozen hash boundary.
+  The trace and both hash checks remain under `build/hybrid-oracle/`.
+
+### Iteration 2
+
+- Added an entry-address registry and activated only the maintained C
+  replacement for `0x80045aa8` (1 function, 11 guest instructions).
+  Its adapter applies the three ordered stores and both return registers.
+  The adapter runs as one host operation, so its timing differs from
+  the original instruction sequence.
+- The BIOS-free macOS run reached VBlank 2649 with both unchanged
+  baseline hashes and identical display metadata. Logs are in
+  `build/hybrid-oracle/swap-1/`.

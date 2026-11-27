@@ -12,6 +12,10 @@
 
 #include "host.hpp"
 
+extern "C" {
+#include "../src/game/fn_80045aa8.h"
+}
+
 #include <algorithm>
 #include <cstdlib>
 #include <cstdio>
@@ -1561,6 +1565,36 @@ void boundary_leave(Host& h, const char* name) {
     }
 }
 
+static void run_card_word_reset(Host& h) {
+    if (h.tick(0x80045aa8u)) return;
+    Fn80045aa8Mem words{};
+    const uint32_t result = fn_80045aa8(h.r[4], &words);
+    h.write32(0x800d6a94u, words.word_800d6a94);
+    h.write32(0x800d6a90u, words.word_800d6a90);
+    h.write32(0x800ae67cu, words.word_800ae67c);
+    h.end_normal(3, 0xffffffffu);
+    h.end_normal(2, result);
+    stage1_leave(0x80045aa8u, result, h.vblanks);
+    g_fn_returned = true;
+}
+
+struct Replacement {
+    uint32_t entry;
+    Fn function;
+};
+
+static constexpr Replacement replacements[] = {
+    {0x80045aa8u, run_card_word_reset},
+};
+
+static Fn replacement_for(uint32_t pc) {
+    if (std::getenv("AM3D_ZERO_SWAPS")) return nullptr;
+    for (const auto& replacement : replacements) {
+        if (replacement.entry == pc) return replacement.function;
+    }
+    return nullptr;
+}
+
 void host_dispatch(Host& h) {
     if (h.stopped || h.unwind) return;
     uint32_t pc = h.pc;
@@ -1592,7 +1626,8 @@ void host_dispatch(Host& h) {
             uint32_t end = g_ranges[mid].hi;
             const char* bname = boundary_name(pc);
             if (bname) boundary_enter(h, bname);
-            g_ranges[mid].fn(h);
+            const auto replacement = replacement_for(pc);
+            (replacement ? replacement : g_ranges[mid].fn)(h);
             if (bname) boundary_leave(h, bname);
             bool fell = !g_fn_returned && !h.stopped && !h.unwind && h.pc + 4u == end;
             g_fn_returned = saved_ret;
