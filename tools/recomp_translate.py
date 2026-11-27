@@ -158,6 +158,25 @@ def in_bodies(addr: int, bodies: list[tuple[int, int]]) -> bool:
     return False
 
 
+def usa_startup_callbacks(image: Image) -> list[int]:
+    """Read the descriptor table used by 0x8007a628 on the hash-checked USA image."""
+    begin = image.word(0x8007F9B0)
+    end = image.word(0x8007F9B4)
+    if (begin, end) != (0x80010000, 0x8001007C):
+        raise ToolError("unexpected USA startup descriptor table")
+    callbacks = []
+    for slot in range(begin, end, 4):
+        descriptor = image.word(slot)
+        if not image.in_text(descriptor):
+            raise ToolError(f"startup descriptor outside text at 0x{slot:08x}")
+        callback = image.word(descriptor)
+        if callback != 0:
+            if not image.in_text(callback):
+                raise ToolError(f"startup callback outside text at 0x{descriptor:08x}")
+            callbacks.append(callback)
+    return callbacks
+
+
 def discover(image: Image, lead_starts: list[int], bodies: list[tuple[int, int]]) -> list[int]:
     """Function starts from the EXE, checked against the lead table."""
     starts = {addr for addr in lead_starts if image.in_text(addr)}
@@ -796,7 +815,10 @@ def main(argv: list[str] | None = None) -> int:
         image = Image(pc, load, text)
         leads = read_lead_sizes(TSV)
         bodies = tsv_bodies(image, leads)
-        starts = discover(image, [start for start, _size in leads], bodies)
+        seeds = [start for start, _size in leads]
+        if args.require_usa_hash:
+            seeds.extend(usa_startup_callbacks(image))
+        starts = discover(image, seeds, bodies)
         ranges = ranges_for(image, starts)
         covered = {start for start, _end in ranges}
         skipped_addrs = [start for start in starts if start not in covered]

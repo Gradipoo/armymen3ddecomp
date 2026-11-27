@@ -836,3 +836,12 @@ Leave this blank until a dump is supplied.
   `0x8007a6b4` and stopped on missing translated entry `0x80076500`.
   Zero swapped functions and instructions. No legal-screen uploads or
   hashes. The first divergence is a translation inventory gap.
+
+### Hybrid iteration 2
+
+- Seeded callback entry discovery from the hash-checked USA startup
+  descriptor table read by `0x8007a628`. It added four function starts.
+  The bounded macOS run passed the former missing `0x80076500` target.
+- First divergence is now the unhandled BIOS B0:35 write call at
+  `0x80080c64`, with return PC `0x80080ac0`. Zero swaps and swapped
+  instructions. No legal-screen uploads or hashes.
