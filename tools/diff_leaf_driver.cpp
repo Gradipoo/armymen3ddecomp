@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Development driver. The native game does not link this file.
+#include "call_80030ba4.hpp"
+#include "call_80030dac.hpp"
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace {
+
+std::uint32_t parse_word(const char* text) {
+    return static_cast<std::uint32_t>(std::strtoul(text, nullptr, 0));
+}
+
+}
+
+int main(int argc, char** argv) {
+    if (argc != 8) {
+        return 2;
+    }
+    std::uint32_t x = parse_word(argv[2]);
+    std::uint32_t y = parse_word(argv[3]);
+    std::uint32_t z = parse_word(argv[4]);
+    const std::uint32_t a1 = parse_word(argv[5]);
+    const std::uint32_t a2 = parse_word(argv[6]);
+    const std::uint32_t a3 = parse_word(argv[7]);
+    std::uint32_t v0 = 0;
+    if (std::strcmp(argv[1], "80030dac") == 0) {
+        am3d::exe::call_80030dac(x, y, z, a1, a2, a3);
+    } else if (std::strcmp(argv[1], "80030ba4") == 0) {
+        v0 = am3d::exe::call_80030ba4(x, y, z, a1, a2, a3);
+    } else {
+        return 2;
+    }
+    std::printf("%08x %08x %08x %08x\n", x, y, z, v0);
+    return 0;
+}

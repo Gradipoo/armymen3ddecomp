@@ -87,14 +87,13 @@ Actor facts, not yet a rendered body:
 
 ## What is not verified
 
-The 16-byte placement leaf at `0x80030dac` matches its retail stores.
-The 40-byte add at `0x80030ba4` matches its retail adds and the returned
-word. See [research/re/call-80030ba4-diff.md](research/re/call-80030ba4-diff.md).
-Neither compare is a ledger promotion. No other reconstructed body has
-been compared with MIPS execution.
-Arithmetic tests and owner-file reads are not retail differential
-verification. There is no new retail gameplay screenshot from a moving
-actor.
+The 16-byte placement leaf at `0x80030dac` and the 40-byte add at
+`0x80030ba4` match `tools/diff_leaf.py`. See
+[research/re/call-80030dac-verified.md](research/re/call-80030dac-verified.md)
+and [research/re/call-80030ba4-verified.md](research/re/call-80030ba4-verified.md).
+Those checks are leaves. They do not name a live caller. Arithmetic tests
+and owner-file reads are not this check. There is no new retail gameplay
+screenshot from a moving actor.
 
 ## Do not repeat
 
@@ -108,15 +107,21 @@ actor.
 
 ## Next tasks
 
-Model loading does not block movement reconstruction.
+[PLAN.md](PLAN.md) is the roadmap. This file is the current task.
 
-A. Repeatable retail Alpine run, with a watch on actor `+0x18` and `+0x1c`.
-B. Differential check of one reconstructed function against MIPS.
-C. Continue `0x80034210` from `0x800342bc`, after the unnamed `jalr`, and from `0x80034284` when the stack word is not 0. One side per note.
-D. `0x80030ba4` matches its retail adds. Do not open another prologue that stops on the word at offset `0x9c`. Replace the diagnostic mover only after a store is shown to run every frame.
-E. `0x80033320` stops at the unnamed `jalr` through offset `0x8c`. The zero-count side at `0x800332ac` is still open. Do not invent a mesh.
-F. Camera, then collision, using the same coordinates as the actor.
-G. Combat, AI, objectives, failure, and victory.
+The unknown compares and the indirect call are missing live values. Do not
+open another static prologue that stops on actor offset `0x9c`.
+
+A. `sh tools/pcsx/run_alpine_watch.sh` loads the local Alpine savestate
+   and arms write watches after the load. A 300 VSync run logged no hit
+   on `0x80030ba4`, `0x80030dac`, `0x8003d030`, or actor `0x80139f54`
+   offsets `0x18` and `0x1c`. The movement store is still unnamed.
+B. `tools/diff_leaf.py` executes `0x80030dac` and `0x80030ba4` against
+   the native functions. Both are ledger `verified` as leaves only.
+C. Use the watch to name the `jalr` target at offset `0x8c` and the side
+   of the compare at offset `0x9c`.
+D. Then reconstruct the per-frame update and replace the diagnostic mover.
+   Model loading stays behind that until the watch names the resource.
 
 ## Checks
 

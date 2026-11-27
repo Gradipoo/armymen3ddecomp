@@ -145,3 +145,29 @@ python3 tools/alp1_observation_checklist.py validate \
 `frame-NNNNNN.ppm` every N blanks (default 60). Set `PCSX_ALP1_OUT` for the
 directory and `PCSX_ALP1_EVERY` for N. The runbook sets `PCSX_ALP1_OUT`
 automatically. The script does not press buttons or claim a movement match.
+
+## Alpine actor watch
+
+The reference already on this machine is a memory card and a savestate
+under `build/coordination/alp1-b1-gameplay.sSbt2Y/`. It is not a second
+emulator and not the hybrid boot. The savestate is gameplay state. The
+memory card is the card that session used.
+
+```sh
+export AM3D_DISC="/path/to/Army Men 3D (USA).cue"
+sh tools/pcsx/run_alpine_watch.sh
+```
+
+`tools/pcsx/watch_store.lua` loads `PCSX_STATE` on the first VSync, then
+arms the watches. A savestate load clears breakpoints set earlier, so the
+script arms them after the load. It watches writes at `0x80139f6c` and
+`0x80139f70` (actor `0x80139f54` plus `0x18` and `0x1c`) and breaks on
+`0x80030ba4`, `0x80030dac`, and `0x8003d030`. JSON lines go to
+`build/research/behavior/alpine-watch.jsonl`. That file stays local.
+Pad index 4 is the override the existing Alpine driver uses at frame
+4200. It is not a new button map.
+
+A 300 VSync run from `before-input.sstate` armed the watches and logged
+no write and no execution at those addresses. That state did not show
+the per-frame store. The command is the repeatable entry. The movement
+function is still unnamed.
