@@ -14,7 +14,7 @@ For prototype work, also read [docs/PROTOTYPE.md](docs/PROTOTYPE.md) and [docs/P
 
 ## Choose the next outcome
 
-The active outcome is the playable Alpine mission in [docs/PLAN.md](docs/PLAN.md) and [docs/HANDOFF.md](docs/HANDOFF.md). Direct `--mission ALP1` entry is enough for that short-term goal. The current phase is retail reference execution and differential checks, then original movement. The prototype rows in the plan are retained fixtures. Do not start the next prototype row, another diagnostic terrain preview, or another diagnostic mover while actor creation, the greensarge model, or retail movement is still open.
+The active outcome is the playable Alpine mission in [docs/PLAN.md](docs/PLAN.md) and [docs/HANDOFF.md](docs/HANDOFF.md). Direct `--mission ALP1` entry is enough for that short-term goal. Progress is a functional chain integrated in the native runtime and checked against retail, not a count of reconstructed functions. The chain order and stages are in `docs/PLAN.md`. The live stage of each chain is in `docs/PROGRESS.md`. Finish the current chain's next unblocked piece before starting a disconnected helper. The prototype rows in the plan are retained fixtures. Do not start the next prototype row, another diagnostic terrain preview, or another diagnostic mover while the movement chain, the greensarge model, or retail movement is still open.
 
 One commit is one gap, one reconstructed function, or one stand-in. State the expected result and its acceptance check before editing that commit. The boot-note rules later in this file still govern boot slices. They do not choose the Alpine task.
 

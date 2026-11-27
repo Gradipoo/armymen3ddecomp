@@ -15,6 +15,55 @@ Game files, extracted assets, the executable, the Ghidra project, generated
 assembly, and raw decompiled C stay local. This project is not affiliated
 with 3DO. Follow [LEGAL.md](../LEGAL.md) and [AGENTS.md](../AGENTS.md).
 
+## Functional chains
+
+A functional chain is a connected sequence of original functions, assets,
+state, and native services that produces one observable retail behavior.
+Function counts stay in the ledger. They are not the measure of success.
+A chain is complete only when it is integrated in the native runtime and
+the observable behavior matches retail. A verified leaf, a diagnostic
+mover, or a diagnostic camera does not complete a chain.
+
+Stages, in order:
+
+0. Unidentified.
+1. Original execution path identified.
+2. Dependencies and data structures understood.
+3. Original functions reconstructed.
+4. Individual functions differentially verified.
+5. Complete chain integrated natively.
+6. End-to-end behavior verified against retail.
+7. Exercised successfully during native gameplay.
+
+Do not promote a chain from one verified leaf. The live dashboard is in
+[PROGRESS.md](PROGRESS.md). This file chooses the order. [HANDOFF.md](HANDOFF.md)
+holds the current blocker and the next edit.
+
+The seven chains, in priority order:
+
+1. Player input to movement. Immediate. The frame picker `FUN_80011da0`
+   is the blocker.
+2. Original assets to the visible player. Parallel with chain 1. No
+   substitute mesh.
+3. Player position to the gameplay camera. A development camera may be
+   used for tests and stays diagnostic.
+4. Movement to collision and ground contact.
+5. Weapon input to combat.
+6. Enemy initialization to AI.
+7. Mission state to victory.
+
+Shared dependencies are reconstructed once and reused. Animation loading
+serves movement, the player mesh, enemies, and combat. `RotMatrix_gte`,
+`ApplyMatrixSV`, `ApplyMatrix`, and `TransMatrix` serve movement,
+rendering, camera, collision, and projectiles. Do not reconstruct
+`RotMatrixZYX` only because it sits next to those functions. Do not
+reconstruct the whole SDK before gameplay.
+
+When one chain is blocked, continue its shared dependency or another
+independent chain. After each coherent change: verify, commit, update
+the function ledger, update the chain dashboard, integrate what is
+ready, and continue.
+
 ## Current position
 
 Updated November 27, 2026. Read [HANDOFF.md](HANDOFF.md) before editing.
@@ -34,19 +83,24 @@ movement step is not playable retail behavior. A black framebuffer, a
 finished instruction budget, or a reached address is not a visual or
 gameplay milestone.
 
-Resume from `agent/decomp` at `492091b1` or later. The session position
-comes from the type-5 scenario actor. Its model name is `greensarge`.
-Ground height uses `0x800272a4`. The PAD record at 50, 1252 stays an
-ambush marker. No player mesh is drawn. The per-frame simulation loop
-is not identified. The placement leaf `0x80030dac` and the add leaf
-`0x80030ba4` match short MIPS executions. That is not gameplay.
+Resume from `agent/decomp`. The chain dashboard in
+[PROGRESS.md](PROGRESS.md) is the current score. The type-5 actor is
+`greensarge`. The PAD record at 50, 1252 stays an ambush marker. No
+player mesh is drawn. After Cross dismisses the objective text, Up
+translates actor `0x80139f54` through an animation half, `RotMatrix_gte`,
+`ApplyMatrixSV`, and the add at `0x8004a0ec`. That path is chain 1 at
+stage 2. The diagnostic mover is still the native step. The placement
+leaf `0x80030dac` and the add leaf `0x80030ba4` match short MIPS
+executions. That is not the movement chain.
 
 SDK names already live in `tools/sdk_names.txt`. Library tags live in
 `config/function_tags.csv`. `python3 tools/sdk_report.py` joins those
-with the function inventory and the progress ledger. A name in the SDK
-table is confirmed. Game wrappers stay game code. `ApplyMatrixSV` is
-verified. `RotMatrixZYX` is named and not reconstructed. Do not treat
-that rotation as player translation. The Alpine mission stays the goal.
+with the function inventory and the progress ledger. SDK rows stay
+separate from game rows. A name in the SDK table is confirmed. Game
+wrappers stay game code. `ApplyMatrixSV`, `TransMatrix`, and
+`RotMatrix_gte` are verified leaves. `ApplyMatrix` is implemented.
+`RotMatrixZYX` is named and not reconstructed. Do not treat a rotated
+offset as player translation. The Alpine chains above stay the goal.
 
 The repeated unknown branches are missing runtime values, not missing
 disassembly. `strcmp` and the word at actor `+0xc` are data. The compare
@@ -148,11 +202,9 @@ to start the next native integration. The `0x41` comparison is resolved;
 change-mask arithmetic. Selection use is still unverified. Further PCSX
 recording is deferred unless a specific unknown blocks the next code change.
 
-The current export has 1,869 candidate functions. The ledger records four
-implemented functions and no verified functions. These are a dated snapshot,
-not a completion percentage. Automatic function boundaries need review.
-Use `python tools/progress.py` for current counts and evidence.
-See [PROGRESS.md](PROGRESS.md).
+The current export has 1,869 candidate functions. Use
+`python tools/progress.py` for current counts. Those counts are not the
+chain score. See [PROGRESS.md](PROGRESS.md).
 
 The first retail compiler experiment did not match. Its candidate was
 168 bytes against a 152-byte reference range. The game's compiler, flags,

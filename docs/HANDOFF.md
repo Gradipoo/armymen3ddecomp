@@ -107,40 +107,23 @@ screenshot from a moving actor.
 
 ## Next tasks
 
-[PLAN.md](PLAN.md) is the roadmap. This file is the current task.
+[PLAN.md](PLAN.md) is the roadmap. [PROGRESS.md](PROGRESS.md) is the
+chain dashboard. This file is the current task.
 
-The unknown compares and the indirect call are missing live values. Do not
-open another static prologue that stops on actor offset `0x9c`.
+Chain 1 is at stage 2. After Cross, Up moves actor `0x80139f54`.
+The verified pieces are `RotMatrix_gte` at `0x8008d44c`,
+`ApplyMatrixSV` at `0x8008c23c`, the quotient division at `0x80011fe8`,
+the half multiply at `0x8001201c`, and the position add at `0x8004a0ec`.
+The diagnostic mover stays until the frame picker is reconstructed.
 
-A. `sh tools/pcsx/run_alpine_probe.sh` loads the Alpine savestate. The
-   picture is the mission. The counter at `0x800b7528` advances once per
-   VSync. Pad override 4 reads back as Up. The scenario actor at
-   `0x80139f54` does not move. The word at `0x8013a524` does. It is
-   written by `sw v0, 0x64(s1)` at `0x80019084` in `FUN_80018c28`.
-   `s1` is `0x8013a4c0`. It keeps the scenario position at `+0x1c` and
-   `+0x20` and adds a signed half to the base at `+0x3c`. The sum is the
-   word that moves. That sum is `ApplyMatrixSV` at `0x8008c23c` of the
-   short vector `(0, 0x1c00, 0)`. Directional buttons match a neutral
-   replay. A tap of Cross removes the objective text. From that state,
-   Up moves the scenario actor from `0x3b640`, `0x1f29f` to `0x3b899`,
-   `0x1fdd1`. The pad word at `0x800dd74c` becomes `0x10`. The add is
-   `0x8004a0ec`. The halves come from an animation vector at
-   `0x80139dbc`, rotated by `RotMatrix_gte` at `0x8008d44c` and
-   `ApplyMatrixSV` in `FUN_8004a1b8`. The rotation matches the captured
-   matrices, including heading `0` and `0x400`. The animation frame
-   picker in `FUN_80011da0` is still open, so the diagnostic mover stays.
-   See [research/re/call-8008d44c.md](research/re/call-8008d44c.md) and
-   [research/re/alpine-velocity.md](research/re/alpine-velocity.md).
-B. `tools/diff_leaf.py` executes `0x80030dac` and `0x80030ba4` against
-   the native functions. Both are ledger `verified` as leaves only.
-C. `python3 tools/sdk_report.py --around 0x8008c23c` lists the libgte
-   neighbors. `TransMatrix` at `0x8008c29c` copies three words and is
-   verified. `ApplyMatrix` at `0x8008c1ec` is the 32-bit form of the
-   same multiply. `RotMatrixZYX` is named and not reconstructed.
-   `0x8007ab9c` stays game code. The moving pair is still a rotated
-   offset, not confirmed player translation.
-D. Replace the diagnostic mover only after the authoritative player
-   position is identified. Model loading stays behind that.
+Next edit: the displacement path inside `FUN_80011da0`. Recover the
+animation record it reads, the frame index, the duration, and the three
+halves. Verify that path against a retail Up step. Then connect it to
+the verified rotate, multiply, and add.
+
+Do not open another static prologue that stops on actor offset `0x9c`.
+Do not add another diagnostic mover. Chains 2 through 7 are listed in
+the dashboard and stay behind this picker unless this chain is blocked.
 
 ## Checks
 

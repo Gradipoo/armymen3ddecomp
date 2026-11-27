@@ -49,6 +49,83 @@ Each row has one current status:
 The ledger columns are `address`, `category`, `status`, `note`, `source`,
 and `verification`. Evidence paths are relative to the repository root.
 
+## Functional chains
+
+The ledger above tracks functions. This section tracks original behavior
+in the native runtime. Stages are 0 unidentified, 1 path identified,
+2 dependencies understood, 3 functions reconstructed, 4 functions
+differentially verified, 5 integrated natively, 6 end-to-end retail
+match, 7 exercised in native gameplay. A diagnostic stand-in does not
+reach stages 5 through 7. Do not invent a percentage.
+
+Chain: player input to movement.
+Current stage: 2. The retail path after the objective text is known.
+Native integration: diagnostic mover only.
+Retail verification: Up, neutral, and release move actor `0x80139f54`.
+`RotMatrix_gte`, `ApplyMatrixSV`, the quotient division, the half
+multiply, and the position add match captured values. The whole step
+does not.
+Observable behavior: not in the native window.
+Remaining dependencies: `FUN_80011da0` frame picker and its animation
+record. Heading update at `0x80044418`. Ground probe `0x80027010`.
+Next implementation task: reconstruct the displacement path inside
+`FUN_80011da0` from the retail frame record, then wire it to the
+verified rotate, multiply, and add.
+
+Chain: original assets to player rendering.
+Current stage: 1. The type-5 name is `greensarge`. The model pointer is
+actor `+0x74`.
+Native integration: none. No substitute mesh.
+Retail verification: a screenshot shows a green soldier from behind.
+Remaining dependencies: the model loader and the geometry records.
+Next implementation task: trace the resource named by actor `+0x74`.
+
+Chain: player position to gameplay camera.
+Current stage: 1. A rotated offset was observed and is not player
+translation.
+Native integration: diagnostic camera only.
+Retail verification: none for the camera functions.
+Remaining dependencies: the camera update and its player reference.
+Next implementation task: watch the camera target while Up translates
+the actor.
+
+Chain: movement to collision and ground contact.
+Current stage: 1. `0x80027010` probes a candidate position during the
+walk step. `0x800272a4` samples ground height and is not ledger-verified.
+Native integration: none in the movement step.
+Retail verification: none for a blocked step.
+Remaining dependencies: the probe result that can zero velocity.
+Next implementation task: capture one blocked step and name the flag.
+
+Chain: weapon input to combat.
+Current stage: 0. Square and R1, after the objective text, did not move
+the actor and did not set pad word `0x800dd74c`. That does not identify
+the fire button.
+Native integration: none.
+Retail verification: no firing fixture.
+Remaining dependencies: the pad word the game reads for fire.
+Next implementation task: map every face and shoulder button to the
+game's pad word after free control.
+
+Chain: enemy initialization to AI.
+Current stage: 0.
+Native integration: none.
+Retail verification: none.
+Remaining dependencies: enemy scenario records and their update.
+Next implementation task: list type-5 neighbors of the player actor
+after free control.
+
+Chain: mission state to victory.
+Current stage: 1. Cross dismisses the objective text and reaches free
+control.
+Native integration: none.
+Retail verification: the text is visible, then gone, in local captures.
+Remaining dependencies: objective state, items, failure, and victory.
+Next implementation task: name the flag Cross changes.
+
+Cross-platform: disc-free CI builds macOS, Linux, and Windows. No host
+has a native gameplay verification of these chains.
+
 ## Alpine slice categories
 
 These categories are not interchangeable. A portable decoder, a diagnostic
