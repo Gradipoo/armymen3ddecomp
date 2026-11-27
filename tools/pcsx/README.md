@@ -172,3 +172,16 @@ A 1200 VSync run with the pad held logged no execution of `0x80030ba4`,
 `+0x18` or `+0x1c`. The mission picture and the store that does run are
 in [../../docs/research/re/alpine-up-movement.md](../../docs/research/re/alpine-up-movement.md).
 Use `run_alpine_probe.sh` to repeat the activity check.
+
+## Button sweep
+
+```sh
+export AM3D_DISC="/path/to/Army Men 3D (USA).cue"
+sh tools/pcsx/run_alpine_fixtures.sh
+```
+
+Each button reloads the same savestate. Reports stay in
+`build/research/behavior/alpine-buttons/`. The result is
+[../../docs/research/re/alpine-button-sweep.md](../../docs/research/re/alpine-button-sweep.md).
+Directional buttons match neutral. Cross copies a saved pair onto the
+base. The scenario actor does not translate.

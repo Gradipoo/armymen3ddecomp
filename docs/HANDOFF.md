@@ -120,8 +120,10 @@ A. `sh tools/pcsx/run_alpine_probe.sh` loads the Alpine savestate. The
    `s1` is `0x8013a4c0`. It keeps the scenario position at `+0x1c` and
    `+0x20` and adds a signed half to the base at `+0x3c`. The sum is the
    word that moves. That sum is `ApplyMatrixSV` at `0x8008c23c` of the
-   short vector `(0, 0x1c00, 0)`. See
-   [research/re/call-8008c23c.md](research/re/call-8008c23c.md).
+   short vector `(0, 0x1c00, 0)`. Directional buttons match a neutral
+   replay. Cross copies a saved pair onto the base at `0x800198b4`.
+   The scenario actor still does not translate. See
+   [research/re/alpine-button-sweep.md](research/re/alpine-button-sweep.md).
 B. `tools/diff_leaf.py` executes `0x80030dac` and `0x80030ba4` against
    the native functions. Both are ledger `verified` as leaves only.
 C. `python3 tools/sdk_report.py --around 0x8008c23c` lists the libgte
