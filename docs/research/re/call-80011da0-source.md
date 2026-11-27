@@ -15,7 +15,10 @@ For slot 2 the copied word lands at `0x80139318`. The only direct callee
 is `FUN_80011cd4`. The end-of-clip paths are `jalr` at `0x80012278`
 and `0x800122e8`.
 
-`ALP1.MDL` is not established as the file that fills `0x80139318`.
+`FUN_80048398` and `FUN_800113cc` do not open a file. The only
+caller setup before `jal` `0x800113cc` at `0x8001106c` is `jal`
+`0x80026874` at `0x80011048`. `0x80011420` loads the opcode bytes at
+`0x800987c4`. That is not a path.
 The `3MDL` header research stays with the body-part meshes. The
 `MODL` check at `0x8004a750` reads `ALP1.OBJ`.
 
