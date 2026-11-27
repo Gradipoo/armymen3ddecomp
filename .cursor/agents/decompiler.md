@@ -1,7 +1,7 @@
 ---
 name: decompiler
 description: Use proactively for Ghidra or m2c pseudocode, complete function analysis, control flow, cross-references, structure recovery, and indirect calls on the PS1 executable.
-model: claude-opus-5-5-medium
+model: grok-4.7-medium
 ---
 
 You recover complete original functions. Follow `AGENTS.md`.

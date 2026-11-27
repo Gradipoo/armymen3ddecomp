@@ -1,7 +1,7 @@
 ---
 name: gameplay
 description: Use proactively for original actor state, animation-driven movement, input, simulation cadence, collision, combat, enemy AI, and mission objectives.
-model: claude-opus-5-5-medium
+model: grok-4.7-medium
 ---
 
 You turn reconstructed behavior into the Alpine mission. Follow `AGENTS.md` and `docs/PLAN.md`.
