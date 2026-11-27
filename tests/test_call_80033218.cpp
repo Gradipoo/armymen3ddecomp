@@ -4,6 +4,18 @@
 #include <cstdint>
 #include <vector>
 
+namespace {
+
+int g_saw_call = 0;
+
+void record_call(std::uint32_t a0, std::uint32_t a1, std::uint32_t a2, std::uint32_t a3) {
+    if (a0 == 0x7eu && a1 == 0x33u && a2 == 0x44u && a3 == 0u) {
+        g_saw_call = 1;
+    }
+}
+
+}
+
 int main() {
     std::vector<std::uint8_t> actor(0x10, 0);
     actor[0xc] = 0x01;
@@ -63,7 +75,23 @@ int main() {
         0x11u, 0x22u, 0x33u, 0x44u, 0x14u, 0x18u, actor.data(), slot.data(), record.data(), "mesh",
         "mesh");
     if (skipped.compared != 0 || skipped.word_8 != 0u || skipped.name_compared != 0 ||
-        skipped.match_word != 0u) {
+        skipped.match_word != 0u || skipped.nonzero_c != 0) {
+        return 1;
+    }
+
+    std::vector<std::uint8_t> linked(0x90, 0);
+    record[0x68] = 0x00;
+    record[0x69] = 0x02;
+    linked[0x88] = 0xfe;
+    linked[0x89] = 0xff;
+    linked[0x8c] = 0x00;
+    linked[0x8d] = 0x03;
+    const am3d::exe::Call80033218Prefix taken = am3d::exe::call_80033218(
+        0x11u, 0x22u, 0x33u, 0x44u, 0x14u, 0x18u, positive_actor.data(), slot.data(), record.data(),
+        "mesh", "mesh", linked.data(), record_call);
+    if (taken.nonzero_c != 1 || taken.link_68 != 0x200u || taken.call_a0 != 0x7eu ||
+        taken.call_a1 != 0x33u || taken.call_a2 != 0x44u || taken.call_a3 != 0u ||
+        taken.call_target != 0x300u || g_saw_call != 1 || taken.match_word != 1u) {
         return 1;
     }
     return 0;
