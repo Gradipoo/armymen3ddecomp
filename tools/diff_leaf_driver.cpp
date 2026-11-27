@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Development driver. The native game does not link this file.
+#include "call_80019074.hpp"
 #include "call_80030ba4.hpp"
 #include "call_80030dac.hpp"
 
@@ -31,6 +32,16 @@ int main(int argc, char** argv) {
         am3d::exe::call_80030dac(x, y, z, a1, a2, a3);
     } else if (std::strcmp(argv[1], "80030ba4") == 0) {
         v0 = am3d::exe::call_80030ba4(x, y, z, a1, a2, a3);
+    } else if (std::strcmp(argv[1], "80019074") == 0) {
+        const auto applied = am3d::exe::call_80019074(
+            x, y, z,
+            static_cast<std::int16_t>(a1),
+            static_cast<std::int16_t>(a2),
+            static_cast<std::int16_t>(a3));
+        x = applied.at_64;
+        y = applied.at_68;
+        z = applied.at_6c;
+        v0 = applied.x_delta;
     } else {
         return 2;
     }

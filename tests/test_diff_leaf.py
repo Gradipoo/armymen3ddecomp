@@ -18,6 +18,9 @@ class DiffLeafTests(unittest.TestCase):
     def test_add_leaf_matches_native(self):
         DIFF.run_case("80030ba4", None)
 
+    def test_integrate_matches_native(self):
+        DIFF.run_case("80019074", None)
+
     def test_local_exe_words_when_present(self):
         exe = ROOT / "build" / "disc" / "SLUS_004.91"
         if not exe.is_file():

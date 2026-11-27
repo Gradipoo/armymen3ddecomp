@@ -51,6 +51,22 @@ CASES = {
         "a2": 0x20,
         "a3": 0x30,
     },
+    "80019074": {
+        "address": 0x80019074,
+        "words": (
+            0x87A30098, 0x8E22003C, 0x00000000, 0x00431021, 0xAE220064,
+            0x87A3009A, 0x8E220040, 0x8E24003C, 0x00431021, 0xAE220068,
+            0x87A5009C, 0x8E220044, 0x8E230064, 0x00451021, 0x00641823,
+            0xAE22006C, 0xAFA30050,
+        ),
+        "x": 0x3AB8C,
+        "y": 0x22BB7,
+        "z": 0xE80,
+        "a1": 0x1B4F,
+        "a2": 0xFB2A,
+        "a3": 0xFC1A,
+        "integrate": True,
+    },
 }
 
 
@@ -72,17 +88,29 @@ def load32(mem: dict[int, int], addr: int) -> int:
     return word
 
 
+def load16(mem: dict[int, int], addr: int) -> int:
+    return mem.get(addr, 0) | (mem.get(addr + 1, 0) << 8)
+
+
+def store16(mem: dict[int, int], addr: int, value: int) -> None:
+    mem[addr] = value & 0xFF
+    mem[addr + 1] = (value >> 8) & 0xFF
+
+
 def store32(mem: dict[int, int], addr: int, value: int) -> None:
     for i in range(4):
         mem[addr + i] = (value >> (8 * i)) & 0xFF
 
 
-def execute(words: tuple[int, ...], a0: int, a1: int, a2: int, a3: int, mem: dict[int, int]) -> int:
+def execute(words: tuple[int, ...], a0: int, a1: int, a2: int, a3: int, mem: dict[int, int],
+            s1: int = 0, sp: int = 0) -> int:
     reg = [0] * 32
     reg[4] = u32(a0)
     reg[5] = u32(a1)
     reg[6] = u32(a2)
     reg[7] = u32(a3)
+    reg[17] = u32(s1)
+    reg[29] = u32(sp)
     pc = 0
     delay = None
     steps = 0
@@ -94,7 +122,7 @@ def execute(words: tuple[int, ...], a0: int, a1: int, a2: int, a3: int, mem: dic
             returning = True
         else:
             if pc >= len(words):
-                raise RuntimeError("leaf ran past its words")
+                return reg[2]
             word = words[pc]
             pc += 1
             returning = False
@@ -111,6 +139,14 @@ def execute(words: tuple[int, ...], a0: int, a1: int, a2: int, a3: int, mem: dic
         elif op == 0 and funct == 0x21:
             rd = (word >> 11) & 31
             reg[rd] = u32(reg[rs] + reg[rt])
+        elif op == 0 and funct == 0x23:
+            rd = (word >> 11) & 31
+            reg[rd] = u32(reg[rs] - reg[rt])
+        elif op == 0x21:
+            half = load16(mem, u32(reg[rs] + imm))
+            if half & 0x8000:
+                half -= 0x10000
+            reg[rt] = u32(half)
         elif op == 0x23:
             reg[rt] = load32(mem, u32(reg[rs] + imm))
         elif op == 0x2B:
@@ -146,6 +182,7 @@ def native_result(name: str, case: dict) -> tuple[int, int, int, int]:
             str(source),
             str(ROOT / "components" / "exe" / "call_80030dac.cpp"),
             str(ROOT / "components" / "exe" / "call_80030ba4.cpp"),
+            str(ROOT / "components" / "exe" / "call_80019074.cpp"),
             "-o",
             str(binary),
         ],
@@ -180,11 +217,28 @@ def run_case(name: str, exe: Path | None) -> None:
             raise SystemExit(f"{name}: executable words differ from the published leaf")
     base = 0x1000
     mem: dict[int, int] = {}
-    store32(mem, base + 0x18, case["x"])
-    store32(mem, base + 0x1C, case["y"])
-    store32(mem, base + 0x20, case["z"])
-    v0 = execute(case["words"], base, case["a1"], case["a2"], case["a3"], mem)
-    mips = (load32(mem, base + 0x18), load32(mem, base + 0x1C), load32(mem, base + 0x20), v0)
+    if case.get("integrate"):
+        s1 = 0x3000
+        sp = 0x2000
+        store32(mem, s1 + 0x3C, case["x"])
+        store32(mem, s1 + 0x40, case["y"])
+        store32(mem, s1 + 0x44, case["z"])
+        store16(mem, sp + 0x98, case["a1"])
+        store16(mem, sp + 0x9A, case["a2"])
+        store16(mem, sp + 0x9C, case["a3"])
+        execute(case["words"], 0, 0, 0, 0, mem, s1=s1, sp=sp)
+        mips = (
+            load32(mem, s1 + 0x64),
+            load32(mem, s1 + 0x68),
+            load32(mem, s1 + 0x6C),
+            load32(mem, sp + 0x50),
+        )
+    else:
+        store32(mem, base + 0x18, case["x"])
+        store32(mem, base + 0x1C, case["y"])
+        store32(mem, base + 0x20, case["z"])
+        v0 = execute(case["words"], base, case["a1"], case["a2"], case["a3"], mem)
+        mips = (load32(mem, base + 0x18), load32(mem, base + 0x1C), load32(mem, base + 0x20), v0)
     native = native_result(name, case)
     if mips != native:
         raise SystemExit(f"{name}: mips {mips} native {native}")
