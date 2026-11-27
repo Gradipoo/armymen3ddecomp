@@ -1,5 +1,18 @@
 # NOTES
 
+## Session 2026-11-26 (Primary checkout recheck)
+
+- [Stage 1] [BLOCKING] The primary `agent/decomp` is at
+  `29791a98c8c7dac28ae75c76454b076fc0fb6f2b`. The Release SDL2 build,
+  all 790 CTests, the Python suite (125 tests, one skip), `pr_guard`,
+  `lib_boundary_check`, `splat_check`, and the CI progress command passed.
+  Replay passed four of 172 rows. Logs are in `build/stage1-execution/`.
+- [Stage 1] [COLLATERAL] Retired the second checkout after verifying its
+  refs and reflog commits in the primary repository and checking it for
+  local work. The primary `autostash` and WIP branch are intact. This
+  session still cannot create a file in the primary `.git` directory.
+  The journal update is local to the worktree.
+
 ## Session 2026-11-26 (Stage 1 baseline)
 
 - [Stage 1] [BLOCKING] Baseline `8416d08c` failed `prototype_task_9`
