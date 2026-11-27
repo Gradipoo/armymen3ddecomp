@@ -50,7 +50,7 @@ static int bios_prefix_matches(const uint8_t *pattern, size_t pattern_size,
 }
 
 // Boot prefix at 0x8007f9f8. See docs/research/re/entry.md and entry-after-third-compare.md.
-static void run_entry(GuestMem *mem, const uint8_t *bios)
+static uint32_t run_entry(GuestMem *mem, const uint8_t *bios)
 {
     memset(mem->scratch, 0x55, sizeof mem->scratch);
     memset(guest_ptr(mem, 0x8001007cu), 0x55, 0xc00);
@@ -68,6 +68,38 @@ static void run_entry(GuestMem *mem, const uint8_t *bios)
     printf("entry 800251f8 a0 8007f9a8 a1 %08" PRIx32
            " a2 55555555 a3 0 vblank 0 bios_flag %d\n",
            (uint32_t)(0x1fc00000u + third), bios_match);
+    return 0x80010c64u;
+}
+
+// Main begins with the startup frame and configuration stores described in
+// docs/research/re/call-800251f8.md and call-80025264.md.
+static void run_game_entry(GuestMem *mem, uint32_t initial_stack)
+{
+    const uint32_t stack = initial_stack - 0x50;
+    memset(guest_ptr(mem, stack + 0x28), 0, 8 * sizeof(uint32_t));
+    guest_store_u32(mem, stack + 0x48, initial_stack);
+    guest_store_u32(mem, stack + 0x4c, 0x8007faecu);
+
+    // The call at 0x80025220 returns without changing the guest state.
+    const uint32_t bios_flag = guest_load_u32(mem, 0x8007f9a8u);
+    if (bios_flag != 0) {
+        const uint32_t value = guest_load_u32(mem, 0x8007f9d0u);
+        guest_store_u32(mem, 0x8007f9d0u, value + 0x1400);
+    }
+    memset(guest_ptr(mem, 0x8009f820u), 0, 0x9a4);
+
+    const uint32_t region_limit = 0x7eff0;
+    guest_store_u32(mem, 0x800b5ca4u, 2);
+    guest_store_u32(mem, 0x800b5cb4u, 0x1000);
+    guest_store_u32(mem, 0x800b5cd4u, 0x1000);
+    guest_store_u32(mem, 0x800b5ca0u, 0);
+    guest_store_u32(mem, 0x800b5cd8u, 0x1e);
+    guest_store_u32(mem, 0x800b5cdcu, 0x1400);
+    guest_store_u32(mem, 0x800b5cbcu, region_limit);
+    guest_store_u32(mem, 0x8009f850u, bios_flag);
+
+    printf("entry 8007a628 a0 %" PRIx32 " a1 %" PRIx32 " a2 0 a3 0 vblank 0\n",
+           bios_flag, region_limit);
 }
 
 int main(int argc, char **argv)
@@ -96,11 +128,12 @@ int main(int argc, char **argv)
         free(mem);
         return 1;
     }
-    run_entry(mem, bios);
+    const uint32_t initial_stack = run_entry(mem, bios);
     free(bios);
+    run_game_entry(mem, initial_stack);
     free(mem);
 
-    // gap: execute the game entry after the startup call at 0x8007fae4.
-    fprintf(stderr, "incomplete boot at 0x800251f8, vblank 0, no uploads\n");
+    // gap: run the initialization table walk after the call at 0x800252a4.
+    fprintf(stderr, "incomplete boot at 0x8007a628, vblank 0, no uploads\n");
     return 2;
 }

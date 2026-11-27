@@ -75,6 +75,15 @@
   The focused entry check, `pr_guard`, `lib_boundary_check` and
   `splat_check` passed.
 
+### Headless iteration 2
+
+- Took the game-entry initialization prefix through the memory clear and
+  configuration stores at `0x800251f8`. Both entry argument sets matched
+  the revised oracle trace. The first incomplete routine is the startup
+  table walk at `0x8007a628`. VBlank 0, no uploads.
+- Ledger counts remain 153 raw, 15 clean, 3 verified-partial, 1 verified.
+  The bounded run, guard, library boundary check and splat check passed.
+
 ## Session 2026-11-26 (Running build first)
 
 - [Stage 1] [DECISION] Native renderer and ALP1 gameplay work are paused.
