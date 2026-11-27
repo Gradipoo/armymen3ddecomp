@@ -29,11 +29,14 @@ int main() {
         return 1;
     }
     g_seen = 0;
+    const char* other_name = "jeep";
+    const auto other_word = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(other_name));
     const am3d::exe::Call80034210Prefix other =
-        am3d::exe::call_80034210(0x11u, 0x3b640u, 0x1f29fu, 0x20u, "jeep", 0x14u, actor.data(),
+        am3d::exe::call_80034210(0x11u, 0x3b640u, 0x1f29fu, 0x20u, other_name, 0x14u, actor.data(),
                                  record_greensarge);
     if (other.world_x != 0x3b640u || other.world_z != 0x1f29fu || other.name_compare == 0 ||
-        other.greensarge != 0 || other.actor_word_1c != 0 || g_seen != 0) {
+        other.greensarge != 0 || other.actor_word_1c != 0x80001234u || g_seen != other_word ||
+        other_word == 0u) {
         return 1;
     }
     return 0;

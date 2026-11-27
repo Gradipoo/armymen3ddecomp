@@ -19,8 +19,9 @@ struct Call80034210Prefix {
 };
 
 // Saves the entry arguments and compares the name word with greensarge1.
-// A zero compare loads the word at actor offset 0x1c and calls 0x80010d38
-// with a1 set to the greensarge address. The other compare side stays open.
+// Both sides load the word at actor offset 0x1c and call 0x80010d38.
+// A zero compare passes the greensarge address. A nonzero compare passes the
+// name pointer. The beq on the next stack word stays open.
 Call80034210Prefix call_80034210(std::uint32_t actor, std::uint32_t world_x, std::uint32_t world_z,
                                  std::uint32_t third, const char* name, std::uint32_t sixth,
                                  const std::uint8_t* actor_bytes = nullptr,
