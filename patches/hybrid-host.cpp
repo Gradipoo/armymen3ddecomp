@@ -12,6 +12,11 @@
 
 #include "host.hpp"
 
+#ifdef AM3D_HYBRID_SDL
+bool hybrid_sdl_present(const uint16_t* vram, int x, int y, int width, int height);
+bool hybrid_sdl_events(bool wait);
+#endif
+
 extern "C" {
 #include "../src/game/fn_80045aa8.h"
 #include "../src/cd/file_layer.h"
@@ -110,6 +115,14 @@ int g_disp_y = 0;
 int g_disp_w = 0;
 int g_disp_h = 0;
 int g_disp_set = 0;
+
+#ifdef AM3D_HYBRID_SDL
+bool g_display_enabled = false;
+bool g_sdl_presented = false;
+bool g_sdl_closed = false;
+uint32_t g_display_mode = 0;
+int g_display_dots = 0;
+#endif
 
 static void vram_put(uint32_t word) {
     if (!g_img_on || g_img_w <= 0 || g_img_h <= 0) return;
@@ -1210,6 +1223,11 @@ void hw_write(Host& h, uint32_t phys, uint32_t val) {
     }
     if (phys == 0x1f801814) {
         uint32_t gcmd = (val >> 24) & 0xffu;
+#ifdef AM3D_HYBRID_SDL
+        if (gcmd == 0x00u) g_display_enabled = false;
+        if (gcmd == 0x03u) g_display_enabled = (val & 1u) == 0;
+        if (gcmd == 0x08u) g_display_mode = val & 0xffu;
+#endif
         if (gcmd == 0x05u) {
             g_disp_x = static_cast<int>(val & 0x3ffu);
             g_disp_y = static_cast<int>((val >> 10) & 0x1ffu);
@@ -1218,6 +1236,9 @@ void hw_write(Host& h, uint32_t phys, uint32_t val) {
             int x1 = static_cast<int>(val & 0xfffu);
             int x2 = static_cast<int>((val >> 12) & 0xfffu);
             g_disp_w = x2 > x1 ? (x2 - x1) / 8 : 0;
+#ifdef AM3D_HYBRID_SDL
+            g_display_dots = std::max(0, x2 - x1);
+#endif
         } else if (gcmd == 0x07u) {
             int y1 = static_cast<int>(val & 0x3ffu);
             int y2 = static_cast<int>((val >> 10) & 0x3ffu);
@@ -2083,6 +2104,11 @@ bool Host::tick(uint32_t at) {
         std::snprintf(stop_reason, sizeof stop_reason,
                       "frame %u screen coverage legal logged", vblanks);
         stopped = true;
+#ifdef AM3D_HYBRID_SDL
+        // The final upload gate is after the legal frame was disabled.
+        // Keep the previously presented texture while the user closes it.
+        if (g_sdl_presented && !g_sdl_closed) hybrid_sdl_events(true);
+#endif
         return true;
     }
     if ((insns & 0x3fffffu) == 0) {
@@ -3301,9 +3327,41 @@ void feed_sector(Host& h) {
     g_cd_due += step;
 }
 
+#ifdef AM3D_HYBRID_SDL
+static void present_legal_vblank(uint32_t vblank) {
+    if (g_sdl_closed) return;
+    if (g_sdl_presented && !hybrid_sdl_events(false)) {
+        g_sdl_closed = true;
+        return;
+    }
+    // GP1(08h) selects the horizontal pixel clock. Keep the legacy
+    // g_disp_w used by the gate separate from this presentation width.
+    constexpr int dot_divisors[] = {10, 8, 5, 4};
+    const int divisor = (g_display_mode & 0x40u) ? 7 : dot_divisors[g_display_mode & 3u];
+    const int width = g_display_dots / divisor;
+    if (!g_slots_logged || !g_display_enabled || (g_display_mode & 0x10u) || g_img_on ||
+        width <= 0 || g_disp_h <= 0 || g_disp_x + width > 1024 || g_disp_y + g_disp_h > 512 ||
+        g_disp_x != g_img_x || g_disp_y != g_img_y || width != g_img_w || g_disp_h != g_img_h)
+        return;
+    if (!hybrid_sdl_present(g_vram, g_disp_x, g_disp_y, width, g_disp_h)) {
+        g_sdl_closed = true;
+        return;
+    }
+    if (!g_sdl_presented) {
+        g_sdl_presented = true;
+        std::ofstream log("build/window-legal.txt");
+        log << "vblank " << vblank << " origin " << g_disp_x << "," << g_disp_y
+            << " size " << width << "x" << g_disp_h << " scale 2\n";
+    }
+}
+#endif
+
 void Host::pulse_vblank(bool from_vsync) {
     if (unwind || g_in_irq || g_in_trap) return;
     vblanks++;
+#ifdef AM3D_HYBRID_SDL
+    present_legal_vblank(vblanks);
+#endif
     g_i_stat |= 1u;
     // The vblank callback at 0x80085eb4 is the store of this counter.
     write32(0x800b7528u, read32(0x800b7528u) + 1u);

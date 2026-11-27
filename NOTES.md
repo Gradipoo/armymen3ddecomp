@@ -967,3 +967,31 @@ Leave this blank until a dump is supplied.
 - The timestamped trace selects the 512x240 origin at `0,0` on VBlank
   2169, enables it on VBlank 2171 and disables it on VBlank 2640.
   This identifies the frame interval to hold in the SDL window.
+
+### Iteration 4
+
+Run from the repo root on macOS with SDL2, the owner disc and extract,
+`build/f3/host.hpp` and the retained F6 translation objects.
+
+```sh
+python3 tools/run_hybrid_oracle.py --show
+```
+
+- The window first presents at VBlank 2172, from GP1 origin `0,0` and
+  size `512x240`. Its content area is `1024x480` with nearest-neighbor
+  scaling. The presenter expands each five-bit color channel with
+  `(channel << 3) | (channel >> 2)` and ignores bit 15. It uses a
+  separate texture and leaves the upload buffer unchanged.
+- SHA-256 of the SDL renderer's `1024x480` RGBA readback is
+  `7f55b25bbbfa2d45bdbf97146036682118e2bf0d493fa0042b1fc8eecdc98e4c`.
+  An independent decode and integer-scale expansion of the legal upload
+  matches that readback byte for byte. Only the screenshot hash was
+  retained. No screenshot was saved.
+- With the window still open, the final run had reached VBlank 2649.
+  Both frozen upload hashes matched, with 2 swaps and 16 guest
+  instructions replaced. The window held the earlier legal frame in
+  its event loop. No BIOS file was available in the isolated run.
+  All 790 CTests, the guard, boundary check and splat check passed.
+  The current runner still relies on the copied controller for the rest
+  of the CD data path. No four-entry resolver migration or post-legal
+  boot was verified in this checkpoint.

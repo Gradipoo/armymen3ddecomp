@@ -20,6 +20,20 @@ A gap is a named hole in our code, marked `// gap:`. One gap per change.
 
 Linux, macOS, and Windows. Our Python tools use the standard library. The default CMake build has no third-party runtime libraries. An optional SDL2 platform test is described in [docs/PLATFORM.md](docs/PLATFORM.md).
 
+### macOS hybrid legal screen
+
+With SDL2, the owner disc and extract, and the compatible local F3 header
+and F6 translation objects already prepared, run this from the repo root.
+
+```sh
+python3 tools/run_hybrid_oracle.py --show
+```
+
+The window holds the legal screen at 2× scale until you close it. This run
+uses the PS1 BIOS services supplied by the host. It needs no BIOS file.
+The local prerequisites and the separate upload hash check are recorded
+in [NOTES.md](NOTES.md#reuse-the-working-host).
+
 ```
 python tools/disc.py
 python tools/exe_info.py
