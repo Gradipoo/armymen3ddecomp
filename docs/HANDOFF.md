@@ -83,7 +83,8 @@ Actor facts, not yet a rendered body:
 - `JEEP.PAI` is a name in `ALP1.MDL`. It is not the type-5 model string.
 - The flag byte in the scenario record is not a proven heading.
 - `--mission ALP1` uses the scenario position as `world` and keeps the PAD
-  marker in `spawn`. The button step is still diagnostic.
+  marker in `spawn`. Up walks `RIFLE.LCA`. Left and Right update the
+  12-bit heading. Down and Cross stay diagnostic.
 
 ## What is not verified
 
@@ -110,21 +111,27 @@ screenshot from a moving actor.
 [PLAN.md](PLAN.md) is the roadmap. [PROGRESS.md](PROGRESS.md) is the
 chain dashboard. This file is the current task.
 
-Branch `agent/decomp`. Chain 1 forward Up is stage 5. Other buttons
-are still diagnostic. Chain 2 stays at the `3MDL` body-part header.
+Branch `agent/decomp`. Chain 1 forward Up and the 12-bit turn are stage 5.
+Down and Cross stay diagnostic. Chain 2 stays at the `3MDL` body-part
+header. The bytes after that header are in
+[research/re/alp1-3mdl-section.md](research/re/alp1-3mdl-section.md).
 
-Up loads `RIFLE.LCA` through `read_rifle_walk_clip`, plays it with
-`step_alpine_forward`, and adds the result to the actor. Evidence:
-[research/re/call-80048398.md](research/re/call-80048398.md). Test:
-`rifle_lca`. No worker is running.
+Up loads `RIFLE.LCA` through `read_rifle_walk_clip` and plays it with
+`step_alpine_forward`. Left and Right call `call_80044220` after that
+step. Evidence: [research/re/call-80044418.md](research/re/call-80044418.md)
+and [research/re/call-80043df4.md](research/re/call-80043df4.md). Tests:
+`rifle_lca`, `call_80044220`.
 
 Next:
-1. Heading write at `0x80044418`, then walk with that 12-bit angle.
-2. Stop and clip end. Do not invent wrap.
-3. Soldier mesh from the `3MDL` body parts, after the header.
+1. End of the walk clip. The branch that chooses another cycle is not
+   cited. Do not invent wrap.
+2. Idle and stopping.
+3. The `3MDL` groups in [research/re/alp1-3mdl-section.md](research/re/alp1-3mdl-section.md).
+   The reader is still unknown.
 
-Blocker: turning is a different function. Do not hardcode degrees.
-Do not open another prologue that stops on actor offset `0x9c`.
+Blocker: clip wrap is a different branch inside `FUN_80011da0`. The
+Left samples 221 then 266 are not the constant input `-128` at scale
+`0x32`. Do not hardcode degrees.
 
 ## Checks
 

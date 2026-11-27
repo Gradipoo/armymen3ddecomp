@@ -9,6 +9,7 @@
 #include "alp1_map_span.hpp"
 #include "alp1_scn.hpp"
 #include "alpine_walk_state.hpp"
+#include "call_80044220.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -16,8 +17,9 @@
 
 namespace am3d::platform {
 
-// Host diagnostic state. Mission positions use the existing PAD spawn loader;
-// movement and projection remain stand-ins, not reconstructed mission updates.
+// Host session. Mission positions use the PAD spawn loader. Up walks the
+// loaded clip. Left and Right use the 12-bit heading update. Down, Cross,
+// and the camera stay diagnostic.
 struct NativeSession {
     unsigned x = 240;
     unsigned y = 112;
@@ -48,6 +50,7 @@ struct NativeSession {
     // Forward walk from RIFLE.LCA. Empty until that chunk is read.
     std::vector<exe::AnimFrame80011da0> walk_frames;
     exe::AlpineWalkState walk{};
+    exe::Heading80044220 heading{};
 };
 
 // Empty root selects an original synthetic spawn at zero. An explicit owner

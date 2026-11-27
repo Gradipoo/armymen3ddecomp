@@ -30,8 +30,9 @@ struct AlpineWalkState {
 };
 
 // One forward tick of FUN_80011da0 with budget 0x32, then RotMatrix_gte,
-// ApplyMatrixSV, and the position add. Heading is the third angle.
-// Reverse playback, clip wrap, and turning are not included.
+// ApplyMatrixSV, and the position add. Heading is the 12-bit third angle.
+// Reverse playback and clip wrap are not included. Turning is
+// call_80044220, which runs after this step.
 void step_alpine_forward(AlpineWalkState& state);
 
 }

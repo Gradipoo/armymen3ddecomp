@@ -10,3 +10,5 @@ address	category	status	note	source	verification
 8008c29c	game	verified	docs/research/re/call-8008c29c.md	components/exe/call_8008c29c.cpp	docs/research/re/call-8008c29c-verified.md
 8008d44c	sdk	verified	docs/research/re/call-8008d44c.md	components/exe/call_8008d44c.cpp	docs/research/re/call-8008d44c-verified.md
 80011da0	game	implemented	docs/research/re/call-80011da0-forward.md	components/exe/call_80011da0.cpp	""
+80044220	game	implemented	docs/research/re/call-80044418.md	components/exe/call_80044220.cpp	tests/test_call_80044220.cpp
+80043d18	game	implemented	docs/research/re/call-80043df4.md	components/exe/call_80043df4.cpp	tests/test_call_80044220.cpp

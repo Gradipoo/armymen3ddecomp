@@ -9,6 +9,8 @@
 #include "alp1_map_span.hpp"
 #include "alp1_scn.hpp"
 #include "rifle_lca.hpp"
+#include "call_80043df4.hpp"
+#include "call_80044220.hpp"
 #include <cstdio>
 #include <fstream>
 #include <vector>
@@ -164,8 +166,8 @@ void step_native_session(NativeSession& session, const PadState& pad) {
     session.quit = pad.quit || (pad.connected && (pad.pressed & (1u << 3)));
     if (session.quit) return;
     const std::uint16_t held = pad.connected ? pad.held() : 0u;
-    // gap: left, right, down, and Cross still use the diagnostic mover.
-    // Up uses the RIFLE.LCA clip when that chunk was loaded.
+    // gap: down and Cross still use the diagnostic mover.
+    // Up walks the loaded clip. Left and Right update the 12-bit heading.
     const int dx = int((held >> 5) & 1u) - int((held >> 7) & 1u);
     const int dy = int((held >> 6) & 1u) - int((held >> 4) & 1u);
     if (session.alp1) {
@@ -175,22 +177,30 @@ void step_native_session(NativeSession& session, const PadState& pad) {
             session.alternate_color = false;
         }
         // The PAD patch is around the ambush marker. It must not clamp the
-        // scenario actor. The step itself is still the diagnostic mover.
+        // scenario actor.
         const exe::Alp1TerrainPatch* patch =
             (session.scenario_player || !session.terrain_loaded) ? nullptr : &session.terrain;
         std::uint16_t diagnostic = held;
-        if (!session.walk_frames.empty() && (held & (1u << 4)) != 0u) {
-            // Up is the original forward clip. Other buttons stay on the
-            // diagnostic path. The walk runs every third host frame.
+        if (!session.walk_frames.empty()) {
+            // One retail step is three VSyncs. Host frames between those
+            // steps do not advance the clip or the heading.
             if ((session.frames % 3u) == 0u) {
+                // gap: the signed byte at pad record +0xa is not read here.
+                session.heading.input = exe::turn_word_80043df4(held, 0);
+                session.heading.scale = 0x32;
+                session.walk.heading = session.heading.heading;
                 session.walk.frames = session.walk_frames.data();
-                session.walk.position.x = static_cast<std::uint32_t>(session.world.x);
-                session.walk.position.z = static_cast<std::uint32_t>(session.world.z);
-                exe::step_alpine_forward(session.walk);
-                session.world.x = static_cast<std::int32_t>(session.walk.position.x);
-                session.world.z = static_cast<std::int32_t>(session.walk.position.z);
+                if ((held & (1u << 4)) != 0u) {
+                    session.walk.position.x = static_cast<std::uint32_t>(session.world.x);
+                    session.walk.position.z = static_cast<std::uint32_t>(session.world.z);
+                    exe::step_alpine_forward(session.walk);
+                    session.world.x = static_cast<std::int32_t>(session.walk.position.x);
+                    session.world.z = static_cast<std::int32_t>(session.walk.position.z);
+                }
+                exe::call_80044220(session.heading);
             }
-            diagnostic = static_cast<std::uint16_t>(held & ~std::uint16_t(1u << 4));
+            diagnostic = static_cast<std::uint16_t>(
+                held & ~std::uint16_t((1u << 4) | (1u << 5) | (1u << 7)));
         }
         exe::step_alp1_live_buttons_bounded(session.world, diagnostic, patch);
         session.x = 240u;

@@ -59,23 +59,32 @@ match, 7 exercised in native gameplay. A diagnostic stand-in does not
 reach stages 5 through 7. Do not invent a percentage.
 
 Chain: player input to movement.
-Current stage: 5 for forward Up. `read_lca_clip` walks `RIFLE.LCA` and
-`step_alpine_forward` adds the decoded clip. Other buttons are still
-the diagnostic mover, so the chain is not at 6.
-Native integration: Up, when `DATA/ALP1.MDL` is loaded. Every third
-host frame, budget `0x32`, heading 0.
+Current stage: 5 for forward Up and for the 12-bit heading update.
+`read_lca_clip` walks `RIFLE.LCA`. `step_alpine_forward` adds the
+decoded clip through `RotMatrix_gte`. Left (pad bit `0x80`) and Right
+(pad bit `0x20`) feed `call_80044220` with inputs `-128` and `127`.
+Other buttons are still the diagnostic mover, so the chain is not at 6.
+Native integration: when `DATA/ALP1.MDL` is loaded, every third host
+frame, budget `0x32`. The walk uses the heading from the previous step.
 Retail verification: durations 66, 66, 99 and samples
 `(-43, 40, 0)`, `(-7, 164, 0)`, `(6, 195, 0)`, then `(0, 149, 0)`,
 `(0, 170, 0)`, `(1, 206, 0)` come from the file. See
-`tests/test_rifle_lca.cpp`.
-Observable behavior: Up moves the native actor by those adds.
-Remaining dependencies: heading update at `0x80044418`. Clip wrap.
-Ground probe `0x80027010`.
-Supported native paths: forward Up from `RIFLE.LCA` ordinal 1.
+`tests/test_rifle_lca.cpp`. The first two Left stores are 9 then
+`0x1c` at scale `0x32` with input `-128`. See
+`tests/test_call_80044220.cpp`. Later samples 221 then 266 are not
+this constant input.
+Observable behavior: Up moves the native actor by the rotated clip.
+Left and Right change the 12-bit heading and do not add the diagnostic
+5-degree step.
+Remaining dependencies: clip wrap. The writer of the later heading
+samples 221 and 266. Ground probe `0x80027010`.
+Supported native paths: forward Up from `RIFLE.LCA` ordinal 1. Left
+and Right on the undivided heading path, including a walk step at a
+nonzero 12-bit heading.
 Unsupported original paths: reverse playback, clip wrap, idle,
-stopping, turning, and the other d-pad buttons.
-Next implementation task: heading at `0x80044418`, then walk after a
-turn. Do not hardcode a degree step.
+stopping, and Down. The signed byte at pad record `+0xa` is passed as 0.
+Next implementation task: the end-of-clip branch in `FUN_80011da0`.
+Do not invent a wrap. Do not hardcode a degree step.
 
 Chain: original assets to player rendering.
 Current stage: 1. The type-5 name is `greensarge`. The model pointer is
@@ -85,8 +94,9 @@ Retail verification: a screenshot shows a green soldier from behind.
 Remaining dependencies: the same `3MDL` body parts in `DATA/ALP1.MDL`
 (`HEAD.PAI`, `TORSO.PAI`, `LLEG.PAI`, `RLEG.PAI`). Their header is
 read. The geometry after the header is not.
-Next implementation task: expand one body-part section and compare it
-with the retail mesh.
+Next implementation task: name the retail reader of the 6-byte groups
+before the section at payload `+0x16c`. See
+[research/re/alp1-3mdl-section.md](research/re/alp1-3mdl-section.md).
 
 Chain: player position to gameplay camera.
 Current stage: 1. A rotated offset was observed and is not player
