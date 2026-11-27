@@ -235,6 +235,7 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/alp1_map_span.cpp
     components/exe/alp1_scn.cpp
     components/exe/alp1_glb_map_index.cpp
+    components/exe/mdl_directory.cpp
     components/exe/alp1_terrain_patch.cpp
     components/exe/alp1_mission_live_movement.cpp
     components/exe/alp1_mission_startup_trigger.cpp
@@ -1500,6 +1501,9 @@ if(BUILD_TESTING)
     add_executable(test_alp1_pad_spawn tests/test_alp1_pad_spawn.cpp)
     target_link_libraries(test_alp1_pad_spawn PRIVATE am3d_exe)
     add_test(NAME alp1_pad_spawn COMMAND test_alp1_pad_spawn)
+    add_executable(test_mdl_directory tests/test_mdl_directory.cpp)
+    target_link_libraries(test_mdl_directory PRIVATE am3d_exe)
+    add_test(NAME mdl_directory COMMAND test_mdl_directory)
     add_executable(test_alp1_glb_map_index tests/test_alp1_glb_map_index.cpp)
     target_link_libraries(test_alp1_glb_map_index PRIVATE am3d_exe)
     add_test(NAME alp1_glb_map_index COMMAND test_alp1_glb_map_index)
