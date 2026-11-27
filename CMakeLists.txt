@@ -219,6 +219,7 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/mission_pack.cpp
     components/exe/psx_tim.cpp
     components/exe/alp1_map_span.cpp
+    components/exe/alp1_scn.cpp
     components/exe/alp1_glb_map_index.cpp
     components/exe/alp1_terrain_patch.cpp
     components/exe/alp1_mission_live_movement.cpp
@@ -1434,6 +1435,9 @@ if(BUILD_TESTING)
     target_link_libraries(test_prototype_task_7_smoke_headless_retail PRIVATE am3d_exe)
     add_test(NAME prototype_task_7_smoke_headless_retail COMMAND test_prototype_task_7_smoke_headless_retail)
     set_tests_properties(prototype_task_7_smoke_headless_retail PROPERTIES SKIP_RETURN_CODE 77)
+    add_executable(test_alp1_scn tests/test_alp1_scn.cpp)
+    target_link_libraries(test_alp1_scn PRIVATE am3d_exe)
+    add_test(NAME alp1_scn COMMAND test_alp1_scn)
     add_executable(test_alp1_textured_span tests/test_alp1_textured_span.cpp)
     target_link_libraries(test_alp1_textured_span PRIVATE am3d_exe)
     add_test(NAME alp1_textured_span COMMAND test_alp1_textured_span)

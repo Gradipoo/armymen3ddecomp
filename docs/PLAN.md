@@ -67,7 +67,8 @@ or a reached address.
 | V1b | TMS payloads decoded | 64 TIMs. Flags `0x8`, `0x9`, and `0x2`. |
 | V1c | MAP cell records | 256 by 256 words at file+`0x14`. Height bits and texture slot cited. |
 | V2a | Diagnostic textured patch | 16 by 16 flat cells. Superseded as the window picture. |
-| V2b | Terrain quads | Cells 112,112 through 144,144. XZ is cell times 1024. Y is bits 5-12. One texture sample per cell. Not the gameplay camera. |
+| V2b | Terrain quads | A 32 by 32 window. XZ is cell times 1024. Y is the masked elevation field. One texture sample per cell. |
+| G1a | Scenario spawn | GreenSarge1 maps to world `0x3b640`, `0x1f29f`, cell 237, 124. PAD 50, 1252 stays the ambush marker. Vehicle mesh is not drawn. |
 | B1 | Direct Alpine entry | Native diagnostic, plus the suffix-walk sizes. Retail loader not entered. |
 | B2 | Alpine terrain and scenery | One MAP triangle. Not the retail view. |
 | B3 | Vehicle and camera | Not started. |

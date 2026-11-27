@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "alp1_map_span.hpp"
+#include "alp1_scn.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -53,7 +54,7 @@ int main() {
     }
     if (!painted)
         return 5;
-    const auto view = am3d::exe::load_alp1_terrain_view(root);
+    const auto view = am3d::exe::load_alp1_terrain_view(root, 128u, 128u);
     if (!view.ok || view.cell_x != 112u || view.width != 220u)
         return 6;
     unsigned colors = 0;
@@ -71,5 +72,9 @@ int main() {
     }
     if (colors < 2u)
         return 7;
+    const auto player = am3d::exe::load_alp1_scn_player(root);
+    if (!player.ok || player.world_x != 0x3b640 || player.world_z != 0x1f29f ||
+        player.cell_x != 237u || player.cell_y != 124u)
+        return 8;
     return 0;
 }

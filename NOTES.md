@@ -1,5 +1,16 @@
 # NOTES
 
+## Session 2026-11-27 (scenario spawn)
+
+- PAD index 1 at 50, 1252 is the ambush marker in `ALP1.TXT`. The
+  placed actor is GreenSarge1. `0x8004c2fc` does `(raw << 5) + 0x200`
+  and `0x3fdff - (raw << 5)`, which is world `0x3b640`, `0x1f29f`,
+  cell 237, 124. The terrain window is centered there when the
+  scenario file is present. The green triangle is omitted in that mode.
+- `ALP1.MDL` begins with 16-byte part names. `JEEP.PAI` is one of them.
+  The part geometry is not decoded, so no vehicle is drawn.
+- `map_scale_height_bits` is still not called by the view.
+
 ## Session 2026-11-27 (heightfield quads)
 
 - `0x80027010` maps world X and Z with `>> 10`. One cell is 1024 units.

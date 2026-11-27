@@ -7,6 +7,7 @@
 #include "alp1_mission_startup_trigger.hpp"
 #include "mission_pack.hpp"
 #include "alp1_map_span.hpp"
+#include "alp1_scn.hpp"
 #include <algorithm>
 #include <stdexcept>
 
@@ -93,7 +94,15 @@ void enter_alp1_session(NativeSession& session, const std::filesystem::path& dis
         next.mission_map_bytes = pack.map_bytes;
         next.mission_tms_bytes = pack.tms_bytes;
         next.mission_tms_slots = pack.tms_name_slots;
-        next.terrain_view = exe::load_alp1_terrain_view(disc_root);
+        const auto player = exe::load_alp1_scn_player(disc_root);
+        if (player.ok) {
+            next.scenario_player = true;
+            next.scenario_x = player.world_x;
+            next.scenario_z = player.world_z;
+            next.terrain_view = exe::load_alp1_terrain_view(disc_root, player.cell_x, player.cell_y);
+        } else {
+            next.terrain_view = exe::load_alp1_terrain_view(disc_root, 128u, 128u);
+        }
     }
     next.world = next.spawn;
     session = next;
@@ -138,7 +147,8 @@ void draw_native_session(const NativeSession& session,
             drawing.origin_x + 234, drawing.origin_y + 56, vram, nullptr))
         throw std::runtime_error("FRONT.TIM does not match the measured format");
     if (session.alp1) {
-        draw_spawn_ground(session, drawing, vram);
+        if (!session.scenario_player)
+            draw_spawn_ground(session, drawing, vram);
         if (session.terrain_view.ok) {
             const auto& view = session.terrain_view;
             for (unsigned y = 0; y < view.height; ++y) {

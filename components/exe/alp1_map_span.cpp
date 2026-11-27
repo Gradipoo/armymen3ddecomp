@@ -294,11 +294,18 @@ TerrainView project_map_window(const std::uint8_t* map, std::size_t map_size,
     return view;
 }
 
-TerrainView load_alp1_terrain_view(const std::filesystem::path& disc_root) {
+TerrainView load_alp1_terrain_view(const std::filesystem::path& disc_root,
+                                   unsigned cell_x, unsigned cell_y) {
     const auto map = read_file(disc_root / "DATA" / "ALP1.MAP");
     const auto tms = read_file(disc_root / "DATA" / "ALP1.TMS");
-    // Cells around the map center vary in height. The PAD spawn corner does not.
-    return project_map_window(map.data(), map.size(), tms.data(), tms.size(), 112u, 112u, 32u, 32u);
+    unsigned origin_x = cell_x > 16u ? cell_x - 16u : 0u;
+    unsigned origin_y = cell_y > 16u ? cell_y - 16u : 0u;
+    if (origin_x + 32u > kMapGrid)
+        origin_x = kMapGrid - 32u;
+    if (origin_y + 32u > kMapGrid)
+        origin_y = kMapGrid - 32u;
+    return project_map_window(map.data(), map.size(), tms.data(), tms.size(), origin_x, origin_y,
+                             32u, 32u);
 }
 
 TexturedMapSpan load_alp1_textured_span(const std::filesystem::path& disc_root) {

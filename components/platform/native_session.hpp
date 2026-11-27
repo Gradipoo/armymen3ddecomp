@@ -7,6 +7,7 @@
 #include "mission_movement_slice.hpp"
 #include "alp1_terrain_patch.hpp"
 #include "alp1_map_span.hpp"
+#include "alp1_scn.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -34,6 +35,9 @@ struct NativeSession {
     std::uint32_t mission_tms_bytes = 0;
     std::uint32_t mission_tms_slots = 0;
     exe::TerrainView terrain_view{};
+    bool scenario_player = false;
+    std::int32_t scenario_x = 0;
+    std::int32_t scenario_z = 0;
     bool startup_trigger_fired = false;
     bool startup_marker_green = false;
 };

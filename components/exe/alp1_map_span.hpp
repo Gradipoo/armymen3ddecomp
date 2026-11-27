@@ -68,7 +68,8 @@ TerrainView project_map_window(const std::uint8_t* map, std::size_t map_size,
                                unsigned cell_x, unsigned cell_y,
                                unsigned cols, unsigned rows);
 
-TerrainView load_alp1_terrain_view(const std::filesystem::path& disc_root);
+TerrainView load_alp1_terrain_view(const std::filesystem::path& disc_root,
+                                   unsigned cell_x, unsigned cell_y);
 
 // GLB span 0 begins at file offset 0xe00, which is cell x 123, y 3.
 TexturedMapSpan textured_map_span(const std::uint8_t* map, std::size_t map_size,
