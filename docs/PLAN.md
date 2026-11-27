@@ -41,12 +41,12 @@ ambush marker. No player mesh is drawn. The per-frame simulation loop
 is not identified. The placement leaf `0x80030dac` and the add leaf
 `0x80030ba4` match short MIPS executions. That is not gameplay.
 
-The current phase is infrastructure, then gameplay. Approximate effort
-until the first tools are in use: retail reference and traces, differential
-checks, native reconstruction, model loading, then integration. After a
-repeatable Alpine watch and one ledger-verified leaf, most of the effort
-returns to original movement and combat. Reference emulators and the leaf
-interpreter stay development tools. The finished game does not link them.
+SDK names already live in `tools/sdk_names.txt`. Library tags live in
+`config/function_tags.csv`. `python3 tools/sdk_report.py` joins those
+with the function inventory and the progress ledger. A name in the SDK
+table is confirmed. Game wrappers stay game code. `ApplyMatrixSV` is
+verified. `RotMatrixZYX` is named and not reconstructed. Do not treat
+that rotation as player translation. The Alpine mission stays the goal.
 
 The repeated unknown branches are missing runtime values, not missing
 disassembly. `strcmp` and the word at actor `+0xc` are data. The compare

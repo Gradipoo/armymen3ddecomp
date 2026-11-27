@@ -124,10 +124,12 @@ A. `sh tools/pcsx/run_alpine_probe.sh` loads the Alpine savestate. The
    [research/re/call-8008c23c.md](research/re/call-8008c23c.md).
 B. `tools/diff_leaf.py` executes `0x80030dac` and `0x80030ba4` against
    the native functions. Both are ledger `verified` as leaves only.
-C. Use the watch to name the `jalr` target at offset `0x8c` and the side
-   of the compare at offset `0x9c`.
-D. Then reconstruct the per-frame update and replace the diagnostic mover.
-   Model loading stays behind that until the watch names the resource.
+C. `python3 tools/sdk_report.py --around 0x8008c23c` lists the libgte
+   neighbors. `RotMatrixZYX` at `0x8008ccdc` is named and not
+   reconstructed. `0x8007ab9c` stays game code. The moving pair is still
+   a rotated offset, not confirmed player translation.
+D. Replace the diagnostic mover only after the authoritative player
+   position is identified. Model loading stays behind that.
 
 ## Checks
 
