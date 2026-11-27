@@ -115,7 +115,8 @@ open another static prologue that stops on actor offset `0x9c`.
 A. `sh tools/pcsx/run_alpine_watch.sh` loads the local Alpine savestate
    and arms write watches after the load. A 300 VSync run logged no hit
    on `0x80030ba4`, `0x80030dac`, `0x8003d030`, or actor `0x80139f54`
-   offsets `0x18` and `0x1c`. The movement store is still unnamed.
+   offsets `0x18` and `0x1c`. Ten frames after the load the PC was
+   `0x8007d2d8`. The movement store is still unnamed.
 B. `tools/diff_leaf.py` executes `0x80030dac` and `0x80030ba4` against
    the native functions. Both are ledger `verified` as leaves only.
 C. Use the watch to name the `jalr` target at offset `0x8c` and the side

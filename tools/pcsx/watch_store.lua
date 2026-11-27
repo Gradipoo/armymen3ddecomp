@@ -182,7 +182,11 @@ PCSX.Events.createEventListener("GPU::Vsync", function()
     end
     if WATCH.pad and frame == 5 then
         pad.setOverride(WATCH.pad)
-        held = { button = WATCH.pad, until_frame = frame + 30 }
+        held = { button = WATCH.pad, until_frame = WATCH.frames or (frame + 30) }
+    end
+    if frame == 10 then
+        local pc = PCSX.getRegisters().pc
+        print("am3d pc " .. string.format("0x%08x", tonumber(pc)))
     end
     if WATCH.frames and frame >= WATCH.frames then
         PCSX.quit(0)

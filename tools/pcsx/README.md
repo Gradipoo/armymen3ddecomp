@@ -167,7 +167,8 @@ script arms them after the load. It watches writes at `0x80139f6c` and
 Pad index 4 is the override the existing Alpine driver uses at frame
 4200. It is not a new button map.
 
-A 300 VSync run from `before-input.sstate` armed the watches and logged
-no write and no execution at those addresses. That state did not show
+A 300 VSync run, and a later 1200 VSync run with the pad held, armed the
+watches and logged no write and no execution at those addresses. Ten
+frames after the load the PC was `0x8007d2d8`. That state did not show
 the per-frame store. The command is the repeatable entry. The movement
 function is still unnamed.
