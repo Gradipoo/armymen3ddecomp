@@ -1,0 +1,67 @@
+# Alpine slice dependencies
+
+The recognizable Alpine frame is not implemented. The direct development
+entry is a host diagnostic. It does not call the retail mission loader.
+
+## What already runs
+
+`am3d_native_session --mission ALP1` calls `enter_alp1_session`. That
+loads one `DATA/ALP1.PAD` record, optionally latches the ASCII needle
+`IF startup THEN` in `DATA/ALP1.TXT`, and draws one MAP triangle near
+the Downed Chopper spawn. Movement, camera, and the marker are host
+stand-ins. Records: [native-alp1-entry.md](native-alp1-entry.md),
+[alp1-terrain-patch.md](alp1-terrain-patch.md),
+[alp1-mission-startup-trigger.md](alp1-mission-startup-trigger.md).
+
+The retail scenario reader cited for `DATA/ALP1.SCN` starts at
+`0x8004c124`. No hybrid run has entered it. The post-legal probe does
+not open any `DATA/ALP1.*` file.
+
+## Retail files, not yet loaded by the hybrid
+
+| File | Role on the slice | Native status |
+| --- | --- | --- |
+| `DATA/ALP1.PAD` | Spawn and heading | One record parsed. Not the retail loader. |
+| `DATA/ALP1.TXT` | Mission script text | One startup needle. Not the script VM. |
+| `DATA/ALP1.MAP` | Terrain | One bounded triangle. Not a world. |
+| `DATA/ALP1.SCN` | Object records | Header evidence only. |
+| `DATA/ALP1.MDL` | Models | Not loaded. |
+| `DATA/ALP1.TMS` | Textures | Not loaded. |
+| `DATA/ALP1.GLB` | Level globals | Not loaded. |
+| `DATA/ALP1.MIS` | Mission parameters | Not loaded. |
+| `DATA/ALP1.OBJ` | Object table | Not loaded. |
+| `DATA/ALP1.AI` | Enemy logic data | Not loaded. |
+| `DATA/ALP1.VAB` | Mission audio bank | Not loaded. |
+
+The executable has no `ALP1` path string. The names come from the
+directory. Do not invent a menu index that selects them until a trace
+shows the call.
+
+## Order for a recognizable frame
+
+1. Cite the retail function that opens `ALP1.MAP` and `ALP1.TMS`.
+2. Load those owner bytes through the existing resolver. Keep the
+   public test on synthetic bytes.
+3. Draw the terrain with the textures the file actually references.
+   The current triangle is not that frame.
+4. Only then attach the PAD spawn to a vehicle model from `ALP1.MDL`.
+
+Player control, physics, combat, and objectives stay behind that frame.
+The parked prototype rows are fixtures. This note does not merge them
+or replace the retail loader with a second mission.
+
+## Functions that matter before address order
+
+Shared by a mission frame, still guest code unless noted:
+
+| Need | Address | State |
+| --- | --- | --- |
+| Scenario record walk | `0x8004c124` | Identified. Not entered at runtime. |
+| Movie and front-end opener | `0x8006411c` | Hybrid reached it. Intro returned through the mask check. Not native. |
+| Menu music queue | `0x800759f4` | Hybrid loops track 2. Not native. |
+| Counter wait between large reads | `0x8005e1e0` | Hybrid spends the post-AM3DPAL budget here. Not native. |
+| PAD spawn parse | host `load_alp1_pad_spawn_from_disc_root` | Native diagnostic. Not retail. |
+
+Four functions are implemented in the ledger and none are verified.
+That count is not the Alpine path. The next native replacement should
+be a function this table needs, after its retail inputs are cited.

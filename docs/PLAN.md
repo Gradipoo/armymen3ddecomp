@@ -29,13 +29,15 @@ intermediate check. It is not that success. A black framebuffer, a
 finished instruction budget, or a reached address is not a visual or
 gameplay milestone.
 
-The hybrid host on `agent/decomp` shows the legal screen and then waits
-in the Menu_DATrack play at LBA 33451. The VSync wait was shortcut after
-64 spins while CD audio still counted instructions, so thousands of
-vblanks passed for only a few dozen audio frames. The shortcut now
-credits one NTSC frame to the device clock. Movie decode stays deferred.
-A development-only movie skip is the next startup step if the play still
-blocks the menu.
+The hybrid host shows the legal screen, opens `MOVIES/3DO.STR` and
+`MOVIES/INTRO.STR`, and the scripted Cross edge returns from the intro.
+It then loads `DATA/FRONT.TIM` and the front-end models. Menu music at
+LBA 33451 loops on purpose after Pause. The instruction bound still
+expires in the counter-3 wait at `0x8005e1e0`. No `DATA/ALP1.*` file
+opens. Movie decode stays deferred. The direct Alpine entry remains a
+diagnostic triangle, not the retail mission. See
+[menu-datrack-replay.md](research/re/menu-datrack-replay.md) and
+[alpine-slice-deps.md](research/re/alpine-slice-deps.md).
 
 Work stays on the path from startup to one Alpine completion. Full MDEC
 playback, soundtrack parity, other missions, the save system, peripheral
@@ -49,9 +51,29 @@ opt-in and reversible.
 | Decompiled functions | Ledger in [PROGRESS.md](PROGRESS.md). Most of the boot path is still raw or guest code. |
 | Native subsystems | Disc reader, SDL2 display and pad boundary, file resolver, and the four CD platform calls. No mission runtime. |
 | Guest dependencies | The legal screen and the post-legal CD loop still run in the hybrid interpreter. |
-| Visual | Legal artwork is shown at 512 by 240. The main menu and Alpine are not. |
+| Visual | Legal artwork is shown at 512 by 240. Front-end files are read and not shown. Alpine is not shown. |
 | Gameplay | No vehicle selection, driving, combat, or mission result. |
 | Hosts | Disc-free CI is the cross-platform check. The hybrid probe is macOS so far. |
+
+Milestone order for the slice. A does not block B. Identified means the
+retail path is cited. Hybrid means the interpreter reached it. Native
+means our code performs it. Shown means a real frame, not a black buffer
+or a reached address.
+
+| Id | Milestone | State |
+| --- | --- | --- |
+| A1 | Original main menu | Hybrid loads `DATA/FRONT.TIM`. Not shown. |
+| B1 | Direct Alpine entry | Native diagnostic only. Retail loader not entered. |
+| B2 | Alpine terrain and scenery | One MAP triangle. Not the retail view. |
+| B3 | Vehicle and camera | Not started. |
+| B4 | Drive with player input | Host stand-in movement only. |
+| B5 | Collision and physics | Not started. |
+| B6 | Weapons and enemies | Not started. |
+| B7 | Mission objectives | One TXT needle. Not the script VM. |
+| B8 | Complete, fail, restart | Not started. |
+| B9 | Fully native playthrough | Not started. |
+| B10 | macOS, Linux, and Windows | Disc-free CI only. |
+| A2 | Alpine through the original menus | Not started. Retail files stay unopened. |
 
 The repo has a disc reader, SDL2 display and
 controller boundary, FRONT.TIM upload, a reconstructed submission wrapper,

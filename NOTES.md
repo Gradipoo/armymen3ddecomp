@@ -1,5 +1,27 @@
 # NOTES
 
+## Session 2026-11-27 (track replay and Alpine audit)
+
+- The second Play of LBA 33451 is `0x80046388` requeueing the id saved
+  at `0x800ae688`. `0x800758f0` calls `0x8007569c` with argument 2 when
+  the report is outside the TOC window, and that argument becomes 1 at
+  the callback, which queues the same track. Argument 0 does not.
+  This is the menu-music loop. The chain is in
+  `docs/research/re/menu-datrack-replay.md`.
+- `MOVIES/3DO.STR` is opened from `0x800251f8` after a counter wait, not
+  from track-end. The same probe then opens `MOVIES/INTRO.STR`, takes
+  the scripted Cross at VBlank 2837, and resolves `DATA/FRONT.TIM`.
+  No `DATA/ALP1.*` file opens. The budget still ends in `0x8005e1e0`.
+  No new platform entry and no movie-skip switch. The intro already
+  returns through the retail mask.
+- VSync frame credit stays armed only during CD-DA play. Arming it
+  earlier misses the vblank-numbered pad script. Frame number,
+  instruction count, and CD time are still separate before Play.
+- Alpine dependencies are in
+  `docs/research/re/alpine-slice-deps.md`. The native `--mission ALP1`
+  path remains a diagnostic triangle. The retail scenario reader at
+  `0x8004c124` has not been entered.
+
 ## Session 2026-11-27 (VSync clock)
 
 - The 7539 vblanks after Play were host frame steps. The 49 CD frames
