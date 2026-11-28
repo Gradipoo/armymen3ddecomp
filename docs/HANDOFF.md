@@ -411,10 +411,10 @@ returns after 9 entered functions. `FUN_8007f3c8` has been run on
 seeded inputs. A retail capture at the first `0x8007f3c8` confirms `H` `0x200`.
 `OFX` is `0x01000000` and `OFY` is `0x00780000`. `ra` is
 `0x8007b160` in `FUN_8007b150`, so this hit is not the greensarge
-submit. The seeded model run is a different call. `FUN_800216e0` entered once on the captured window and stopped at
-`lw` `0x80021718`. The file word at `0x800a8468` is 0, so the address
-was `0xc0`. That is not an object to reconstruct. The next capture is
-the live word at `0x800a8468` on entry. The command at `0x8006d698`
+submit. The seeded model run is a different call. `FUN_800216e0` entered once with the live global `0x80137e2c` and
+stopped at `lw` `0x80021718`. That address is `0x80137eec`, offset
+`0xc0`, past the 16-word window. The next capture widens that object.
+It does not reconstruct address `0xc0`. The command at `0x8006d698`
 stays unread.
 
 Other open items, unchanged by this stop:

@@ -48,10 +48,11 @@ MATRIX_FUNCS = (
 )
 SUBMIT = 0x800216E0
 SUBMIT_A0 = 0x80139078
-SUBMIT_LW_PC = 0x80021728
+SUBMIT_GLOBAL = 0x800A8468
 SUBMIT_SLOT = 0x8013A48C
 CAPTURE_NOTE = ROOT / "docs" / "research" / "re" / "submit-entry-capture.md"
 CAPTURE_JSONL = ROOT / "build" / "research" / "behavior" / "submit-entry-capture.jsonl"
+GLOBAL_NOTE = ROOT / "docs" / "research" / "re" / "submit-global-capture.md"
 LOAD_FROM_A0_OPS = (0x20, 0x21, 0x23, 0x24, 0x25, 0x31, 0x32)
 CAPTURE_ROW_RE = re.compile(
     r"^\|\s*`\+0x([0-9a-fA-F]+)`\s*\|\s*`(0x[0-9a-fA-F]+)`\s*\|",
@@ -881,15 +882,6 @@ static int map_exe(const char *path, uint32_t load, uint32_t size) {
   return got == size ? 0 : 1;
 }
 
-static int load_from_a0_zero(uint32_t insn) {
-  uint32_t op = insn >> 26;
-  uint32_t rs = (insn >> 21) & 31u;
-  int32_t imm = (int16_t)(insn & 0xffffu);
-  if (rs != 4u || imm != 0) return 0;
-  return op == 0x20u || op == 0x21u || op == 0x23u || op == 0x24u || op == 0x25u
-      || op == 0x31u || op == 0x32u;
-}
-
 static uint32_t cop_mfc2(int rt, int rd) {
   return (0x12u << 26) | ((uint32_t)rt << 16) | ((uint32_t)rd << 11);
 }
@@ -1531,10 +1523,7 @@ def seed_targets(path: Path, translator, image, starts, catalog: dict[int, HostF
 
 
 def load_from_a0_offset_zero(word: int) -> bool:
-    """True when the word is a load of 0(a0).
-
-    The captured pointer is stored at a0 only for that instruction.
-    """
+    """True when the word is a load of 0(a0)."""
     op = (word >> 26) & 0x3F
     rs = (word >> 21) & 0x1F
     imm = word & 0xFFFF
@@ -1585,6 +1574,43 @@ def capture_window() -> list[int]:
     return logged
 
 
+def _backtick_words(line: str) -> list[int]:
+    return [int(token, 16) for token in re.findall(r"`(0x[0-9a-fA-F]+)`", line)]
+
+
+def global_capture(text: str | None = None) -> tuple[int, list[int], list[int]]:
+    """Live word at 0x800a8468, sixteen words there, and eight words at a0.
+
+    The note is the source. This fixture is not original initialization.
+    Cop controls named in the same paragraph are not planted.
+    """
+    if text is None:
+        text = GLOBAL_NOTE.read_text(encoding="utf-8")
+    global_line = None
+    a0_line = None
+    for line in text.splitlines():
+        if "live word at `0x800a8468`" in line:
+            global_line = line
+        if "first eight words at `a0`" in line:
+            a0_line = line
+    if global_line is None or a0_line is None:
+        raise ValueError("submit global note is missing the captured words")
+    global_words = _backtick_words(global_line)
+    if len(global_words) != 18 or global_words[0] != SUBMIT_GLOBAL:
+        raise ValueError("submit global note global window does not match")
+    live = global_words[1]
+    obj = global_words[2:]
+    a0_words = _backtick_words(a0_line)
+    if len(a0_words) < 9 or a0_words[0] != SUBMIT_A0:
+        raise ValueError("submit global note a0 window does not match")
+    a0 = a0_words[1:9]
+    if a0[0] != SUBMIT_SLOT:
+        raise ValueError("submit global note a0 pointer does not match the slot")
+    if live < 0x80000000 or live >= 0x80200000:
+        raise ValueError(f"submit global pointer 0x{live:08x} is outside RAM")
+    return live, obj, a0
+
+
 def exe_initial_sp(path: Path) -> int:
     return struct.unpack_from("<I", path.read_bytes(), 0x30)[0]
 
@@ -1596,12 +1622,15 @@ def parse_submit(stdout: str) -> dict[str, str]:
     return {}
 
 
-def submit_main(words: list[int], sp: int) -> str:
-    """One call of FUN_800216e0 on the captured window and the executable image."""
+def _word_rows(words: list[int], width: int) -> str:
     rows = []
-    for index in range(0, 64, 4):
-        rows.append("  " + ", ".join(f"0x{word:08x}u" for word in words[index:index + 4]))
-    body = ",\n".join(rows)
+    for index in range(0, len(words), width):
+        rows.append("  " + ", ".join(f"0x{word:08x}u" for word in words[index:index + width]))
+    return ",\n".join(rows)
+
+
+def submit_main(words: list[int], sp: int, live: int, obj: list[int], a0_words: list[int]) -> str:
+    """One call of FUN_800216e0 on the captured windows and the executable image."""
     text = r"""
 int main(int argc, char **argv) {
   if (argc != 4) return 2;
@@ -1609,6 +1638,12 @@ int main(int argc, char **argv) {
   uint32_t size = (uint32_t)strtoul(argv[3], 0, 0);
   static const uint32_t window[64] = {
 @@WORDS@@
+  };
+  static const uint32_t a0_words[8] = {
+@@A0_WORDS@@
+  };
+  static const uint32_t obj_words[16] = {
+@@OBJ_WORDS@@
   };
   memset(ram, 0, sizeof ram);
   memset(covered, 0, sizeof covered);
@@ -1620,13 +1655,13 @@ int main(int argc, char **argv) {
   /* Retail capture placed at the traced addresses. Not original initialization. */
   for (int i = 0; i < 64; i++) store_bytes(@@SLOT@@u + (uint32_t)i * 4u, 4, window[i], "capture");
   mark_covered(@@SLOT@@u, 256u);
-  uint32_t insn = read32(@@LW@@u);
-  int planted = 0;
-  if (load_from_a0_zero(insn)) {
-    store_bytes(@@A0@@u, 4, @@SLOT@@u, "capture-ptr");
-    mark_covered(@@A0@@u, 4u);
-    planted = 1;
-  }
+  for (int i = 0; i < 8; i++) store_bytes(@@A0@@u + (uint32_t)i * 4u, 4, a0_words[i], "capture-a0");
+  mark_covered(@@A0@@u, 32u);
+  store_bytes(@@GLOBAL@@u, 4, @@LIVE@@u, "capture-global");
+  mark_covered(@@GLOBAL@@u, 4u);
+  for (int i = 0; i < 16; i++) store_bytes(@@OBJ@@u + (uint32_t)i * 4u, 4, obj_words[i], "capture-obj");
+  mark_covered(@@OBJ@@u, 64u);
+  int planted = 1;
   entered_count = 0;
   unresolved_count = 0;
   override_hits = 0;
@@ -1658,11 +1693,15 @@ int main(int argc, char **argv) {
 }
 """
     return (
-        text.replace("@@WORDS@@", body)
+        text.replace("@@WORDS@@", _word_rows(words, 4))
+        .replace("@@A0_WORDS@@", _word_rows(a0_words, 4))
+        .replace("@@OBJ_WORDS@@", _word_rows(obj, 4))
         .replace("@@SP@@", f"0x{sp:08x}")
         .replace("@@A0@@", f"0x{SUBMIT_A0:08x}")
         .replace("@@SLOT@@", f"0x{SUBMIT_SLOT:08x}")
-        .replace("@@LW@@", f"0x{SUBMIT_LW_PC:08x}")
+        .replace("@@GLOBAL@@", f"0x{SUBMIT_GLOBAL:08x}")
+        .replace("@@LIVE@@", f"0x{live:08x}")
+        .replace("@@OBJ@@", f"0x{live:08x}")
         .replace("@@FN@@", f"{SUBMIT:08x}")
     )
 
@@ -1671,6 +1710,7 @@ def run_submit(translator, image, starts, exe: Path, load: int, size: int, out: 
     """Run FUN_800216e0 once. Stop at the first uncovered load or cop word."""
     try:
         words = capture_window()
+        live, obj, a0_words = global_capture()
     except ValueError as exc:
         print(f"step submit fail {exc}", file=sys.stderr)
         return 1
@@ -1714,7 +1754,7 @@ def run_submit(translator, image, starts, exe: Path, load: int, size: int, out: 
             out,
             "submit",
             render_runtime(rows, translated, str(unresolved.resolve())),
-            submit_main(words, sp),
+            submit_main(words, sp, live, obj, a0_words),
             [out / f"F_{addr:08x}.cpp" for addr in translated],
             [row.cpp for row in rows],
         )

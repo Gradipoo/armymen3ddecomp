@@ -18,7 +18,7 @@ local FRAMES = tonumber(os.getenv("PCSX_FRAMES") or "240")
 local OUT = os.getenv("PCSX_OUT") or "build/research/behavior/render-entry-capture.jsonl"
 local ACTOR_WORDS = tonumber(os.getenv("PCSX_ACTOR_WORDS") or "8")
 local SUBMIT_GLOBAL_ADDR = 0x800a8468
-local SUBMIT_PTR_WORDS = 16
+local SUBMIT_PTR_WORDS = tonumber(os.getenv("PCSX_PTR_WORDS") or "80")
 
 local function hex32(value)
     return string.format("0x%08x", tonumber(value) % 4294967296)

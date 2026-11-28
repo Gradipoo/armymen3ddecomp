@@ -57,6 +57,29 @@ class RecompPilotTests(unittest.TestCase):
         self.assertTrue(PILOT.load_from_a0_offset_zero(0x8C830000))
         self.assertFalse(PILOT.load_from_a0_offset_zero(0x8C820004))
         self.assertFalse(PILOT.load_from_a0_offset_zero(0x8C620000))
+        live, obj, a0_words = PILOT.global_capture()
+        self.assertEqual(live, 0x80137E2C)
+        self.assertEqual(
+            obj,
+            [
+                0x00000000, 0x00001000, 0x00000000, 0x0F90FC68,
+                0xF0700000, 0x0000FC68, 0x0003B640, 0x0001EBAF,
+                0x00000CF2, 0x00000000, 0x00000000, 0x00000000,
+                0x00000000, 0x0000FF01, 0xFFFFFFFF, 0xFFFFFFFF,
+            ],
+        )
+        self.assertEqual(
+            a0_words,
+            [
+                0x8013A48C, 0x00580270, 0x00080028, 0x001D0000,
+                0xB1860000, 0x0040026C, 0x00080018, 0x00190005,
+            ],
+        )
+        planted = PILOT.submit_main(words, 0x801FFFF0, live, obj, a0_words)
+        self.assertIn("0x800a8468u", planted)
+        self.assertIn("0x80137e2cu", planted)
+        self.assertIn("0xb1860000u", planted)
+        self.assertNotIn("capture-ptr", planted)
 
     def test_synthetic_leaf_matches_native(self):
         stdout = io.StringIO()
@@ -173,10 +196,12 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any("0x4a41e012" in line for line in lines))
         self.assertGreaterEqual(len(lines), 7)
         self.assertIn(
-            "step submit pass entered=1 returned=0 uncovered=0x000000c0",
+            "step submit pass entered=1 returned=0 uncovered=0x80137eec",
             text,
         )
         self.assertIn("planted=1", text)
         self.assertIn("init=0", text)
         self.assertIn("fixture=capture", text)
-        self.assertTrue(any(line == "0x80021718 0x000000c0 lw" for line in lines))
+        self.assertIn("kind=lw", text)
+        self.assertIn("pc=0x80021718", text)
+        self.assertTrue(any(line == "0x80021718 0x80137eec lw" for line in lines))
