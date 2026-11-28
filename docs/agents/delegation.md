@@ -4,7 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
-| 2026-11-28 | verification (`composer-2.5`) | Does retail reach `break` `0x8001f6b4` from the submit fixture? | Assigned. | Do not follow the BIOS vector. |
+| 2026-11-28 | verification (`composer-2.5`) | Does retail reach `break` `0x8001f6b4` from the submit fixture? | Not within 240 VSyncs. Last PC `0x800707dc`. The first `ADD` at `0x80072060` is frame 1: `v0` `0x0001e1bc`, `s0` `0x800e7e38`, result `0x80105ff4`, no overflow. Callback `0x8007cc18` ran 239 times. [break divergence](59fa6440-e520-44d6-b4ba-5619a7d136c3). | That `ADD` is not the late translated call. The break is a later consequence. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | Signed `ADD` overflow, remaining cut-off epilogues, and separate build directories. | Assigned. | `0x80072060` is `ADD`, funct `0x20`. Do not patch `s1`. |
 | 2026-11-28 | decomp-worker (`grok-4.7-low`) | Differential check of the five tier-3 loop functions. | Assigned. | Host or translator agreement is not retail. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | Follow the installed break handler. Resume only if it returns. | The handler leaves EPC at `0x8001f6b4` and jumps to BIOS `0xbfc002f8`. It does not add 4. The run was not continued. Entered 225. GPU data stores 0. Control stores 12. [break handler](18a5f6b6-d702-40d3-b163-63dc7118f0a5). | Do not implement that ROM. The path stops on the break. |
