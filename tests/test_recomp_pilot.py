@@ -290,6 +290,22 @@ class RecompPilotTests(unittest.TestCase):
             out,
         )
         self.assertIn("io mask other kind=lhu why=unimplemented target=0x1f801070", out)
+        self.assertIn(
+            "io dicr first=0x00000000 kseg=0x00000000 stored=0x08000000 "
+            "again=0xffffffff gpu_data=1 gpu_ctrl=1",
+            out,
+        )
+        self.assertIn("io dicr half kind=lhu why=unimplemented target=0x1f8010f0", out)
+        self.assertIn("io dicr byte kind=lbu why=unimplemented target=0x1f8010f0", out)
+        self.assertIn(
+            "io dicr half store kind=sh why=unimplemented target=0x1f8010f0 still=0xffffffff",
+            out,
+        )
+        self.assertIn(
+            "io dicr byte store kind=sb why=unimplemented target=0x1f8010f0 still=0xffffffff",
+            out,
+        )
+        self.assertIn("io dicr other kind=lw why=unimplemented target=0x1f8010f4", out)
         self.assertIn("io probe pass", out)
         self.assertNotIn("io cap continued", out)
         self.assertNotIn("io dma continued", out)
@@ -308,6 +324,11 @@ class RecompPilotTests(unittest.TestCase):
         self.assertNotIn("io mask word store continued", out)
         self.assertNotIn("io mask byte store continued", out)
         self.assertNotIn("io mask other continued", out)
+        self.assertNotIn("io dicr half continued", out)
+        self.assertNotIn("io dicr byte continued", out)
+        self.assertNotIn("io dicr half store continued", out)
+        self.assertNotIn("io dicr byte store continued", out)
+        self.assertNotIn("io dicr other continued", out)
 
     def test_synthetic_leaf_matches_native(self):
         stdout = io.StringIO()
@@ -458,12 +479,13 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("header=0x06ffffff", text)
         self.assertIn("chcr=0x00000401 madr=0x800e160c", text)
         self.assertIn(
-            "step image pass entered=100 returned=1 stop=lw why=unimplemented "
-            "target=0x1f8010f0 pc=0x80087a9c planted=0 init=0 bytes=2097152 "
-            "entry=0x80010b4c sp=0x80010b44 stores=2699 store=0x80010b48 "
-            "last=0x80010b58 scratch=1 back=802 bug=0 "
+            "step image pass entered=100 returned=1 stop=sw why=unimplemented "
+            "target=0x1f8010e8 pc=0x80087ab8 planted=0 init=0 bytes=2097152 "
+            "entry=0x80010b4c sp=0x80010b44 stores=2700 store=0x80010b48 "
+            "last=0x1f8010f0 scratch=1 back=802 bug=0 "
             "gpu_data=0 gpu_ctrl=6 timer_reads=8 timer=0x00000004 "
             "chcr=0x00000401 madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 "
+            "dicr=0x08000000 "
             "busy_reads=0 "
             "mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 "
             "mask_reads=6 mask_stores=6 "
@@ -496,7 +518,8 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x800854bc 0x1f801814 outside" for line in lines))
         self.assertFalse(any(line == "0x80088a38 0x1f8010a8 lw" for line in lines))
         self.assertFalse(any(line == "0x800854c0 0x1f801110 lw" for line in lines))
-        self.assertTrue(any(line == "0x80087a9c 0x1f8010f0 lw" for line in lines))
+        self.assertTrue(any(line == "0x80087ab8 0x1f8010e8 sw" for line in lines))
+        self.assertFalse(any(line == "0x80087a9c 0x1f8010f0 lw" for line in lines))
         self.assertFalse(any(line == "0x8007d460 0x8007d460 step-limit" for line in lines))
         self.assertFalse(any(line == "0x8006ed44 0x00000000 mfc0" for line in lines))
         self.assertFalse(any(line == "0x80085854 0x1f801074 lhu" for line in lines))

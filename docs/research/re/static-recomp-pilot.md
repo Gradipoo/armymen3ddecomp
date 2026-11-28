@@ -413,3 +413,17 @@ Entered 100. 802 calls return. `FUN_800216e0` had already returned. `DrawSync` r
 The entered addresses keep `0x8007c19c` and `0x8007c11c`. `0x80088b30` stays out. The new addresses are `0x800864d0`, `0x80086bbc`, `0x8008572c`, `0x80086148`, `0x80088610`, `0x8007c00c`, `0x80022dc0`, `0x8007c03c`, `0x80086ab4`, and `0x80087a80`.
 
 The next gap is that `lw` of `0x1f8010f0`. The data port `0x1f801810` was not stored.
+
+## DMA control register
+
+[vsync-ports.md](vsync-ports.md) records `0x1f8010f0`. The [DMA channels](https://psx-spx.consoledev.net/dmachannels/) page names that register DPCR. Bit 27 is the published DMA6 (OTC) master enable. RAM and scratch were not recaptured. The first word read is 0. That 0 is an uncaptured stand-in. `sw` at `0x80087aa8` stores `0x08000000`. A later word read returns the stored word. The store does not set an IRQ flag and does not call a handler. Byte and halfword accesses still stop. The check is the address and the width. It is not `pc` `0x80087a9c`.
+
+The next store is `sw` at `0x80087ab8` of 0 to `0x1f8010e8`, the image word at `0x800b76e8`. That store stops. The header at `0x800e160c` stays `0x06ffffff`. Those six command words stay unsent. `gpu_data` stays 0. `gpu_ctrl` stays 6.
+
+Entered 100. 802 calls return. `FUN_800216e0` had already returned. `DrawSync` returned. `sp` is `0x80010b44`. There are 2700 stores. The first is still the saved return address at `0x80010b48`. The last is `0x1f8010f0`. CHCR is `0x00000401`. MADR is `0x800ccd14`. BCR is 0. The recorded header is `0x000e7e28`. The DMA control word is `0x08000000`. `busy_reads` stays 0. `timer_reads=8` and `timer=0x00000004`. The timer cap is not the stop. `mask_reads=6` and `mask_stores=6`. `mask` stays 0. The line in `build/recomp-pilot/unresolved.txt` is `0x80087ab8 0x1f8010e8 sw`. `0x80087a9c 0x1f8010f0 lw` is absent.
+
+`step image pass entered=100 returned=1 stop=sw why=unimplemented target=0x1f8010e8 pc=0x80087ab8 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b44 stores=2700 store=0x80010b48 last=0x1f8010f0 scratch=1 back=802 bug=0 gpu_data=0 gpu_ctrl=6 timer_reads=8 timer=0x00000004 chcr=0x00000401 madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 dicr=0x08000000 busy_reads=0 mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 mask_reads=6 mask_stores=6 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 cb_slot=0x800b7518 cb=0x8007cc18`
+
+The entered addresses stay as they were. `0x80087a80` stays entered. `0x80088b30` stays out.
+
+The next gap is that `sw` of `0x1f8010e8`. The data port `0x1f801810` was not stored.

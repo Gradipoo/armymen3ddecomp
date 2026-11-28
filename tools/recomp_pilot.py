@@ -550,7 +550,13 @@ static int gpu_ctrl_stores;
    A later halfword read returns the stored halfword. Word and byte accesses
    still stop. No other I/O address is filled with 0. The check is the
    address and the width, not pc 0x80085854. The counts are separate from
-   the GPU ports. */
+   the GPU ports.
+   0x1f8010f0 is the DMA control register. Published bit 27 (0x08000000)
+   is the DMA6 OTC master enable. No value was captured. A word load
+   returns the stored word. The first read is 0. A word store replaces
+   that word and does not set an IRQ flag or call a handler. Byte and
+   halfword accesses still stop. The check is the address and the width,
+   not pc 0x80087a9c. */
 static const uint32_t GPUSTAT_WORD = 0x84000000u;
 static const uint32_t DMA2_CHCR_BUSY = 0x01000000u;
 static const uint32_t DMA2_CHCR_SYNC_MASK = 0x00000600u;
@@ -570,6 +576,7 @@ static int imask_reads;
 static int imask_stores;
 static uint32_t imask_read_value;
 static uint32_t imask_write_value;
+static uint32_t dicr_word;
 static int reload_seen;
 static uint32_t reload_word;
 /* VSync callback pointer. VSyncCallback calls the setter with a0 4.
@@ -864,6 +871,8 @@ static uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const
       if (imask_reads == 0) imask_read_value = value;
       imask_reads++;
       if (sign && (value & 0x8000u)) value |= 0xffff0000u;
+    } else if (size == 4u && iophys == 0x1f8010f0u) {
+      value = dicr_word;
     } else {
       io_stop(c, addr, op, "unimplemented");
       return 0;
@@ -934,6 +943,11 @@ static void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char
       if (imask_stores == 0) imask_write_value = imask_half;
       imask_stores++;
       note_store(addr, imask_half);
+      return;
+    }
+    if (size == 4u && iophys == 0x1f8010f0u) {
+      dicr_word = value;
+      note_store(addr, value);
       return;
     }
     io_stop(active_cpu, addr, op, "unimplemented");
@@ -2247,6 +2261,7 @@ static void reset_timer(void) {
   imask_stores = 0;
   imask_read_value = 0;
   imask_write_value = 0;
+  dicr_word = 0;
   store_count = 0;
 }
 
@@ -2543,6 +2558,70 @@ int main(void) {
   printf("io mask other kind=%s why=%s target=0x%08x\n", stop_kind, stop_why, stop_target);
   if (strcmp(stop_kind, "lhu") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
       stop_target != 0x1f801070u) return 1;
+  uint32_t dicr0 = load_bytes(&c, 0x1f8010f0u, 4, 0, "lw");
+  uint32_t dicr_kseg = load_bytes(&c, 0xbf8010f0u, 4, 0, "lw");
+  store_bytes(0x1f8010f0u, 4, 0x08000000u, "sw");
+  uint32_t dicr1 = load_bytes(&c, 0xbf8010f0u, 4, 0, "lw");
+  store_bytes(0xbf8010f0u, 4, 0xffffffffu, "sw");
+  uint32_t dicr2 = load_bytes(&c, 0x1f8010f0u, 4, 0, "lw");
+  printf("io dicr first=0x%08x kseg=0x%08x stored=0x%08x again=0x%08x gpu_data=%d gpu_ctrl=%d\n",
+         dicr0, dicr_kseg, dicr1, dicr2, gpu_data_stores, gpu_ctrl_stores);
+  if (dicr0 != 0u || dicr_kseg != 0u || dicr1 != 0x08000000u || dicr2 != 0xffffffffu ||
+      gpu_data_stores != 1 || gpu_ctrl_stores != 1) return 1;
+  arm_io(&c);
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    uint32_t half = load_bytes(&c, 0x1f8010f0u, 2, 0, "lhu");
+    printf("io dicr half continued value=0x%08x\n", half);
+    return 1;
+  }
+  printf("io dicr half kind=%s why=%s target=0x%08x\n", stop_kind, stop_why, stop_target);
+  if (strcmp(stop_kind, "lhu") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
+      stop_target != 0x1f8010f0u) return 1;
+  arm_io(&c);
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    uint32_t byte = load_bytes(&c, 0x1f8010f0u, 1, 0, "lbu");
+    printf("io dicr byte continued value=0x%08x\n", byte);
+    return 1;
+  }
+  printf("io dicr byte kind=%s why=%s target=0x%08x\n", stop_kind, stop_why, stop_target);
+  if (strcmp(stop_kind, "lbu") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
+      stop_target != 0x1f8010f0u) return 1;
+  arm_io(&c);
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    store_bytes(0x1f8010f0u, 2, 0xffffu, "sh");
+    printf("io dicr half store continued\n");
+    return 1;
+  }
+  uint32_t still_dicr = load_bytes(&c, 0x1f8010f0u, 4, 0, "lw");
+  printf("io dicr half store kind=%s why=%s target=0x%08x still=0x%08x\n",
+         stop_kind, stop_why, stop_target, still_dicr);
+  if (strcmp(stop_kind, "sh") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
+      stop_target != 0x1f8010f0u || still_dicr != 0xffffffffu) return 1;
+  arm_io(&c);
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    store_bytes(0x1f8010f0u, 1, 0xffu, "sb");
+    printf("io dicr byte store continued\n");
+    return 1;
+  }
+  still_dicr = load_bytes(&c, 0xbf8010f0u, 4, 0, "lw");
+  printf("io dicr byte store kind=%s why=%s target=0x%08x still=0x%08x\n",
+         stop_kind, stop_why, stop_target, still_dicr);
+  if (strcmp(stop_kind, "sb") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
+      stop_target != 0x1f8010f0u || still_dicr != 0xffffffffu) return 1;
+  arm_io(&c);
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    uint32_t other = load_bytes(&c, 0x1f8010f4u, 4, 0, "lw");
+    printf("io dicr other continued value=0x%08x\n", other);
+    return 1;
+  }
+  printf("io dicr other kind=%s why=%s target=0x%08x\n", stop_kind, stop_why, stop_target);
+  if (strcmp(stop_kind, "lw") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
+      stop_target != 0x1f8010f4u) return 1;
   printf("io probe pass\n");
   return 0;
 }
@@ -3375,6 +3454,7 @@ int main(int argc, char **argv) {
   imask_stores = 0;
   imask_read_value = 0;
   imask_write_value = 0;
+  dicr_word = 0;
   reload_seen = 0;
   reload_word = 0;
   vsync_ticked = 0;
@@ -3451,13 +3531,13 @@ int main(int argc, char **argv) {
   fprintf(stderr, "slot summary lines=%d had=%d clobber_pc=0x%08x clobber_value=0x%08x clobber_width=%u word=0x%08x reload_seen=%d reload=0x%08x\n",
           slot_lines, slot_had_actor, slot_clobber_pc, slot_clobber_value, slot_clobber_width, slot_word(),
           reload_seen, reload_word);
-  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x gpu_data=%d gpu_ctrl=%d timer_reads=%d timer=0x%08x chcr=0x%08x madr=0x%08x bcr=0x%08x header=0x%08x busy_reads=%d mask_read=0x%08x mask_write=0x%08x mask=0x%08x mask_reads=%d mask_stores=%d reload_seen=%d reload=0x%08x after=0x%08x reached=%d cb_slot=0x%08x cb=0x%08x\n",
+  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x gpu_data=%d gpu_ctrl=%d timer_reads=%d timer=0x%08x chcr=0x%08x madr=0x%08x bcr=0x%08x header=0x%08x dicr=0x%08x busy_reads=%d mask_read=0x%08x mask_write=0x%08x mask=0x%08x mask_reads=%d mask_stores=%d reload_seen=%d reload=0x%08x after=0x%08x reached=%d cb_slot=0x%08x cb=0x%08x\n",
          entered_count, entry_returned, stop_target, stop_kind, stop_why,
          stopped ? stop_caller : snap_pc, planted, sp_out, (unsigned)AM3D_RAM,
          store_count, store_addr, store_value, last_store_addr, scratch_captured, returned_calls,
          cop2c[16], cop2c[17], cop2c[18], cop2c[19], cop2c[20],
          gpu_data_stores, gpu_ctrl_stores, timer1_reads, timer1_count, dma2_chcr,
-         dma2_madr, dma2_bcr, dma2_header, dma2_chcr_busy_reads,
+         dma2_madr, dma2_bcr, dma2_header, dicr_word, dma2_chcr_busy_reads,
          imask_read_value, imask_write_value, imask_half, imask_reads, imask_stores,
          reload_seen, reload_word,
          after_epilogue, reached_24984, VSYNC_CB_SLOT, vsync_cb_word);
@@ -3631,6 +3711,7 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
         f"madr={final.get('madr', '0x0')} "
         f"bcr={final.get('bcr', '0x0')} "
         f"header={final.get('header', '0x0')} "
+        f"dicr={final.get('dicr', '0x0')} "
         f"busy_reads={final.get('busy_reads', '0')} "
         f"mask_read={final.get('mask_read', '0x0')} "
         f"mask_write={final.get('mask_write', '0x0')} "

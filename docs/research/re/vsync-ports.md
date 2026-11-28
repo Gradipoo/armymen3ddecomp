@@ -99,3 +99,25 @@ Entered 100. 802 calls return. `FUN_800216e0` had already returned. `DrawSync` r
 The entered addresses keep `0x8007c19c` and `0x8007c11c`. `0x80088b30` stays out. The new addresses are `0x800864d0`, `0x80086bbc`, `0x8008572c`, `0x80086148`, `0x80088610`, `0x8007c00c`, `0x80022dc0`, `0x8007c03c`, `0x80086ab4`, and `0x80087a80`.
 
 The next gap is that `lw` of `0x1f8010f0`. The data port `0x1f801810` was not stored.
+
+## DMA control `0x1f8010f0`
+
+`0x1f8010f0` is the DMA control register. The [DMA channels](https://psx-spx.consoledev.net/dmachannels/) page names it DPCR. Bit 27 is the published DMA6 (OTC) master enable. `0x08000000` is that bit.
+
+`lui` at `0x80087a8c` and `lw` at `0x80087a90` load the pointer at `0x800b76ec`. The image word is `0x1f8010f0`. `lw` at `0x80087a9c` reads it. `lui` at `0x80087aa0` loads `0x08000000`. `or` at `0x80087aa4` sets that bit. `sw` at `0x80087aa8` writes the result.
+
+There is no captured value. The first word read is 0. That 0 is an uncaptured stand-in. This sequence stores `0x08000000`. A later word read returns the stored word. The `0xbf8010f0` mirror sees the same word.
+
+A byte load, a halfword load, a byte store, and a halfword store still stop. The stored word stays. A word load of `0x1f8010f4` still stops. The store does not set an IRQ flag and does not call a handler. The check is the address and the width. It is not `pc` `0x80087a9c`.
+
+## This continuation
+
+RAM and scratch were not recaptured. `lw` at `0x80087a9c` reads 0. `sw` at `0x80087aa8` stores `0x08000000`. The next store is `sw` at `0x80087ab8`. It writes 0 through the pointer at `0x800b76e8`. The image word is `0x1f8010e8`, DMA channel 6 CHCR. The store stops. The header at `0x800e160c` is still `0x06ffffff`. Those six command words stay unsent. No store writes the GPU data port `0x1f801810`.
+
+Entered 100. 802 calls return. `FUN_800216e0` had already returned. `DrawSync` returned. `DrawOTag` was entered. `sp` is `0x80010b44`. There are 2700 stores. The first is still the saved return address at `0x80010b48`. The last is `0x1f8010f0`. Six stores write the control port `0x1f801814`. CHCR is `0x00000401`. MADR is `0x800ccd14`. BCR is 0. The recorded header is `0x000e7e28`. The DMA control word is `0x08000000`. `busy_reads` stays 0. `timer_reads=8` and `timer=0x00000004`. The timer cap is not the stop. `mask_reads=6` and `mask_stores=6`. `mask` stays 0. The line in `build/recomp-pilot/unresolved.txt` is `0x80087ab8 0x1f8010e8 sw`. `0x80087a9c 0x1f8010f0 lw` is absent.
+
+`step image pass entered=100 returned=1 stop=sw why=unimplemented target=0x1f8010e8 pc=0x80087ab8 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b44 stores=2700 store=0x80010b48 last=0x1f8010f0 scratch=1 back=802 bug=0 gpu_data=0 gpu_ctrl=6 timer_reads=8 timer=0x00000004 chcr=0x00000401 madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 dicr=0x08000000 busy_reads=0 mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 mask_reads=6 mask_stores=6 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 cb_slot=0x800b7518 cb=0x8007cc18`
+
+The entered addresses stay as they were. `0x80087a80` stays entered. `0x80088b30` stays out.
+
+The next gap is that `sw` of `0x1f8010e8`. The data port `0x1f801810` was not stored.
