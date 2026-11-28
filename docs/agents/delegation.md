@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-28 | verification (`composer-2.5`) | Compare the first `0x8007afa0` with `ra` `0x800218cc`. | Assigned. | Record `a0` through `a3`. |
 | 2026-11-28 | verification (`composer-2.5`) | Compare the first `0x8007e130` with `ra` `0x80021894`. | Hit on VSync 2. `a0` `0x80`, `a1` `0xd2`, `a2` 0, and `a3` `0x200` match the taken branch. The image word at `0x8009f820` is 3, not 4. [geom call](df22e2ff-3e09-468e-a0c8-1a1dbeb3755c). | The next call is `0x8007afa0`. |
 | 2026-11-28 | verification (`composer-2.5`) | Compare the first `0x8007b128` with `ra` `0x80021870`. | Hit on VSync 2. `a0` `0x80010ac4`, `a1` 0, `a2` 0, and `a3` `0x200` match the instructions. [translation call](e606ef14-f2a1-4b3d-88c1-7676e5be55ee). | The next call is `0x8007e130`. |
 | 2026-11-28 | verification (`composer-2.5`) | Compare the first `0x8007acb0` after the skipped call. | Hit on VSync 2. `ra` `0x8002185c`. `a0` `0x80010ac4`, `a1` `0x5000`, `a2` 0, and `a3` `0xc3d8` match the instructions and the image halfword. [next call check](7679838b-9509-4ec7-ac9a-890816f50ea8). | The next call is `0x8007b128`. |
