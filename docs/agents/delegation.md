@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-27 | sdk (`grok-4.7-medium`) | Host body for `ApplyMatrixLV` at `0x8008b98c`. | Assigned. Running as [ApplyMatrixLV](75aa77f2-ee2d-4c66-b806-8212b70d86b2). Does not edit `CMakeLists.txt`. | Integrate on return. |
 | 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0xabd65410`, handler `0x8007077c`. | Assigned. Running as [command 0xabd65410](71ba5bbd-b56e-44e0-811f-976143c0fdbe). Does not edit `CMakeLists.txt`. | Integrate on return. |
 | 2026-11-27 | sdk (`grok-4.7-medium`) | Host body for `rcos` at `0x8008ad7c`. | `call_8008ad7c` folds a 12-bit angle into `kSin4096`. Cosine stays even. Test `call_8008ad7c` passed. Not a byte match. [rcos leaf](6327ea88-1b02-4beb-86ec-8d477b9069f9). | `ApplyMatrixLV` at `0x8008b98c`. |
 | 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0x000f0028`, handler `0x8007091c`. | No primitive. Halfword `0x0f00` at scratch `+0xc`, `+0x20`, and `+0x34`. Note `call-8007091c.md`. Test `call_8007091c` passed. [command 0xf0028](efe6940e-38c2-406d-9c1c-2dc6d209b447). | Command `0xabd65410`, handler `0x8007077c`. |
