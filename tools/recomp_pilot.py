@@ -328,6 +328,10 @@ static uint32_t snap_pc, snap_ra, snap_a0, snap_a1, snap_a2, snap_a3;
 static uint32_t snap_v0, snap_v1, snap_s0, snap_s1, snap_sp;
 static int rtps_seen;
 static uint32_t rtps_vxy0, rtps_vz0, rtps_sxy2, rtps_pc;
+static uint32_t rtps_pass_sxy[4];
+static int rtps_rot0, rtps_tr0, rtps_of0;
+static int scratch_on;
+static uint8_t scratch[0x400];
 static const char *stop_kind = "none";
 static const char *stop_why = "none";
 static jmp_buf stop_jump;
@@ -382,20 +386,43 @@ static int phys_of(uint32_t addr, uint32_t size, const char *op) {
   return (int)phys;
 }
 
+static int scratch_off(uint32_t addr, uint32_t size) {
+  if (!scratch_on) return -1;
+  uint32_t phys = addr & 0x1fffffffu;
+  if (phys < 0x1f800000u || phys >= 0x1f800400u) return -1;
+  if (phys + size > 0x1f800400u) return -2;
+  if ((size == 4u && (addr & 3u)) || (size == 2u && (addr & 1u))) return -2;
+  return (int)(phys - 0x1f800000u);
+}
+
 static uint32_t load_bytes(uint32_t addr, uint32_t size, int sign, const char *op) {
-  int off = phys_of(addr, size, op);
-  if (off < 0) return 0;
+  int pad = scratch_off(addr, size);
+  const uint8_t *src = ram;
+  int off;
+  if (pad == -2) { note_fail(op, addr); return 0; }
+  if (pad >= 0) { src = scratch; off = pad; }
+  else {
+    off = phys_of(addr, size, op);
+    if (off < 0) return 0;
+  }
   uint32_t value = 0;
-  for (uint32_t i = 0; i < size; i++) value |= (uint32_t)ram[off + i] << (8u * i);
+  for (uint32_t i = 0; i < size; i++) value |= (uint32_t)src[off + i] << (8u * i);
   if (sign && size < 4 && (value & (1u << (size * 8 - 1))))
     value |= 0xffffffffu << (size * 8);
   return value;
 }
 
 static void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char *op) {
-  int off = phys_of(addr, size, op);
-  if (off < 0) return;
-  for (uint32_t i = 0; i < size; i++) ram[off + i] = (uint8_t)(value >> (8u * i));
+  int pad = scratch_off(addr, size);
+  uint8_t *dst = ram;
+  int off;
+  if (pad == -2) { note_fail(op, addr); return; }
+  if (pad >= 0) { dst = scratch; off = pad; }
+  else {
+    off = phys_of(addr, size, op);
+    if (off < 0) return;
+  }
+  for (uint32_t i = 0; i < size; i++) dst[off + i] = (uint8_t)(value >> (8u * i));
 }
 
 static int quiet_word(uint32_t addr, uint32_t *out) {
@@ -564,13 +591,17 @@ static void rtps_run(CPU *c, uint32_t word) {
   cop2[24] = (uint32_t)(int32_t)mac0;
   cop2[8] = (uint32_t)sat_box((int32_t)cop2[24] >> 12, 0, 0x1000, 12);
   flag_finish();
-  if (!rtps_seen) {
-    rtps_seen = 1;
+  if (rtps_seen < 4) rtps_pass_sxy[rtps_seen] = cop2[14];
+  if (rtps_seen == 0) {
     rtps_vxy0 = in_xy;
     rtps_vz0 = in_z;
     rtps_sxy2 = cop2[14];
     rtps_pc = c->pc;
+    rtps_rot0 = (cop2c[0] | cop2c[1] | cop2c[2] | cop2c[3] | cop2c[4]) == 0u;
+    rtps_tr0 = (cop2c[5] | cop2c[6] | cop2c[7]) == 0u;
+    rtps_of0 = (cop2c[24] | cop2c[25]) == 0u;
   }
+  rtps_seen++;
 }
 
 static void mvmva_run(uint32_t word) {
@@ -769,10 +800,17 @@ extern "C" void am3d_mtc0(CPU *c, int rd, uint32_t value) { (void)c; (void)rd; n
 extern "C" void am3d_rfe(CPU *c) { (void)c; note_fail("rfe", 0); }
 
 static uint32_t read32(uint32_t addr) {
-  int off = phys_of(addr, 4, "read");
-  if (off < 0) return 0;
-  return (uint32_t)ram[off] | ((uint32_t)ram[off + 1] << 8) |
-         ((uint32_t)ram[off + 2] << 16) | ((uint32_t)ram[off + 3] << 24);
+  int pad = scratch_off(addr, 4);
+  const uint8_t *src = ram;
+  int off;
+  if (pad >= 0) { src = scratch; off = pad; }
+  else {
+    if (pad == -2) return 0;
+    off = phys_of(addr, 4, "read");
+    if (off < 0) return 0;
+  }
+  return (uint32_t)src[off] | ((uint32_t)src[off + 1] << 8) |
+         ((uint32_t)src[off + 2] << 16) | ((uint32_t)src[off + 3] << 24);
 }
 
 static int map_exe(const char *path, uint32_t load, uint32_t size) {
@@ -1015,6 +1053,54 @@ int main(void) {{
 
 def screen_main() -> str:
     return f"""
+static int run_model(uint32_t model) {{
+  uint32_t sp = 0x801fff00u;
+  uint32_t a0 = sp + 0x20u;
+  uint32_t a1 = model + 0x18u;
+  uint32_t a3 = read32(model + 8u);
+  memset(scratch, 0, sizeof scratch);
+  memset(cop2, 0, sizeof cop2);
+  memset(cop2c, 0, sizeof cop2c);
+  memset(rtps_pass_sxy, 0, sizeof rtps_pass_sxy);
+  have_jump = 0;
+  rtps_seen = 0;
+  rtps_rot0 = -1;
+  rtps_tr0 = -1;
+  rtps_of0 = -1;
+  rtps_vxy0 = 0;
+  rtps_vz0 = 0;
+  failures = 0;
+  steps = 0;
+  unresolved_count = 0;
+  stop_kind = "none";
+  stop_why = "none";
+  stop_caller = 0;
+  stop_target = 0;
+  CPU c;
+  memset(&c, 0, sizeof c);
+  c.r[4] = a0;
+  c.r[5] = a1;
+  c.r[6] = 0x1f800000u;
+  c.r[7] = a3;
+  c.r[29] = sp;
+  c.r[31] = 0x80000000u;
+  have_jump = 1;
+  int stopped = setjmp(stop_jump);
+  if (stopped == 0) {{
+    F_{SCREEN:08x}(&c);
+    snap_cpu(&c);
+  }}
+  uint32_t s0 = rtps_seen > 0 ? rtps_pass_sxy[0] : 0;
+  uint32_t s2 = rtps_seen > 2 ? rtps_pass_sxy[2] : 0;
+  uint32_t s3 = rtps_seen > 3 ? rtps_pass_sxy[3] : 0;
+  printf("screen model=0x%08x a0_reg=sp a0=0x%08x a1=0x%08x a2=0x1f800000 a3=0x%08x rot0=%d tr0=%d of0=%d vxy0=0x%08x vz0=0x%08x sxy2_0=0x%08x sxy2_2=0x%08x sxy2_3=0x%08x word0=0x%08x word2=0x%08x word3=0x%08x rtps=%d returned=%d kind=%s stop_pc=0x%08x stop_word=0x%08x\\n",
+         model, a0, a1, a3, rtps_rot0, rtps_tr0, rtps_of0, rtps_vxy0, rtps_vz0,
+         s0, s2, s3, read32(0x1f800000u), read32(0x1f800010u), read32(0x1f800018u),
+         rtps_seen, stopped == 0, stop_kind, stop_caller, stop_target);
+  if (rtps_seen == 0) return 1;
+  return 0;
+}}
+
 int main(int argc, char **argv) {{
   if (argc != 4) return 2;
   uint32_t load = (uint32_t)strtoul(argv[2], 0, 0);
@@ -1024,40 +1110,43 @@ int main(int argc, char **argv) {{
     fprintf(stderr, "diagnostic image-load 0x%08x\\n", load);
     return 1;
   }}
-  entered_count = 0;
-  unresolved_count = 0;
-  override_hits = 0;
-  failures = 0;
-  steps = 0;
-  rtps_seen = 0;
-  record_on = 1;
-  stop_kind = "none";
-  stop_why = "none";
-  memset(cop2, 0, sizeof cop2);
-  memset(cop2c, 0, sizeof cop2c);
-  CPU c;
-  memset(&c, 0, sizeof c);
-  c.r[4] = 0x80100000u;
-  c.r[5] = 0x80100100u;
-  c.r[6] = 0x80100200u;
-  c.r[7] = 1u;
-  c.r[29] = 0x801fff00u;
-  c.r[31] = 0x80000000u;
-  have_jump = 1;
-  int stopped = setjmp(stop_jump);
-  if (stopped == 0) {{
-    F_{SCREEN:08x}(&c);
-    snap_cpu(&c);
+  scratch_on = 1;
+  record_on = 0;
+  static const uint32_t models[] = {{0x8006946cu, 0x8006d530u}};
+  for (unsigned i = 0; i < sizeof models / sizeof models[0]; i++) {{
+    if (run_model(models[i]) != 0) return 1;
   }}
-  uint32_t mem0 = read32(0x80100100u);
-  uint32_t mem4 = read32(0x80100104u);
-  printf("screen mem0=0x%08x mem4=0x%08x vxy0=0x%08x vz0=0x%08x sxy2=0x%08x rtps=%d rtps_pc=0x%08x returned=%d kind=%s stop_pc=0x%08x stop_word=0x%08x out=0x%08x\\n",
-         mem0, mem4, rtps_vxy0, rtps_vz0, rtps_sxy2, rtps_seen, rtps_pc, stopped == 0,
-         stop_kind, stop_caller, stop_target, read32(0x80100200u));
-  if (!rtps_seen) return 1;
   return 0;
 }}
 """
+
+
+def report_screen_words(stdout: str) -> None:
+    """Call render_nclip on produced SXY2 words. A zero matrix is not retail."""
+    path = ROOT / "tools" / "render_nclip.py"
+    spec = importlib.util.spec_from_file_location("am3d_render_nclip", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for line in stdout.splitlines():
+        if not line.startswith("screen model="):
+            continue
+        fields = dict(part.split("=", 1) for part in line.split() if "=" in part)
+        model = fields.get("model", "0")
+        if fields.get("returned") != "1" or int(fields.get("rtps", "0")) < 4:
+            print(f"screen nclip model={model} stop=1 kind={fields.get('kind', 'none')}")
+            continue
+        zero = fields.get("rot0") == "1" and fields.get("tr0") == "1" and fields.get("of0") == "1"
+        sxy0 = int(fields["sxy2_3"], 16)
+        sxy1 = int(fields["sxy2_2"], 16)
+        sxy2 = int(fields["sxy2_0"], 16)
+        mac = mod.nclip_mac0(sxy0, sxy1, sxy2)
+        taken = bool(mod.follow_blez(mac)["blez_taken"])
+        if zero:
+            print(f"screen nclip model={model} greensarge=no matrix0=1")
+        else:
+            print(
+                f"screen nclip model={model} mac0={mac} blez={int(taken)}"
+            )
 
 
 def caller_main(phase: str, compare: bool) -> str:
@@ -1522,6 +1611,10 @@ def main(argv: list[str] | None = None) -> int:
     if screen_run.returncode != 0:
         print("step screen fail")
         return finish(1)
+    if screen_run.stdout.count("screen model=") < 2:
+        print("step screen fail")
+        return finish(1)
+    report_screen_words(screen_run.stdout)
     print("step screen pass")
     return finish(0)
 

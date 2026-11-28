@@ -85,4 +85,16 @@ The same guest memory runs translated `0x8007f3c8` with `0x8007e198` and `0x8007
 
 Host is Darwin arm64. Compiler is `c++ -std=c++17`. Linux and Windows were not run. No BIOS, interpreter, or JIT. The rejections of psxrecomp `72b67fa9` and psx-recomp `56ba6bf` above still stand.
 
+## Greensarge model words
+
+The same driver runs `0x8007f3c8` twice on the mapped executable. `a1` is the model plus `0x18`. `a2` is `0x1f800000`. `a3` is the word at the model plus 8, read from the image: `0x32` at `0x8006946c` and `0x24` at `0x8006d530`.
+
+At `0x8002196c` and `0x80021da4`, `a0` is `addiu a0, sp, 0x20`. The register is `sp`. The first `RTPS` reads that record. `ctc2` copies the eight words at `a0` into the rotation matrix and the translation before `RTPS` at `0x8007f47c`. `a0` is `sp+0x20` (`0x801fff20` in this run), not 0. The executable image does not hold that stack record, so the eight words are 0.
+
+The rotation matrix, the translation, and the screen offset (`OFX` and `OFY`) were 0 on both models. The first vertex words are `0xfffeffd5` / `0x00000002` and `0xffff0018` / `0x0000fffe`. Passes 0, 2, and 3 left `SXY2` 0. The words stored at `0x1f800000`, `0x1f800010`, and `0x1f800018` are those same zeros. Both calls return (`rtps` 50 and 36). There is no cop stop.
+
+Those screen words are not the greensarge values. The pilot passes the three words to `nclip_mac0` and `follow_blez`. That result is not the retail branch at `0x8006f7f0`.
+
+Scratchpad stores use a 1KB buffer at `0x1f800000` only while this screen driver runs. The camera caller leaves that buffer off.
+
 Keep the native runtime plus this local translator.
