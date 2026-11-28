@@ -123,15 +123,15 @@ copy the index to 2 when it becomes 8. Left and Right call
 `rifle_lca`, `call_80011da0`, `call_80044220`, `mdl_body`.
 
 Next:
-1. The VSync addend in `FUN_8007cc18`. The clamp at `0x80023d54` is
-   implemented. The live delta is not. Native scale stays `0x32`.
-2. A reader of the `TORSO.PAI` file payload at `+0x18`. `FUN_8006ebbc`
-   reads a different embedded model (`0, 144, 0`).
-3. The camera caller through `0x80019778`. Up wrote the derived pair
-   at `0x80019814` and `0x80019830`.
+1. The dispatcher that samples after two VSyncs. Three addends already
+   sum to `0x32`. `vsync_sample(2)` is `0x22`, then `0x21`, then `0x21`.
+2. The primitive handler at `0x8006f798` for the greensarge submit
+   `FUN_8006f19c`.
+3. The camera caller through `0x80019778`.
 
-Blocker: the live addend and callback count for `0x800e196c`. Do not
-hardcode degrees or the captured scale list.
+Blocker: the step scheduler, not the addend. Ghidra headless needs
+`JAVA_HOME` in [research/re/ghidra-java.md](research/re/ghidra-java.md).
+Do not hardcode degrees or a captured scale list.
 
 ## Checks
 

@@ -32,6 +32,8 @@ struct AlpineWalkState {
     std::int32_t word_at_4 = 0;
     std::int32_t byte_at_e = 0;
     std::int32_t byte_at_f = 0;
+    // Budget for call_80011da0. The native step fills this from vsync_sample.
+    std::int32_t budget = 0x32;
     Call8004a0d8Result position{};
 };
 

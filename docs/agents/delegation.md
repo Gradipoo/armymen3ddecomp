@@ -4,7 +4,11 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
-| 2026-11-27 | decompiler | Reconstruct the scale stored at `0x8009f874`. | The word is the clamped difference of two reads of `0x800e196c`. `call_80023d54` keeps a difference below `0x65` and stores `0x64` otherwise. The VSync addend is unknown. Note `call-80023d54.md`. | Do not invent the timer. |
+| 2026-11-27 | coordinator | Sum VSync addends into the walk budget and the heading scale. | `vsync_sample(3)` is `0x32`. `vsync_sample(2)` then repeats `0x22`, `0x21`, `0x21`. The host gate is still every third frame. | The dispatcher that chooses two VSyncs. |
+| 2026-11-27 | generalPurpose | Point Ghidra at an installed JDK. | Java 25 at `/opt/homebrew/opt/openjdk@25`. `build/ghidra/8007cc18.c` exists. Note `ghidra-java.md`. | Export `JAVA_HOME` in new shells. |
+| 2026-11-27 | decompiler | Reconstruct the VSync addend at `FUN_8007cc18`. | `0x14` when `0x8007f9ac` is `0x32`, else `0x11` then `0x10`. Test passed. | How many callbacks sit between samples. |
+| 2026-11-27 | decompiler | Who submits the greensarge body in Alpine. | `FUN_8006f19c` from `FUN_800216e0`. Embedded models `0x8006946c` and `0x8006d530`. Not `TORSO.PAI`. Note `alpine-soldier-draw.md`. | Handler at `0x8006f798`. |
+| 2026-11-27 | verification | Flush PCSX reports on each sample. | `incremental_out.lua` rewrites `PCSX_OUT` with an incomplete line. Host check passed. PCSX was not launched. | Use it on the next Left trace. |
 | 2026-11-27 | decompiler | Find the load of a `3MDL` payload at `+0x18`. | `FUN_8006ebbc` reads an embedded model. First halfwords are `0, 144, 0`, not the torso file. Note `alp1-3mdl-payload.md`. | A call that passes the file payload. |
 | 2026-11-27 | verification | Who writes the camera target while Up moves the actor. | `0x80019814` and `0x80019830` in `FUN_80018c28`, from `after-cross.sstate`. Note `alpine-camera-target.md`. | The caller through `0x80019778`. |
 | 2026-11-27 | decompiler | Why Left stores 221 then 266. Implement only if the integrator changes. | Same `FUN_80044220` after scale leaves `0x32`. Trace scales `0x32` five times, then `0x22`, `0x21`, `0x21`. `0x80044170` did not run. Note `heading-ramp.md`. Test passed. | Native still forces scale `0x32`. |

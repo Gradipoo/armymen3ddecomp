@@ -10,6 +10,16 @@
 --   PCSX_PAD     pad override index from the existing Alpine driver, held 30 frames
 --
 -- Output stays under build/. Do not commit it.
+-- Event lines append immediately; each VSync appends a status line (incomplete or complete).
+
+local INC_DIR = (function()
+    local s = debug.getinfo(1, "S").source
+    if s:sub(1, 1) == "@" then
+        s = s:sub(2)
+    end
+    return s:match("^(.*)/") or "."
+end)()
+local inc = dofile(INC_DIR .. "/incremental_out.lua")
 
 local function env_string(name)
     if not os or not os.getenv then
@@ -117,6 +127,7 @@ local function log_event(kind, address)
     append_line(fields)
     print(table.concat(fields, " "))
     if WATCH.hits and hit_count >= WATCH.hits then
+        inc.append_status_jsonl(WATCH.out, true, frame, WATCH.frames)
         PCSX.quit(0)
     end
     return true
@@ -189,6 +200,9 @@ PCSX.Events.createEventListener("GPU::Vsync", function()
         print("am3d pc " .. string.format("0x%08x", tonumber(pc)))
     end
     if WATCH.frames and frame >= WATCH.frames then
+        inc.append_status_jsonl(WATCH.out, true, frame, WATCH.frames)
         PCSX.quit(0)
+    else
+        inc.append_status_jsonl(WATCH.out, false, frame, WATCH.frames)
     end
 end)

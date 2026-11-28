@@ -10,9 +10,19 @@
 -- write, used to test the watch. It is not a movement store.
 --
 -- PCSX_OUT is the text report. PCSX_PROBE_DIR receives the PPMs.
--- Both stay under build/.
+-- Both stay under build/. Rewrites PCSX_OUT on each note and VSync.
+-- Host check: python3 tools/pcsx/simulate_incremental_flush.py
 
 local ffi = require("ffi")
+
+local INC_DIR = (function()
+    local s = debug.getinfo(1, "S").source
+    if s:sub(1, 1) == "@" then
+        s = s:sub(2)
+    end
+    return s:match("^(.*)/") or "."
+end)()
+local inc = dofile(INC_DIR .. "/incremental_out.lua")
 
 local function env_string(name)
     if not os or not os.getenv then
@@ -84,9 +94,18 @@ local pad_first = nil
 local pad_held = nil
 local lines = {}
 
+local summary_pending = false
+
+local function flush(complete)
+    inc.flush_text(OUT, lines, complete, frame, FRAMES)
+end
+
 local function note(text)
     lines[#lines + 1] = text
     print("am3d " .. text)
+    if not summary_pending then
+        flush(false)
+    end
 end
 
 local function dump_ram(name)
@@ -113,7 +132,7 @@ local function arm()
     note("sample armed")
 end
 
-local function finish()
+local function append_summary()
     local ranked = {}
     for pc, count in pairs(pcs) do
         ranked[#ranked + 1] = { pc = pc, count = count }
@@ -128,6 +147,7 @@ local function finish()
     for i = 1, math.min(8, #ranked) do
         top[#top + 1] = string.format("%s %d", hex32(ranked[i].pc), ranked[i].count)
     end
+    summary_pending = true
     note("frames " .. tostring(frame))
     note("unique-pc " .. tostring(#ranked))
     note("top " .. table.concat(top, " | "))
@@ -137,13 +157,11 @@ local function finish()
     note("uncached-writes " .. tostring(uncached_writes))
     note("pad-neutral " .. tostring(pad_first))
     note("pad-held " .. tostring(pad_held))
-    local parent = string.match(OUT, "^(.*)/[^/]+$")
-    if parent then
-        ensure_dir(parent)
-    end
-    local file = assert(io.open(OUT, "w"))
-    file:write(table.concat(lines, "\n") .. "\n")
-    file:close()
+    summary_pending = false
+end
+
+local function finish()
+    append_summary()
     local shot_ok, shot_err = pcall(function()
         local shot = PCSX.GPU.takeScreenShot()
         write_frame(string.format("%s/frame-end.bin", DIR), shot)
@@ -152,6 +170,7 @@ local function finish()
     if not shot_ok then
         note("frame-end failed " .. tostring(shot_err))
     end
+    flush(true)
     PCSX.quit(0)
 end
 
@@ -195,12 +214,14 @@ PCSX.Events.createEventListener("GPU::Vsync", function()
             pad_held = pad_names()
             note("pad-override-4 " .. pad_held)
         end
+        flush(false)
         if frame >= FRAMES then
             finish()
         end
     end)
     if not ok then
         print("am3d probe error: " .. tostring(err))
+        flush(false)
         PCSX.quit(2)
     end
 end)

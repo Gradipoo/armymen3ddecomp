@@ -10,6 +10,7 @@
 #include "alp1_scn.hpp"
 #include "alpine_walk_state.hpp"
 #include "call_80044220.hpp"
+#include "call_8007cc18.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -51,6 +52,7 @@ struct NativeSession {
     std::vector<exe::AnimFrame80011da0> walk_frames;
     exe::AlpineWalkState walk{};
     exe::Heading80044220 heading{};
+    exe::VsyncClock clock{};
 };
 
 // Empty root selects an original synthetic spawn at zero. An explicit owner

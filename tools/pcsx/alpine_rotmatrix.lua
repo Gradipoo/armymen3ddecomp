@@ -1,6 +1,17 @@
 -- Ask RotMatrix_gte for fixed headings and log the matrix.
 -- Output stays under build/. Do not commit it.
 -- writeU16At on this PCSX build takes the value first, then the address.
+-- Rewrites PCSX_OUT on each note and VSync.
+-- Host check: python3 tools/pcsx/simulate_incremental_flush.py
+
+local INC_DIR = (function()
+    local s = debug.getinfo(1, "S").source
+    if s:sub(1, 1) == "@" then
+        s = s:sub(2)
+    end
+    return s:match("^(.*)/") or "."
+end)()
+local inc = dofile(INC_DIR .. "/incremental_out.lua")
 
 local function env_string(name)
     local value = os.getenv(name)
@@ -29,23 +40,18 @@ local frame = 0
 local loaded = false
 local lines = {}
 
+local function flush(complete)
+    inc.flush_text(OUT, lines, complete, frame, FRAMES)
+end
+
 local function note(text)
     lines[#lines + 1] = text
     print(text)
+    flush(false)
 end
 
 local function hex32(value)
     return string.format("%04x", tonumber(value) % 65536)
-end
-
-local function finish()
-    local parent = string.match(OUT, "^(.*)/[^/]+$")
-    if parent then
-        os.execute("mkdir -p " .. string.format("%q", parent))
-    end
-    local file = io.open(OUT, "w")
-    file:write(table.concat(lines, "\n") .. "\n")
-    file:close()
 end
 
 local function write16(address, value)
@@ -110,8 +116,9 @@ PCSX.Events.createEventListener("GPU::Vsync", function()
         end
         arm()
     end
+    flush(false)
     if index > #angles or frame >= FRAMES then
-        finish()
+        flush(index > #angles)
         PCSX.quit(0)
     end
 end)

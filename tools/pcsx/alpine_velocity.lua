@@ -1,10 +1,21 @@
 -- Sample the velocity halves written for the Alpine actor.
 -- PCSX-Redux Lua. Output stays under build/. Do not commit it.
+-- Rewrites PCSX_OUT on each note and VSync; last line is incomplete until FRAMES.
+-- Host check: python3 tools/pcsx/simulate_incremental_flush.py
 --
 --   PCSX_STATE   savestate
 --   PCSX_PAD     button index, or empty for none
 --   PCSX_FRAMES  quit after this many VSyncs
 --   PCSX_OUT     text report
+
+local INC_DIR = (function()
+    local s = debug.getinfo(1, "S").source
+    if s:sub(1, 1) == "@" then
+        s = s:sub(2)
+    end
+    return s:match("^(.*)/") or "."
+end)()
+local inc = dofile(INC_DIR .. "/incremental_out.lua")
 
 local function env_string(name)
     if not os or not os.getenv then
@@ -30,26 +41,15 @@ local function u32(address)
     return tonumber(PCSX.getMemoryAsFile():readU32At(address))
 end
 
-local function ensure_parent(path)
-    local parent = string.match(path, "^(.*)/[^/]+$")
-    if parent and parent ~= "" and os.execute then
-        os.execute("mkdir -p " .. string.format("%q", parent))
-    end
+local lines = {}
+local function flush(complete)
+    inc.flush_text(OUT, lines, complete, frame, FRAMES)
 end
 
-local lines = {}
 local function note(text)
     lines[#lines + 1] = text
     print(text)
-end
-
-local function finish()
-    ensure_parent(OUT)
-    local file = io.open(OUT, "w")
-    if file then
-        file:write(table.concat(lines, "\n") .. "\n")
-        file:close()
-    end
+    flush(false)
 end
 
 local armed = false
@@ -111,6 +111,7 @@ PCSX.Events.createEventListener("GPU::Vsync", function()
     if PAD and frame == 8 then
         PCSX.SIO0.slots[1].pads[1].setOverride(PAD)
     end
+    flush(false)
     if frame >= FRAMES then
         local actor = 0x80139f54
         note(string.format(
@@ -119,7 +120,7 @@ PCSX.Events.createEventListener("GPU::Vsync", function()
             hex32(u32(actor + 0x19c)), hex32(u32(actor + 0x2bc)),
             hex32(u32(0x800dd74c)), hex32(u32(0x800ad69c)),
             hex32(u32(0x800a015c)), hex32(u32(0x800a0160))))
-        finish()
+        flush(true)
         PCSX.quit(0)
     end
 end)

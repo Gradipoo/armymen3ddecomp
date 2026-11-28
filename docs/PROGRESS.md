@@ -65,7 +65,10 @@ decoded clip through `RotMatrix_gte`. Left (pad bit `0x80`) and Right
 (pad bit `0x20`) feed `call_80044220` with inputs `-128` and `127`.
 Other buttons are still the diagnostic mover, so the chain is not at 6.
 Native integration: when `DATA/ALP1.MDL` is loaded, every third host
-frame, budget `0x32`. The walk uses the heading from the previous step.
+frame. That step consumes three `FUN_8007cc18` addends through
+`vsync_sample`. With the mode word not equal to `0x32`, those three
+addends are `0x11`, `0x11`, and `0x10`, so the scale stays `0x32`.
+A two-VSync gap is `vsync_sample` of 2 and is not yet the host gate.
 Retail verification: durations 66, 66, 99 and samples
 `(-43, 40, 0)`, `(-7, 164, 0)`, `(6, 195, 0)`, then `(0, 149, 0)`,
 `(0, 170, 0)`, `(1, 206, 0)` come from the file. See
@@ -88,9 +91,9 @@ scale `0x32`, including a walk step at a nonzero 12-bit heading.
 Unsupported original paths: reverse playback, idle, stopping, and Down.
 The signed byte at pad record `+0xa` is passed as 0. The live scale
 delta is not the native step.
-Next implementation task: the addend in `FUN_8007cc18` and how many
-times it runs between the two samples of `0x800e196c`. The clamp is
-`call_80023d54`. Do not hardcode the captured scale list.
+Next implementation task: which function decides a step is two VSyncs
+instead of three. `vsync_sample` already sums those gaps. Do not
+hardcode the captured scale list.
 
 Chain: original assets to player rendering.
 Current stage: 1. The type-5 name is `greensarge`. The model pointer is
@@ -101,9 +104,10 @@ A 6-byte record is three signed halfwords. `TORSO.PAI` begins
 35, 64, -56. `FUN_800587ac` copies that width from `0x8009f0b4`, not
 from the payload. See [research/re/call-800587ac.md](research/re/call-800587ac.md).
 Remaining dependencies: the function that loads payload `+0x18`.
-Next implementation task: a call that passes the `TORSO.PAI` file
-payload and reads `+0x18`. `FUN_8006ebbc` reads a different embedded
-model. See [research/re/alp1-3mdl-payload.md](research/re/alp1-3mdl-payload.md).
+Next implementation task: the primitive handler reached from
+`0x8006f798`. `FUN_8006f19c` submits the greensarge actor from embedded
+models at `0x8006946c` and `0x8006d530`, not from `TORSO.PAI`. See
+[research/re/alpine-soldier-draw.md](research/re/alpine-soldier-draw.md).
 
 Chain: player position to gameplay camera.
 Current stage: 1. A rotated offset was observed and is not player

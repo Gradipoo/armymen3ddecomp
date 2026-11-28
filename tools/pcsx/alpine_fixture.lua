@@ -1,5 +1,7 @@
 -- Replay one Alpine savestate with one held button.
 -- Development tool. Reports stay under build/.
+-- Rewrites PCSX_OUT each VSync; last line is incomplete until FRAMES.
+-- Host check: python3 tools/pcsx/simulate_incremental_flush.py
 --
 -- PCSX_STATE   savestate path
 -- PCSX_PAD     button index, omitted for neutral
@@ -11,6 +13,15 @@
 -- returned by getButton: 4 Up, 5 Right, 6 Down, 7 Left, 14 Cross.
 
 local ffi = require("ffi")
+
+local INC_DIR = (function()
+    local s = debug.getinfo(1, "S").source
+    if s:sub(1, 1) == "@" then
+        s = s:sub(2)
+    end
+    return s:match("^(.*)/") or "."
+end)()
+local inc = dofile(INC_DIR .. "/incremental_out.lua")
 
 local function env_string(name)
     if not os or not os.getenv then
@@ -60,17 +71,23 @@ local before = {}
 local loaded = false
 local frame = 0
 
-local function write_report()
-    local parent = string.match(OUT, "^(.*)/[^/]+$")
-    if parent and os.execute then
-        os.execute("mkdir -p " .. string.format("%q", parent))
-    end
+local function write_report(complete)
+    inc.ensure_parent(OUT)
     local file = assert(io.open(OUT, "w"))
     file:write("name\tbefore\tafter\n")
     for _, item in ipairs(WORDS) do
-        local after = read_word(item[2])
-        file:write(string.format("%s\t%s\t%s\n", item[1], hex32(before[item[1]]), hex32(after)))
+        local before_val = before[item[1]]
+        local after_val = "-"
+        if complete then
+            after_val = hex32(read_word(item[2]))
+        end
+        file:write(string.format(
+            "%s\t%s\t%s\n",
+            item[1],
+            before_val and hex32(before_val) or "-",
+            after_val))
     end
+    file:write(inc.status_line(complete, frame, FRAMES) .. "\n")
     file:close()
     print("am3d report " .. OUT)
 end
@@ -129,8 +146,9 @@ PCSX.Events.createEventListener("GPU::Vsync", function()
             PCSX.SIO0.slots[1].pads[1].clearOverride(tonumber(PAD))
             print("am3d pad release " .. PAD)
         end
+        write_report(false)
         if frame >= FRAMES then
-            write_report()
+            write_report(true)
             save_state()
             save_shot()
             PCSX.quit(0)

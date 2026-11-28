@@ -1,10 +1,24 @@
 -- Log where FUN_80011da0 loads the animation pointer.
+-- Rewrites PCSX_OUT on each note and VSync. Host check: python3 tools/pcsx/simulate_incremental_flush.py
+local INC_DIR = (function()
+    local s = debug.getinfo(1, "S").source
+    if s:sub(1, 1) == "@" then
+        s = s:sub(2)
+    end
+    return s:match("^(.*)/") or "."
+end)()
+local inc = dofile(INC_DIR .. "/incremental_out.lua")
 local STATE = os.getenv("PCSX_STATE")
 local OUT = os.getenv("PCSX_OUT")
+local FRAMES = tonumber(os.getenv("PCSX_FRAMES") or "20")
 local frame, armed, lines = 0, false, {}
+local function flush(complete)
+    inc.flush_text(OUT, lines, complete, frame, FRAMES)
+end
 local function note(t)
     lines[#lines + 1] = t
     print(t)
+    flush(false)
 end
 local function hex(v)
     return string.format("%08x", tonumber(v) % 4294967296)
@@ -31,17 +45,13 @@ PCSX.Events.createEventListener("GPU::Vsync", function()
                 tonumber(mem:readU32At(tonumber(mem:readU32At(obj))))))
             return true
         end)
-        if os.getenv("PCSX_PAD") then
-            -- pressed later
-        end
     end
     if os.getenv("PCSX_PAD") and frame == 8 then
         PCSX.SIO0.slots[1].pads[1].setOverride(tonumber(os.getenv("PCSX_PAD")))
     end
-    if frame >= 20 then
-        local f = io.open(OUT, "w")
-        f:write(table.concat(lines, "\n") .. "\n")
-        f:close()
+    flush(false)
+    if frame >= FRAMES then
+        flush(true)
         PCSX.quit(0)
     end
 end)

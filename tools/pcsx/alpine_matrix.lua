@@ -1,5 +1,15 @@
 -- Capture one ApplyMatrixSV call after the Alpine savestate loads.
 -- Development tool. Output stays under build/.
+-- Rewrites PCSX_OUT on each note and VSync. Host check: python3 tools/pcsx/simulate_incremental_flush.py
+
+local INC_DIR = (function()
+    local s = debug.getinfo(1, "S").source
+    if s:sub(1, 1) == "@" then
+        s = s:sub(2)
+    end
+    return s:match("^(.*)/") or "."
+end)()
+local inc = dofile(INC_DIR .. "/incremental_out.lua")
 
 local function env_string(name)
     if not os or not os.getenv then
@@ -19,6 +29,7 @@ local armed = false
 local loaded = false
 local frame = 0
 local hits = 0
+local lines = {}
 
 local function hex32(value)
     return string.format("0x%08x", tonumber(value) % 4294967296)
@@ -36,15 +47,14 @@ local function read_half(address)
     return math.floor(word / 65536) % 65536
 end
 
+local function flush(complete)
+    inc.flush_text(OUT, lines, complete, frame, FRAMES)
+end
+
 local function note(text)
-    local parent = string.match(OUT, "^(.*)/[^/]+$")
-    if parent and os.execute then
-        os.execute("mkdir -p " .. string.format("%q", parent))
-    end
-    local file = assert(io.open(OUT, "a"))
-    file:write(text .. "\n")
-    file:close()
+    lines[#lines + 1] = text
     print("am3d " .. text)
+    flush(false)
 end
 
 local function arm()
@@ -72,6 +82,7 @@ local function arm()
         parts[#parts + 1] = "r2 " .. string.format("0x%04x", read_half(a2 + 4))
         note(table.concat(parts, " "))
         if hits >= 3 then
+            flush(true)
             PCSX.quit(0)
         end
         return true
@@ -94,8 +105,10 @@ PCSX.Events.createEventListener("GPU::Vsync", function()
             PCSX.SIO0.slots[1].pads[1].setOverride(4)
             note("pad up")
         end
+        flush(false)
         if frame >= FRAMES then
             note("frames " .. tostring(frame) .. " hits " .. tostring(hits))
+            flush(false)
             PCSX.quit(0)
         end
     end)

@@ -190,8 +190,13 @@ void step_native_session(NativeSession& session, const PadState& pad) {
             // steps do not advance the clip or the heading.
             if ((session.frames % 3u) == 0u) {
                 // gap: the signed byte at pad record +0xa is not read here.
+                // gap: the dispatcher that sometimes samples after two VSyncs
+                // is not reconstructed. This host step still runs every third
+                // frame and consumes three callback addends.
+                const std::uint32_t delta = exe::vsync_sample(session.clock, 3);
                 session.heading.input = exe::turn_word_80043df4(held, 0);
-                session.heading.scale = 0x32;
+                session.heading.scale = static_cast<std::int32_t>(delta);
+                session.walk.budget = static_cast<std::int32_t>(delta);
                 session.walk.heading = session.heading.heading;
                 session.walk.frames = session.walk_frames.data();
                 if ((held & (1u << 4)) != 0u) {

@@ -1,5 +1,15 @@
 -- Dump the animation record FUN_80011da0 reads during one Up hold.
--- Output stays under build/.
+-- Output stays under build/. Rewrites PCSX_OUT on each note and VSync.
+-- Host check: python3 tools/pcsx/simulate_incremental_flush.py
+
+local INC_DIR = (function()
+    local s = debug.getinfo(1, "S").source
+    if s:sub(1, 1) == "@" then
+        s = s:sub(2)
+    end
+    return s:match("^(.*)/") or "."
+end)()
+local inc = dofile(INC_DIR .. "/incremental_out.lua")
 
 local function env_string(name)
     local value = os.getenv(name)
@@ -15,9 +25,14 @@ local FRAMES = tonumber(env_string("PCSX_FRAMES") or "40")
 local PAD = tonumber(env_string("PCSX_PAD") or "")
 local frame, loaded, n, lines = 0, false, 0, {}
 
+local function flush(complete)
+    inc.flush_text(OUT, lines, complete, frame, FRAMES)
+end
+
 local function note(text)
     lines[#lines + 1] = text
     print(text)
+    flush(false)
 end
 
 local function hex32(value)
@@ -42,16 +57,6 @@ local function byte_at(addr)
         return math.floor(half / 256) % 256
     end
     return half % 256
-end
-
-local function finish()
-    local parent = string.match(OUT, "^(.*)/[^/]+$")
-    if parent then
-        os.execute("mkdir -p " .. string.format("%q", parent))
-    end
-    local file = io.open(OUT, "w")
-    file:write(table.concat(lines, "\n") .. "\n")
-    file:close()
 end
 
 PCSX.Events.createEventListener("GPU::Vsync", function()
@@ -96,8 +101,9 @@ PCSX.Events.createEventListener("GPU::Vsync", function()
     if PAD and frame == 8 then
         PCSX.SIO0.slots[1].pads[1].setOverride(PAD)
     end
+    flush(false)
     if frame >= FRAMES then
-        finish()
+        flush(true)
         PCSX.quit(0)
     end
 end)
