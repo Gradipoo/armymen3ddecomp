@@ -115,3 +115,20 @@ Translated `FUN_8007acb0`, `RotMatrix`, `MulMatrix`, `FUN_8007af74`, and `ScaleM
 | --- | --- |
 | First, after `MulMatrix` | `0x00001000`, `0x00000000`, `0xf6c3fc2c`, `0x0ec80000`, `0xfffff9e1` |
 | Second, after `ScaleMatrix` | `0x00000aaa`, `0x00000000`, `0x000006aa`, `0x00000000`, `0x00000aaa` |
+
+## Seeded matrix, same `FUN_8007f3c8`
+
+The same driver runs `0x8007f3c8` again. The eight words sit at `a0` (`sp+0x20`, `0x801fff20`) before the call. The vertices stay the executable bytes. `a1` is the model plus `0x18`. `a2` is `0x1f800000`. `a3` is the word at the model plus 8.
+
+| Call | Model | Count | Five rotation words | Translation |
+| --- | --- | --- | --- | --- |
+| First | `0x8006946c` | `0x32` | `0x00001000`, `0x00000000`, `0xf6c3fc2c`, `0x0ec80000`, `0xfffff9e1` | `0`, `0`, `0x200` |
+| Second | `0x8006d530` | `0x24` | `0x00000aaa`, `0x00000000`, `0x000006aa`, `0x00000000`, `0x00000aaa` | `0`, `0`, `0x200` |
+
+`ctc2` copies those eight words into the rotation matrix and the translation. At the first `RTPS` the control registers are `c0=0x00001000`, `c4=0xfffff9e1`, `c7=0x00000200` on the first model and `c0=0x00000aaa`, `c4=0x00000aaa`, `c7=0x00000200` on the second. `rot0=0` and `tr0=0`. This is not a zero matrix.
+
+The body reads `H`, `OFX`, and `OFY` with `cfc2`. It does not `ctc2` them. The registers RTPS uses are the values still in the cop2 control file at that instruction: `H` `0`, `OFX` `0`, `OFY` `0` on both models.
+
+`SXY2` after passes 0, 2, and 3 is `0`, `0`, `0` for `0x8006946c` and `0`, `0`, `0` for `0x8006d530`. Both calls return (`rtps` 50 and 36). There is no cop stop.
+
+`H` is 0, so those screen words are still not the greensarge values. `tools/render_nclip.py` was not run. `MAC0` is not stated. This is the seeded matrix, not a retail frame.

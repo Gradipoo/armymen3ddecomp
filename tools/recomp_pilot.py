@@ -338,6 +338,8 @@ static int rtps_seen;
 static uint32_t rtps_vxy0, rtps_vz0, rtps_sxy2, rtps_pc;
 static uint32_t rtps_pass_sxy[4];
 static int rtps_rot0, rtps_tr0, rtps_of0;
+static uint32_t rtps_h, rtps_ofx, rtps_ofy;
+static uint32_t rtps_c0, rtps_c4, rtps_c7;
 static int scratch_on;
 static uint8_t scratch[0x400];
 static const char *stop_kind = "none";
@@ -608,6 +610,12 @@ static void rtps_run(CPU *c, uint32_t word) {
     rtps_rot0 = (cop2c[0] | cop2c[1] | cop2c[2] | cop2c[3] | cop2c[4]) == 0u;
     rtps_tr0 = (cop2c[5] | cop2c[6] | cop2c[7]) == 0u;
     rtps_of0 = (cop2c[24] | cop2c[25]) == 0u;
+    rtps_h = cop2c[26];
+    rtps_ofx = cop2c[24];
+    rtps_ofy = cop2c[25];
+    rtps_c0 = cop2c[0];
+    rtps_c4 = cop2c[4];
+    rtps_c7 = cop2c[7];
   }
   rtps_seen++;
 }
@@ -1061,7 +1069,7 @@ int main(void) {{
 
 def screen_main() -> str:
     return f"""
-static int run_model(uint32_t model) {{
+static int run_model(uint32_t model, const uint32_t rec[8]) {{
   uint32_t sp = 0x801fff00u;
   uint32_t a0 = sp + 0x20u;
   uint32_t a1 = model + 0x18u;
@@ -1070,11 +1078,18 @@ static int run_model(uint32_t model) {{
   memset(cop2, 0, sizeof cop2);
   memset(cop2c, 0, sizeof cop2c);
   memset(rtps_pass_sxy, 0, sizeof rtps_pass_sxy);
+  for (int i = 0; i < 8; i++) store_bytes(a0 + (uint32_t)i * 4u, 4, rec[i], "record");
   have_jump = 0;
   rtps_seen = 0;
   rtps_rot0 = -1;
   rtps_tr0 = -1;
   rtps_of0 = -1;
+  rtps_h = 0;
+  rtps_ofx = 0;
+  rtps_ofy = 0;
+  rtps_c0 = 0;
+  rtps_c4 = 0;
+  rtps_c7 = 0;
   rtps_vxy0 = 0;
   rtps_vz0 = 0;
   failures = 0;
@@ -1101,8 +1116,9 @@ static int run_model(uint32_t model) {{
   uint32_t s0 = rtps_seen > 0 ? rtps_pass_sxy[0] : 0;
   uint32_t s2 = rtps_seen > 2 ? rtps_pass_sxy[2] : 0;
   uint32_t s3 = rtps_seen > 3 ? rtps_pass_sxy[3] : 0;
-  printf("screen model=0x%08x a0_reg=sp a0=0x%08x a1=0x%08x a2=0x1f800000 a3=0x%08x rot0=%d tr0=%d of0=%d vxy0=0x%08x vz0=0x%08x sxy2_0=0x%08x sxy2_2=0x%08x sxy2_3=0x%08x word0=0x%08x word2=0x%08x word3=0x%08x rtps=%d returned=%d kind=%s stop_pc=0x%08x stop_word=0x%08x\\n",
-         model, a0, a1, a3, rtps_rot0, rtps_tr0, rtps_of0, rtps_vxy0, rtps_vz0,
+  printf("screen model=0x%08x a0_reg=sp a0=0x%08x a1=0x%08x a2=0x1f800000 a3=0x%08x rot0=%d tr0=%d of0=%d c0=0x%08x c4=0x%08x c7=0x%08x h=0x%08x ofx=0x%08x ofy=0x%08x vxy0=0x%08x vz0=0x%08x sxy2_0=0x%08x sxy2_2=0x%08x sxy2_3=0x%08x word0=0x%08x word2=0x%08x word3=0x%08x rtps=%d returned=%d kind=%s stop_pc=0x%08x stop_word=0x%08x\\n",
+         model, a0, a1, a3, rtps_rot0, rtps_tr0, rtps_of0, rtps_c0, rtps_c4, rtps_c7,
+         rtps_h, rtps_ofx, rtps_ofy, rtps_vxy0, rtps_vz0,
          s0, s2, s3, read32(0x1f800000u), read32(0x1f800010u), read32(0x1f800018u),
          rtps_seen, stopped == 0, stop_kind, stop_caller, stop_target);
   if (rtps_seen == 0) return 1;
@@ -1120,21 +1136,26 @@ int main(int argc, char **argv) {{
   }}
   scratch_on = 1;
   record_on = 0;
-  static const uint32_t models[] = {{0x8006946cu, 0x8006d530u}};
-  for (unsigned i = 0; i < sizeof models / sizeof models[0]; i++) {{
-    if (run_model(models[i]) != 0) return 1;
-  }}
+  static const uint32_t first[8] = {{
+    0x00001000u, 0x00000000u, 0xf6c3fc2cu, 0x0ec80000u, 0xfffff9e1u, 0u, 0u, 0x200u
+  }};
+  static const uint32_t second[8] = {{
+    0x00000aaau, 0x00000000u, 0x000006aau, 0x00000000u, 0x00000aaau, 0u, 0u, 0x200u
+  }};
+  if (run_model(0x8006946cu, first) != 0) return 1;
+  if (run_model(0x8006d530u, second) != 0) return 1;
   return 0;
 }}
 """
 
 
 def report_screen_words(stdout: str) -> None:
-    """Call render_nclip on produced SXY2 words. A zero matrix is not retail."""
-    path = ROOT / "tools" / "render_nclip.py"
-    spec = importlib.util.spec_from_file_location("am3d_render_nclip", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    """Report SXY2. Call render_nclip only when H is not 0 and a word is not 0.
+
+    H, OFX, and OFY are the control registers RTPS read. This function
+    does not replace them. H 0 is not the greensarge screen.
+    """
+    rows = []
     for line in stdout.splitlines():
         if not line.startswith("screen model="):
             continue
@@ -1143,18 +1164,32 @@ def report_screen_words(stdout: str) -> None:
         if fields.get("returned") != "1" or int(fields.get("rtps", "0")) < 4:
             print(f"screen nclip model={model} stop=1 kind={fields.get('kind', 'none')}")
             continue
-        zero = fields.get("rot0") == "1" and fields.get("tr0") == "1" and fields.get("of0") == "1"
-        sxy0 = int(fields["sxy2_3"], 16)
-        sxy1 = int(fields["sxy2_2"], 16)
-        sxy2 = int(fields["sxy2_0"], 16)
+        h = int(fields.get("h", "0"), 16)
+        ofx = int(fields.get("ofx", "0"), 16)
+        ofy = int(fields.get("ofy", "0"), 16)
+        sxy_pass0 = int(fields["sxy2_0"], 16)
+        sxy_pass2 = int(fields["sxy2_2"], 16)
+        sxy_pass3 = int(fields["sxy2_3"], 16)
+        if h == 0:
+            print(
+                f"screen nclip model={model} greensarge=no h=0 "
+                f"ofx=0x{ofx:08x} ofy=0x{ofy:08x}"
+            )
+            continue
+        if sxy_pass0 == 0 and sxy_pass2 == 0 and sxy_pass3 == 0:
+            print(f"screen nclip model={model} greensarge=no sxy=0")
+            continue
+        rows.append((model, sxy_pass3, sxy_pass2, sxy_pass0))
+    if not rows:
+        return
+    path = ROOT / "tools" / "render_nclip.py"
+    spec = importlib.util.spec_from_file_location("am3d_render_nclip", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for model, sxy0, sxy1, sxy2 in rows:
         mac = mod.nclip_mac0(sxy0, sxy1, sxy2)
         taken = bool(mod.follow_blez(mac)["blez_taken"])
-        if zero:
-            print(f"screen nclip model={model} greensarge=no matrix0=1")
-        else:
-            print(
-                f"screen nclip model={model} mac0={mac} blez={int(taken)}"
-            )
+        print(f"screen nclip model={model} mac0={mac} blez={int(taken)}")
 
 
 def caller_main(phase: str, compare: bool) -> str:
