@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-28 | verification (`composer-2.5`) | Record `v0` and `a3` when `0x80013204` returns to `0x8002175c`. | Assigned. | Entry `a3` is `0x01000000`. The later call sees `0x1000`. |
 | 2026-11-28 | verification (`composer-2.5`) | Compare the first `0x8007abf8` after `SetColorMatrix`. | Hit on VSync 2. `ra` `0x80021840`. `a0` `0x80010ac4`, `a1` `0x1000`, and `a2` `0xa00` match the immediates. `a3` is `0x1000`. The caller does not write `a3`. [call after SetColorMatrix](94a58197-763c-4516-860f-e1e8b1fbffe1). | The earlier call is `0x80013204`. Entry `a3` was `0x01000000`. |
 | 2026-11-28 | verification (`composer-2.5`) | Compare the first `SetColorMatrix` after the submit entry. | Hit on VSync 2. `a0` `0x80010ae4`, `ra` `0x8002182c`. The five words match the stack stores. The fifth is the image word `0x800a7e68` with its low half cleared. [SetColorMatrix check](dad4ce8d-6344-48eb-ba39-f6fcb7fae5ed). | The next call is `0x8007abf8`. |
 | 2026-11-28 | verification (`composer-2.5`) | Compare the first retail `0x800216e0` with the translated entry. | Hit on VSync 2. `a0` `0x80139078`, `sp` `0x80010b4c`, `ra` `0x80035f68`, and the word at `0x800e18bc` `0x800f1414` all match. [submit entry check](4ae95508-4f60-4f85-9138-09fb9ac4fa54). | The next checkpoint is `SetColorMatrix` at `0x8008c46c`. |
