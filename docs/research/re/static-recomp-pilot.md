@@ -132,3 +132,25 @@ The body reads `H`, `OFX`, and `OFY` with `cfc2`. It does not `ctc2` them. The r
 `SXY2` after passes 0, 2, and 3 is `0`, `0`, `0` for `0x8006946c` and `0`, `0`, `0` for `0x8006d530`. Both calls return (`rtps` 50 and 36). There is no cop stop.
 
 `H` is 0, so those screen words are still not the greensarge values. `tools/render_nclip.py` was not run. `MAC0` is not stated. This is the seeded matrix, not a retail frame.
+
+## Seeded H
+
+`docs/research/re/nclip-h-value.md` records the only `SetGeomScreen` argument. The delay of `jal` `0x800253f4` writes the constant `0x200`. This run writes that constant to cop2 control register 26 before `FUN_8007f3c8`. Registers 24 and 25 are the `OFX` and `OFY` values in `docs/research/re/nclip-screen-regs.md`. The function reads those three registers with `cfc2` and does not `ctc2` them. The eight matrix words are the seeded matrix above. Vertices stay the executable bytes. `a1` is the model plus `0x18`. `a2` is `0x1f800000`.
+
+| Call | Model | Count | OFX | OFY | H | SXY2 pass 0 | SXY2 pass 2 | SXY2 pass 3 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| First | `0x8006946c` | `0x32` | `0x00800000` | `0x00d20000` | `0x200` | `0x00d00054` | `0x00d3006c` | `0x00d4006e` |
+| Second | `0x8006d530` | `0x24` | `0x00c80000` | `0x00db0000` | `0x200` | `0x00d900d7` | `0x00d900c5` | `0x00db00c5` |
+
+At the first `RTPS`, `H` is `0x200` and the offsets are the values in that row. `rot0=0` and `tr0=0`. The first vertex words stay `0xfffeffd5` / `0x00000002` and `0xffff0018` / `0x0000fffe`. The scratch words at `0x1f800000`, `0x1f800010`, and `0x1f800018` match those `SXY2` results. Both calls return (`rtps` 50 and 36). There is no cop stop.
+
+`nclip_mac0` takes pass 3, pass 2, and pass 0 as `SXY0`, `SXY1`, and `SXY2`. This is the seeded setup, not a retail frame.
+
+| Model | MAC0 | `blez` at `0x8006f7f0` |
+| --- | --- | --- |
+| `0x8006946c` | -18 | taken |
+| `0x8006d530` | 36 | not taken |
+
+## FUN_800216e0
+
+`FUN_800216e0` was not executed. The traced entry `a0` is `0x80139078`, which is not in the executable image, and `lw` at `0x80021728` loads the actor `0x80139f54` through that pointer. The file word at `0x800a8468` is 0, so `bne` at `0x80021720` does not return through `0x80022518`.

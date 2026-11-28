@@ -1069,7 +1069,7 @@ int main(void) {{
 
 def screen_main() -> str:
     return f"""
-static int run_model(uint32_t model, const uint32_t rec[8]) {{
+static int run_model(uint32_t model, const uint32_t rec[8], uint32_t ofx, uint32_t ofy, uint32_t geom_h) {{
   uint32_t sp = 0x801fff00u;
   uint32_t a0 = sp + 0x20u;
   uint32_t a1 = model + 0x18u;
@@ -1077,6 +1077,9 @@ static int run_model(uint32_t model, const uint32_t rec[8]) {{
   memset(scratch, 0, sizeof scratch);
   memset(cop2, 0, sizeof cop2);
   memset(cop2c, 0, sizeof cop2c);
+  cop2_ctc2(24u, ofx);
+  cop2_ctc2(25u, ofy);
+  cop2_ctc2(26u, geom_h);
   memset(rtps_pass_sxy, 0, sizeof rtps_pass_sxy);
   for (int i = 0; i < 8; i++) store_bytes(a0 + (uint32_t)i * 4u, 4, rec[i], "record");
   have_jump = 0;
@@ -1142,18 +1145,19 @@ int main(int argc, char **argv) {{
   static const uint32_t second[8] = {{
     0x00000aaau, 0x00000000u, 0x000006aau, 0x00000000u, 0x00000aaau, 0u, 0u, 0x200u
   }};
-  if (run_model(0x8006946cu, first) != 0) return 1;
-  if (run_model(0x8006d530u, second) != 0) return 1;
+  if (run_model(0x8006946cu, first, 0x00800000u, 0x00d20000u, 0x200u) != 0) return 1;
+  if (run_model(0x8006d530u, second, 0x00c80000u, 0x00db0000u, 0x200u) != 0) return 1;
   return 0;
 }}
 """
 
 
 def report_screen_words(stdout: str) -> None:
-    """Report SXY2. Call render_nclip only when H is not 0 and a word is not 0.
+    """Report SXY2 for the seeded OFX, OFY, and H setup.
 
-    H, OFX, and OFY are the control registers RTPS read. This function
-    does not replace them. H 0 is not the greensarge screen.
+    Pass 3, 2, and 0 are SXY0, SXY1, and SXY2. A non-zero word is this
+    seeded setup, not a captured retail frame. A zero triple names the
+    H, matrix, and vertex words RTPS read.
     """
     rows = []
     for line in stdout.splitlines():
@@ -1170,14 +1174,17 @@ def report_screen_words(stdout: str) -> None:
         sxy_pass0 = int(fields["sxy2_0"], 16)
         sxy_pass2 = int(fields["sxy2_2"], 16)
         sxy_pass3 = int(fields["sxy2_3"], 16)
-        if h == 0:
-            print(
-                f"screen nclip model={model} greensarge=no h=0 "
-                f"ofx=0x{ofx:08x} ofy=0x{ofy:08x}"
-            )
-            continue
         if sxy_pass0 == 0 and sxy_pass2 == 0 and sxy_pass3 == 0:
-            print(f"screen nclip model={model} greensarge=no sxy=0")
+            print(
+                f"screen nclip model={model} sxy=0 "
+                f"read_h=0x{h:08x} read_ofx=0x{ofx:08x} read_ofy=0x{ofy:08x} "
+                f"read_matrix=0x{int(fields.get('c0', '0'), 16):08x},"
+                f"0x{int(fields.get('c4', '0'), 16):08x},"
+                f"0x{int(fields.get('c7', '0'), 16):08x} "
+                f"rot0={fields.get('rot0', '?')} "
+                f"read_vertex=0x{int(fields.get('vxy0', '0'), 16):08x},"
+                f"0x{int(fields.get('vz0', '0'), 16):08x}"
+            )
             continue
         rows.append((model, sxy_pass3, sxy_pass2, sxy_pass0))
     if not rows:
@@ -1189,7 +1196,11 @@ def report_screen_words(stdout: str) -> None:
     for model, sxy0, sxy1, sxy2 in rows:
         mac = mod.nclip_mac0(sxy0, sxy1, sxy2)
         taken = bool(mod.follow_blez(mac)["blez_taken"])
-        print(f"screen nclip model={model} mac0={mac} blez={int(taken)}")
+        print(
+            f"screen nclip model={model} "
+            f"sxy2_0=0x{sxy2:08x} sxy2_2=0x{sxy1:08x} sxy2_3=0x{sxy0:08x} "
+            f"mac0={mac} blez={int(taken)} setup=seeded retail_frame=0"
+        )
 
 
 def caller_main(phase: str, compare: bool) -> str:
