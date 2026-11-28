@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
+import json
 import platform
 import re
 import struct
@@ -44,6 +45,17 @@ MATRIX_SCALE_WRAP = 0x8007AF74
 MATRIX_SCALE = 0x8008C2CC
 MATRIX_FUNCS = (
     MATRIX_CALL, MATRIX_ROT, MATRIX_MUL, MATRIX_SCALE_WRAP, MATRIX_SCALE,
+)
+SUBMIT = 0x800216E0
+SUBMIT_A0 = 0x80139078
+SUBMIT_LW_PC = 0x80021728
+SUBMIT_SLOT = 0x8013A48C
+CAPTURE_NOTE = ROOT / "docs" / "research" / "re" / "submit-entry-capture.md"
+CAPTURE_JSONL = ROOT / "build" / "research" / "behavior" / "submit-entry-capture.jsonl"
+LOAD_FROM_A0_OPS = (0x20, 0x21, 0x23, 0x24, 0x25, 0x31, 0x32)
+CAPTURE_ROW_RE = re.compile(
+    r"^\|\s*`\+0x([0-9a-fA-F]+)`\s*\|\s*`(0x[0-9a-fA-F]+)`\s*\|",
+    re.M,
 )
 RAM_BYTES = 2 * 1024 * 1024
 EXE_INC = ROOT / "components" / "exe"
@@ -342,6 +354,8 @@ static uint32_t rtps_h, rtps_ofx, rtps_ofy;
 static uint32_t rtps_c0, rtps_c4, rtps_c7;
 static int scratch_on;
 static uint8_t scratch[0x400];
+static int cover_on;
+static uint8_t covered[AM3D_RAM];
 static const char *stop_kind = "none";
 static const char *stop_why = "none";
 static jmp_buf stop_jump;
@@ -405,11 +419,37 @@ static int scratch_off(uint32_t addr, uint32_t size) {
   return (int)(phys - 0x1f800000u);
 }
 
-static uint32_t load_bytes(uint32_t addr, uint32_t size, int sign, const char *op) {
+static void mark_covered(uint32_t addr, uint32_t size) {
+  uint32_t phys = addr & 0x1fffffffu;
+  if (phys > AM3D_RAM || size > AM3D_RAM - phys) return;
+  memset(covered + phys, 1, size);
+}
+
+static int span_covered(uint32_t addr, uint32_t size) {
+  uint32_t phys = addr & 0x1fffffffu;
+  if ((size == 4u && (addr & 3u)) || (size == 2u && (addr & 1u))) return 0;
+  if (phys > AM3D_RAM - size) return 0;
+  for (uint32_t i = 0; i < size; i++) if (!covered[phys + i]) return 0;
+  return 1;
+}
+
+static void uncovered_load(CPU *c, uint32_t addr, const char *op) {
+  snap_cpu(c);
+  fprintf(stderr, "diagnostic uncovered %s 0x%08x pc=0x%08x\n", op, addr, c->pc);
+  record_unresolved(c->pc, addr, op, "uncovered");
+  failures++;
+  if (have_jump) longjmp(stop_jump, 1);
+}
+
+static uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const char *op) {
   int pad = scratch_off(addr, size);
   const uint8_t *src = ram;
   int off;
   if (pad == -2) { note_fail(op, addr); return 0; }
+  if (cover_on && (pad >= 0 || !span_covered(addr, size))) {
+    uncovered_load(c, addr, op);
+    return 0;
+  }
   if (pad >= 0) { src = scratch; off = pad; }
   else {
     off = phys_of(addr, size, op);
@@ -793,17 +833,17 @@ extern "C" void am3d_cop(CPU *c, uint32_t word) {
   if (op == 0x32u || op == 0x3au) {
     int32_t imm = (int16_t)(word & 0xffffu);
     uint32_t addr = gpr(c, rs) + (uint32_t)imm;
-    if (op == 0x32u) cop2[rt] = load_bytes(addr, 4, 0, "lwc2");
+    if (op == 0x32u) cop2[rt] = load_bytes(c, addr, 4, 0, "lwc2");
     else store_bytes(addr, 4, cop2[rt], "swc2");
     return;
   }
   cop_stop(c, word);
 }
-extern "C" uint32_t am3d_lb(CPU *c, uint32_t addr) { (void)c; return load_bytes(addr, 1, 1, "lb"); }
-extern "C" uint32_t am3d_lbu(CPU *c, uint32_t addr) { (void)c; return load_bytes(addr, 1, 0, "lbu"); }
-extern "C" uint32_t am3d_lh(CPU *c, uint32_t addr) { (void)c; return load_bytes(addr, 2, 1, "lh"); }
-extern "C" uint32_t am3d_lhu(CPU *c, uint32_t addr) { (void)c; return load_bytes(addr, 2, 0, "lhu"); }
-extern "C" uint32_t am3d_lw(CPU *c, uint32_t addr) { (void)c; return load_bytes(addr, 4, 0, "lw"); }
+extern "C" uint32_t am3d_lb(CPU *c, uint32_t addr) { return load_bytes(c, addr, 1, 1, "lb"); }
+extern "C" uint32_t am3d_lbu(CPU *c, uint32_t addr) { return load_bytes(c, addr, 1, 0, "lbu"); }
+extern "C" uint32_t am3d_lh(CPU *c, uint32_t addr) { return load_bytes(c, addr, 2, 1, "lh"); }
+extern "C" uint32_t am3d_lhu(CPU *c, uint32_t addr) { return load_bytes(c, addr, 2, 0, "lhu"); }
+extern "C" uint32_t am3d_lw(CPU *c, uint32_t addr) { return load_bytes(c, addr, 4, 0, "lw"); }
 extern "C" void am3d_lwl(CPU *c, int rt, uint32_t addr) { (void)c; (void)rt; note_fail("lwl", addr); }
 extern "C" void am3d_lwr(CPU *c, int rt, uint32_t addr) { (void)c; (void)rt; note_fail("lwr", addr); }
 extern "C" void am3d_sb(CPU *c, uint32_t addr, uint32_t value) { (void)c; store_bytes(addr, 1, value, "sb"); }
@@ -837,7 +877,17 @@ static int map_exe(const char *path, uint32_t load, uint32_t size) {
   if (off < 0) { fclose(file); return 1; }
   size_t got = fread(ram + off, 1, size, file);
   fclose(file);
+  if (got == size && cover_on) mark_covered(load, size);
   return got == size ? 0 : 1;
+}
+
+static int load_from_a0_zero(uint32_t insn) {
+  uint32_t op = insn >> 26;
+  uint32_t rs = (insn >> 21) & 31u;
+  int32_t imm = (int16_t)(insn & 0xffffu);
+  if (rs != 4u || imm != 0) return 0;
+  return op == 0x20u || op == 0x21u || op == 0x23u || op == 0x24u || op == 0x25u
+      || op == 0x31u || op == 0x32u;
 }
 
 static uint32_t cop_mfc2(int rt, int rd) {
@@ -1480,6 +1530,245 @@ def seed_targets(path: Path, translator, image, starts, catalog: dict[int, HostF
     return found
 
 
+def load_from_a0_offset_zero(word: int) -> bool:
+    """True when the word is a load of 0(a0).
+
+    The captured pointer is stored at a0 only for that instruction.
+    """
+    op = (word >> 26) & 0x3F
+    rs = (word >> 21) & 0x1F
+    imm = word & 0xFFFF
+    if imm & 0x8000:
+        imm -= 0x10000
+    return op in LOAD_FROM_A0_OPS and rs == 4 and imm == 0
+
+
+def words_from_capture_note(text: str) -> list[int]:
+    found = {}
+    for off_text, word_text in CAPTURE_ROW_RE.findall(text):
+        found[int(off_text, 16)] = int(word_text, 16)
+    words = []
+    for index in range(64):
+        off = index * 4
+        if off not in found:
+            raise ValueError(f"capture note missing +0x{off:02x}")
+        words.append(found[off])
+    return words
+
+
+def words_from_capture_jsonl(text: str) -> list[int] | None:
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        obj = json.loads(line)
+        if obj.get("event") != "hit" or "actor_words" not in obj:
+            continue
+        if int(str(obj.get("lw_actor", "0")), 16) != SUBMIT_SLOT:
+            continue
+        raw = obj["actor_words"]
+        return [int(str(raw[f"w{index}"]), 16) for index in range(64)]
+    return None
+
+
+def capture_window() -> list[int]:
+    """Sixty-four words at 0x8013a48c.
+
+    The note is the source. A jsonl capture has to match it. This window
+    is not original initialization.
+    """
+    note = words_from_capture_note(CAPTURE_NOTE.read_text(encoding="utf-8"))
+    if not CAPTURE_JSONL.is_file():
+        return note
+    logged = words_from_capture_jsonl(CAPTURE_JSONL.read_text(encoding="utf-8"))
+    if logged is None or logged != note:
+        raise ValueError("submit capture jsonl does not match the note")
+    return logged
+
+
+def exe_initial_sp(path: Path) -> int:
+    return struct.unpack_from("<I", path.read_bytes(), 0x30)[0]
+
+
+def parse_submit(stdout: str) -> dict[str, str]:
+    for line in reversed(stdout.splitlines()):
+        if line.startswith("submit "):
+            return dict(part.split("=", 1) for part in line.split() if "=" in part)
+    return {}
+
+
+def submit_main(words: list[int], sp: int) -> str:
+    """One call of FUN_800216e0 on the captured window and the executable image."""
+    rows = []
+    for index in range(0, 64, 4):
+        rows.append("  " + ", ".join(f"0x{word:08x}u" for word in words[index:index + 4]))
+    body = ",\n".join(rows)
+    text = r"""
+int main(int argc, char **argv) {
+  if (argc != 4) return 2;
+  uint32_t load = (uint32_t)strtoul(argv[2], 0, 0);
+  uint32_t size = (uint32_t)strtoul(argv[3], 0, 0);
+  static const uint32_t window[64] = {
+@@WORDS@@
+  };
+  memset(ram, 0, sizeof ram);
+  memset(covered, 0, sizeof covered);
+  memset(cop2, 0, sizeof cop2);
+  memset(cop2c, 0, sizeof cop2c);
+  cover_on = 1;
+  scratch_on = 0;
+  if (map_exe(argv[1], load, size) != 0) return 1;
+  /* Retail capture placed at the traced addresses. Not original initialization. */
+  for (int i = 0; i < 64; i++) store_bytes(@@SLOT@@u + (uint32_t)i * 4u, 4, window[i], "capture");
+  mark_covered(@@SLOT@@u, 256u);
+  uint32_t insn = read32(@@LW@@u);
+  int planted = 0;
+  if (load_from_a0_zero(insn)) {
+    store_bytes(@@A0@@u, 4, @@SLOT@@u, "capture-ptr");
+    mark_covered(@@A0@@u, 4u);
+    planted = 1;
+  }
+  entered_count = 0;
+  unresolved_count = 0;
+  override_hits = 0;
+  failures = 0;
+  steps = 0;
+  record_on = 1;
+  stop_kind = "none";
+  stop_why = "none";
+  stop_caller = 0;
+  stop_target = 0;
+  CPU c;
+  memset(&c, 0, sizeof c);
+  c.r[4] = @@A0@@u;
+  c.r[29] = @@SP@@u;
+  c.r[31] = 0x80000000u;
+  note_enter(0x@@FN@@u);
+  have_jump = 1;
+  int stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    F_@@FN@@(&c);
+    snap_cpu(&c);
+  }
+  printf("submit entered=%d returned=%d target=0x%08x kind=%s pc=0x%08x planted=%d\n",
+         entered_count, stopped == 0 ? 1 : 0, stop_target, stop_kind, stop_caller, planted);
+  print_measure("submit");
+  if (stopped == 0) return failures == 0 ? 0 : 1;
+  if (unresolved_count == 1 && failures == 1) return 0;
+  return 1;
+}
+"""
+    return (
+        text.replace("@@WORDS@@", body)
+        .replace("@@SP@@", f"0x{sp:08x}")
+        .replace("@@A0@@", f"0x{SUBMIT_A0:08x}")
+        .replace("@@SLOT@@", f"0x{SUBMIT_SLOT:08x}")
+        .replace("@@LW@@", f"0x{SUBMIT_LW_PC:08x}")
+        .replace("@@FN@@", f"{SUBMIT:08x}")
+    )
+
+
+def run_submit(translator, image, starts, exe: Path, load: int, size: int, out: Path, unresolved: Path) -> int:
+    """Run FUN_800216e0 once. Stop at the first uncovered load or cop word."""
+    try:
+        words = capture_window()
+    except ValueError as exc:
+        print(f"step submit fail {exc}", file=sys.stderr)
+        return 1
+    sp = exe_initial_sp(exe)
+    if sp < 0x80000000 or sp >= 0x80200000:
+        print(f"step submit fail sp=0x{sp:08x}", file=sys.stderr)
+        return 1
+    refs = translator.referenced_insns(image)
+    catalog = host_catalog()
+    bodies: dict[int, str] = {}
+    ends: dict[int, int] = {}
+
+    def ensure(addr: int) -> bool:
+        if addr in bodies:
+            return True
+        end = function_end(translator, image, starts, addr)
+        if end is None:
+            return False
+        try:
+            bodies[addr] = translator.translate_function(
+                image, addr, end, set(starts), refs, [], [], [],
+            )
+        except Exception as exc:
+            print(f"error: translate 0x{addr:08x}: {exc}", file=sys.stderr)
+            return False
+        ends[addr] = end
+        return True
+
+    translated = [SUBMIT]
+    final: dict[str, str] = {}
+    final_run = None
+    rows: list[HostFn] = []
+    for _ in range(8):
+        for addr in translated:
+            if not ensure(addr):
+                print(f"step submit fail missing 0x{addr:08x}", file=sys.stderr)
+                return 1
+            write_fn(out, addr, bodies[addr])
+        rows = override_rows(translator, image, [(addr, ends[addr]) for addr in translated])
+        binary = compile_driver(
+            out,
+            "submit",
+            render_runtime(rows, translated, str(unresolved.resolve())),
+            submit_main(words, sp),
+            [out / f"F_{addr:08x}.cpp" for addr in translated],
+            [row.cpp for row in rows],
+        )
+        if binary is None:
+            print("step submit fail", file=sys.stderr)
+            return 1
+        final_run = run_bin(binary, [str(exe), f"0x{load:08x}", f"0x{size:08x}"])
+        sys.stdout.write(final_run.stdout)
+        if final_run.stderr:
+            sys.stderr.write(final_run.stderr)
+        final = parse_submit(final_run.stdout)
+        if final_run.returncode != 0 or not final:
+            print("step submit fail", file=sys.stderr)
+            return 1
+        if final.get("returned") == "1":
+            break
+        kind = final.get("kind", "")
+        if kind not in ("jal", "jalr"):
+            break
+        target = int(final.get("target", "0"), 16)
+        if target in catalog or target in translated:
+            break
+        if function_end(translator, image, starts, target) is None:
+            break
+        translated.append(target)
+        print(f"seed 0x{target:08x}")
+    else:
+        print("step submit fail seed-limit", file=sys.stderr)
+        return 1
+    if final.get("planted") != "1" or final_run is None:
+        print("step submit fail plant", file=sys.stderr)
+        return 1
+    returned = final.get("returned", "0")
+    kind = final.get("kind", "none") if returned != "1" else "none"
+    target = final.get("target", "0x00000000")
+    pc = final.get("pc", "0x00000000")
+    uncovered = "none" if returned == "1" else target
+    if returned != "1":
+        line = f"{pc} {target} {kind}"
+        have = unresolved.read_text(encoding="utf-8").splitlines() if unresolved.is_file() else []
+        if line not in have:
+            with unresolved.open("a", encoding="utf-8") as handle:
+                handle.write(line + "\n")
+    measure = parse_measure(final_run.stdout)
+    print(
+        "step submit pass "
+        f"entered={final.get('entered', '0')} returned={returned} "
+        f"uncovered={uncovered} kind={kind} pc={pc} planted=1 "
+        f"table={len(rows)} addrs={measure.get('entered_addrs', '')} "
+        f"fixture=capture init=0"
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Compile and run the recompilation pilot.")
     parser.add_argument("--exe", type=Path, default=DEFAULT_EXE)
@@ -1767,6 +2056,8 @@ def main(argv: list[str] | None = None) -> int:
     report_screen_words(screen_run.stdout)
     print("step screen pass")
     if run_matrix(translator, image, starts, exe, load, size, out) != 0:
+        return finish(1)
+    if run_submit(translator, image, starts, exe, load, size, out, unresolved) != 0:
         return finish(1)
     return finish(0)
 

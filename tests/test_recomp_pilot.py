@@ -46,6 +46,18 @@ class RecompPilotTests(unittest.TestCase):
         self.assertNotIn(0x8007AB9C, rows)
         self.assertNotIn(0x8007B170, rows)
         self.assertGreater(len(rows), 2)
+
+    def test_submit_capture_window(self):
+        words = PILOT.capture_window()
+        self.assertEqual(len(words), 64)
+        self.assertEqual(words[0], 0)
+        self.assertEqual(words[7], 0x80139F54)
+        self.assertEqual(words[63], 0x00000DE9)
+        self.assertTrue(PILOT.load_from_a0_offset_zero(0x8C820000))
+        self.assertTrue(PILOT.load_from_a0_offset_zero(0x8C830000))
+        self.assertFalse(PILOT.load_from_a0_offset_zero(0x8C820004))
+        self.assertFalse(PILOT.load_from_a0_offset_zero(0x8C620000))
+
     def test_synthetic_leaf_matches_native(self):
         stdout = io.StringIO()
         stderr = io.StringIO()
@@ -160,3 +172,11 @@ class RecompPilotTests(unittest.TestCase):
         self.assertTrue(any(line == "0x80018f58 0x800272a4 jal" for line in lines))
         self.assertFalse(any("0x4a41e012" in line for line in lines))
         self.assertGreaterEqual(len(lines), 7)
+        self.assertIn(
+            "step submit pass entered=1 returned=0 uncovered=0x000000c0",
+            text,
+        )
+        self.assertIn("planted=1", text)
+        self.assertIn("init=0", text)
+        self.assertIn("fixture=capture", text)
+        self.assertTrue(any(line == "0x80021718 0x000000c0 lw" for line in lines))

@@ -153,4 +153,10 @@ At the first `RTPS`, `H` is `0x200` and the offsets are the values in that row. 
 
 ## FUN_800216e0
 
-`FUN_800216e0` was not executed. The traced entry `a0` is `0x80139078`, which is not in the executable image, and `lw` at `0x80021728` loads the actor `0x80139f54` through that pointer. The file word at `0x800a8468` is 0, so `bne` at `0x80021720` does not return through `0x80022518`.
+Translated `FUN_800216e0` ran once on the retail capture. This fixture is not original initialization. No rotation matrix was written by the driver. Cop2 stays the zero file because the run does not reach a cop instruction.
+
+`a0` is `0x80139078`. `sp` starts at the executable initial stack `0x801ffff0`. `ra` is `0x80000000`. The other registers start at 0. `lw` at `0x80021728` is `lw v0, 0(a0)`, so the driver stores `0x8013a48c` at `0x80139078`. The 64 captured words are stored at `0x8013a48c`. Executable addresses are the mapped image of `build/disc/SLUS_004.91`. No other guest bytes are marked readable.
+
+The image word at `0x800a8468` is 0, so `v0` is 0 after `lw` at `0x800216e4`. `lw` at `0x80021718` then addresses `0xc0`. Those four bytes are not in the executable and not in the capture. The run stops there and does not read them. It does not reach `bne` at `0x80021720` or the load at `0x80021728`. It does not return.
+
+Entered 1: `0x800216e0`. At the stop, `pc` is `0x80021718`, `sp` is `0x801fff48`, and `a0` is still `0x80139078`. The override table is linked (6 rows) and no override runs. The appended line in `build/recomp-pilot/unresolved.txt` is `0x80021718 0x000000c0 lw`.
