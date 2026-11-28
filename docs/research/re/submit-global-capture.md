@@ -24,4 +24,6 @@ PCSX ran once more and exited 0. It hit `0x800216e0` on frame 2. The report is `
 
 The live word at `0x800a8468` is `0x80137e2c`. The first 16 words there are `0x00000000`, `0x00001000`, `0x00000000`, `0x0f90fc68`, `0xf0700000`, `0x0000fc68`, `0x0003b640`, `0x0001ebaf`, `0x00000cf2`, `0x00000000`, `0x00000000`, `0x00000000`, `0x00000000`, `0x0000ff01`, `0xffffffff`, `0xffffffff`.
 
+A later run with `PCSX_PTR_WORDS=80` wrote `build/research/behavior/submit-global-capture-80.jsonl`. The word at offset `0xc0` is `0x00000000`. That is the address `lw` at `0x80021718` computed. It is not a separate object.
+
 The first eight words at `a0` (`0x80139078`) are `0x8013a48c`, `0x00580270`, `0x00080028`, `0x001d0000`, `0xb1860000`, `0x0040026c`, `0x00080018`, `0x00190005`. `H` is `0x200`. `OFX` is `0x01000000`. `OFY` is `0x00780000`. This is a fixture, not original initialization.
