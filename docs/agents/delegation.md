@@ -4,7 +4,9 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
-| 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0x00000024`, handler `0x8007090c`. | Assigned. Running as [command 0x24](398d3fcc-982b-4332-97fc-ef854f1c252c). | Integrate on return. |
+| 2026-11-27 | sdk (`grok-4.7-medium`) | Host body for `rcos` at `0x8008ad7c`. | Assigned. Running as [rcos leaf](6327ea88-1b02-4beb-86ec-8d477b9069f9). Does not edit `CMakeLists.txt`. | Integrate on return. |
+| 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0x000f0028`, handler `0x8007091c`. | Assigned. Running as [command 0xf0028](efe6940e-38c2-406d-9c1c-2dc6d209b447). Does not edit `CMakeLists.txt`. | Integrate on return. |
+| 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0x00000024`, handler `0x8007090c`. | No primitive. Three halfwords 0 at scratch `+0x8`, `+0x1c`, and `+0x30`. Note `call-8007090c.md`. Test `call_8007090c` passed. [command 0x24](398d3fcc-982b-4332-97fc-ef854f1c252c). | Command `0x000f0028`, handler `0x8007091c`. |
 | 2026-11-27 | sdk (`grok-4.7-medium`) | Host body for `rsin` at `0x8008acac`. | `call_8008acac` folds the angle and reads `kSin4096`, which matches the first `0x401` halfwords at `0x800b7718`. Test `call_8008acac` passed. Not a byte match. [rsin leaf](5cb02741-d463-4d91-8bdf-65f38e4ea492). | `rcos` at `0x8008ad7c`. |
 | 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0x00000720`, handler `0x800708fc`. | No primitive. Three halfwords `0x0007` at scratch `+0x4`, `+0x18`, and `+0x2c`. Note `call-800708fc.md`. Test `call_800708fc` passed. [command 0x720](48c62e04-58ed-465e-a543-91afe1ee5f55). | Command `0x00000024`, handler `0x8007090c`. |
 | 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0x80808008`, handler `0x8007076c`. | No primitive. Scratch `+0x54` gets `command >> 8` (`0x00808080`). Note `call-8007076c.md`. Test `call_8007076c` passed. [next scratch command](5d2d6921-e52e-42cb-88e2-e6864d8e9fdf). | Command `0x00000720`, handler `0x800708fc`. |

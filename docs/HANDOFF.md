@@ -141,9 +141,9 @@ Do not repeat these.
 
 ### Blockers
 
-1. Command `0x00000024` at `0x8006d680`, handler `0x8007090c`. The
-   commands through `0x00000720` store scratch colors or three
-   halfwords. No primitive yet.
+1. Command `0x000f0028` at `0x8006d684`, handler `0x8007091c`. The
+   commands through `0x00000024` store scratch colors or halfwords.
+   No primitive yet.
 2. Who writes actor `+0x194` and the mode word 3 at `0x8009f820`.
 3. The picture load of the derived camera pair, and the half at
    object `+0x14` plus the word at `0x8009e940`.
@@ -228,9 +228,13 @@ It uses the quarter-wave table at `0x800b7718`. `rcos` at
 `call_800708fc` stores halfword `0x0007` at scratch `+0x4`, `+0x18`,
 and `+0x2c`. No primitive is stored.
 
+`call_8007090c` stores halfword 0 at scratch `+0x8`, `+0x1c`, and
+`+0x30` for command `0x00000024`. No primitive is stored.
+
 Workers still running:
 
-- Command `0x00000024`, handler `0x8007090c`.
+- `rcos` at `0x8008ad7c`.
+- Command `0x000f0028`, handler `0x8007091c`.
 
 `call_8008c29c` is still a failed CTest from the previous closeout. Do
 not claim the SDL capture ran.
@@ -352,7 +356,7 @@ copy the index to 2 when it becomes 8. Left and Right call
 The soldier is not drawn.
 
 Next, when reconstruction resumes:
-1. Command `0x00000024` at `0x8006d680`, handler `0x8007090c`.
+1. Command `0x000f0028` at `0x8006d684`, handler `0x8007091c`.
 2. Extra VSyncs inside `FUN_80023c18`. The step target stayed 0.
 3. The picture load of the derived pair.
 
