@@ -52,6 +52,13 @@ SUBMIT_RETURN = 0x80035F68
 SUBMIT_CALLER = 0x80035E8C
 # Image word at 76(sp) before the run. Compared after the epilogue. Not planted.
 OBSERVED_CALLER_RA = 0x80024984
+# Counter sample. The host body returns 0 and ignores a0. The original loads
+# the word selected by a0. For a0 3 that word is 0x800e1980.
+COUNTER_SAMPLE = 0x8007D234
+# VSyncCallback passes a0 4 to the setter at (word at 0x800b74e8)+0x14.
+# That setter addresses 0x800b7508 + a0*4. The slot is 0x800b7518.
+VSYNC_CB_SLOT = 0x800B7518
+VSYNC_CB = 0x8007CC18
 SUBMIT_A0 = 0x80139078
 SUBMIT_GLOBAL = 0x800A8468
 SUBMIT_SLOT = 0x8013A48C
@@ -300,7 +307,11 @@ def use_host_override(translator, image, catalog: dict[int, HostFn], addr: int) 
 
     A lui, lw, jr ra, nop whose host body only returns its parameter stays
     out of the table. The translator runs that load against the fixture.
+    The counter sample and the VSync callback stay out too. Their host
+    bodies do not perform the original load or the original store.
     """
+    if addr in (COUNTER_SAMPLE, VSYNC_CB):
+        return False
     fn = catalog.get(addr)
     if fn is None:
         return False
@@ -533,6 +544,17 @@ static uint32_t dma2_chcr;
 static int dma2_chcr_busy_reads;
 static int reload_seen;
 static uint32_t reload_word;
+/* VSync callback pointer. VSyncCallback calls the setter with a0 4.
+   The setter's base is 0x800b7508, so the slot is 0x800b7518.
+   One original call of that word runs between the two counter samples
+   when the word is 0x8007cc18. A different word is not called.
+   The wait stops after a few identical samples. */
+static const uint32_t VSYNC_CB_SLOT = 0x800b7518u;
+static const uint32_t VSYNC_CB_BODY = 0x8007cc18u;
+static const int COUNTER_SAME_CAP = 4;
+static int vsync_ticked;
+static int same_hits;
+static uint32_t vsync_cb_word;
 static void record_unresolved(uint32_t caller, uint32_t target, const char *kind, const char *why);
 static const char *stop_kind = "none";
 static const char *stop_why = "none";
@@ -1202,6 +1224,34 @@ static void ncs_run(uint32_t word) {
   flag_finish();
 }
 
+static uint32_t guest_word(uint32_t addr) {
+  uint32_t phys = addr & 0x1fffffffu;
+  if ((addr & 3u) || phys > (uint32_t)AM3D_RAM - 4u) return 0;
+  return (uint32_t)ram[phys] | ((uint32_t)ram[phys + 1] << 8) |
+         ((uint32_t)ram[phys + 2] << 16) | ((uint32_t)ram[phys + 3] << 24);
+}
+
+static void same_sample_stop(CPU *c) {
+  snap_cpu(c);
+  fprintf(stderr, "diagnostic same-sample 0x%08x cb=0x%08x\n", c->pc, vsync_cb_word);
+  record_unresolved(c->pc, c->pc, "same-sample", "counter-wait");
+  failures++;
+  if (have_jump) longjmp(stop_jump, 1);
+}
+
+/* The loop head at 0x8007d45c is the second sample. The first sample is
+   already in s0. One callback tick runs before that jal's delay slot. */
+static void counter3_between(CPU *c) {
+  if (!vsync_ticked) {
+    vsync_ticked = 1;
+    vsync_cb_word = guest_word(VSYNC_CB_SLOT);
+    if (vsync_cb_word == VSYNC_CB_BODY) am3d_dispatch(c, vsync_cb_word);
+    return;
+  }
+  same_hits++;
+  if (same_hits >= COUNTER_SAME_CAP) same_sample_stop(c);
+}
+
 static void cop_stop(CPU *c, uint32_t word) {
   snap_cpu(c);
   fprintf(stderr, "diagnostic cop word=0x%08x pc=0x%08x\n", word, c->pc);
@@ -1220,6 +1270,7 @@ extern "C" void am3d_step(CPU *c, uint32_t pc) {
     reload_word = slot_word();
   }
   if (pc == 0x80024984u) reached_24984 = 1;
+  if (pc == 0x8007d45cu) counter3_between(c);
   if (steps > 1000000) note_fail("step-limit", pc);
 }
 @@OVERRIDE_FN@@
@@ -3026,11 +3077,15 @@ int main(int argc, char **argv) {
   dma2_chcr_busy_reads = 0;
   reload_seen = 0;
   reload_word = 0;
+  vsync_ticked = 0;
+  same_hits = 0;
+  vsync_cb_word = 0;
   returned_calls = 0;
   memset(scratch_kind, 0, sizeof scratch_kind);
   /* Every byte of the 2MB mirror is captured state. Scratch stays unknown unless a dump is present. HI and LO are not set to 0. */
 @@SCRATCH@@
   if (map_image(argv[1]) != 0) return 1;
+  vsync_cb_word = guest_word(VSYNC_CB_SLOT);
   uint32_t live = 0;
   if (!quiet_word(0x800a8468u, &live) || live != 0x@@LIVE@@u) return 1;
   for (int i = 0; i < 32; i++) {
@@ -3096,13 +3151,13 @@ int main(int argc, char **argv) {
   fprintf(stderr, "slot summary lines=%d had=%d clobber_pc=0x%08x clobber_value=0x%08x clobber_width=%u word=0x%08x reload_seen=%d reload=0x%08x\n",
           slot_lines, slot_had_actor, slot_clobber_pc, slot_clobber_value, slot_clobber_width, slot_word(),
           reload_seen, reload_word);
-  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x gpu_data=%d gpu_ctrl=%d timer_reads=%d timer=0x%08x chcr=0x%08x reload_seen=%d reload=0x%08x after=0x%08x reached=%d\n",
+  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x gpu_data=%d gpu_ctrl=%d timer_reads=%d timer=0x%08x chcr=0x%08x reload_seen=%d reload=0x%08x after=0x%08x reached=%d cb_slot=0x%08x cb=0x%08x\n",
          entered_count, entry_returned, stop_target, stop_kind, stop_why,
          stopped ? stop_caller : snap_pc, planted, sp_out, (unsigned)AM3D_RAM,
          store_count, store_addr, store_value, last_store_addr, scratch_captured, returned_calls,
          cop2c[16], cop2c[17], cop2c[18], cop2c[19], cop2c[20],
          gpu_data_stores, gpu_ctrl_stores, timer1_reads, timer1_count, dma2_chcr, reload_seen, reload_word,
-         after_epilogue, reached_24984);
+         after_epilogue, reached_24984, VSYNC_CB_SLOT, vsync_cb_word);
   print_measure("image");
   if (stopped == 0) return failures == 0 ? 0 : 1;
   if (unresolved_count == 1 && failures == 1) return 0;
@@ -3172,7 +3227,11 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
         return True
 
     resume = {SUBMIT_RETURN: SUBMIT_CALLER}
-    translated = [SUBMIT, SUBMIT_CALLER]
+    translated = [SUBMIT, SUBMIT_CALLER, COUNTER_SAMPLE]
+    slot = struct.unpack_from("<I", FULL_RAM.read_bytes(), VSYNC_CB_SLOT - 0x80000000)[0]
+    if slot == VSYNC_CB:
+        translated.append(VSYNC_CB)
+    print(f"vsync cb slot=0x{VSYNC_CB_SLOT:08x} cb=0x{slot:08x}")
     final: dict[str, str] = {}
     final_run = None
     rows: list[HostFn] = []
@@ -3268,6 +3327,7 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
         f"chcr={final.get('chcr', '0x0')} "
         f"reload_seen={final.get('reload_seen', '0')} reload={final.get('reload', '0x0')} "
         f"after={final.get('after', '0x0')} reached={final.get('reached', '0')} "
+        f"cb_slot={final.get('cb_slot', '0x0')} cb={final.get('cb', '0x0')} "
         f"addrs={measure.get('entered_addrs', '')} fixture=ram"
     )
     return 0

@@ -327,3 +327,21 @@ Entered 63. 243476 calls return. `FUN_800216e0` had already returned. `VSync` ha
 The entered addresses drop `0x80088b30` and add `0x8007d40c` and `0x8007d234` after the previous 62. `0x800889c0` returns.
 
 The next gap is counter 3 at `0x800e1980`. Both samples match, so the wait at `0x8007d464` does not fall through. Do not treat the host return of 0 as that word. The data port `0x1f801810` was not stored.
+
+## Counter 3 and the VSync callback
+
+RAM and scratch were not recaptured. `FUN_8007d234` is translated. The host body that returns 0 stays out of the override table. For `a0` 3, `sltiu` at `0x8007d248` is true and `sltiu` at `0x8007d274` is false, so `beq` at `0x8007d278` is taken. The delay slot copies the word at `0x800e1980` into `v0`. The image word is `0x00000cb2`. `GetRCnt` is not called on this path.
+
+`VSyncCallback` at `0x8008575c` does not store the pointer. `lw` at `0x80085764` loads `0x800b74e8`. That word is `0x800b74c8`. `lw` at `0x80085770` loads offset `0x14`, which is `0x80085f20`, and `jalr` calls it with `a0` 4. The callee's base is `0x800b7508`. Index 4 is the slot `0x800b7518`. The retail word there is `0x8007cc18`.
+
+The loop head at `0x8007d45c` is the second sample. The first sample is already in `s0`. One call of the original `FUN_8007cc18` runs there, before the delay slot sets `a0`. The gate at `0x800e197c` is 0, so `sw` at `0x8007ccb4` adds 1 to `0x800e1980`. `jalr` at `0x8007cd4c` then calls the word at `0x800e19ac`, which is `0x80022c1c`, with `a0` `0x00000cb3` and `a1` `0x11`. `jal` at `0x80022c38` enters `FUN_8006ed3c`. `mfc0` at `0x8006ed44` reads COP0 register 14 and stops. The callback does not return.
+
+`beq` at `0x8007d464` does not run again. The wait does not fall through. A later identical sample would stop after 4 repeats. This run does not reach that cap, and it does not reach the million-step cap.
+
+Entered 66. 743 calls return. `FUN_800216e0` had already returned. `VSync` had already returned once. `sp` is `0x80010b1c`. There are 2414 stores. The first is still the saved return address at `0x80010b48`. The last is `0x80010b4c`. No store writes the GPU data port `0x1f801810` or the control port `0x1f801814`. CHCR stays 0. The line in `build/recomp-pilot/unresolved.txt` is `0x8006ed44 0x00000000 mfc0`. `0x8007d460 0x8007d460 step-limit` is absent.
+
+`step image pass entered=66 returned=1 stop=mfc0 why=fail target=0x00000000 pc=0x8006ed44 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b1c stores=2414 store=0x80010b48 last=0x80010b4c scratch=1 back=743 bug=0 gpu_data=0 gpu_ctrl=0 timer_reads=2 timer=0x00000001 chcr=0x00000000 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 cb_slot=0x800b7518 cb=0x8007cc18`
+
+The entered addresses add `0x8007cc18`, `0x80022c1c`, and `0x8006ed3c` after the previous 63. `0x8007d234` stays translated.
+
+The next gap is that `mfc0` of COP0 register 14. The data port `0x1f801810` was not stored.
