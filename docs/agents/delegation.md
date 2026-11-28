@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-27 | sdk (`grok-4.7-medium`) | Host body for `rsin` at `0x8008acac`. | Assigned. Running as [rsin leaf](5cb02741-d463-4d91-8bdf-65f38e4ea492). Does not edit `CMakeLists.txt`. | Integrate on return. |
 | 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0x00000720`, handler `0x800708fc`. | Assigned. Running as [command 0x720](48c62e04-58ed-465e-a543-91afe1ee5f55). | Integrate on return. |
 | 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0x80808008`, handler `0x8007076c`. | No primitive. Scratch `+0x54` gets `command >> 8` (`0x00808080`). Note `call-8007076c.md`. Test `call_8007076c` passed. [next scratch command](5d2d6921-e52e-42cb-88e2-e6864d8e9fdf). | Command `0x00000720`, handler `0x800708fc`. |
 | 2026-11-27 | sdk (`grok-4.7-medium`) | Stage A static-recompilation pilot on the verified EXE. | Leaf `0x80030dac` matches `call_80030dac` on Darwin arm64. Caller `0x80018c28` stops on `rsin` at `0x8008acac`. psxrecomp `72b67fa9` needs a BIOS and an interpreter. psx-recomp `56ba6bf` interprets unknown addresses. Neither adopted. Native runtime stays. [static recomp pilot](ee740dd7-7d56-466a-ae97-be1f755cfc72). | A host body for `rsin`, then the `jalr` at `0x8001910c`. |
