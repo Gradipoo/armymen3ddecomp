@@ -59,7 +59,7 @@ The first blocker is the call at `0x80018d38` to `rsin` (`0x8008acac`). A zeroed
 
 The pilot runtime looks up a native override in a table. Each row is a guest address and an existing scalar function in `components/exe`. Pointer arguments and a `// gap:` body stay out of the table. The catalog is every such function, not one address. On this path the linked rows are `rsin` (`0x8008acac`, `call_8008acac`) and `rcos` (`0x8008ad7c`, `call_8008ad7c`). The lookup walks that table. Guest addresses stay indexes into the byte array.
 
-`am3d_cop` executes `mfc2`, `mtc2`, `lwc2`, `swc2`, and NCLIP (cop2 opcode `0x06`, including word `0x4b400006`). Any other cop word stops the driver and names the word and the pc. The leaf driver checks a register round trip, an NCLIP result of 100, an `lwc2`/`swc2` result of -100, and a stop on the RTPS word `0x4a180001`.
+`am3d_cop` executes `mfc2`, `mtc2`, `cfc2`, `ctc2`, `lwc2`, `swc2`, NCLIP (cop2 opcode `0x06`, including word `0x4b400006`), and RTPS (cop2 opcode `0x01`, including word `0x4a180001`). `ctc2` and `cfc2` move any cop2 control register. A 16-bit control register is sign-extended on write. RTPS uses the rotation matrix, translation, vector 0, and the screen registers. Any other cop word stops the driver and names the word and the pc. The leaf driver checks a data-register round trip, an NCLIP result of 100, an `lwc2`/`swc2` result of -100, a control-register round trip (including sign extension of H), and an RTPS result of `SXY2` `0x00200011` with `SZ3` 1.
 
 The same after-driver prints generated `F_8008acac` and `call_8008acac` for six angles. They match, including `0x100` to `0x61f`.
 
@@ -67,7 +67,11 @@ The same after-driver prints generated `F_8008acac` and `call_8008acac` for six 
 
 Entered addresses: `0x80018c28`, `0x8008acac`, `0x8008ad7c`, `0x8007ab9c`, `0x8008ccdc`, `0x8007b118`, `0x8001a364`, `0x8008b98c`.
 
-The remaining stop is the cop word `0x48c80000` at `0x8008b9a0`, inside the translated body of `0x8008b98c`. `pc` is `0x8008b9a0`. `ra` is `0x80018f34`. `a0` is `0x801000a0`. `a1` is `0x801ffe30`. `a2` is `0x801ffe40`. `s1` is `0x80100000`. `sp` is `0x801ffe20`. That word is `ctc2`. It is not `mfc2`, `mtc2`, `lwc2`, `swc2`, or NCLIP, so the driver does not execute it.
+The remaining stop is the cop word `0x4a41e012` at `0x8008ba48`, inside the translated body of `0x8008b98c`. `pc` is `0x8008ba48`. `ra` is `0x80018f34`. `a0` is `0x801000a0`. `a1` is `0x801ffe30`. `a2` is `0x801ffe40`. `s1` is `0x80100000`. `sp` is `0x801ffe20`. Counts before the table: entered 1, unresolved 1. Counts after the table and the seeds: entered 8, unresolved 1.
+
+## FUN_8007f3c8
+
+The same guest memory runs translated `0x8007f3c8` with `0x8007e198` and `0x8007e1a8`. `a0` is `0x80100000`, `a1` is `0x80100100`, `a2` is `0x80100200`, `a3` is 1, and `sp` is `0x801fff00`. Those buffers are zero. The words at `a1` and `a1+4` are 0. The first `RTPS`, at `0x8007f47c`, reads `VXY0` 0 and `VZ0` 0 and leaves `SXY2` 0. The stored word at `a2` is 0. The function returns. That run does not append an unresolved line.
 
 Host is Darwin arm64. Compiler is `c++ -std=c++17`. Linux and Windows were not run. No BIOS, interpreter, or JIT. The rejections of psxrecomp `72b67fa9` and psx-recomp `56ba6bf` above still stand.
 

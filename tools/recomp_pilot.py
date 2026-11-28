@@ -34,6 +34,9 @@ RSIN = 0x8008ACAC
 SIN1 = 0x8008ACE8
 RCOS = 0x8008AD7C
 OBJECT = 0x80100000
+SCREEN = 0x8007F3C8
+SCREEN_LOAD = 0x8007E198
+SCREEN_SCALE = 0x8007E1A8
 RAM_BYTES = 2 * 1024 * 1024
 EXE_INC = ROOT / "components" / "exe"
 _CATALOG = None
@@ -310,6 +313,7 @@ RUNTIME = r"""#include "cpu.h"
 enum { AM3D_RAM = @@RAM@@ };
 static uint8_t ram[AM3D_RAM];
 static uint32_t cop2[32];
+static uint32_t cop2c[32];
 static int failures;
 static int steps;
 static int have_jump;
@@ -322,6 +326,8 @@ static uint32_t stop_caller;
 static uint32_t stop_target;
 static uint32_t snap_pc, snap_ra, snap_a0, snap_a1, snap_a2, snap_a3;
 static uint32_t snap_v0, snap_v1, snap_s0, snap_s1, snap_sp;
+static int rtps_seen;
+static uint32_t rtps_vxy0, rtps_vz0, rtps_sxy2, rtps_pc;
 static const char *stop_kind = "none";
 static const char *stop_why = "none";
 static jmp_buf stop_jump;
@@ -418,6 +424,149 @@ static void nclip_run(void) {
   cop2[24] = (uint32_t)(int32_t)mac;
 }
 
+static int ctrl_half(uint32_t rd) {
+  return rd == 4u || rd == 12u || rd == 20u || rd == 26u || rd == 27u ||
+         rd == 29u || rd == 30u;
+}
+
+static void cop2_ctc2(uint32_t rd, uint32_t value) {
+  if (ctrl_half(rd)) value = (uint32_t)(int32_t)(int16_t)value;
+  if (rd == 31u) {
+    value &= 0x7ffff000u;
+    if (value & 0x7f87e000u) value |= 0x80000000u;
+  }
+  cop2c[rd] = value;
+}
+
+static void flag_set(uint32_t bit) { cop2c[31] |= 1u << bit; }
+
+static void flag_finish(void) {
+  cop2c[31] &= 0x7ffff000u;
+  if (cop2c[31] & 0x7f87e000u) cop2c[31] |= 0x80000000u;
+}
+
+static uint8_t unr_byte(int index) {
+  int value = (0x40000 / (index + 0x100) + 1) / 2 - 0x101;
+  return (uint8_t)(value < 0 ? 0 : value);
+}
+
+static uint32_t gte_divide(uint16_t h, uint16_t sz) {
+  if (sz == 0 || (uint32_t)h >= ((uint32_t)sz << 1)) {
+    flag_set(17);
+    return 0x1ffffu;
+  }
+  uint32_t zeros = (uint32_t)__builtin_clz((uint32_t)sz) - 16u;
+  uint32_t n = (uint32_t)h << zeros;
+  uint32_t d = (uint32_t)sz << zeros;
+  uint32_t u = (uint32_t)unr_byte((int)((d - 0x7fc0u) >> 7)) + 0x101u;
+  d = (0x2000080u - d * u) >> 8;
+  d = (0x80u + d * u) >> 8;
+  uint64_t wide = (((uint64_t)n * (uint64_t)d) + 0x8000u) >> 16;
+  if (wide > 0x1ffffu) return 0x1ffffu;
+  return (uint32_t)wide;
+}
+
+static int32_t mac_low(int64_t sum, int shift, int pos_bit, int neg_bit) {
+  if (sum > 0x7ffffffffffLL) flag_set((uint32_t)pos_bit);
+  if (sum < -0x80000000000LL) flag_set((uint32_t)neg_bit);
+  return (int32_t)(uint32_t)(uint64_t)(sum >> shift);
+}
+
+static int32_t sat_ir(int64_t value, int lm, int bit) {
+  int32_t lo = lm ? 0 : -32768;
+  if (value > 32767) { flag_set((uint32_t)bit); return 32767; }
+  if (value < lo) { flag_set((uint32_t)bit); return lo; }
+  return (int32_t)value;
+}
+
+static int32_t sat_box(int32_t value, int32_t lo, int32_t hi, int bit) {
+  if (value > hi) { flag_set((uint32_t)bit); return hi; }
+  if (value < lo) { flag_set((uint32_t)bit); return lo; }
+  return value;
+}
+
+static int32_t elem_lo(uint32_t word) { return (int16_t)word; }
+static int32_t elem_hi(uint32_t word) { return (int16_t)(word >> 16); }
+
+static void rtps_run(CPU *c, uint32_t word) {
+  int sf = (word >> 19) & 1;
+  int lm = (word >> 10) & 1;
+  int shift = sf ? 12 : 0;
+  int32_t vx = elem_lo(cop2[0]);
+  int32_t vy = elem_hi(cop2[0]);
+  int32_t vz = elem_lo(cop2[1]);
+  uint32_t in_xy = cop2[0];
+  uint32_t in_z = cop2[1];
+  int32_t rt11 = elem_lo(cop2c[0]);
+  int32_t rt12 = elem_hi(cop2c[0]);
+  int32_t rt13 = elem_lo(cop2c[1]);
+  int32_t rt21 = elem_hi(cop2c[1]);
+  int32_t rt22 = elem_lo(cop2c[2]);
+  int32_t rt23 = elem_hi(cop2c[2]);
+  int32_t rt31 = elem_lo(cop2c[3]);
+  int32_t rt32 = elem_hi(cop2c[3]);
+  int32_t rt33 = (int32_t)cop2c[4];
+  int64_t trx = (int32_t)cop2c[5];
+  int64_t try_ = (int32_t)cop2c[6];
+  int64_t trz = (int32_t)cop2c[7];
+  cop2c[31] = 0;
+  int64_t sum1 = (trx << 12) + (int64_t)rt11 * vx + (int64_t)rt12 * vy + (int64_t)rt13 * vz;
+  int64_t sum2 = (try_ << 12) + (int64_t)rt21 * vx + (int64_t)rt22 * vy + (int64_t)rt23 * vz;
+  int64_t sum3 = (trz << 12) + (int64_t)rt31 * vx + (int64_t)rt32 * vy + (int64_t)rt33 * vz;
+  int32_t mac1 = mac_low(sum1, shift, 30, 27);
+  int32_t mac2 = mac_low(sum2, shift, 29, 26);
+  int32_t mac3 = mac_low(sum3, shift, 28, 25);
+  cop2[25] = (uint32_t)mac1;
+  cop2[26] = (uint32_t)mac2;
+  cop2[27] = (uint32_t)mac3;
+  int32_t ir1 = sat_ir(sum1 >> shift, lm, 24);
+  int32_t ir2 = sat_ir(sum2 >> shift, lm, 23);
+  int64_t ir3_full = sum3 >> shift;
+  if (ir3_full > 32767 || ir3_full < -32768) flag_set(22);
+  int32_t ir3_lo = lm ? 0 : -32768;
+  int32_t ir3 = ir3_full > 32767 ? 32767 : (ir3_full < ir3_lo ? ir3_lo : (int32_t)ir3_full);
+  cop2[9] = (uint32_t)ir1;
+  cop2[10] = (uint32_t)ir2;
+  cop2[11] = (uint32_t)ir3;
+  int64_t sz_src = sum3 >> 12;
+  uint32_t sz3;
+  if (sz_src < 0) { sz3 = 0; flag_set(18); }
+  else if (sz_src > 65535) { sz3 = 65535u; flag_set(18); }
+  else sz3 = (uint32_t)sz_src;
+  cop2[16] = cop2[17];
+  cop2[17] = cop2[18];
+  cop2[18] = cop2[19];
+  cop2[19] = sz3;
+  uint32_t quot = gte_divide((uint16_t)cop2c[26], (uint16_t)sz3);
+  int64_t mac0 = (int64_t)quot * ir1 + (int32_t)cop2c[24];
+  if (mac0 > 2147483647LL) flag_set(16);
+  if (mac0 < -2147483648LL) flag_set(15);
+  cop2[24] = (uint32_t)(int32_t)mac0;
+  int32_t sx = sat_box((int32_t)cop2[24] >> 16, -1024, 1023, 14);
+  mac0 = (int64_t)quot * ir2 + (int32_t)cop2c[25];
+  if (mac0 > 2147483647LL) flag_set(16);
+  if (mac0 < -2147483648LL) flag_set(15);
+  cop2[24] = (uint32_t)(int32_t)mac0;
+  int32_t sy = sat_box((int32_t)cop2[24] >> 16, -1024, 1023, 13);
+  cop2[12] = cop2[13];
+  cop2[13] = cop2[14];
+  cop2[14] = ((uint32_t)sy << 16) | ((uint32_t)sx & 0xffffu);
+  cop2[15] = cop2[14];
+  mac0 = (int64_t)quot * (int32_t)(int16_t)cop2c[27] + (int32_t)cop2c[28];
+  if (mac0 > 2147483647LL) flag_set(16);
+  if (mac0 < -2147483648LL) flag_set(15);
+  cop2[24] = (uint32_t)(int32_t)mac0;
+  cop2[8] = (uint32_t)sat_box((int32_t)cop2[24] >> 12, 0, 0x1000, 12);
+  flag_finish();
+  if (!rtps_seen) {
+    rtps_seen = 1;
+    rtps_vxy0 = in_xy;
+    rtps_vz0 = in_z;
+    rtps_sxy2 = cop2[14];
+    rtps_pc = c->pc;
+  }
+}
+
 static void cop_stop(CPU *c, uint32_t word) {
   snap_cpu(c);
   fprintf(stderr, "diagnostic cop word=0x%08x pc=0x%08x\n", word, c->pc);
@@ -485,16 +634,25 @@ extern "C" void am3d_cop(CPU *c, uint32_t word) {
   uint32_t rs = (word >> 21) & 31u;
   uint32_t rt = (word >> 16) & 31u;
   uint32_t rd = (word >> 11) & 31u;
-  if (op == 0x12u && ((word >> 25) & 1u) && (word & 0x3fu) == 0x06u) {
-    nclip_run();
-    return;
+  if (op == 0x12u && ((word >> 25) & 1u)) {
+    uint32_t cmd = word & 0x3fu;
+    if (cmd == 0x06u) { nclip_run(); return; }
+    if (cmd == 0x01u) { rtps_run(c, word); return; }
   }
   if (op == 0x12u && ((word >> 25) & 1u) == 0u && rs == 0u) {
     if (rt != 0u) c->r[rt] = cop2[rd];
     return;
   }
+  if (op == 0x12u && ((word >> 25) & 1u) == 0u && rs == 2u) {
+    if (rt != 0u) c->r[rt] = cop2c[rd];
+    return;
+  }
   if (op == 0x12u && ((word >> 25) & 1u) == 0u && rs == 4u) {
     cop2[rd] = gpr(c, rt);
+    return;
+  }
+  if (op == 0x12u && ((word >> 25) & 1u) == 0u && rs == 6u) {
+    cop2_ctc2(rd, gpr(c, rt));
     return;
   }
   if (op == 0x32u || op == 0x3au) {
@@ -552,11 +710,18 @@ static uint32_t cop_lwc2(int rs, int rt, int off) {
 static uint32_t cop_swc2(int rs, int rt, int off) {
   return (0x3au << 26) | ((uint32_t)rs << 21) | ((uint32_t)rt << 16) | ((uint32_t)off & 0xffffu);
 }
+static uint32_t cop_cfc2(int rt, int rd) {
+  return (0x12u << 26) | (2u << 21) | ((uint32_t)rt << 16) | ((uint32_t)rd << 11);
+}
+static uint32_t cop_ctc2(int rt, int rd) {
+  return (0x12u << 26) | (6u << 21) | ((uint32_t)rt << 16) | ((uint32_t)rd << 11);
+}
 
 static int gte_check(void) {
   CPU c;
   memset(&c, 0, sizeof c);
   memset(cop2, 0, sizeof cop2);
+  memset(cop2c, 0, sizeof cop2c);
   failures = 0;
   c.r[4] = 0xa5a5a5a5u;
   am3d_step(&c, 0x20u);
@@ -594,17 +759,47 @@ static int gte_check(void) {
   am3d_cop(&c, cop_swc2(8, 24, 12));
   if (c.r[3] != 0xffffff9cu || read32(0x8012000cu) != 0xffffff9cu || failures != 0) return 1;
 
-  have_jump = 1;
-  failures = 0;
-  int stopped = setjmp(stop_jump);
-  if (stopped == 0) {
-    am3d_step(&c, 0x30u);
-    am3d_cop(&c, 0x4a180001u);
-  }
-  have_jump = 0;
-  if (stopped == 0 || failures == 0) return 1;
-  failures = 0;
-  printf("gte mfc2=0x%08x nclip=100 swc2=0xffffff9c unsupported_word=0x4a180001 unsupported_pc=0x00000030\n",
+  c.r[8] = 0xa5a55a5au;
+  am3d_cop(&c, cop_ctc2(8, 0));
+  am3d_cop(&c, cop_cfc2(9, 0));
+  if (c.r[9] != 0xa5a55a5au || failures != 0) return 1;
+  c.r[8] = 0x80000001u;
+  am3d_cop(&c, cop_ctc2(8, 5));
+  am3d_cop(&c, cop_cfc2(9, 5));
+  if (c.r[9] != 0x80000001u) return 1;
+  c.r[8] = 0x00018000u;
+  am3d_cop(&c, cop_ctc2(8, 26));
+  am3d_cop(&c, cop_cfc2(9, 26));
+  if (c.r[9] != 0xffff8000u) return 1;
+
+  c.r[8] = 0x00001000u;
+  am3d_cop(&c, cop_ctc2(8, 0));
+  am3d_cop(&c, cop_ctc2(8, 4));
+  c.r[8] = 0;
+  am3d_cop(&c, cop_ctc2(8, 1));
+  am3d_cop(&c, cop_ctc2(8, 2));
+  am3d_cop(&c, cop_ctc2(8, 3));
+  am3d_cop(&c, cop_ctc2(8, 5));
+  am3d_cop(&c, cop_ctc2(8, 6));
+  am3d_cop(&c, cop_ctc2(8, 7));
+  am3d_cop(&c, cop_ctc2(8, 27));
+  am3d_cop(&c, cop_ctc2(8, 28));
+  c.r[8] = 0x00100000u;
+  am3d_cop(&c, cop_ctc2(8, 24));
+  c.r[8] = 0x00200000u;
+  am3d_cop(&c, cop_ctc2(8, 25));
+  c.r[8] = 1u;
+  am3d_cop(&c, cop_ctc2(8, 26));
+  c.r[4] = 1u;
+  c.r[5] = 1u;
+  am3d_cop(&c, cop_mtc2(4, 0));
+  am3d_cop(&c, cop_mtc2(5, 1));
+  am3d_step(&c, 0x30u);
+  am3d_cop(&c, 0x4a180001u);
+  am3d_cop(&c, cop_mfc2(3, 14));
+  am3d_cop(&c, cop_mfc2(4, 19));
+  if (c.r[3] != 0x00200011u || c.r[4] != 1u || failures != 0) return 1;
+  printf("gte mfc2=0x%08x nclip=100 swc2=0xffffff9c rtps_sxy2=0x00200011 rtps_sz3=0x00000001\n",
          roundtrip);
   return 0;
 }
@@ -684,6 +879,53 @@ int main(void) {{
 """
 
 
+def screen_main() -> str:
+    return f"""
+int main(int argc, char **argv) {{
+  if (argc != 4) return 2;
+  uint32_t load = (uint32_t)strtoul(argv[2], 0, 0);
+  uint32_t size = (uint32_t)strtoul(argv[3], 0, 0);
+  memset(ram, 0, sizeof ram);
+  if (map_exe(argv[1], load, size) != 0) {{
+    fprintf(stderr, "diagnostic image-load 0x%08x\\n", load);
+    return 1;
+  }}
+  entered_count = 0;
+  unresolved_count = 0;
+  override_hits = 0;
+  failures = 0;
+  steps = 0;
+  rtps_seen = 0;
+  record_on = 1;
+  stop_kind = "none";
+  stop_why = "none";
+  memset(cop2, 0, sizeof cop2);
+  memset(cop2c, 0, sizeof cop2c);
+  CPU c;
+  memset(&c, 0, sizeof c);
+  c.r[4] = 0x80100000u;
+  c.r[5] = 0x80100100u;
+  c.r[6] = 0x80100200u;
+  c.r[7] = 1u;
+  c.r[29] = 0x801fff00u;
+  c.r[31] = 0x80000000u;
+  have_jump = 1;
+  int stopped = setjmp(stop_jump);
+  if (stopped == 0) {{
+    F_{SCREEN:08x}(&c);
+    snap_cpu(&c);
+  }}
+  uint32_t mem0 = read32(0x80100100u);
+  uint32_t mem4 = read32(0x80100104u);
+  printf("screen mem0=0x%08x mem4=0x%08x vxy0=0x%08x vz0=0x%08x sxy2=0x%08x rtps=%d rtps_pc=0x%08x returned=%d kind=%s stop_pc=0x%08x stop_word=0x%08x out=0x%08x\\n",
+         mem0, mem4, rtps_vxy0, rtps_vz0, rtps_sxy2, rtps_seen, rtps_pc, stopped == 0,
+         stop_kind, stop_caller, stop_target, read32(0x80100200u));
+  if (!rtps_seen) return 1;
+  return 0;
+}}
+"""
+
+
 def caller_main(phase: str, compare: bool) -> str:
     compare_src = ""
     if compare:
@@ -724,6 +966,7 @@ int main(int argc, char **argv) {{
   stop_kind = "none";
   stop_why = "none";
   memset(cop2, 0, sizeof cop2);
+  memset(cop2c, 0, sizeof cop2c);
   store_bytes(0x800dd7c8u, 2, 0x1000u, "flag");
   store_bytes({OBJECT}u + 0x38u, 4, 0x1000u, "angle");
   CPU c;
@@ -960,7 +1203,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"step3 execute pass host={host} compiler=c++")
     print("step4 compare pass stores=a1,a2,a3")
     print("step5 native pass call_80030dac match=yes swap=direct-compare")
-    print("step gte pass nclip=opcode-0x06 moves=mfc2,mtc2,lwc2,swc2")
+    print("step gte pass nclip=opcode-0x06 moves=mfc2,mtc2,cfc2,ctc2,lwc2,swc2 rtps=opcode-0x01")
 
     if args.synthetic:
         print("step6 caller skip synthetic=1")
@@ -1114,6 +1357,31 @@ def main(argv: list[str] | None = None) -> int:
     )
     print(f"host {host}")
     print("linux-windows not-run")
+    screen_addrs = [SCREEN, SCREEN_LOAD, SCREEN_SCALE]
+    for addr in screen_addrs:
+        if not ensure(addr):
+            print("step screen fail", file=sys.stderr)
+            return finish(1)
+        write_fn(out, addr, bodies[addr])
+    screen_bin = compile_driver(
+        out,
+        "screen",
+        render_runtime([], screen_addrs, str(unresolved.resolve())),
+        screen_main(),
+        [out / f"F_{addr:08x}.cpp" for addr in screen_addrs],
+        [],
+    )
+    if screen_bin is None:
+        print("step screen fail")
+        return finish(1)
+    screen_run = run_bin(screen_bin, [str(exe), f"0x{load:08x}", f"0x{size:08x}"])
+    sys.stdout.write(screen_run.stdout)
+    if screen_run.stderr:
+        sys.stderr.write(screen_run.stderr)
+    if screen_run.returncode != 0:
+        print("step screen fail")
+        return finish(1)
+    print("step screen pass")
     return finish(0)
 
 

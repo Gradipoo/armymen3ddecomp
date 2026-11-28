@@ -326,7 +326,8 @@ def emit_cop(word: int) -> str:
     """Send every coprocessor word to the runtime.
 
     The stock stub ignores the word. The pilot runtime executes mfc2,
-    mtc2, lwc2, swc2, and NCLIP (cop2 opcode 0x06), and stops on the rest.
+    mtc2, cfc2, ctc2, lwc2, swc2, NCLIP (cop2 opcode 0x06), and RTPS
+    (cop2 opcode 0x01). Any other cop word stops the driver.
     """
     return f"am3d_cop(c, 0x{word:08x}u);"
 
