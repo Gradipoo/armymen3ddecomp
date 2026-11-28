@@ -36,12 +36,12 @@ At a checkpoint, `docs/HANDOFF.md` lists branch, commit, chain stage, what plays
 
 ## Priorities
 
-After each integration, staff the dependency that unblocks the most original behavior. Do not keep a stale assignment. Movement, soldier rendering, and camera or collision proceed together when their files are disjoint. A worker implements and tests when the evidence is enough. A report alone is not the outcome when the brief allows code.
+After each integration, staff the largest original path that can run. Do not keep a stale assignment, and do not split one stop into one worker per missing register. Movement, soldier rendering, and camera or collision proceed together when their files are disjoint. A worker implements and tests when the evidence is enough. A report alone is not the outcome when the brief allows code.
 
 Reconstruct a shared piece once: animation playback, model decode, actor state, camera projection, SDK transforms, and resource loading. Do not start a second copy.
 
-When a worker is blocked, reassign it to the next shared dependency. Update `docs/PLAN.md` only when the mission order changes.
+When translated execution stops, try a shared runtime or SDK body, then original initialization, then one retail capture, then a wider build-time translation, then rerun that same path. Manual reconstruction of the missing input is the fallback, and the handoff says why. Update `docs/PLAN.md` only when the mission order changes.
 
 Static translation may run an unresolved original function. Readable reconstruction continues beside it and replaces the generated body. One simulation. Generated C stays in `build/`. Do not add an interpreter, a JIT, a BIOS, or an emulator to the gameplay target. The native path stays the execution architecture until `docs/PLAN.md` records a Stage A pass.
 
-The November 27 split is the Stage A pilot: static recompilation with a native override, execution of the original rendering chain including NCLIP, and one automated function batch. Do not hand-follow the next greensarge command. Alpine movement, camera, and collision stay the gameplay milestone. Revise that split when a blocker moves. Those weights are not token budgets.
+The November 27 split is the Stage A pilot: static recompilation of a whole original path, a native override where a readable body exists, and one automated function batch beside it. Do not hand-follow the next greensarge command or the next unset GTE register. Alpine movement, camera, and collision stay the gameplay milestone. Revise that split when a blocker moves. Those weights are not token budgets.

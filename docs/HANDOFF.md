@@ -405,9 +405,13 @@ copy the index to 2 when it becomes 8. Left and Right call
 `call_80044220`. The derived camera pair uses `call_800197fc`.
 The soldier is not drawn.
 
-Do not resume the greensarge fetch by hand. The open stop is cop2
-rd 24 after `NCLIP`, tested by `blez` at `0x8006f7f0`. The stream
-position is command `0x0000003a` at `0x8006d698`.
+Do not resume the greensarge fetch by hand, and do not assign the
+next unset screen register. The seeded camera caller `FUN_80018c28`
+returns after 9 entered functions. `FUN_8007f3c8` has been run on
+seeded inputs. `H` `0x200` is the only stored distance and is not yet
+confirmed by a retail capture. The next execution is `FUN_800216e0`
+as a whole, or the initialization that reaches it. The command at
+`0x8006d698` stays unread.
 
 Other open items, unchanged by this stop:
 

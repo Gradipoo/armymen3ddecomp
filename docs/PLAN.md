@@ -39,8 +39,9 @@ compiled the 16-byte leaf at `0x80030dac` and matched `call_80030dac`,
 then stopped the caller at `0x80018c28` on `rsin` (`0x8008acac`).
 psxrecomp at `72b67fa9` needs a BIOS and a MIPS interpreter.
 psx-recomp at `56ba6bf` still interprets unknown addresses. Neither is
-adopted. The local translator stays a leaf tool under `build/`. It is
-not the gameplay runtime. The evidence is
+adopted. The local translator executes unresolved original functions
+under `build/` until readable C replaces them. It is not a second
+simulation, and it is not limited to leaves. The evidence is
 [static-recomp-pilot.md](research/re/static-recomp-pilot.md). Reference
 projects are listed in [REUSE.md](REUSE.md). Do not repeat that
 comparison.
@@ -64,9 +65,13 @@ Modding follows recovered formats. The first boundary is one resource
 loader with optional loose-file overrides. A mod SDK, scripting, and
 multiplayer mod negotiation are later. Do not build them during Stage A.
 
-The greensarge command walk stays stopped at `0x8006d698`. The next
-rendering step executes the original chain and a real `NCLIP`. It does
-not reconstruct the next command word by hand.
+The greensarge command walk stays stopped at `0x8006d698`. Do not
+resume it, and do not unblock it one register at a time. The next
+rendering execution is the original function group that submits the
+soldier, after initialization or a retail fixture supplies its state.
+`H` `0x200` is the only distance this executable stores. A retail
+capture still has to confirm it. That capture does not become the
+permanent initialization.
 
 Stages are priorities, not rigid barriers. Readable decompilation
 continues through all of them. The immediate gameplay milestone is still

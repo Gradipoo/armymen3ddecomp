@@ -21,7 +21,7 @@ Keep two or three workers when the tasks are independent. Integrate a finished r
 
 Do not claim a specialist ran if you did the work yourself. If the tool cannot start a subagent, report the exact error. A single working tree is not a reason to skip parallel read-only work.
 
-Do not delegate a one-file typo or a single command.
+Do not delegate a one-file typo, a single command, or the next unset register. When translation stops, follow the blocker order in `.cursor/skills/coordinate-decompilation/SKILL.md`.
 
 `docs/PLAN.md` wins over `ROADMAP.md`. A byte-match item that names the decomp-worker still goes to `.cursor/agents/decomp-worker.md`.
 

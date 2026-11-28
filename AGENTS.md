@@ -20,7 +20,9 @@ One commit is one gap, one reconstructed function, or one stand-in. State the ex
 
 ## Continue
 
-A discovery, a passing test, a reconstructed function, or a commit is a checkpoint. After that commit's checks pass, start the next unblocked item on the Alpine critical path. Do not end the session only because one commit succeeded.
+A discovery, a passing test, a reconstructed function, or a commit is a checkpoint. After that commit's checks pass, continue the Alpine path. Do not end the session only because one commit succeeded. A missing register, a missing matrix word, or the next rendering command is not the next item when a larger original function can be translated, when original initialization can be executed, or when one retail capture can supply that state.
+
+When translated execution stops, use this order. A shared runtime capability, an existing SDK body, or a missing instruction semantic comes first. Original initialization comes next. One retail capture may supply a differential fixture for the whole stop. Extend build-time translation from the unresolved-target list, then rerun the larger path. Manual reconstruction of one input is the fallback, and the note records why the earlier choices were unsuitable. Do not assign several workers to separate missing registers. A captured fixture does not replace original initialization. Static translation executes unresolved original functions. Readable decompilation continues beside it. The native runtime stays the host. There is still no MIPS interpreter, JIT, BIOS, or external emulator in the gameplay target.
 
 Continue independent work when one task is blocked. Model loading does not block movement reconstruction. Parallelize only independent outcomes. Do not repeat a research method that already failed. Change the method. The handoff records the methods that already failed.
 

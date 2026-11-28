@@ -14,4 +14,4 @@ description: Reconstruct a complete original PS1 function using decompiler outpu
 7. Write portable C++ and a check. One function, or one verified path inside it, per change.
 8. Do not promote the ledger to verified until the existing evidence fields are satisfied.
 
-A statically translated body is not this procedure. Use these steps when replacing that body with readable C. A passing host test is not a byte match.
+A statically translated body is not this procedure. Use these steps when replacing that body with readable C. Do not use them to unblock a translated path one input at a time. A passing host test is not a byte match.
