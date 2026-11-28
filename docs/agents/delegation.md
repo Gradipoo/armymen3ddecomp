@@ -4,7 +4,9 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
-| 2026-11-27 | coordinator | Pass the walk cursor into the step, and register the 6-byte record decode. | Cursor `1, 7, 2` copies index 2. `mdl_body` checks 35, 64, -56. Native scale stays `0x32`. | Counter delta at `0x80023d54`. Loader of payload `+0x18`. |
+| 2026-11-27 | decompiler | Reconstruct the scale stored at `0x8009f874`. | The word is the clamped difference of two reads of `0x800e196c`. `call_80023d54` keeps a difference below `0x65` and stores `0x64` otherwise. The VSync addend is unknown. Note `call-80023d54.md`. | Do not invent the timer. |
+| 2026-11-27 | decompiler | Find the load of a `3MDL` payload at `+0x18`. | `FUN_8006ebbc` reads an embedded model. First halfwords are `0, 144, 0`, not the torso file. Note `alp1-3mdl-payload.md`. | A call that passes the file payload. |
+| 2026-11-27 | verification | Who writes the camera target while Up moves the actor. | `0x80019814` and `0x80019830` in `FUN_80018c28`, from `after-cross.sstate`. Note `alpine-camera-target.md`. | The caller through `0x80019778`. |
 | 2026-11-27 | decompiler | Why Left stores 221 then 266. Implement only if the integrator changes. | Same `FUN_80044220` after scale leaves `0x32`. Trace scales `0x32` five times, then `0x22`, `0x21`, `0x21`. `0x80044170` did not run. Note `heading-ramp.md`. Test passed. | Native still forces scale `0x32`. |
 | 2026-11-27 | gameplay | Who writes animation `+4`, and implement the cited cycle. | `FUN_80048398` stores 1, 7, and 2 from the walk cursor. Index becomes 2, not 0. `call_80011da0` does that copy. | Caller must pass those bytes. Done in the coordinator row above. |
 | 2026-11-27 | decompiler | Decode one body-part record from `FUN_80058908` and `FUN_800587ac`. | A 6-byte record is three signed halfwords. `FUN_800587ac` reads `0x8009f0b4`, not the payload. Test passed. | The function that loads payload `+0x18`. |

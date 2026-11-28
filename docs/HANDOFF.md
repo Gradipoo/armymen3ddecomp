@@ -123,15 +123,15 @@ copy the index to 2 when it becomes 8. Left and Right call
 `rifle_lca`, `call_80011da0`, `call_80044220`, `mdl_body`.
 
 Next:
-1. Counter delta at `0x80023d54`. It is the scale word for both the
-   walk budget and the heading. Native still uses `0x32`. Do not paste
-   the captured `0x22`, `0x21` list into the session.
-2. The function that loads a `3MDL` payload at `+0x18`. `FUN_800587ac`
-   does not.
-3. Down still has no reconstructed step. Cross copies a saved pair at
-   `0x800198b4`. That is not movement.
+1. The VSync addend in `FUN_8007cc18`. The clamp at `0x80023d54` is
+   implemented. The live delta is not. Native scale stays `0x32`.
+2. A reader of the `TORSO.PAI` file payload at `+0x18`. `FUN_8006ebbc`
+   reads a different embedded model (`0, 144, 0`).
+3. The camera caller through `0x80019778`. Up wrote the derived pair
+   at `0x80019814` and `0x80019830`.
 
-Blocker: the live counter behind `0x8009f874`. Do not hardcode degrees.
+Blocker: the live addend and callback count for `0x800e196c`. Do not
+hardcode degrees or the captured scale list.
 
 ## Checks
 

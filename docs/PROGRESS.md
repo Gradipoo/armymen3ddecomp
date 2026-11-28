@@ -88,9 +88,9 @@ scale `0x32`, including a walk step at a nonzero 12-bit heading.
 Unsupported original paths: reverse playback, idle, stopping, and Down.
 The signed byte at pad record `+0xa` is passed as 0. The live scale
 delta is not the native step.
-Next implementation task: the counter difference at `0x80023d54`, shared
-by the walk budget and the heading scale. Do not hardcode the captured
-scale list into the session.
+Next implementation task: the addend in `FUN_8007cc18` and how many
+times it runs between the two samples of `0x800e196c`. The clamp is
+`call_80023d54`. Do not hardcode the captured scale list.
 
 Chain: original assets to player rendering.
 Current stage: 1. The type-5 name is `greensarge`. The model pointer is
@@ -101,7 +101,9 @@ A 6-byte record is three signed halfwords. `TORSO.PAI` begins
 35, 64, -56. `FUN_800587ac` copies that width from `0x8009f0b4`, not
 from the payload. See [research/re/call-800587ac.md](research/re/call-800587ac.md).
 Remaining dependencies: the function that loads payload `+0x18`.
-Next implementation task: that loader. Do not draw a substitute mesh.
+Next implementation task: a call that passes the `TORSO.PAI` file
+payload and reads `+0x18`. `FUN_8006ebbc` reads a different embedded
+model. See [research/re/alp1-3mdl-payload.md](research/re/alp1-3mdl-payload.md).
 
 Chain: player position to gameplay camera.
 Current stage: 1. A rotated offset was observed and is not player
@@ -109,8 +111,9 @@ translation.
 Native integration: diagnostic camera only.
 Retail verification: none for the camera functions.
 Remaining dependencies: the camera update and its player reference.
-Next implementation task: watch the camera target while Up translates
-the actor.
+Next implementation task: the caller through `0x80019778`. The Up
+trace wrote the derived pair at `0x80019814` and `0x80019830`. See
+[research/re/alpine-camera-target.md](research/re/alpine-camera-target.md).
 
 Chain: movement to collision and ground contact.
 Current stage: 1. `0x80027010` probes a candidate position during the
