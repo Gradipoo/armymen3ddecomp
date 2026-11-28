@@ -26,6 +26,16 @@ pair is the same integrator once the scale leaves `0x32`. Scales
 `0..100` have one triple that stores 181, then 221, then 266 after
 turn 250: `0x22`, `0x21`, `0x21`.
 
+A second Left run from `alpine-idle.sstate` was cut off at VSync 23.
+Through VSync 19 the stores are still 9, 28, 57, and 96 at scale
+`0x32`, with the same turns 50, 100, 150, and 200. On that run the
+word at `+0x28c` is `0x10000004` the whole time, so bit `0x100` is
+set, and the headings still match the path that does not shift the
+rate. At VSync 21 the scale is `0x22` and the store is `0x7f`, not
+144. The step gap drops from 3 VSyncs to 2 on that same call. The
+run does not reach 221 or 266. The process was aborted before it
+wrote `build/research/behavior/heading-left.txt`.
+
 ## Who writes the scale
 
 `s7` is `0x800a0000` (`lui` at `0x80023c78`). `s4` is `s7-0x7e0`
