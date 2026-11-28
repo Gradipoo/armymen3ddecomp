@@ -13,14 +13,15 @@ The current closeout is the commit that contains this edit, on
 
 ## Continuation
 
-Find the earlier write that leaves GTE data register 1 (VZ0) as
-`0x0004` in retail and `0x04c0` in the translator. The read is `mfc2`
-at `0x8006f844` (`0x48010800`), while command `0x0020144a` at
-`0x8006d7a8` is in the side-model walk. Slot `0x8006f578` jumps to
-handler `0x80070a48`. No instruction from `0x8006f19c` through
-`0x8006f844` writes that register. The value is left by an earlier
-command. Detail is in
+GTE data register 1 is `0x04c0` on both sides at `mfc2` `0x8006f844`.
+The last writer is `mtc2` at `0x800707cc`, command `0x8e292610` at
+`0x8006d780`. Retail `at` is still 4 because that `mfc2` posts one
+instruction later. The previous `andi at, v0, 4` left 4, and `bgez`
+at `0x8006f848` was not taken. The translator now delays `MFC2` and
+`CFC2` by one instruction. Detail is in
 [research/re/boundary-compare.md](research/re/boundary-compare.md).
+Rerun the boundary compare and continue from the first remaining
+mismatch. Do not search for a different VZ0 write.
 
 At that read, `t0` is `0xffffffff` and `t2` is `0x0520f1c0` on both
 sides, so `bgez` at `0x8006f848` is not taken. At `blez` `0x8006f7f0`
@@ -46,9 +47,9 @@ or 0 after 200 records. `0x800380c0` still receives that pointer
 through a stand-in. `0x80038758` still does not return the payload
 pointer.
 
-[Trace bad VZ0](e8eccf0d-7ce5-408d-a9e9-7e3bfe7e03cd) was still
-disassembling around the `mfc2` when this handoff was written. No
-writer result was integrated. [Readable node
+[Trace bad VZ0](e8eccf0d-7ce5-408d-a9e9-7e3bfe7e03cd) found the
+posting delay above. The image test and `pr_guard` passed on that
+change. [Readable node
 allocator](95b33ae0-a9cb-4c88-a713-21c834a512f9) finished
 `0x800386e8` into the tree above.
 

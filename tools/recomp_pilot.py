@@ -1840,7 +1840,53 @@ static void cop_stop(CPU *c, uint32_t word) {
   if (have_jump) longjmp(stop_jump, 1);
 }
 
+/* MFC2 and CFC2 post the GPR after the following instruction.
+   The instruction after the move still reads the old register.
+   stage 0 is waiting for that instruction. stage 1 has entered it. */
+struct CopMove {
+  int rt;
+  uint32_t value;
+  int stage;
+};
+static CopMove cop_move_q[16];
+static int cop_move_n;
+
+static void cop_move_tick(CPU *c) {
+  CopMove next[16];
+  int n = 0;
+  for (int i = 0; i < cop_move_n; i++) {
+    if (cop_move_q[i].stage == 1) {
+      int rt = cop_move_q[i].rt;
+      if (rt > 0 && rt < 32) c->r[rt] = cop_move_q[i].value;
+    } else {
+      next[n] = cop_move_q[i];
+      next[n].stage = 1;
+      n++;
+    }
+  }
+  for (int i = 0; i < n; i++) cop_move_q[i] = next[i];
+  cop_move_n = n;
+}
+
+static void cop_move_issue(int rt, uint32_t value) {
+  if (rt <= 0 || rt >= 32) return;
+  int keep = 0;
+  for (int i = 0; i < cop_move_n; i++) {
+    if (cop_move_q[i].rt != rt) cop_move_q[keep++] = cop_move_q[i];
+  }
+  cop_move_n = keep;
+  if (cop_move_n >= 16) {
+    note_fail("mfc2", (uint32_t)rt);
+    return;
+  }
+  cop_move_q[cop_move_n].rt = rt;
+  cop_move_q[cop_move_n].value = value;
+  cop_move_q[cop_move_n].stage = 0;
+  cop_move_n++;
+}
+
 extern "C" void am3d_step(CPU *c, uint32_t pc) {
+  cop_move_tick(c);
   active_cpu = c;
   c->pc = pc;
   steps++;
@@ -1996,11 +2042,11 @@ extern "C" void am3d_cop(CPU *c, uint32_t word) {
     if (cmd == 0x28u) { sqr_run(word); return; }
   }
   if (op == 0x12u && ((word >> 25) & 1u) == 0u && rs == 0u) {
-    if (rt != 0u) c->r[rt] = cop2[rd];
+    cop_move_issue((int)rt, cop2[rd]);
     return;
   }
   if (op == 0x12u && ((word >> 25) & 1u) == 0u && rs == 2u) {
-    if (rt != 0u) c->r[rt] = cop2c[rd];
+    cop_move_issue((int)rt, cop2c[rd]);
     return;
   }
   if (op == 0x12u && ((word >> 25) & 1u) == 0u && rs == 4u) {
@@ -2159,17 +2205,33 @@ static uint32_t cop_ctc2(int rt, int rd) {
   return (0x12u << 26) | (6u << 21) | ((uint32_t)rt << 16) | ((uint32_t)rd << 11);
 }
 
+static void cop_gpr_settle(CPU *c) {
+  cop_move_tick(c);
+  cop_move_tick(c);
+}
+
 static int gte_check(void) {
   CPU c;
   memset(&c, 0, sizeof c);
   memset(cop2, 0, sizeof cop2);
   memset(cop2c, 0, sizeof cop2c);
   failures = 0;
+  cop_move_n = 0;
+  c.r[1] = 4u;
+  cop2[1] = 0x000004c0u;
+  am3d_cop(&c, cop_mfc2(1, 1));
+  am3d_step(&c, 0x44u);
+  if (c.r[1] != 4u) return 1;
+  am3d_step(&c, 0x48u);
+  if (c.r[1] != 0x000004c0u) return 1;
+  c.r[1] = 0;
+  cop2[1] = 0;
   c.r[4] = 0xa5a5a5a5u;
   am3d_step(&c, 0x20u);
   am3d_cop(&c, cop_mtc2(4, 5));
   am3d_step(&c, 0x24u);
   am3d_cop(&c, cop_mfc2(5, 5));
+  cop_gpr_settle(&c);
   uint32_t roundtrip = c.r[5];
   if (roundtrip != 0xa5a5a5a5u || failures != 0) return 1;
 
@@ -2183,10 +2245,12 @@ static int gte_check(void) {
   am3d_step(&c, 0x28u);
   am3d_cop(&c, 0x4b400006u);
   am3d_cop(&c, cop_mfc2(3, 24));
+  cop_gpr_settle(&c);
   if (c.r[3] != 100u) return 1;
   cop2[24] = 0u;
   am3d_cop(&c, 0x4a000006u);
   am3d_cop(&c, cop_mfc2(3, 24));
+  cop_gpr_settle(&c);
   if (c.r[3] != 100u) return 1;
 
   store_bytes(0x80120000u, 4, 0u, "gte");
@@ -2199,19 +2263,23 @@ static int gte_check(void) {
   am3d_cop(&c, 0x4b400006u);
   am3d_cop(&c, cop_mfc2(3, 24));
   am3d_cop(&c, cop_swc2(8, 24, 12));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0xffffff9cu || read32(0x8012000cu) != 0xffffff9cu || failures != 0) return 1;
 
   c.r[8] = 0xa5a55a5au;
   am3d_cop(&c, cop_ctc2(8, 0));
   am3d_cop(&c, cop_cfc2(9, 0));
+  cop_gpr_settle(&c);
   if (c.r[9] != 0xa5a55a5au || failures != 0) return 1;
   c.r[8] = 0x80000001u;
   am3d_cop(&c, cop_ctc2(8, 5));
   am3d_cop(&c, cop_cfc2(9, 5));
+  cop_gpr_settle(&c);
   if (c.r[9] != 0x80000001u) return 1;
   c.r[8] = 0x00018000u;
   am3d_cop(&c, cop_ctc2(8, 26));
   am3d_cop(&c, cop_cfc2(9, 26));
+  cop_gpr_settle(&c);
   if (c.r[9] != 0xffff8000u) return 1;
 
   c.r[8] = 0x00001000u;
@@ -2240,6 +2308,7 @@ static int gte_check(void) {
   am3d_cop(&c, 0x4a180001u);
   am3d_cop(&c, cop_mfc2(3, 14));
   am3d_cop(&c, cop_mfc2(4, 19));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0x00200011u || c.r[4] != 1u || failures != 0) return 1;
 
   c.r[8] = 0x20001000u;
@@ -2265,6 +2334,7 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(3, 25));
   am3d_cop(&c, cop_mfc2(4, 26));
   am3d_cop(&c, cop_mfc2(5, 27));
+  cop_gpr_settle(&c);
   if (c.r[3] != 9u || c.r[4] != 3u || c.r[5] != 4u || failures != 0) return 1;
   c.r[4] = 2u;
   c.r[5] = 3u;
@@ -2276,6 +2346,7 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(3, 25));
   am3d_cop(&c, cop_mfc2(4, 26));
   am3d_cop(&c, cop_mfc2(5, 27));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0x00008000u || c.r[4] != 0x00003000u || c.r[5] != 0x00004000u) return 1;
   c.r[8] = 0x0000ffffu;
   am3d_cop(&c, cop_ctc2(8, 0));
@@ -2286,6 +2357,7 @@ static int gte_check(void) {
   am3d_cop(&c, 0x4a006412u);
   am3d_cop(&c, cop_mfc2(3, 25));
   am3d_cop(&c, cop_mfc2(4, 9));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0xffffffffu || c.r[4] != 0u || failures != 0) return 1;
 
   c.r[8] = 0;
@@ -2316,6 +2388,7 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(7, 21));
   am3d_cop(&c, cop_mfc2(8, 26));
   am3d_cop(&c, cop_cfc2(9, 31));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0x18u || c.r[4] != 0x18u || c.r[5] != 0x3a000001u ||
       c.r[6] != 0x22222222u || c.r[7] != 0x33333333u || c.r[8] != 0u ||
       c.r[9] != 0u || failures != 0) return 1;
@@ -2336,6 +2409,7 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(3, 25));
   am3d_cop(&c, cop_mfc2(4, 9));
   am3d_cop(&c, cop_cfc2(7, 31));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0x20u || c.r[4] != 0x20u || c.r[7] != 0x81000000u) return 1;
 
   c.r[8] = 0;
@@ -2351,12 +2425,14 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(4, 9));
   am3d_cop(&c, cop_mfc2(5, 22));
   am3d_cop(&c, cop_cfc2(7, 31));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0xffffffffu || c.r[4] != 0u || (c.r[5] & 0xffu) != 0u ||
       c.r[7] != 0x81200000u) return 1;
   am3d_cop(&c, 0x4ac8001eu);
   am3d_cop(&c, cop_mfc2(3, 25));
   am3d_cop(&c, cop_mfc2(4, 9));
   am3d_cop(&c, cop_cfc2(7, 31));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0xffffffffu || c.r[4] != 0xffffffffu || c.r[7] != 0x00200000u) return 1;
 
   c.r[8] = 0;
@@ -2371,6 +2447,7 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(4, 9));
   am3d_cop(&c, cop_mfc2(5, 22));
   am3d_cop(&c, cop_cfc2(7, 31));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0x1000u || c.r[4] != 0x1000u || c.r[5] != 0x000000ffu ||
       c.r[7] != 0x00200000u) return 1;
 
@@ -2384,6 +2461,7 @@ static int gte_check(void) {
   am3d_cop(&c, 0x4ac0041eu);
   am3d_cop(&c, cop_mfc2(3, 25));
   am3d_cop(&c, cop_mfc2(4, 9));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0x01000000u || c.r[4] != 0x7fffu || failures != 0) return 1;
 
   c.r[4] = 0x1000u;
@@ -2410,6 +2488,7 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(7, 22));
   am3d_cop(&c, cop_mfc2(8, 20));
   am3d_cop(&c, cop_mfc2(9, 21));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0x20u || c.r[4] != 0x10u || c.r[5] != 0x08u || c.r[6] != 0x20u ||
       c.r[7] != 0x3a000102u || c.r[8] != 0x22222222u || c.r[9] != 0x33333333u ||
       failures != 0) return 1;
@@ -2417,6 +2496,7 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(3, 25));
   am3d_cop(&c, cop_mfc2(4, 9));
   am3d_cop(&c, cop_mfc2(5, 22));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0x00020000u || c.r[4] != 0x7fffu || c.r[5] != 0x3affffffu) return 1;
 
   c.r[4] = 1u;
@@ -2429,12 +2509,14 @@ static int gte_check(void) {
   am3d_cop(&c, 0x4b90043du);
   am3d_cop(&c, cop_mfc2(3, 25));
   am3d_cop(&c, cop_mfc2(4, 9));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0xffffffffu || c.r[4] != 0u) return 1;
   c.r[4] = 0xffffffffu;
   am3d_cop(&c, cop_mtc2(4, 9));
   am3d_cop(&c, 0x4b90003du);
   am3d_cop(&c, cop_mfc2(3, 25));
   am3d_cop(&c, cop_mfc2(4, 9));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0xffffffffu || c.r[4] != 0xffffffffu) return 1;
 
   c.r[4] = 0x1000u;
@@ -2448,6 +2530,7 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(3, 25));
   am3d_cop(&c, cop_mfc2(4, 9));
   am3d_cop(&c, cop_mfc2(5, 22));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0x1000u || c.r[4] != 0x1000u || c.r[5] != 0x000000ffu || failures != 0) return 1;
 
   c.r[4] = 0x10u;
@@ -2480,6 +2563,7 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(7, 22));
   am3d_cop(&c, cop_mfc2(8, 20));
   am3d_cop(&c, cop_mfc2(9, 21));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0x30u || c.r[4] != 0x18u || c.r[5] != 0x0cu || c.r[6] != 0x30u ||
       c.r[7] != 0x3a000103u || c.r[8] != 0x22222222u || c.r[9] != 0x33333333u ||
       failures != 0) return 1;
@@ -2498,6 +2582,7 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mtc2(4, 11));
   am3d_cop(&c, 0x4ba0003eu);
   am3d_cop(&c, cop_mfc2(3, 25));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0x12u || failures != 0) return 1;
   c.r[4] = 0x10u;
   am3d_cop(&c, cop_mtc2(4, 25));
@@ -2507,6 +2592,7 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mtc2(4, 9));
   am3d_cop(&c, 0x4ba8003eu);
   am3d_cop(&c, cop_mfc2(3, 25));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0x10u || failures != 0) return 1;
 
   c.r[4] = 0x7fffu;
@@ -2524,6 +2610,7 @@ static int gte_check(void) {
   am3d_cop(&c, 0x4ba8003eu);
   am3d_cop(&c, cop_mfc2(3, 25));
   am3d_cop(&c, cop_mfc2(4, 9));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0x8000u || c.r[4] != 0x7fffu || failures != 0) return 1;
 
   c.r[4] = 0xffffffffu;
@@ -2538,6 +2625,7 @@ static int gte_check(void) {
   am3d_cop(&c, 0x4ba0043eu);
   am3d_cop(&c, cop_mfc2(3, 25));
   am3d_cop(&c, cop_mfc2(4, 9));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0xfffffffeu || c.r[4] != 0u) return 1;
   c.r[4] = 0xffffffffu;
   am3d_cop(&c, cop_mtc2(4, 25));
@@ -2546,6 +2634,7 @@ static int gte_check(void) {
   am3d_cop(&c, 0x4ba0003eu);
   am3d_cop(&c, cop_mfc2(3, 25));
   am3d_cop(&c, cop_mfc2(4, 9));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0xfffffffeu || c.r[4] != 0xfffffffeu) return 1;
 
   c.r[4] = 2u;
@@ -2569,6 +2658,7 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(6, 10));
   am3d_cop(&c, cop_mfc2(7, 22));
   am3d_cop(&c, cop_cfc2(8, 31));
+  cop_gpr_settle(&c);
   if (c.r[3] != 3u || c.r[4] != 0xfffffffa || c.r[5] != 3u || c.r[6] != 0xfffffffa ||
       c.r[7] != 0x11111111u || c.r[8] != 0u || failures != 0) return 1;
 
@@ -2589,6 +2679,7 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(4, 26));
   am3d_cop(&c, cop_mfc2(5, 27));
   am3d_cop(&c, cop_mfc2(6, 10));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0x3000u || c.r[4] != 0xffffa000u || c.r[5] != 0x3000u ||
       c.r[6] != 0xffffa000u || failures != 0) return 1;
 
@@ -2606,6 +2697,7 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(3, 26));
   am3d_cop(&c, cop_mfc2(4, 10));
   am3d_cop(&c, cop_cfc2(5, 31));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0x8006u || c.r[4] != 0x7fffu || c.r[5] != 0x80800000u || failures != 0) return 1;
 
   c.r[4] = 2u;
@@ -2623,6 +2715,7 @@ static int gte_check(void) {
   am3d_cop(&c, 0x4b70040cu);
   am3d_cop(&c, cop_mfc2(3, 26));
   am3d_cop(&c, cop_mfc2(4, 10));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0xfffffffa || c.r[4] != 0u || failures != 0) return 1;
 
   c.r[4] = 2u;
@@ -2640,6 +2733,7 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(6, 9));
   am3d_cop(&c, cop_mfc2(7, 22));
   am3d_cop(&c, cop_cfc2(8, 31));
+  cop_gpr_settle(&c);
   if (c.r[3] != 4u || c.r[4] != 9u || c.r[5] != 16u || c.r[6] != 4u ||
       c.r[7] != 0x11111111u || c.r[8] != 0u || failures != 0) return 1;
 
@@ -2654,6 +2748,7 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(4, 26));
   am3d_cop(&c, cop_mfc2(5, 27));
   am3d_cop(&c, cop_mfc2(6, 9));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0x1000u || c.r[4] != 0x400u || c.r[5] != 0x100u ||
       c.r[6] != 0x1000u || failures != 0) return 1;
 
@@ -2666,12 +2761,14 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(3, 25));
   am3d_cop(&c, cop_mfc2(4, 9));
   am3d_cop(&c, cop_cfc2(5, 31));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0x10000u || c.r[4] != 0x7fffu || c.r[5] != 0x81000000u || failures != 0) return 1;
   c.r[4] = 0x100u;
   am3d_cop(&c, cop_mtc2(4, 9));
   am3d_cop(&c, 0x4aa00028u);
   am3d_cop(&c, cop_mfc2(3, 25));
   am3d_cop(&c, cop_mfc2(4, 9));
+  cop_gpr_settle(&c);
   if (c.r[3] != 0x10000u || c.r[4] != 0x7fffu || failures != 0) return 1;
 
   c.r[4] = 0xfffffffeu;
@@ -2682,6 +2779,7 @@ static int gte_check(void) {
   am3d_cop(&c, 0x4aa00428u);
   am3d_cop(&c, cop_mfc2(3, 25));
   am3d_cop(&c, cop_mfc2(4, 9));
+  cop_gpr_settle(&c);
   if (c.r[3] != 4u || c.r[4] != 4u || failures != 0) return 1;
 
   uint32_t epc = am3d_mfc0(&c, 14);
