@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-28 | sdk (`grok-4.7-high`) | Name the store that replaces actor `0x80139f54` at `0x80010b14`. | Assigned. | Do not map `0x01010d00`. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | General GTE `NCS` opcode `0x1e`, then rerun `FUN_800216e0`. | Entered 54. 735 calls return. Stops on `lw` at `0x80022388`, address `0x01010d00`. No GPU primitive. The retail actor pointer `0x80139f54` was stored at `sp+0x70` and later reloaded as `0x01010b00`. [GTE NCS](d6f9e7ba-00d0-491f-bb2f-7c7096204759). | Find the store that overwrote `0x80010b14`. Do not map `0x01010d00`. |
 | 2026-11-27 | sdk (`grok-4.7-high`) | Shared scratchpad `0x1f800000`–`0x1f8003ff` in the translator, then rerun `FUN_800216e0`. | Retail scratch is 1024 bytes, 667 nonzero. The submit enters 43 functions, 22 calls return, and stops on `NCS` at `0x8006f860`. No GPU primitive. [scratchpad translator](21afe6e2-e4eb-4c3c-9bb3-b4c07032c1e7). | The next shared gap is GTE `NCS` opcode `0x1e`. Do not special-case that address. |
 | 2026-11-27 | verification (`composer-2.5`) | Differential checks for the nine tier-2 functions, plus a negative control. | 9 of 9 matched the translator on the host cases. Retail verified 0. A fudged expectation and a wrong wrapper both failed the check. SDK calls in `0x80076164` are stubs. [tier-2 differentials](9f895693-33c1-4279-a364-372b7e4e6d74). | Do not promote translator agreement to retail. |
