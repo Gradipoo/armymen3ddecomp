@@ -238,7 +238,33 @@ class RecompPilotTests(unittest.TestCase):
             out,
         )
         self.assertIn("io dma cap kind=lw why=dma-cap target=0x1f8010a8 reads=8", out)
-        self.assertIn("io missing kind=lw why=unimplemented target=0x1f8010a0", out)
+        self.assertIn(
+            "io dma regs first_madr=0x00000000 first_bcr=0x00000000 kseg=0x00000000 "
+            "madr=0x800e160c bcr=0x00000000 again_madr=0x800e160c again_bcr=0x00000010 "
+            "chcr=0x01000401 copied=0 gpu_data=1",
+            out,
+        )
+        self.assertIn("io madr byte kind=lbu why=unimplemented target=0x1f8010a0", out)
+        self.assertIn("io madr half kind=lhu why=unimplemented target=0x1f8010a0", out)
+        self.assertIn(
+            "io madr byte store kind=sb why=unimplemented target=0x1f8010a0 still=0x800e160c",
+            out,
+        )
+        self.assertIn(
+            "io madr half store kind=sh why=unimplemented target=0x1f8010a0 still=0x800e160c",
+            out,
+        )
+        self.assertIn("io bcr byte kind=lbu why=unimplemented target=0x1f8010a4", out)
+        self.assertIn("io bcr half kind=lhu why=unimplemented target=0x1f8010a4", out)
+        self.assertIn(
+            "io bcr byte store kind=sb why=unimplemented target=0x1f8010a4 still=0x00000010",
+            out,
+        )
+        self.assertIn(
+            "io bcr half store kind=sh why=unimplemented target=0x1f8010a4 still=0x00000010",
+            out,
+        )
+        self.assertIn("io dma other kind=lw why=unimplemented target=0x1f80109c", out)
         self.assertIn(
             "io store kind=sw why=unimplemented target=0x1f801000 gpu_data=1 gpu_ctrl=1",
             out,
@@ -262,7 +288,15 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("io probe pass", out)
         self.assertNotIn("io cap continued", out)
         self.assertNotIn("io dma continued", out)
-        self.assertNotIn("io missing continued", out)
+        self.assertNotIn("io madr byte continued", out)
+        self.assertNotIn("io madr half continued", out)
+        self.assertNotIn("io madr byte store continued", out)
+        self.assertNotIn("io madr half store continued", out)
+        self.assertNotIn("io bcr byte continued", out)
+        self.assertNotIn("io bcr half continued", out)
+        self.assertNotIn("io bcr byte store continued", out)
+        self.assertNotIn("io bcr half store continued", out)
+        self.assertNotIn("io dma other continued", out)
         self.assertNotIn("io store continued", out)
         self.assertNotIn("io mask word continued", out)
         self.assertNotIn("io mask byte continued", out)
@@ -417,13 +451,14 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x80021740 0x8013a10c lw" for line in lines))
         self.assertFalse(any(line == "0x80021718 0x80137eec lw" for line in lines))
         self.assertIn(
-            "step image pass entered=88 returned=1 stop=sw why=unimplemented "
-            "target=0x1f8010a0 pc=0x800882e4 planted=0 init=0 bytes=2097152 "
-            "entry=0x80010b4c sp=0x80010b2c stores=2591 store=0x80010b48 "
-            "last=0x1f801814 scratch=1 back=773 bug=0 "
-            "gpu_data=0 gpu_ctrl=5 timer_reads=4 timer=0x00000002 chcr=0x00000000 "
+            "step image pass entered=91 returned=1 stop=lw why=timer-cap "
+            "target=0x1f801110 pc=0x800854c0 planted=0 init=0 bytes=2097152 "
+            "entry=0x80010b4c sp=0x80010b04 stores=2643 store=0x80010b48 "
+            "last=0x80010b1c scratch=1 back=784 bug=0 "
+            "gpu_data=0 gpu_ctrl=5 timer_reads=8 timer=0x00000004 "
+            "chcr=0x01000401 madr=0x800e160c bcr=0x00000000 busy_reads=2 "
             "mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 "
-            "mask_reads=1 mask_stores=1 "
+            "mask_reads=2 mask_stores=2 "
             "reload_seen=1 reload=0x80139f54 "
             "after=0x80024984 reached=1 "
             "cb_slot=0x800b7518 cb=0x8007cc18 "
@@ -441,7 +476,8 @@ class RecompPilotTests(unittest.TestCase):
             "0x8007a750,0x80077878,0x8007ea1c,0x8007f0b8,0x8006eeb8,0x80076164,"
             "0x8008abbc,0x80086df8,0x8008824c,0x80086230,0x8007f598,0x8008aafc,"
             "0x80086c2c,0x8008760c,0x8008789c,0x80087934,0x800879cc,0x8008787c,"
-            "0x800879e8,0x80088360,0x80085848,0x800882c4 "
+            "0x800879e8,0x80088360,0x80085848,0x800882c4,0x8007c19c,0x8007c11c,"
+            "0x80088b30 "
             "fixture=ram",
             text,
         )
@@ -450,17 +486,20 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x80022388 0x01010d00 outside" for line in lines))
         self.assertFalse(any(line == "0x800854bc 0x1f801814 outside" for line in lines))
         self.assertFalse(any(line == "0x80088a38 0x1f8010a8 lw" for line in lines))
-        self.assertFalse(any(line == "0x800854c0 0x1f801110 lw" for line in lines))
+        self.assertTrue(any(line == "0x800854c0 0x1f801110 lw" for line in lines))
         self.assertFalse(any(line == "0x8007d460 0x8007d460 step-limit" for line in lines))
         self.assertFalse(any(line == "0x8006ed44 0x00000000 mfc0" for line in lines))
         self.assertFalse(any(line == "0x80085854 0x1f801074 lhu" for line in lines))
-        self.assertTrue(any(line == "0x800882e4 0x1f8010a0 sw" for line in lines))
+        self.assertFalse(any(line == "0x800882e4 0x1f8010a0 sw" for line in lines))
         image = (ROOT / "build" / "recomp-pilot" / "image.cpp").read_text(encoding="utf-8")
         self.assertIn("case 0x8007c2a8u:", image)
         self.assertIn("case 0x80035f68u:", image)
         self.assertIn("case 0x8007d234u:", image)
         self.assertIn("case 0x8007cc18u:", image)
         self.assertIn("case 0x800882c4u:", image)
+        self.assertIn("case 0x8007c19cu:", image)
+        self.assertIn("case 0x8007c11cu:", image)
+        self.assertIn("case 0x80088b30u:", image)
         self.assertNotIn("ov_8007c2a8", image)
         self.assertNotIn("ov_8007d234", image)
         self.assertNotIn("ov_8007cc18", image)

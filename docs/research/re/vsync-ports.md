@@ -28,7 +28,7 @@ The same full image ran again. `VSync` returned. `timer_reads=2` and `timer=0x00
 
 `0x1f8010a8` is DMA channel 2 (GPU) CHCR. The [DMA channel control](https://psx-spx.consoledev.net/dmachannels/) bit 24 is start/busy: 0 means stopped or completed, and 1 means start or busy. A word load returns the stored word. Nothing in this run stored the register, so the word is 0 and bit 24 is clear. `lui` at `0x80088a3c` loads `0x01000000`. `and` at `0x80088a40` keeps that bit. `bne` at `0x80088a44` branches to `0x80088a1c` while the bit is set. Bit 24 clear falls through. The busy loop exited.
 
-A word store is accepted. If that store sets bit 24, later reads return the stored word, so the bit stays set. Eight busy reads succeed. The ninth stops with `dma-cap` and does not spin. The check is the address, not `pc` `0x80088a38`. A load or store of any other address in the hardware page still stops. The access does not complete as 0. Neighbor `0x1f8010a0` is one of those.
+A word store is accepted. If that store sets bit 24, later reads return the stored word, so the bit stays set. Eight busy reads succeed. The ninth stops with `dma-cap` and does not spin. The check is the address, not `pc` `0x80088a38`. The store does not clear bit 24 and does not transfer the block. Word loads and stores of MADR `0x1f8010a0` and BCR `0x1f8010a4` are below. A word load of `0x1f80109c` still stops. A byte or halfword of MADR or BCR still stops. The access does not complete as 0.
 
 ## GPU status bit 26
 
@@ -46,10 +46,26 @@ No retail mask was captured. A halfword load returns the low 16 bits held for th
 
 A word load, a word store, a byte load, and a byte store of `0x1f801074` still stop. The access does not complete as 0. A halfword of any other address in the hardware page still stops. `0x1f801070` is one of those. The check is the address and the width. It is not `pc` `0x80085854`. `mask_reads` and `mask_stores` are separate from `gpu_data` and `gpu_ctrl`.
 
+## DMA2 MADR `0x1f8010a0` and BCR `0x1f8010a4`
+
+`0x1f8010a0` is DMA channel 2 (GPU) MADR, the base address. `0x1f8010a4` is BCR, the block control. The same [DMA channel](https://psx-spx.consoledev.net/dmachannels/) page names both. A word store remembers the whole word. A later word read returns that word. The `0xbf8010a0` and `0xbf8010a4` mirrors see the same words. Nothing has been stored yet, so the first read is 0.
+
+The store does not read the bytes at the stored address and does not copy them. A host probe writes `0x800e160c` to MADR, then a non-zero BCR, then CHCR `0x01000401`. The bytes at `0x800e160c` stay in place, the rest of the 2MB image stays in place, and `gpu_data` does not increase. CHCR bit 24 stays set. No block is transferred.
+
+A byte load, a halfword load, a byte store, and a halfword store of either address still stop. The stored word stays. The check is the address and the width. It is not `pc` `0x800882e4`. A word load of `0x1f80109c` still stops.
+
 ## This continuation
 
-RAM and scratch were not recaptured. `jal` at `0x800883cc` calls `SetIntrMask`. The delay slot is `addu a0, zero, zero`, so `a0` is 0. `ra` is `0x800883d4`. The halfword read is 0. The halfword store writes 0. `mask_reads=1` and `mask_stores=1`. The written 0 is that argument. It is not a captured retail mask. `SetIntrMask` returns.
+RAM and scratch were not recaptured. `sw` at `0x800882d4` stores `0x04000002` at `0x1f801814`. That is the fifth GPU control store. `sw` at `0x800882e4` stores `a0` at `0x1f8010a0`. `a0` is `0x800e160c`. `sw` at `0x800882f4` stores 0 at `0x1f8010a4`. The delay of `jr` at `0x80088304` stores `0x01000401` at `0x1f8010a8`. That word sets bit 24. No bytes were copied from `0x800e160c`. `gpu_data` stays 0. Bit 24 stays set. The busy cap is eight reads. This run completes two. `busy_reads=2`. The ninth busy read does not run.
 
-`jalr` at `0x80088464` enters `0x800882c4`. `sw` at `0x800882d4` stores `0x04000002` through the pointer at `0x800b76d0`, which is `0x1f801814`. That is the fifth GPU control store. `sw` at `0x800882e4` then stores `a0` through the pointer at `0x800b76d4`. That word is `0x1f8010a0`. The store stops. It does not complete. No store writes the GPU data port `0x1f801810`. `gpu_data=0` and `gpu_ctrl=5`.
+`0x800882c4` returns. `SetIntrMask` runs again. The earlier call stored its return, 0, at `0x800b76f8`. This call loads that 0, so it stores 0 as well. `mask_reads=2` and `mask_stores=2`. `mask` stays 0. That 0 is still the uncaptured stand-in, not a retail mask.
 
-The next gap is that `sw` of `0x1f8010a0`.
+`jal` at `0x80024fcc` enters `0x8007c19c`. `sw` at `0x8007c19c` stores `a0` at `gp+12`. `jr ra` returns. `jal` at `0x80024fd8` enters `0x8007c11c`, which calls `DrawSync`. `lw` at `0x80088a38` reads CHCR. Bit 24 is set, so `bne` at `0x80088a44` goes to `0x80088a1c`. `jal` there enters `0x80088b30`. `jal` at `0x80088b38` calls `VSync`. The delay slot sets `a0` to -1. A completed call returns 0, so `bne` at `0x80088a24` is not taken and the busy test runs again. The next timer read stops. `timer_reads=8` and `timer=0x00000004`. `DrawSync` does not return. `DrawOTag` at `0x80086bbc` is not entered.
+
+Entered 91. 784 calls return. `FUN_800216e0` had already returned. `VSync` had already returned once. `sp` is `0x80010b04`. There are 2643 stores. The first is still the saved return address at `0x80010b48`. The last is `0x80010b1c`. No store writes the GPU data port `0x1f801810`. Five stores write the control port `0x1f801814`. CHCR is `0x01000401`. MADR is `0x800e160c`. BCR is 0. The line in `build/recomp-pilot/unresolved.txt` is `0x800854c0 0x1f801110 lw`. `0x800882e4 0x1f8010a0 sw` is absent.
+
+`step image pass entered=91 returned=1 stop=lw why=timer-cap target=0x1f801110 pc=0x800854c0 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b04 stores=2643 store=0x80010b48 last=0x80010b1c scratch=1 back=784 bug=0 gpu_data=0 gpu_ctrl=5 timer_reads=8 timer=0x00000004 chcr=0x01000401 madr=0x800e160c bcr=0x00000000 busy_reads=2 mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 mask_reads=2 mask_stores=2 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 cb_slot=0x800b7518 cb=0x8007cc18`
+
+The entered addresses add `0x8007c19c`, `0x8007c11c`, and `0x80088b30` after the previous 88. `0x800882c4` returns.
+
+The next gap is that timer read. CHCR bit 24 stays set, so the ready check does not fall through. The wait calls `VSync`, and the timer cap stops it before the DMA busy cap. The data port `0x1f801810` was not stored.

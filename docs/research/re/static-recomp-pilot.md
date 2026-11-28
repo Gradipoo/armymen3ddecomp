@@ -381,3 +381,19 @@ Entered 88. 773 calls return. `FUN_800216e0` had already returned. `VSync` had a
 The entered addresses add `0x800882c4` after the previous 87. `0x80085848` returns.
 
 The next gap is that `sw` of `0x1f8010a0`. The data port `0x1f801810` was not stored.
+
+## DMA2 address and block control
+
+[vsync-ports.md](vsync-ports.md) records DMA2 MADR at `0x1f8010a0` and BCR at `0x1f8010a4`. RAM and scratch were not recaptured. A word store remembers the word. A later word read returns it. The store does not read or copy the bytes at the stored address. A byte or halfword access still stops. CHCR still keeps bit 24 when a store sets it, and it still does not transfer the block.
+
+`sw` at `0x800882e4` stores `a0` at `0x1f8010a0`. `a0` is `0x800e160c`. `sw` at `0x800882f4` stores 0 at `0x1f8010a4`. The delay of `jr` at `0x80088304` stores `0x01000401` at `0x1f8010a8`. No bytes were copied from `0x800e160c`. Bit 24 stays set. Two busy reads complete. The busy cap is not hit.
+
+`0x800882c4` returns. The next `SetIntrMask` stores 0, because the previous return was saved at `0x800b76f8`. `jal` at `0x80024fcc` enters `0x8007c19c`, which stores `a0` at `gp+12` and returns. `jal` at `0x80024fd8` enters `0x8007c11c` and calls `DrawSync`. Bit 24 sends `bne` at `0x80088a44` to `0x80088a1c`. That calls `0x80088b30`, which calls `VSync` with `a0` -1. The completed calls return 0, so the busy test repeats until the timer stand-in stops. `timer_reads=8` and `timer=0x00000004`. `DrawSync` does not return. `DrawOTag` is not entered.
+
+Entered 91. 784 calls return. `FUN_800216e0` had already returned. `VSync` had already returned once. `sp` is `0x80010b04`. There are 2643 stores. The first is still the saved return address at `0x80010b48`. The last is `0x80010b1c`. No store writes the GPU data port `0x1f801810`. Five stores write the control port `0x1f801814`. CHCR is `0x01000401`. MADR is `0x800e160c`. BCR is 0. `busy_reads=2`. `mask_reads=2` and `mask_stores=2`. `mask` stays 0. The line in `build/recomp-pilot/unresolved.txt` is `0x800854c0 0x1f801110 lw`. `0x800882e4 0x1f8010a0 sw` is absent.
+
+`step image pass entered=91 returned=1 stop=lw why=timer-cap target=0x1f801110 pc=0x800854c0 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b04 stores=2643 store=0x80010b48 last=0x80010b1c scratch=1 back=784 bug=0 gpu_data=0 gpu_ctrl=5 timer_reads=8 timer=0x00000004 chcr=0x01000401 madr=0x800e160c bcr=0x00000000 busy_reads=2 mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 mask_reads=2 mask_stores=2 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 cb_slot=0x800b7518 cb=0x8007cc18`
+
+The entered addresses add `0x8007c19c`, `0x8007c11c`, and `0x80088b30` after the previous 88. `0x800882c4` returns.
+
+The next gap is that timer read. CHCR bit 24 stays set, so the ready check does not fall through. The wait calls `VSync`, and the timer cap stops it before the DMA busy cap. The data port `0x1f801810` was not stored.
