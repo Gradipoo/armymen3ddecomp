@@ -27,3 +27,5 @@ Use this when PCSX-Redux capture would otherwise run open-ended.
 ## Coherent state
 
 For a large original function, capture one entry image: main RAM, scratchpad when the API allows it, general-purpose registers, PC, HI/LO, and GTE data and control registers. Keep the image under `build/`. Do not commit it. Do not keep slicing the same object into small windows when that image can be dumped. A narrow watch remains the right tool for one known field.
+
+PCSX names the frame pointer `s8`. The loader must accept that name as `fp`. Check the other architectural names the same way. A missing alias is a capture gap, not an unknown register. Scratchpad `0x1f800000`–`0x1f8003ff` is its own validity map. A store may mark bytes written during the run. A load of a byte that was neither captured nor written stops. Do not fill those bytes with zeros.

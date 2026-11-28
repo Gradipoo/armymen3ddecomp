@@ -4,6 +4,9 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-27 | sdk (`grok-4.7-high`) | Shared scratchpad `0x1f800000`–`0x1f8003ff` in the translator, then rerun `FUN_800216e0`. | Assigned. | Do not special-case `0x8007f48c`. Do not zero-fill unread scratch. |
+| 2026-11-27 | verification (`composer-2.5`) | Differential checks for the nine tier-2 functions, plus a negative control. | Assigned. | Host tests are not retail. Do not edit the translator. |
+| 2026-11-27 | decomp-worker (`grok-4.7-low`) | Bounded tier-3 loop pilot, at most five functions. | Assigned. | Do not raise the hop limit. Do not add another unverified pile. |
 | 2026-11-27 | decomp-worker (`grok-4.7-low`) | Tier 2 pilot: ten forward-branch functions. | Compiled 9. Skipped `0x80033984` because the negative branch cannot run from an unsigned halfword. `call_batch_tier2` passed. Retail verified 0. [tier 2 batch](cdc66a37-5d8b-4d51-b531-9d224d28d302). | Do not treat the host test as retail. |
 | 2026-11-27 | sdk (`grok-4.7-high`) | Run `FUN_800216e0` from the 2 MiB retail image. | Entered 1 and stopped on uncaptured `fp`. PCSX names that register `s8`. After loading `0x800a0000`, the same image enters 17 functions and stops on the scratchpad store at `0x8007f48c`. `0x801fff9a` does not recur. No GPU primitive. [full RAM submit](d40cda26-9264-4512-b4e4-e61ff58dd5b2). | Scratchpad is the next shared gap. Do not add a main-RAM window. |
 | 2026-11-27 | decomp-worker (`grok-4.7-low`) | Up to 8 straight-line leaves from `0x80035e8c`. | Accepted 0, compiled 0. Sixty-seven functions within five hops were already skipped. No test was added. [function batch 5](954dd18e-b6c3-404f-a266-de8f841b8b9c). | Do not raise the hop limit. |
