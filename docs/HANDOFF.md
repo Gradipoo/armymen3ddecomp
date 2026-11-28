@@ -6,20 +6,61 @@ rendering command by hand. [PLAN.md](PLAN.md) stays the roadmap. The
 native runtime remains the execution architecture until a later gate
 changes it. `wip/primary-local-edits` stays parked.
 
-Session closeout is the commit that follows `8c19b6e8` on
-`agent/decomp`. The working tree was clean before this handoff edit.
-No subagent was left running. [ApplyMatrixLV](75aa77f2-ee2d-4c66-b806-8212b70d86b2)
-is already in `e2b109c5`. Its test `call_8008b98c` passed again at
-this closeout. No incomplete source was left untracked.
+The current closeout is the commit that contains this edit, on
+`agent/decomp`. The earlier closeout after `8c19b6e8` stays below.
+[ApplyMatrixLV](75aa77f2-ee2d-4c66-b806-8212b70d86b2) stays in
+`e2b109c5`. Do not restart that rendering walk.
+
+## Continuation
+
+Find the earlier write that leaves GTE data register 1 (VZ0) as
+`0x0004` in retail and `0x04c0` in the translator. The read is `mfc2`
+at `0x8006f844` (`0x48010800`), while command `0x0020144a` at
+`0x8006d7a8` is in the side-model walk. Slot `0x8006f578` jumps to
+handler `0x80070a48`. No instruction from `0x8006f19c` through
+`0x8006f844` writes that register. The value is left by an earlier
+command. Detail is in
+[research/re/boundary-compare.md](research/re/boundary-compare.md).
+
+At that read, `t0` is `0xffffffff` and `t2` is `0x0520f1c0` on both
+sides, so `bgez` at `0x8006f848` is not taken. At `blez` `0x8006f7f0`
+both sides have `t3` 2 and screen words `0x00d800c6`, `0x00da00c6`,
+and `0x00d900c5`, so `MAC0` is 2 and that branch is not taken either.
+Retail then returns to `0x8006f7bc` with `a0` `0x8006d7b0` and `t9`
+`0x000e0f20`. The translator fetches `0x000e0f20` as the next command
+(`t2` `0x8006f528`).
+
+Do not hand-follow the greensarge commands. The automated boundary
+compare is the method. One retail run and one translated run. The
+compare tool is `tools/boundary_compare.py`. Retail does not execute
+break `0x8001f6b4`. The image run still stops later on signed `ADD`
+at `0x80072060`. That overflow is after this VZ0 difference. Do not
+patch the register. `0x800251f8` is not entered on this path. Its
+cut-off epilogue is not the cause.
+
+A host-compiled readable function is not a retail-verified function.
+`0x8007d40c`, `0x80032bec`, `0x80037d14`, `0x800380c0`, and
+`0x800386e8` have host tests. None of them is a retail differential.
+`0x800386e8` returns the first free 16-byte record at `0x800aa298`,
+or 0 after 200 records. `0x800380c0` still receives that pointer
+through a stand-in. `0x80038758` still does not return the payload
+pointer.
+
+[Trace bad VZ0](e8eccf0d-7ce5-408d-a9e9-7e3bfe7e03cd) was still
+disassembling around the `mfc2` when this handoff was written. No
+writer result was integrated. [Readable node
+allocator](95b33ae0-a9cb-4c88-a713-21c834a512f9) finished
+`0x800386e8` into the tree above.
 
 ## Stop
 
-Do not continue the fetch past `0x8006d698`. The next coordinator
-uses static recompilation, existing SDK bodies, and automated
-reconstruction. The functions and notes already in the tree stay as
-differential checks and as later native replacements. Generated game
-C stays under `build/`. Do not adopt a MIPS interpreter, a JIT, a
-PlayStation BIOS, or an external emulator.
+Do not resume the manual fetch that stopped at `0x8006d698`. The
+automated compare has since followed the same command pointer on both
+sides past that word. The next coordinator continues from the VZ0
+read above. Use static recompilation, existing SDK bodies, and
+automated reconstruction. Generated game C stays under `build/`. Do
+not adopt a MIPS interpreter, a JIT, a PlayStation BIOS, or an
+external emulator.
 
 ### Command stream
 
@@ -405,8 +446,9 @@ copy the index to 2 when it becomes 8. Left and Right call
 `call_80044220`. The derived camera pair uses `call_800197fc`.
 The soldier is not drawn.
 
-Do not resume the greensarge fetch by hand, and do not assign the
-next unset screen register. The seeded camera caller `FUN_80018c28`
+The primary task is the VZ0 write named in Continuation. Do not
+resume the greensarge fetch by hand, and do not assign the next unset
+screen register. The seeded camera caller `FUN_80018c28`
 returns after 9 entered functions. `FUN_8007f3c8` has been run on
 seeded inputs. A retail capture at the first `0x8007f3c8` confirms `H` `0x200`.
 `OFX` is `0x01000000` and `OFY` is `0x00780000`. `ra` is

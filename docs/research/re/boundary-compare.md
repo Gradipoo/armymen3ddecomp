@@ -1,0 +1,30 @@
+# Boundary compare
+
+One retail run and one translated run. `tools/boundary_compare.py` aligns `enter` lines by function address and first occurrence, then reports the first differing argument, stack pointer, or link register. A later break is not the first mismatch when an earlier watched call differs.
+
+`tools/pcsx/capture_boundaries.lua` logs the watched entries in one PCSX session after `0x800216e0`. It does not quit on the first call and does not follow the BIOS vector. The translator writes the same line shape to `build/recomp-pilot/boundaries.txt` for the first 500 entries.
+
+Retail does not execute `0x8001f6b4` within 240 VSyncs from `after-cross.sstate`. That result is in `break-divergence.md`. The translated run does reach that break. The compare treats a retail trace that matches the earlier calls and then lacks the break as `retail-missing 0x8001f6b4` only when no earlier watched field differs.
+
+A test replaces one retail `a0` and requires the compare to name that field. A second test adds a later retail call and requires the compare to name that missing translated call. Agreement between a retail argument and the disassembly is not an input.
+
+One retail run from `after-cross.sstate`, VSync cap 30, logged 200 watched entries and did not execute `0x8001f6b4`. The translated image run logged its first 500 entries and stopped later on signed overflow of `ADD` at `0x80072060`. `tools/boundary_compare.py` reports `translated-missing 0x8007e130`. The first 13 watched entries match, including the second `0x8007afa0` with `ra` `0x80021d40`. Retail's next watched call is `0x8007e130` with `ra` `0x80024224`. A second retail run, VSync cap 8, logged the branches. At `0x800218e4`, retail `v0` is `0x801399bc`, so that `beq` is not taken. The next watched retail instruction is `0x80021bf4`, which is the skip target of the later tests in that block. At `0x80021d50`, retail `a0` is `0x8006d530` and `v0` is 0. `a0` is not zero, so that `beq` is not taken. The translator uses the same `a0` and also falls through. At `0x80021d60`, retail `v0` is `0x8006e9ec`, so that `beq` is not taken either. The translator also falls through: the following entries are `0x8006444c` and `0x8006f19c` with `a0` `0x8006d530` and `a3` `0x8006e9ec`. `0x8006f1c4` then loads `ra` from `72(sp)`. The caller stored 4 there. Command targets from that point are entered with `ra` `0x00000004`, including `a0` `0x8006d698`. The translated image run stops on `ADD` at `0x80072060` inside that walk. Retail's next watched call after `0x80021d50` is `0x8007e130` with `ra` `0x80024224`.
+
+## Extended watches, VSync cap 8
+
+Report: `build/research/behavior/boundaries/retail-interval.txt`. Fixture `after-cross.sstate`, interpreter, OpenBIOS. `capture_boundaries.lua` now also watches `0x8006444c`, `0x8007f3c8`, `0x8006f19c`, and `0x8006f598`.
+
+First hit of each new watch after submit (`0x800216e0`):
+
+| addr | retail n | a0 | a1 | a2 | a3 | sp | ra | v0 | translator n | match |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `0x8006444c` | 9 | `0x8006946c` | `0x80010ad8` | `0x80010af8` | `0x00000200` | `0x80010aa4` | `0x80021938` | `0x800a0000` | 14 | yes |
+| `0x8007f3c8` | 11 | `0x80010ac4` | `0x80069484` | `0x1f800000` | `0x00000032` | `0x80010aa4` | `0x80021974` | `0x00000032` | 16 | yes |
+| `0x8006f19c` | 12 | `0x8006946c` | `0x1f800000` | `0x800ca8b8` | `0x8006e6cc` | `0x80010aa4` | `0x80021994` | `0xc000005c` | 19 | yes |
+| `0x8006f598` | 13 | `0x80069618` | `0x1f800000` | `0x800ca8b8` | `0x8006e6cc` | `0x80010a6c` | `0x00000004` | `0x00000000` | 25 | yes |
+
+After the second `0x8007afa0` (`ra` `0x80021d40`, retail n=20), retail reaches `0x80021d50` and `0x80021d60` with the same fall-through as the translator. The next first hits on the new watches in that submit match `boundaries.txt` n=377 through n=388: `0x8006444c` twice (`ra` `0x80021d70` and `0x80021d94`), then `0x8007f3c8`, `0x8006f19c`, and `0x8006f598` with `a0` `0x8006d66c` and `ra` `0x00000004`. Retail hits a second `0x8006f598` at n=28 with `a0` `0x8006d740`, which matches translator n=441. Retail does reach `0x8006f598` before the next watched `0x8007e130`.
+
+Earliest mismatch after those agreeing calls: retail enters `0x8007e130` at n=29 with `a0` `0x00000100`, `a1` `0x00000078`, `a2` `0x80010b44`, `a3` `0x00000000`, `sp` `0x80010b9c`, `ra` `0x80024224`, `v0` `0x00000005`. The translator log has no `0x8007e130` with `ra` `0x80024224`. Its next entries after n=388 keep walking `0x8006f5xx` with `ra` `0x00000004`. The first differing field against that expected sequence is **addr**: retail takes `0x8007e130` while the translator boundary list continues the command loop.
+
+The pointer at a jump-slot entry has already been advanced by 4. The command that lands on `0x8006f598` with `a0` `0x8006d740` is the word at `0x8006d73c`, `0x00000058`. Retail keeps fetching after it. The command pointers stay together through `0x0020144a` at `0x8006d7a8` (`jr` `t2` `0x8006f578`, handler `0x80070a48`). At `blez` `0x8006f7f0` both sides have `t3` 2, `t1` 0, and the same screen words `0x00d800c6`, `0x00da00c6`, `0x00d900c5`, so `MAC0` is 2 and the branch is not taken. Retail then returns to `0x8006f7bc` with `a0` `0x8006d7b0` and `t9` `0x000e0f20`. The translator's next fetch loads that same word as an ordinary command, `t2` `0x8006f528`. The extra word is consumed on the fall-through after `0x8006f7f8`, before the next fetch. At `bgez` `0x8006f848` both sides have `t0` `0xffffffff` and `t2` `0x0520f1c0`, so that branch is not taken. `mfc2` of GTE data register 1 (`at`) is 4 on retail and `0x4c0` in the translator. No instruction in `0x8006f19c` through `0x8006f844` writes that register. The value comes from an earlier command.

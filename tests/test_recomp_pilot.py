@@ -89,6 +89,43 @@ class RecompPilotTests(unittest.TestCase):
         rows = PILOT.override_rows(translator, image, [(0x80021FAC, 0x80021FB0)])
         self.assertEqual([row.addr for row in rows], [])
 
+    def test_add_does_not_wrap(self):
+        translator = PILOT.load_translator()
+        text = translator.emit_alu(0x00508820)
+        self.assertEqual(text, "am3d_add(c, 17, c->r[2], c->r[16]);")
+        wrapped = translator.emit_alu(0x00508821)
+        self.assertNotIn("am3d_add", wrapped)
+        self.assertIn("c->r[17]", wrapped)
+
+    def test_driver_directories_differ(self):
+        first = PILOT.driver_dir("probe")
+        second = PILOT.driver_dir("probe")
+        self.assertNotEqual(first, second)
+        self.assertNotEqual(first / "probe", second / "probe")
+        self.assertIn(PILOT.OUT, first.parents)
+        self.assertIn(PILOT.OUT, second.parents)
+
+    def test_unchanged_source_reuses_object(self):
+        first = PILOT.driver_dir("reuse")
+        second = PILOT.driver_dir("reuse")
+        src = first / "tiny.cpp"
+        src.write_text("int reuse_marker(){return 7;}\n")
+        obj_a = first / "tiny.o"
+        self.assertEqual(PILOT.cc_obj(src, obj_a, first), 0)
+        key = PILOT.object_key(src, first)
+        cached = PILOT.OUT / "obj-cache" / f"{key}.o"
+        stamp = cached.stat().st_mtime_ns
+        src_b = second / "tiny.cpp"
+        src_b.write_text(src.read_text())
+        obj_b = second / "tiny.o"
+        self.assertEqual(PILOT.cc_obj(src_b, obj_b, second), 0)
+        self.assertEqual(cached.stat().st_mtime_ns, stamp)
+        self.assertTrue(obj_b.is_file())
+        src_b.write_text("int reuse_marker(){return 8;}\n")
+        self.assertEqual(PILOT.cc_obj(src_b, obj_b, second), 0)
+        self.assertNotEqual(PILOT.object_key(src_b, second), key)
+        self.assertTrue((PILOT.OUT / "obj-cache" / f"{PILOT.object_key(src_b, second)}.o").is_file())
+
     def test_cut_off_callee_restore_stays_in_the_span(self):
         if not EXE.is_file():
             self.skipTest("EXE absent")
@@ -101,6 +138,12 @@ class RecompPilotTests(unittest.TestCase):
         )
         self.assertEqual(PILOT.function_end(translator, image, starts, 0x80072000), 0x80073100)
         self.assertEqual(PILOT.lead_size(translator, 0x80072000), 4288)
+        self.assertEqual(PILOT.function_end(translator, image, starts, 0x8001D8CC), 0x8001D9F0)
+        self.assertEqual(PILOT.function_end(translator, image, starts, 0x8006F19C), 0x80070D78)
+        self.assertEqual(PILOT.function_end(translator, image, starts, 0x80071624), 0x80071F54)
+        self.assertEqual(PILOT.function_end(translator, image, starts, 0x8007D9E8), 0x8007E09C)
+        self.assertEqual(PILOT.function_end(translator, image, starts, 0x800946C4), 0x80094CBC)
+        self.assertEqual(PILOT.leads_still_early(translator, image, starts), [0x800251F8])
 
     def test_submit_capture_window(self):
         words = PILOT.capture_window()
@@ -439,6 +482,15 @@ class RecompPilotTests(unittest.TestCase):
         )
         self.assertIn("div probe pass", out)
         self.assertNotIn("div break continued", out)
+        self.assertNotIn("add overflow continued", out)
+        self.assertIn(
+            "add overflow s1=0x11111111 kind=add why=fail "
+            "target=0x80072060 pc=0x80072060",
+            out,
+        )
+        self.assertIn("add small s1=0x00000003 fail=0", out)
+        self.assertNotIn("s1=0x7ffb0408", out)
+        self.assertNotIn("s1=0x80080000", out)
 
     def test_synthetic_leaf_matches_native(self):
         stdout = io.StringIO()
@@ -646,7 +698,13 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("0x8001910c", text)
         self.assertIn("unresolved_file=build/recomp-pilot/unresolved.txt", text)
         self.assertNotIn("stop_target=0x8008acac", text)
-        runtime = (ROOT / "build" / "recomp-pilot" / "caller_after.cpp").read_text(encoding="utf-8")
+
+        def newest(pattern: str) -> Path:
+            matches = list((ROOT / "build" / "recomp-pilot").glob(pattern))
+            self.assertTrue(matches, pattern)
+            return max(matches, key=lambda path: path.stat().st_mtime)
+
+        runtime = newest("caller-*/caller_after.cpp").read_text(encoding="utf-8")
         self.assertIn("kOverrides", runtime)
         self.assertIn("0x8008acacu", runtime)
         self.assertIn("0x8008ad7cu", runtime)
@@ -674,26 +732,26 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("header=0x06ffffff", text)
         self.assertIn("chcr=0x00000401 madr=0x800e160c", text)
         self.assertIn(
-            "step image pass entered=225 returned=1 stop=break why=fail "
-            "target=0x00001c00 pc=0x8001f6b4 planted=0 init=0 bytes=2097152 "
-            "entry=0x80010b4c sp=0x80010aa4 stores=14471 store=0x80010b48 "
-            "last=0x800c54c4 scratch=1 back=4145 bug=0 "
-            "gpu_data=0 gpu_ctrl=12 timer_reads=0 timer=0x0000000a "
-            "chcr=0x00000401 madr=0x800ca914 bcr=0x00000000 header=0x00105ff4 "
+            "step image pass entered=194 returned=1 stop=add why=fail "
+            "target=0x80072060 pc=0x80072060 planted=0 init=0 bytes=2097152 "
+            "entry=0x80010b4c sp=0x800109dc stores=4714 store=0x80010b48 "
+            "last=0x800109fc scratch=1 back=1268 bug=0 "
+            "gpu_data=0 gpu_ctrl=6 timer_reads=0 timer=0x00000005 "
+            "chcr=0x00000401 madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 "
             "dicr=0x08000000 "
-            "otc_madr=0x800ccd14 otc_bcr=0x00000900 otc_chcr=0x10000002 "
+            "otc_madr=0x800ca914 otc_bcr=0x00000900 otc_chcr=0x10000002 "
             "otc_start=0x11000002 otc_cleared=1 otc_ram=0 "
             "busy_reads=0 "
             "mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 "
-            "mask_reads=12 mask_stores=12 "
+            "mask_reads=6 mask_stores=6 "
             "reload_seen=1 reload=0x80139f54 "
             "after=0x80024984 reached=1 "
             "cb_slot=0x800b7518 cb=0x8007cc18 "
             "addrs=0x800216e0,0x8008c46c,0x8007abf8,0x8007acb0,0x8008c7bc,0x8008bfcc,"
             "0x8007b128,0x8007e130,0x8008c4dc,0x8007afa0,0x8008b87c,0x8008b98c,"
             "0x8008c43c,0x8006444c,0x8007f3c8,0x8007e198,0x8007e1a8,0x8006f19c,"
-            "0x8007c2a8,0x8007c2c4,0x800644d4,0x800644f0,0x80064518,0x8006f784,"
-            "0x8006f598,0x8006f5a0,0x8006f4e8,0x8006f4f0,0x8006f4f8,0x8006f528,"
+            "0x8007c2a8,0x8007c2c4,0x800644d4,0x800644f0,0x80064518,0x8006f598,"
+            "0x8006f5a0,0x8006f4e8,0x8006f4f0,0x8006f4f8,0x8006f528,"
             "0x8006f530,0x8006f538,0x8006f508,0x8006f510,0x8006f518,0x8006f568,"
             "0x8006f558,0x8006f500,0x8006f540,0x8006f520,0x8006f580,0x8006f560,"
             "0x8006f578,0x8006f570,0x8006f548,0x8006f550,0x8006f5b8,0x800644e4,"
@@ -722,12 +780,7 @@ class RecompPilotTests(unittest.TestCase):
             "0x80029864,0x800285d0,0x80060b7c,0x80061ec4,0x8008c4bc,0x80071f54,"
             "0x80076020,0x8007630c,0x80057848,0x80018b7c,0x8008c77c,0x8008bc3c,"
             "0x8008bd7c,0x8004ef40,0x8008acac,0x8008ad7c,0x8004f2d4,0x8008c29c,"
-            "0x80072000,0x80030608,0x800278ec,0x8007b150,0x8006eba4,0x8006ebb0,"
-            "0x800274fc,0x80026934,0x8006eb60,0x80035e8c,0x80034464,0x80032bec,"
-            "0x80071500,0x8007100c,0x8007103c,0x8007106c,0x800710cc,0x800710dc,"
-            "0x800710ec,0x80071624,0x80071d18,0x8007109c,0x800710fc,0x8007199c,"
-            "0x80071294,0x8007110c,0x80071134,0x8007115c,0x80071184,0x80071b1c,"
-            "0x80020364 fixture=ram",
+            "0x80072000 fixture=ram",
             text,
         )
         self.assertIn("fixture=ram", text)
@@ -743,7 +796,8 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x80042204 0x8013a0f3 lwl" for line in lines))
         self.assertFalse(any(line == "0x8004f3ec 0x7ffafdb0 outside" for line in lines))
         self.assertFalse(any(line == "0x8007d45c 0x8007d45c same-sample" for line in lines))
-        self.assertTrue(any(line == "0x8001f6b4 0x00001c00 break" for line in lines))
+        self.assertTrue(any(line == "0x80072060 0x80072060 add" for line in lines))
+        self.assertFalse(any(line == "0x8001f6b4 0x00001c00 break" for line in lines))
         self.assertFalse(any(line == "0x8001f6a8 0x8001f6a8 div" for line in lines))
         self.assertFalse(any(line == "0x80087ab8 0x1f8010e8 sw" for line in lines))
         self.assertFalse(any(line == "0x80087a9c 0x1f8010f0 lw" for line in lines))
@@ -751,7 +805,7 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x8006ed44 0x00000000 mfc0" for line in lines))
         self.assertFalse(any(line == "0x80085854 0x1f801074 lhu" for line in lines))
         self.assertFalse(any(line == "0x800882e4 0x1f8010a0 sw" for line in lines))
-        image = (ROOT / "build" / "recomp-pilot" / "image.cpp").read_text(encoding="utf-8")
+        image = newest("image-*/image.cpp").read_text(encoding="utf-8")
         self.assertIn("case 0x8007c2a8u:", image)
         self.assertIn("case 0x80035f68u:", image)
         self.assertIn("case 0x8007d234u:", image)
@@ -779,11 +833,6 @@ class RecompPilotTests(unittest.TestCase):
             0x800285D0, 0x80060B7C, 0x80061EC4, 0x8008C4BC, 0x80071F54, 0x80076020,
             0x8007630C, 0x80057848, 0x80018B7C, 0x8008C77C, 0x8008BC3C, 0x8008BD7C,
             0x8004EF40, 0x8004F2D4, 0x8008C29C, 0x80072000,
-            0x80030608, 0x800278EC, 0x8007B150, 0x8006EBA4, 0x8006EBB0, 0x800274FC,
-            0x80026934, 0x8006EB60, 0x80035E8C, 0x80034464, 0x80032BEC, 0x80071500,
-            0x8007100C, 0x8007103C, 0x8007106C, 0x800710CC, 0x800710DC, 0x800710EC,
-            0x80071624, 0x80071D18, 0x8007109C, 0x800710FC, 0x8007199C, 0x80071294,
-            0x8007110C, 0x80071134, 0x8007115C, 0x80071184, 0x80071B1C, 0x80020364,
         ):
             self.assertIn(f"case 0x{addr:08x}u:", image)
         self.assertNotIn("case 0x8007fdccu:", image)
@@ -791,9 +840,8 @@ class RecompPilotTests(unittest.TestCase):
         self.assertNotIn("ov_8007c2a8", image)
         self.assertNotIn("ov_8007d234", image)
         self.assertNotIn("ov_8007cc18", image)
-        caller = (ROOT / "build" / "recomp-pilot" / "F_80035e8c.cpp").read_text(encoding="utf-8")
-        self.assertIn("goto L_80035f68;", caller)
-        self.assertIn("am3d_step(c, 0x80035e8cu);", caller)
+        added = newest("image-*/F_80072000.cpp").read_text(encoding="utf-8")
+        self.assertIn("am3d_add(c, 17, c->r[2], c->r[16]);", added)
         self.assertFalse(any(line == "0x8006f860 0x4ac8041e cop" for line in lines))
         self.assertFalse(any(line == "0x8007f48c 0x1f800000 scratch" for line in lines))
         self.assertFalse(any(line.endswith(" 0x801fff9a fp") for line in lines))

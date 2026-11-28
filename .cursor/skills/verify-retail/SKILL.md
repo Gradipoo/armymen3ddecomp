@@ -32,7 +32,7 @@ PCSX names the frame pointer `s8`. The loader must accept that name as `fp`. Che
 
 ## First divergence
 
-When translated execution reaches a break or another exception, ask whether the same retail entry reaches that instruction before studying the handler. Use the same savestate and the same entry. Compare the program counter, registers, stack pointer, HI, LO, and the memory fields that claim needs, at function entry and return. Narrow the first mismatch from a function to the instruction. Do not explain a difference away. Do not follow a BIOS vector until retail shows that the exception is taken.
+When translated execution reaches a break or another exception, ask whether the same retail entry reaches that instruction before studying the handler. Use the same savestate and the same entry. One bounded retail run records many function entries and returns. The translator records the same boundaries. Align them by address, call occurrence, and depth. Compare arguments, return values, registers, the stack pointer, HI, LO, GTE state, and the memory fields that claim needs. Report the first mismatch, then investigate that mismatch. Do not launch a separate emulator session for each successive call. Agreement between retail arguments and the disassembly is not parity with translated execution. Do not explain a difference away. Do not follow a BIOS vector until retail shows that the exception is taken. A comparison must reject a deliberately wrong register.
 
 ## Build isolation
 

@@ -861,6 +861,10 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/call_80036214.cpp
     components/exe/call_80071f54.cpp
     components/exe/call_8008012c.cpp
+    components/exe/call_8007d40c.cpp
+    components/exe/call_80032bec.cpp
+    components/exe/call_80037d14.cpp
+    components/exe/call_800380c0.cpp
     components/exe/call_8007fd30.cpp)
 target_include_directories(am3d_exe PUBLIC components/exe)
 target_link_libraries(am3d_exe PUBLIC am3d_disc_data)

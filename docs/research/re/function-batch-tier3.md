@@ -2,7 +2,7 @@
 
 `python3 tools/function_batch.py --tier 3 --max-accepted 5`. Tier 3 keeps one back edge inside the body. `MAX_HOPS` stays 5 and `MAX_BYTES` stays 256. A `jal` is kept when `tools/sdk_names.txt` or an existing `components/exe/call_*.cpp` names the target. The EXE is `build/disc/SLUS_004.91`.
 
-The selector considered the inventory, then accepted five. Readable C was written by hand from the listing. Generated decompiler output was not committed. A host test is not a retail differential and not a byte match.
+The selector considered the inventory, then accepted five. A later run with the cap raised past those five accepts `0x8007d40c` first. Readable C was written by hand from the listing. Generated decompiler output was not committed. A host test is not a retail differential and not a byte match.
 
 ## Counts
 
@@ -23,6 +23,10 @@ The five `.cpp` files are 3207 bytes. That count is host source, not retail-veri
 | `0x80036214` | frame dispatcher `0x80023c18` | count `<= 0` and count `1` (one store of 1) |
 | `0x80071f54` | frame dispatcher `0x80023c18` | countdown immediate 31 is compared after each block, so 32 blocks are cleared and the next word is left alone. Zero trips cannot run |
 | `0x8008012c` | several callers, five hops from the seeds | null and empty string (zero increments) and one nonzero byte |
+| `0x8007d40c` | frame dispatcher `0x80023c18` | id `>= 4` skips the record load, a nonzero word at `0x800e197c` skips the samples, and a zero word takes two equal samples then one different sample |
+| `0x80032bec` | frame dispatcher `0x80023c18` through `0x80035e8c` and `0x80034464` | selectors 0, 1, 2, and 3 write the three bytes, and every other word writes `ff 00 00`. The backward jump is the selector 1 tail, not a repeating trip |
+| `0x80037d14` | `0x80037db8` and `0x80037f10` | an empty head takes no trip, a greater key inserts before the head, an equal or smaller key walks the link, and a three-record tail takes the back edge twice |
+| `0x800380c0` | `0x800367e4`, `0x80036940`, `0x80038480`, `0x8003b190`, `0x8003b59c` | key `-2` takes no trip, an empty slot allocates one node, a matching head skips the node allocator, and a two-node miss takes the back edge once |
 
 `0x8001a364` is the accepted function whose caller sits in the camera update. The soldier-submit seed did not add another loop inside the cap.
 

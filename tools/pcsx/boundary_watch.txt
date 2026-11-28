@@ -1,0 +1,9 @@
+# Watched entries for tools/boundary_compare.py. One address per line.
+0x800216e0
+0x8008c46c
+0x8007abf8
+0x8007acb0
+0x8007b128
+0x8007e130
+0x8007afa0
+0x8001f6b4

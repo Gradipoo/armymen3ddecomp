@@ -17,8 +17,10 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 import platform
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -149,11 +151,37 @@ class HostFn:
         self.cpp = cpp
 
 
+def _trap_alu(module, word: int) -> str | None:
+    """ADD, ADDI, and SUB trap on signed overflow. ADDU and ADDIU do not."""
+    op = module.op_of(word)
+    funct = word & 0x3F
+    rs = (word >> 21) & 0x1F
+    rt = (word >> 16) & 0x1F
+    rd = (word >> 11) & 0x1F
+    if op == 0 and funct == 0x20:
+        return f"am3d_add(c, {rd}, {module.getr(rs)}, {module.getr(rt)});"
+    if op == 0 and funct == 0x22:
+        return f"am3d_sub(c, {rd}, {module.getr(rs)}, {module.getr(rt)});"
+    if op == 0x08:
+        imm = module.simm(word & 0xFFFF)
+        return f"am3d_add(c, {rt}, {module.getr(rs)}, (uint32_t)(int32_t){imm});"
+    return None
+
+
 def load_translator():
     path = Path(__file__).resolve().parent / "recomp_translate.py"
     spec = importlib.util.spec_from_file_location("am3d_recomp_translate", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    original = module.emit_alu
+
+    def emit_alu(word: int) -> str:
+        trapped = _trap_alu(module, word)
+        if trapped is not None:
+            return trapped
+        return original(word)
+
+    module.emit_alu = emit_alu
     return module
 
 
@@ -200,29 +228,76 @@ def stack_callee(word: int) -> tuple[str, int, int] | None:
     return ("lw" if op == 0x23 else "sw", reg, offset)
 
 
-def extend_saved_restore(translator, image, starts: list[int], addr: int, end: int) -> int:
-    """Include a straight-line tail that reloads saved callee registers.
-
-    The lead size can stop on the jal before that tail. The generated
-    function would then return from C and leave s0-s7 or ra dirty.
-    A branch, an indirect jump, or the next function start ends the scan.
-    """
+def pending_callee_slots(image, addr: int, end: int) -> set[tuple[int, int]]:
     pending: set[tuple[int, int]] = set()
     pc = addr
     while pc < end:
         info = stack_callee(image.word(pc))
         if info is not None:
-            kind, reg, offset = info
-            slot = (reg, offset)
-            if kind == "sw":
+            slot = (info[1], info[2])
+            if info[0] == "sw":
                 pending.add(slot)
             else:
                 pending.discard(slot)
         pc += 4
-    if not pending:
-        return end
-    later = [item for item in starts if item >= end]
-    limit = later[0] if later else image.end
+    return pending
+
+
+def _frame_release(word: int) -> bool:
+    """addiu that writes v0, or addiu sp, sp, +N."""
+    op = word >> 26
+    rs = (word >> 21) & 0x1F
+    rt = (word >> 16) & 0x1F
+    imm = word & 0xFFFF
+    offset = imm - 0x10000 if imm & 0x8000 else imm
+    if op != 0x09:
+        return False
+    if rt == 2 and rs == 0:
+        return True
+    return rt == 29 and rs == 29 and offset > 0
+
+
+def _stack_alloc(word: int) -> bool:
+    op = word >> 26
+    rs = (word >> 21) & 0x1F
+    rt = (word >> 16) & 0x1F
+    imm = word & 0xFFFF
+    offset = imm - 0x10000 if imm & 0x8000 else imm
+    return op == 0x09 and rs == 29 and rt == 29 and offset < 0
+
+
+def _jr_ra(word: int) -> bool:
+    return (word >> 26) == 0 and (word & 0x3F) == 0x08 and ((word >> 21) & 0x1F) == 31
+
+
+def _epilogue_restores(image, pending: set[tuple[int, int]], start: int, jr: int) -> bool:
+    """The straight block before jr reloads every pending slot.
+
+    A frame release or a write of v0 may sit between those loads and jr.
+    A branch in that block is a different tail.
+    """
+    seen: set[tuple[int, int]] = set()
+    extras = 0
+    pc = jr - 4
+    while pc >= start and image.in_text(pc) and pending - seen:
+        word = image.word(pc)
+        if word == 0:
+            pc -= 4
+            continue
+        info = stack_callee(word)
+        if info is not None and info[0] == "lw" and (info[1], info[2]) in pending:
+            seen.add((info[1], info[2]))
+            pc -= 4
+            continue
+        if extras < 2 and _frame_release(word):
+            extras += 1
+            pc -= 4
+            continue
+        break
+    return pending <= seen
+
+
+def _straight_saved_tail(translator, image, pending: set[tuple[int, int]], end: int, limit: int) -> int:
     pc = end
     restored = False
     while pc < limit and image.in_text(pc):
@@ -252,6 +327,55 @@ def extend_saved_restore(translator, image, starts: list[int], addr: int, end: i
     return end
 
 
+def _visible_epilogue(translator, image, pending: set[tuple[int, int]], end: int, limit: int) -> int | None:
+    """Last jr ra before the next start whose block reloads pending.
+
+    The bytes are read in order. Nothing is executed. A new stack frame
+    ends the scan. The tail may be reached by a branch, or shared by
+    more than one return, as long as the reload block itself is straight.
+    """
+    best = None
+    pc = end
+    while pc < limit and image.in_text(pc):
+        word = image.word(pc)
+        if _stack_alloc(word):
+            break
+        if _jr_ra(word):
+            delay = pc + 4
+            if (
+                delay < limit
+                and image.in_text(delay)
+                and not translator.is_control(image.word(delay))
+                and _epilogue_restores(image, pending, end, pc)
+            ):
+                best = delay + 4
+        pc += 4
+    return best
+
+
+def extend_saved_restore(translator, image, starts: list[int], addr: int, end: int) -> int:
+    """Include a tail that reloads saved callee registers and returns.
+
+    The lead size can stop on the jal before that tail. The generated
+    function would then return from C and leave s0-s7 or ra dirty.
+    A straight line is included first. If that line stops on a branch,
+    a later straight reload block before the next function is included.
+    An indirect jump or the next function start still ends the scan.
+    """
+    pending = pending_callee_slots(image, addr, end)
+    if not pending:
+        return end
+    later = [item for item in starts if item >= end]
+    limit = later[0] if later else image.end
+    straight = _straight_saved_tail(translator, image, pending, end, limit)
+    if straight != end:
+        return straight
+    visible = _visible_epilogue(translator, image, pending, end, limit)
+    if visible is None:
+        return end
+    return visible
+
+
 def function_end(translator, image, starts: list[int], addr: int) -> int | None:
     size = lead_size(translator, addr)
     if size and size % 4 == 0 and image.in_text(addr) and image.in_text(addr + size - 4):
@@ -263,6 +387,61 @@ def function_end(translator, image, starts: list[int], addr: int) -> int | None:
         else:
             return None
     return extend_saved_restore(translator, image, starts, addr, end)
+
+
+def prologue_slots(translator, image, addr: int, end: int) -> list[tuple[int, int]]:
+    """First store of each callee register before the first branch or call.
+
+    The delay slot of that first control instruction is included. A later
+    store of the same register is a spill, not the incoming value.
+    """
+    slots: list[tuple[int, int]] = []
+    seen: set[int] = set()
+    pc = addr
+    while pc < end:
+        word = image.word(pc)
+        if translator.is_control(word):
+            delay = pc + 4
+            if delay < end:
+                info = stack_callee(image.word(delay))
+                if info is not None and info[0] == "sw" and info[1] not in seen:
+                    slots.append((info[1], info[2]))
+            break
+        info = stack_callee(word)
+        if info is not None and info[0] == "sw" and info[1] not in seen:
+            seen.add(info[1])
+            slots.append((info[1], info[2]))
+        pc += 4
+    return slots
+
+
+def leads_still_early(translator, image, starts: list[int]) -> list[int]:
+    """Leads whose prologue callee saves are still unrestored at function_end.
+
+    The epilogue is past a branch, or the tail is shared, and the bytes
+    before the next function do not show the reload.
+    """
+    early: list[int] = []
+    for addr in starts:
+        size = lead_size(translator, addr)
+        if not (size and size % 4 == 0 and image.in_text(addr) and image.in_text(addr + size - 4)):
+            continue
+        end = function_end(translator, image, starts, addr)
+        if end is None:
+            continue
+        slots = prologue_slots(translator, image, addr, addr + size)
+        if not slots:
+            continue
+        loaded: set[tuple[int, int]] = set()
+        pc = addr
+        while pc < end:
+            info = stack_callee(image.word(pc))
+            if info is not None and info[0] == "lw":
+                loaded.add((info[1], info[2]))
+            pc += 4
+        if any(slot not in loaded for slot in slots):
+            early.append(addr)
+    return early
 
 
 def strip_comments(text: str) -> str:
@@ -456,6 +635,8 @@ void am3d_dispatch(CPU *c, uint32_t addr);
 void am3d_bios(CPU *c, uint32_t table);
 void am3d_mult(CPU *c, uint32_t rs, uint32_t rt);
 void am3d_multu(CPU *c, uint32_t rs, uint32_t rt);
+void am3d_add(CPU *c, int rd, uint32_t rs, uint32_t rt);
+void am3d_sub(CPU *c, int rd, uint32_t rs, uint32_t rt);
 void am3d_div(CPU *c, uint32_t rs, uint32_t rt);
 void am3d_divu(CPU *c, uint32_t rs, uint32_t rt);
 void am3d_syscall(CPU *c, uint32_t code);
@@ -608,6 +789,7 @@ static int hi_defined;
 static int lo_defined;
 static int fp_defined;
 static CPU *active_cpu;
+static int (*resume_hook)(CPU *, uint32_t);
 static int store_count;
 static uint32_t store_addr;
 static uint32_t store_value;
@@ -753,7 +935,21 @@ static void vsync_loop_stop(CPU *c) {
   if (have_jump) longjmp(stop_jump, 1);
 }
 
+static FILE *boundary_fp;
+static int boundary_lines;
+
+static void log_boundary(uint32_t addr) {
+  if (!boundary_fp || boundary_lines >= 500 || !active_cpu) return;
+  boundary_lines++;
+  fprintf(boundary_fp,
+          "enter addr=0x%08x depth=%d n=%d a0=0x%08x a1=0x%08x a2=0x%08x a3=0x%08x sp=0x%08x ra=0x%08x\n",
+          addr, call_depth, boundary_lines, active_cpu->r[4], active_cpu->r[5],
+          active_cpu->r[6], active_cpu->r[7], active_cpu->r[29], active_cpu->r[31]);
+  fflush(boundary_fp);
+}
+
 static void note_enter(uint32_t addr) {
+  log_boundary(addr);
   /* A later entry must be allowed to tick once. The count is per entry. */
   if (addr == COUNTER3_WAIT) {
     vsync_ticked = 0;
@@ -1666,11 +1862,13 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   snap_cpu(c);
   uint32_t site = c->pc >= 4u ? c->pc - 4u : c->pc;
   uint32_t insn = 0;
+  if (resume_hook && resume_hook(c, addr)) return;
   const char *kind = "jal";
   if (quiet_word(site, &insn)) {
     uint32_t op = insn >> 26;
     uint32_t funct = insn & 0x3fu;
-    if (op == 0u && (funct == 8u || funct == 9u)) kind = "jalr";
+    if (op == 0x02u) kind = "j";
+    else if (op == 0u && (funct == 8u || funct == 9u)) kind = "jalr";
   }
   fprintf(stderr, "diagnostic unresolved 0x%08x\n", addr);
   record_unresolved(site, addr, kind, "no-host-and-no-body");
@@ -1691,6 +1889,25 @@ extern "C" void am3d_multu(CPU *c, uint32_t rs, uint32_t rt) {
   c->hi = (uint32_t)(prod >> 32);
   hi_defined = 1;
   lo_defined = 1;
+}
+extern "C" void am3d_add(CPU *c, int rd, uint32_t rs, uint32_t rt) {
+  /* R3000 ADD/ADDI trap when the signed sum is not a 32-bit value.
+     ExcCode is Ovf (0x0c). rd is left unchanged. This runtime does not
+     enter the BIOS handler. */
+  uint32_t sum = rs + rt;
+  if ((~(rs ^ rt) & (rs ^ sum) & 0x80000000u) != 0u) {
+    note_fail("add", c->pc);
+    return;
+  }
+  if (rd != 0) c->r[rd] = sum;
+}
+extern "C" void am3d_sub(CPU *c, int rd, uint32_t rs, uint32_t rt) {
+  uint32_t diff = rs - rt;
+  if (((rs ^ rt) & (rs ^ diff) & 0x80000000u) != 0u) {
+    note_fail("sub", c->pc);
+    return;
+  }
+  if (rd != 0) c->r[rd] = diff;
 }
 extern "C" void am3d_div(CPU *c, uint32_t rs, uint32_t rt) {
   int32_t divisor = (int32_t)rt;
@@ -2758,23 +2975,62 @@ def write_if_changed(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+def object_key(src: Path, include: Path) -> str:
+    """Hash the translation unit. A header change in cpu.h is a new key."""
+    digest = hashlib.sha256()
+    digest.update(src.read_bytes())
+    header = include / "cpu.h"
+    if header.is_file():
+        digest.update(b"\0cpu.h\0")
+        digest.update(header.read_bytes())
+    return digest.hexdigest()
+
+
 def cc_obj(src: Path, obj: Path, include: Path) -> int:
+    """Compile src unless an object for these exact bytes already exists.
+
+    The cache is keyed by source bytes, not by the output directory. A
+    probe with a different main does not rebuild another driver's objects.
+    """
     obj.parent.mkdir(parents=True, exist_ok=True)
-    # Same-second writes keep the old object if the test is >=.
-    if obj.is_file() and obj.stat().st_mtime > src.stat().st_mtime:
+    cache = OUT / "obj-cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    cached = cache / f"{object_key(src, include)}.o"
+    if cached.is_file() and cached.stat().st_size > 0:
+        if obj.resolve() != cached.resolve():
+            shutil.copyfile(cached, obj)
         return 0
+    tmp = cache / f"{cached.stem}.{os.getpid()}.o"
     cmd = [
         "c++", "-std=c++17", "-Wall", "-Wextra",
         "-Wno-unused-variable", "-Wno-unused-label",
         "-Wno-unused-but-set-variable", "-Wno-unused-function",
         "-Wno-unused-parameter",
         "-I", str(include), "-I", str(EXE_INC),
-        "-c", str(src), "-o", str(obj),
+        "-c", str(src), "-o", str(tmp),
     ]
     built = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     if built.returncode != 0:
         sys.stderr.write(built.stderr)
-    return built.returncode
+        tmp.unlink(missing_ok=True)
+        return built.returncode
+    os.replace(tmp, cached)
+    if obj.resolve() != cached.resolve():
+        shutil.copyfile(cached, obj)
+    return 0
+
+
+def driver_dir(kind: str, parent: Path | None = None) -> Path:
+    """A fresh directory under build/recomp-pilot for one driver run."""
+    base = parent or OUT
+    base.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(prefix=f"{kind}-", dir=base))
+
+
+def prepare_dir(kind: str, parent: Path | None = None) -> Path:
+    directory = driver_dir(kind, parent)
+    (directory / "cpu.h").write_text(cpu_header(), encoding="utf-8")
+    return directory
 
 
 def link_bin(objs: list[Path], binary: Path) -> int:
@@ -2888,9 +3144,7 @@ int main(void) {
 
 
 def run_scratch_probe(out: Path | None = None) -> tuple[int, str, str]:
-    directory = out or (OUT / "scratch-probe")
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / "cpu.h").write_text(cpu_header(), encoding="utf-8")
+    directory = prepare_dir("scratch", out)
     binary = compile_driver(
         directory,
         "scratch",
@@ -3074,9 +3328,7 @@ int main(void) {
 
 
 def run_unaligned_probe(out: Path | None = None) -> tuple[int, str, str]:
-    directory = out or (OUT / "unaligned-probe")
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / "cpu.h").write_text(cpu_header(), encoding="utf-8")
+    directory = prepare_dir("unaligned", out)
     binary = compile_driver(
         directory,
         "unaligned",
@@ -3737,6 +3989,35 @@ int main(void) {
          stop_kind, stop_why, stop_target, stop_caller);
   if (strcmp(stop_kind, "break") != 0 || strcmp(stop_why, "fail") != 0 ||
       stop_target != 0x1c00u || stop_caller != 0x8001f6b4u) return 1;
+  c.r[2] = 0xffeaa404u;
+  c.r[16] = 0x80106004u;
+  c.r[17] = 0x11111111u;
+  c.pc = 0x80072060u;
+  failures = 0;
+  stop_kind = "none";
+  stop_why = "none";
+  stop_caller = 0;
+  stop_target = 0;
+  have_jump = 1;
+  active_cpu = &c;
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    am3d_add(&c, 17, c.r[2], c.r[16]);
+    printf("add overflow continued s1=0x%08x\n", c.r[17]);
+    return 1;
+  }
+  printf("add overflow s1=0x%08x kind=%s why=%s target=0x%08x pc=0x%08x\n",
+         c.r[17], stop_kind, stop_why, stop_target, stop_caller);
+  if (c.r[17] != 0x11111111u) return 1;
+  if (c.r[17] == 0x7ffb0408u || c.r[17] == 0x80080000u) return 1;
+  if (strcmp(stop_kind, "add") != 0 || strcmp(stop_why, "fail") != 0 ||
+      stop_target != 0x80072060u || stop_caller != 0x80072060u) return 1;
+  have_jump = 0;
+  failures = 0;
+  c.r[17] = 0;
+  am3d_add(&c, 17, 1u, 2u);
+  printf("add small s1=0x%08x fail=%d\n", c.r[17], failures);
+  if (c.r[17] != 3u || failures != 0) return 1;
   printf("div probe pass\n");
   return 0;
 }
@@ -3744,9 +4025,7 @@ int main(void) {
 
 
 def run_div_probe(out: Path | None = None) -> tuple[int, str, str]:
-    directory = out or (OUT / "div-probe")
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / "cpu.h").write_text(cpu_header(), encoding="utf-8")
+    directory = prepare_dir("div", out)
     binary = compile_driver(
         directory,
         "div",
@@ -3762,9 +4041,7 @@ def run_div_probe(out: Path | None = None) -> tuple[int, str, str]:
 
 
 def run_io_probe(out: Path | None = None) -> tuple[int, str, str]:
-    directory = out or (OUT / "io-probe")
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / "cpu.h").write_text(cpu_header(), encoding="utf-8")
+    directory = prepare_dir("io", out)
     binary = compile_driver(
         directory,
         "io",
@@ -3901,6 +4178,7 @@ int main(int argc, char **argv) {
 
 
 def run_matrix(translator, image, starts, exe: Path, load: int, size: int, out: Path) -> int:
+    out = prepare_dir("matrix", out)
     refs = translator.referenced_insns(image)
     bodies = {}
     for addr in MATRIX_FUNCS:
@@ -4365,6 +4643,7 @@ def run_submit(translator, image, starts, exe: Path, load: int, size: int, out: 
     if sp < 0x80000000 or sp >= 0x80200000:
         print(f"step submit fail sp=0x{sp:08x}", file=sys.stderr)
         return 1
+    out = prepare_dir("submit", out)
     refs = translator.referenced_insns(image)
     catalog = host_catalog()
     bodies: dict[int, str] = {}
@@ -4541,6 +4820,7 @@ def submit_full_main(state: dict, resume: dict[int, int] | None = None) -> str:
     text = r"""
 @@RESUME@@
 int main(int argc, char **argv) {
+  resume_hook = resume_call;
   if (argc != 2) return 2;
   static const uint32_t gpr_value[32] = {
 @@GPR@@
@@ -4633,6 +4913,9 @@ int main(int argc, char **argv) {
   override_hits = 0;
   failures = 0;
   steps = 0;
+  boundary_lines = 0;
+  if (boundary_fp) fclose(boundary_fp);
+  boundary_fp = fopen("build/recomp-pilot/boundaries.txt", "w");
   record_on = 1;
   stop_kind = "none";
   stop_why = "none";
@@ -4645,6 +4928,7 @@ int main(int argc, char **argv) {
   fp_defined = gpr_known[30];
   if (c.r[4] != 0x80139078u || c.r[29] != 0x80010b4cu) return 4;
   int planted = 0;
+  active_cpu = &c;
   note_enter(0x@@FN@@u);
   have_jump = 1;
   active_cpu = &c;
@@ -4739,8 +5023,7 @@ int main(int argc, char **argv) {
 
 def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> int:
     """Run FUN_800216e0 once on the retail RAM image."""
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "cpu.h").write_text(cpu_header(), encoding="utf-8")
+    out = prepare_dir("image", out)
     try:
         state = full_state()
     except ValueError as exc:
@@ -4813,6 +5096,21 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
             return 1
         kind = final.get("kind", "") or ""
         target = int(final.get("target", "0"), 16)
+        if kind in ("j", "jal", "jalr", "resume"):
+            found = enclosing_range(translator, image, starts, target)
+            if (
+                found is not None
+                and found[0] < target < found[1]
+                and target not in resume
+            ):
+                owner = found[0]
+                resume[target] = owner
+                if owner not in translated:
+                    if function_end(translator, image, starts, owner) is None:
+                        break
+                    translated.append(owner)
+                print(f"resume 0x{target:08x} owner 0x{owner:08x}")
+                continue
         if kind == "resume" and final.get("why") == "no-body":
             if target in resume:
                 break
@@ -4960,22 +5258,21 @@ def main(argv: list[str] | None = None) -> int:
     if "am3d_sw(c, (c->r[4] + 32), c->r[7]);" not in body or "return;" not in body.split("am3d_sw(c, (c->r[4] + 32)")[-1]:
         print("step2 translate fail delay-store", file=sys.stderr)
         return finish(1)
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "cpu.h").write_text(cpu_header(), encoding="utf-8")
+    leaf_out = prepare_dir("leaf", out)
     leaf_name = f"F_{leaf:08x}"
     leaf_runtime = render_runtime([], [], "")
-    leaf_cpp = out / "leaf.cpp"
+    leaf_cpp = leaf_out / "leaf.cpp"
     write_if_changed(
         leaf_cpp,
         leaf_runtime + "\n#include \"call_80030dac.hpp\"\nextern \"C\" {\n" + body + "\n}\n" + leaf_main(leaf_name),
     )
-    leaf_bin = out / "leaf_driver"
-    leaf_obj = out / "obj" / "leaf.o"
+    leaf_bin = leaf_out / "leaf_driver"
+    leaf_obj = leaf_out / "obj" / "leaf.o"
     native = EXE_INC / "call_80030dac.cpp"
-    if cc_obj(leaf_cpp, leaf_obj, out) != 0 or cc_obj(native, out / "obj" / "call_80030dac.o", out) != 0:
+    if cc_obj(leaf_cpp, leaf_obj, leaf_out) != 0 or cc_obj(native, leaf_out / "obj" / "call_80030dac.o", leaf_out) != 0:
         print("step3 execute fail")
         return finish(1)
-    if link_bin([leaf_obj, out / "obj" / "call_80030dac.o"], leaf_bin) != 0:
+    if link_bin([leaf_obj, leaf_out / "obj" / "call_80030dac.o"], leaf_bin) != 0:
         print("step3 execute fail")
         return finish(1)
     ran = run_bin(leaf_bin, [])
@@ -5039,6 +5336,8 @@ def main(argv: list[str] | None = None) -> int:
         ends[addr] = end
         return True
 
+    caller_out = prepare_dir("caller", out)
+
     def build_phase(phase: str, addrs: list[int], use_table: bool) -> tuple[Path | None, list[HostFn]]:
         spans = [(addr, ends[addr]) for addr in addrs]
         rows = override_rows(translator, image, spans) if use_table else []
@@ -5046,14 +5345,14 @@ def main(argv: list[str] | None = None) -> int:
             print("error: caller scalar targets missing from override table", file=sys.stderr)
             return None, rows
         for addr in addrs:
-            write_fn(out, addr, bodies[addr])
+            write_fn(caller_out, addr, bodies[addr])
         runtime = render_runtime(rows, addrs, str(unresolved.resolve()))
         binary = compile_driver(
-            out,
+            caller_out,
             f"caller_{phase}",
             runtime,
             caller_main(phase, compare=use_table),
-            [out / f"F_{addr:08x}.cpp" for addr in addrs],
+            [caller_out / f"F_{addr:08x}.cpp" for addr in addrs],
             [row.cpp for row in rows],
         )
         return binary, rows
@@ -5151,17 +5450,18 @@ def main(argv: list[str] | None = None) -> int:
     print(f"host {host}")
     print("linux-windows not-run")
     screen_addrs = [SCREEN, SCREEN_LOAD, SCREEN_SCALE]
+    screen_out = prepare_dir("screen", out)
     for addr in screen_addrs:
         if not ensure(addr):
             print("step screen fail", file=sys.stderr)
             return finish(1)
-        write_fn(out, addr, bodies[addr])
+        write_fn(screen_out, addr, bodies[addr])
     screen_bin = compile_driver(
-        out,
+        screen_out,
         "screen",
         render_runtime([], screen_addrs, str(unresolved.resolve())),
         screen_main(),
-        [out / f"F_{addr:08x}.cpp" for addr in screen_addrs],
+        [screen_out / f"F_{addr:08x}.cpp" for addr in screen_addrs],
         [],
     )
     if screen_bin is None:
