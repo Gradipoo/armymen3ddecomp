@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-28 | sdk (`grok-4.7-high`) | Read GPU DMA channel control bit 24, then rerun. | Assigned. | Idle unless a start was stored. Do not spin the busy loop. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | Read GPU status and the timer `VSync` polls, then rerun. | `VSync` returned. Status `0x1f801814` is `0x80000000`. The timer pair matches, so the wait leaves once. Entered 61. Stops on GPU DMA control `0x1f8010a8`. No GPU port store. [VSync hardware reads](e5f6a394-a2ee-4f0d-ba90-b98613e0d9eb). | Bit 24 of that register is the busy flag. No DMA has been started. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | Continue the returned soldier submit at `0x80035f68`. | The caller epilogue reaches `0x80024984`. Entered 61. 737 calls return. Stops in `VSync` on `lw` of `0x1f801814`. No GPU primitive. [post-return continuation](490e86a1-625a-470b-b794-2da1c62b083a). | The next load is the GPU status port. The wait loop polls timer `0x1f801110`. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | Do not override a load leaf with a function that returns its argument. Rerun `FUN_800216e0`. | `0x8007c2a8` was translated. The actor word survived. `FUN_800216e0` returns at `0x80022544`. Entered 54. 736 calls return. No GPU primitive. [load-leaf override](544dfe30-40f0-4df3-8ecc-adfa522572bb). | Continue at `0x80035f68` with the returned CPU and RAM. |
