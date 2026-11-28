@@ -23,6 +23,25 @@ class BatchDiffTests(unittest.TestCase):
             cases = BATCH.cases_for(addr)
             self.assertGreaterEqual(len(cases), 1, hex(addr))
 
+    def test_case_catalog_matches_tier3(self):
+        self.assertEqual(len(BATCH.TIER3), 5)
+        self.assertEqual(BATCH.TIER3[3], 0x80071F54)
+        clear_cases = BATCH.cases_for(0x80071F54)
+        self.assertEqual([case.name for case in clear_cases], ["clear-32-blocks"])
+        self.assertGreaterEqual(len(clear_cases[0].checks), 32 * 8)
+        for addr in BATCH.TIER3:
+            self.assertGreaterEqual(len(BATCH.cases_for(addr)), 1, hex(addr))
+
+    def test_tier3_translator_matches_readable(self):
+        if not EXE.is_file():
+            self.skipTest("EXE absent")
+        results = BATCH.run_tier3(EXE, ROOT / "build" / "batch-tier3-diff" / "pytest")
+        self.assertEqual(len(results), 5)
+        for row in results:
+            with self.subTest(address=row.address):
+                self.assertTrue(row.translator_ok, f"0x{row.address:08x} {row.notes}")
+                self.assertEqual(row.cop_insn, 0)
+
     def test_tier2_translator_matches_readable(self):
         if not EXE.is_file():
             self.skipTest("EXE absent")

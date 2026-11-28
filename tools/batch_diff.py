@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Differential check for tier-2 batch functions against the static translator.
+"""Differential check for batch functions against the static translator.
 
-Uses tools/recomp_pilot.py as the execution engine. A host match is not retail
-agreement. Output stays under build/batch-tier2-diff/.
+Uses tools/recomp_pilot.py as the execution engine. A translator match is not
+retail agreement. Tier 2 writes build/batch-tier2-diff/. Tier 3 writes
+build/batch-tier3-diff/ and does not use build/recomp-pilot/.
 
     python3 tools/batch_diff.py
-    python3 tools/batch_diff.py --write-report docs/research/re/tier2-differential.md
+    python3 tools/batch_diff.py --tier 3 --write-report docs/research/re/tier3-differential.md
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 EXE = ROOT / "build" / "disc" / "SLUS_004.91"
 OUT = ROOT / "build" / "batch-tier2-diff"
+OUT3 = ROOT / "build" / "batch-tier3-diff"
 EXE_INC = ROOT / "components" / "exe"
 USA_SHA256 = "21a82128237e0da39a7ecbdb2ac85623ca535f94e4f825456699c83dd1ba46a4"
 
@@ -37,6 +39,14 @@ TIER2 = (
     0x8008AC7C,
 )
 
+TIER3 = (
+    0x8001A364,
+    0x800361D0,
+    0x80036214,
+    0x80071F54,
+    0x8008012C,
+)
+
 SDK_STUBS = (
     0x8008ABBC,
     0x80086DF8,
@@ -46,6 +56,7 @@ SDK_STUBS = (
 
 NATIVE_RESETRCNT = 0x8007FD94
 REPORT_PATH = ROOT / "docs" / "research" / "re" / "tier2-differential.md"
+REPORT3_PATH = ROOT / "docs" / "research" / "re" / "tier3-differential.md"
 
 
 @dataclass
@@ -329,6 +340,65 @@ def cases_for(addr: int) -> list[Case]:
             Case("bgez-negative", a0=0xFFFFFFFB, expect_v0=5),
             Case("bgez-min", a0=0x80000000, expect_v0=0x80000000),
         ]
+    if addr == 0x8001A364:
+        src = 0x1000
+        dest = 0x2000
+        halves = {src + i * 2: 0x100 + i for i in range(17)}
+        halves[dest + 160 + 32] = 0xEEEE
+        checks = [
+            MemCheck("half", dest + 160 + i * 2, 0x100 + i) for i in range(16)
+        ]
+        checks.append(MemCheck("half", dest + 160 + 32, 0xEEEE))
+        return [Case("copy-16-halfwords", halves=halves, a0=dest, a1=src, checks=checks)]
+    if addr == 0x800361D0:
+        base = 0x3000
+        return [
+            Case(
+                "count-zero",
+                words={base + 0x30: 0, 0x4078: 0x11111111},
+                a0=base,
+                checks=[MemCheck("word", 0x4078, 0x11111111)],
+            ),
+            Case(
+                "count-one",
+                words={base + 0x30: 1, base + 0x20: 0x4000, 0x4078: 0},
+                a0=base,
+                checks=[MemCheck("word", 0x4078, 2)],
+            ),
+        ]
+    if addr == 0x80036214:
+        base = 0x3000
+        return [
+            Case(
+                "count-zero",
+                words={base + 0x30: 0, 0x5078: 9},
+                a0=base,
+                checks=[MemCheck("word", 0x5078, 9)],
+            ),
+            Case(
+                "count-one",
+                words={base + 0x30: 1, base + 0x20: 0x5000, 0x5078: 9},
+                a0=base,
+                checks=[MemCheck("word", 0x5078, 1)],
+            ),
+        ]
+    if addr == 0x80071F54:
+        base = 0x80073508
+        words = {base + i: 0xFFFFFFFF for i in range(0, 32 * 32 + 4, 4)}
+        checks = [MemCheck("word", base + i, 0) for i in range(0, 32 * 32, 4)]
+        checks.append(MemCheck("word", base + 32 * 32, 0xFFFFFFFF))
+        return [Case("clear-32-blocks", words=words, checks=checks)]
+    if addr == 0x8008012C:
+        return [
+            Case("null", a0=0, expect_v0=0),
+            Case("empty", words={0x6000: 0}, a0=0x6000, expect_v0=0),
+            Case(
+                "one-byte",
+                bytes={0x6000: ord("A"), 0x6001: 0},
+                a0=0x6000,
+                expect_v0=1,
+            ),
+        ]
     if addr == 0x8008AC7C:
         return [
             Case(
@@ -379,6 +449,31 @@ def meta_for(addr: int) -> tuple[str, str]:
         return (
             "host+translator-differential",
             "Named in docs/research/re/alpine-camera-caller.md. No retail abs trace here.",
+        )
+    if addr == 0x8001A364:
+        return (
+            "translator-differential",
+            "Counter starts at 15 and stops at -1, so 16 halfwords copy and the next stays.",
+        )
+    if addr == 0x800361D0:
+        return (
+            "translator-differential",
+            "Count <= 0 takes zero trips. Count 1 stores 2. Matches tests/test_call_batch_tier3.cpp.",
+        )
+    if addr == 0x80036214:
+        return (
+            "translator-differential",
+            "Count <= 0 takes zero trips. Count 1 stores 1. Matches tests/test_call_batch_tier3.cpp.",
+        )
+    if addr == 0x80071F54:
+        return (
+            "translator-differential",
+            "Countdown immediate 31 is compared after each block, so 32 blocks clear. Zero trips cannot run.",
+        )
+    if addr == 0x8008012C:
+        return (
+            "translator-differential",
+            "Null and empty return 0. One nonzero byte returns 1. No retail strlen trace.",
         )
     return ("host+translator-differential", "Matches tests/test_call_batch_tier2.cpp boundaries.")
 
@@ -472,6 +567,16 @@ def native_invoke(addr: int) -> str:
         return (
             "nv = am3d::exe::call_8008ac7c(a0, a1, a2, a3, batch_store_byte, batch_store_word);"
         )
+    if addr == 0x8001A364:
+        return "am3d::exe::call_8001a364(a0, a1, batch_load_half, batch_store_half);"
+    if addr == 0x800361D0:
+        return "am3d::exe::call_800361d0(a0, batch_load_word, batch_store_word);"
+    if addr == 0x80036214:
+        return "am3d::exe::call_80036214(a0, batch_load_word, batch_store_word);"
+    if addr == 0x80071F54:
+        return "am3d::exe::call_80071f54(batch_store_word);"
+    if addr == 0x8008012C:
+        return "nv = (uint32_t)am3d::exe::call_8008012c(a0, batch_load_byte_signed);"
     raise KeyError(addr)
 
 
@@ -635,6 +740,9 @@ static uint8_t batch_load_byte(uint32_t address) {
   if (off < 0) return 0u;
   return ram[off];
 }
+static int8_t batch_load_byte_signed(uint32_t address) {
+  return (int8_t)batch_load_byte(address);
+}
 
 static void noop_set_def_disp(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {}
 static void noop_put_disp(uint32_t) {}
@@ -746,10 +854,20 @@ def negative_control() -> bool:
     return compare_snap(case, fudge=True)
 
 
-def run_all(exe: Path = EXE, out_dir: Path = OUT) -> list[DiffResult]:
+def run_addresses(addrs: tuple[int, ...], exe: Path, out_dir: Path) -> list[DiffResult]:
     if not exe.is_file():
         raise FileNotFoundError(exe)
-    return [run_address(addr, exe, out_dir) for addr in TIER2]
+    if out_dir.resolve() == (ROOT / "build" / "recomp-pilot").resolve():
+        raise RuntimeError("batch diff must not write build/recomp-pilot")
+    return [run_address(addr, exe, out_dir) for addr in addrs]
+
+
+def run_all(exe: Path = EXE, out_dir: Path = OUT) -> list[DiffResult]:
+    return run_addresses(TIER2, exe, out_dir)
+
+
+def run_tier3(exe: Path = EXE, out_dir: Path = OUT3) -> list[DiffResult]:
+    return run_addresses(TIER3, exe, out_dir)
 
 
 def summarize(results: list[DiffResult]) -> dict[str, int]:
@@ -766,13 +884,37 @@ def summarize(results: list[DiffResult]) -> dict[str, int]:
     return levels
 
 
-def render_report(results: list[DiffResult]) -> str:
+def compared_fields(addr: int) -> list[str]:
+    if addr == 0x8001A364:
+        return ["watched halfwords"]
+    if addr in (0x800361D0, 0x80036214, 0x80071F54):
+        return ["watched words"]
+    if addr == 0x8008012C:
+        return ["v0"]
+    fields = ["v0", "watched words", "watched halfwords", "watched bytes"]
+    if addr == 0x80076164:
+        fields.append("buffer swap bytes (SDK calls stubbed)")
+    return fields
+
+
+def render_report(results: list[DiffResult], tier: int = 2) -> str:
     levels = summarize(results)
+    if tier == 3:
+        title = "# Tier 3 differential"
+        sources = (
+            "Sources: `tests/test_call_batch_tier3.cpp`, `tools/batch_diff.py`,\n"
+            "`tools/recomp_pilot.py` translator. A translator match is not retail agreement."
+        )
+    else:
+        title = "# Tier 2 differential"
+        sources = (
+            "Sources: `tests/test_call_batch_tier2.cpp`, `tools/batch_diff.py`,\n"
+            "`tools/recomp_pilot.py` translator. A translator match is not retail agreement."
+        )
     lines = [
-        "# Tier 2 differential",
+        title,
         "",
-        "Sources: `tests/test_call_batch_tier2.cpp`, `tools/batch_diff.py`,",
-        "`tools/recomp_pilot.py` translator. A translator match is not retail agreement.",
+        sources,
         "",
         f"EXE SHA-256: `{USA_SHA256}`.",
         "",
@@ -792,9 +934,7 @@ def render_report(results: list[DiffResult]) -> str:
         "| --- | --- | --- | --- | --- | --- |",
     ]
     for row in results:
-        fields = ["v0", "watched words", "watched halfwords", "watched bytes"]
-        if row.address == 0x80076164:
-            fields.append("buffer swap bytes (SDK calls stubbed)")
+        fields = compared_fields(row.address)
         trans = "pass" if row.translator_ok else "fail"
         host = "pass" if row.host_ok else "fail"
         evidence = "translator-differential" if row.translator_ok else "host"
@@ -825,14 +965,19 @@ def render_report(results: list[DiffResult]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Tier-2 translator differential.")
+    parser = argparse.ArgumentParser(description="Batch translator differential.")
     parser.add_argument("--exe", type=Path, default=EXE)
-    parser.add_argument("--output-dir", type=Path, default=OUT)
-    parser.add_argument("--write-report", type=Path, nargs="?", const=REPORT_PATH)
+    parser.add_argument("--tier", type=int, choices=(2, 3), default=2)
+    parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument("--write-report", nargs="?", default=None, const="default")
     parser.add_argument("--json", type=Path, default=None)
     args = parser.parse_args(argv)
+    out_dir = args.output_dir if args.output_dir is not None else (OUT3 if args.tier == 3 else OUT)
     try:
-        results = run_all(args.exe, args.output_dir)
+        if args.tier == 3:
+            results = run_tier3(args.exe, out_dir)
+        else:
+            results = run_all(args.exe, out_dir)
     except FileNotFoundError:
         print(f"error: EXE not found: {args.exe}", file=sys.stderr)
         return 1
@@ -858,10 +1003,13 @@ def main(argv: list[str] | None = None) -> int:
             for row in results
         ]
         args.json.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    if args.write_report:
-        args.write_report.parent.mkdir(parents=True, exist_ok=True)
-        args.write_report.write_text(render_report(results), encoding="utf-8")
-        print(f"report={args.write_report}")
+    if args.write_report is not None:
+        report = REPORT3_PATH if args.tier == 3 else REPORT_PATH
+        if args.write_report != "default":
+            report = Path(args.write_report)
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text(render_report(results, args.tier), encoding="utf-8")
+        print(f"report={report}")
     return 0 if ok == len(results) else 1
 
 
