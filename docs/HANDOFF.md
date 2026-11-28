@@ -141,9 +141,9 @@ Do not repeat these.
 
 ### Blockers
 
-1. Command `0xab2a5518` at `0x8006d690`, handler `0x8007083c`.
-   Commands `0xabd65410` and `0x99432114` wrote GTE vertex words.
-   No primitive yet.
+1. Command `0x00300240` at `0x8006d694`, handler `0x80070970`.
+   Three command words have written GTE vertex registers. No
+   primitive yet.
 2. Who writes actor `+0x194` and the mode word 3 at `0x8009f820`.
 3. The picture load of the derived camera pair, and the half at
    object `+0x14` plus the word at `0x8009e940`.
@@ -235,11 +235,10 @@ and `+0x2c`. No primitive is stored.
 `0x0f00` at `+0xc`, `+0x20`, and `+0x34`. Command `0xabd65410`
 writes GTE VXY0 `0xfac0f560` and VZ0 `0x00000a80`. Command
 `0x99432114` writes cop2 rd 2 `0x0860f320` and rd 3 `0x00000420`.
-No primitive is stored.
+Command `0xab2a5518` writes cop2 rd 4 `0x0540f560` and rd 5
+`0x00000aa0`. No primitive is stored.
 
-Workers still running:
-
-- Command `0xab2a5518`, handler `0x8007083c`.
+The next greensarge command is `0x00300240` at `0x8006d694`.
 
 `call_8008c29c` is still a failed CTest from the previous closeout. Do
 not claim the SDL capture ran.
@@ -361,7 +360,7 @@ copy the index to 2 when it becomes 8. Left and Right call
 The soldier is not drawn.
 
 Next, when reconstruction resumes:
-1. Command `0xab2a5518` at `0x8006d690`, handler `0x8007083c`.
+1. Command `0x00300240` at `0x8006d694`, handler `0x80070970`.
 2. Extra VSyncs inside `FUN_80023c18`. The step target stayed 0.
 3. The picture load of the derived pair.
 
