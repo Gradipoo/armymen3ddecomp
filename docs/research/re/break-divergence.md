@@ -47,3 +47,13 @@ Submit was seen on VSync 2. Retail at submit entry: `pc` `0x800216e0`, `a0` `0x8
 `0x8002175c` was not hit before the VSync cap. The run stopped on VSync 30 with `return_hit` false. No `v0`, `sp`, or post-call `a3` were recorded at the return site.
 
 `beq` at `0x80021748` is `beq t0, zero, 0x8002177c`. The taken side skips the `jal`. Both sides can still reach `SetColorMatrix`, so that later call does not show which side ran. No instruction from `0x800216e0` through `0x80021838` writes `a3`. `SetColorMatrix` does not write it either. If the branch were taken, `a3` would stay the entry value `0x01000000`. The call at `0x8007abf8` has `a3` `0x1000`. The next checkpoint is `t0` at `0x80021748`.
+
+## `t0` at `beq` `0x80021748` on the same submit fixture
+
+Fixture: `build/research/behavior/alpine-control/after-cross.sstate`. USA cue `Army Men 3D (USA)/Army Men 3D (USA).cue`. PCSX-Redux interpreter, OpenBIOS, no memory card argument on the command line. Script: `tools/pcsx/capture_branch_t0.lua`. One run, VSync cap 30. Report: `build/research/behavior/branch-t0/report.jsonl`. Break on the first execution of `0x800216e0`, then the next execution of `0x80021748`. The script does not follow the BIOS vector.
+
+Submit was seen on VSync 2 at `0x800216e0` with `a0` `0x80139078`, `a3` `0x01000000`, `sp` `0x80010b4c`, `ra` `0x80035f68`, matching the submit sections above.
+
+`0x80021748` was hit on the same VSync 2. Retail at the `beq`: `pc` `0x80021748`, `t0` `0x00000000`, `v0` `0x80139f54`, `a3` `0x01000000`, `sp` `0x80010aa4`, `ra` `0x80035f68`. `t0` equals zero, so the branch is taken and `jal` `0x80013204` at `0x80021754` is skipped. `a3` is still the submit entry value.
+
+`addu` at `0x8002183c` is the delay slot of `jal` `0x8007abf8`. It copies `a1` into `a3`. `a1` is `0x1000`, so `a3` becomes `0x1000` at the call. That matches the recorded argument. The branch and the later `a3` agree. The next call is `jal` `0x8007acb0` at `0x80021854`.
