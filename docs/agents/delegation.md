@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-27 | verification (`composer-2.5`) | One retail capture at the first `0x800216e0`, including the actor window. | Assigned. [submit entry capture](07873ca1-5cbe-43ef-a46f-1e478c4cd99b). | One run. Do not repeat a failed setup. |
 | 2026-11-27 | sdk (`grok-4.7-high`) | Execute `FUN_800216e0` as a whole. Keep any `H` `0x200` numbers already produced. | Not executed. Entry `a0` is the live pointer `0x80139078`, which is not in the executable, and it loads actor `0x80139f54`. Entered 0. Tests passed. [soldier submit](6f7bb5d6-9d95-4146-9d3b-b2a317bce620). | One retail capture at this entry. Do not invent the actor. |
 | 2026-11-27 | verification (`composer-2.5`) | One retail capture at the first `0x8007f3c8` after the objective text. | PCSX ran once and hit on frame 1. `H` is `0x200`. `OFX` is `0x01000000` and `OFY` is `0x00780000`. `a3` is 1. `ra` is `0x8007b160` in `FUN_8007b150`, not the greensarge caller. Note `render-entry-capture.md`. [render entry capture](383b7b09-e78f-4dcc-8389-5e4632aed268). | Do not treat this hit as the greensarge submit. |
 | 2026-11-27 | decomp-worker (`grok-4.7-low`) | Short leaves from `FUN_800216e0`, cap 16, isolated `build/batch-4`. | Accepted 0, compiled 0. The seed is 3688 bytes. Nearby straight-line leaves were already taken. [function batch 4](b362c205-3e8f-475e-b50d-7aed094c0340). | Do not raise the hop limit. |
