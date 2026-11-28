@@ -93,8 +93,8 @@ EXCLUDED = {
     0x80094104,
 }
 
-# Camera update, frame/VSync dispatcher, and the movement entry.
-SEEDS = (0x80018C28, 0x80023C18, 0x80011DA0, 0x8007CC18)
+# Camera update, frame/VSync dispatcher, the movement entry, and FUN_800216e0.
+SEEDS = (0x80018C28, 0x80023C18, 0x80011DA0, 0x8007CC18, 0x800216E0)
 
 MAX_BYTES = 64 * 4
 # Two hops were the first batch. Four hops were the second. The next
