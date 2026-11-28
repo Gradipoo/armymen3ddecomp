@@ -235,6 +235,7 @@ and `+0x2c`. No primitive is stored.
 Workers still running:
 
 - `rcos` at `0x8008ad7c`.
+- Command `0xabd65410`, handler `0x8007077c`.
 
 `call_8008c29c` is still a failed CTest from the previous closeout. Do
 not claim the SDL capture ran.
