@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Run one translated leaf and compare it with the verified native function.
+"""Translate one leaf and the camera caller, then run them on the host.
 
-The generated C is host code. Guest addresses index a byte array. They
-are not cast to host pointers. BIOS and a MIPS interpreter are not linked.
+Guest addresses are 32-bit indexes into a byte array. They are not cast
+to host pointers. A native override is a table from guest address to an
+existing scalar host function. BIOS, a MIPS interpreter, and a JIT are
+not linked.
 
     python3 tools/recomp_pilot.py
     python3 tools/recomp_pilot.py --synthetic
@@ -15,6 +17,7 @@ import argparse
 import hashlib
 import importlib.util
 import platform
+import re
 import struct
 import subprocess
 import sys
@@ -27,8 +30,35 @@ DEFAULT_EXE = ROOT / "build" / "disc" / "SLUS_004.91"
 OUT = ROOT / "build" / "recomp-pilot"
 LEAF = 0x80030DAC
 CALLER = 0x80018C28
+RSIN = 0x8008ACAC
+SIN1 = 0x8008ACE8
+RCOS = 0x8008AD7C
 OBJECT = 0x80100000
 RAM_BYTES = 2 * 1024 * 1024
+EXE_INC = ROOT / "components" / "exe"
+_CATALOG = None
+
+RET_RE = re.compile(
+    r"\b(void|std::uint32_t|std::int32_t|std::uint16_t|std::int16_t|"
+    r"std::uint8_t|std::int8_t|unsigned\s+int|unsigned\s+short|unsigned|"
+    r"int|short|char|bool)\s+call_([0-9a-fA-F]{8})\s*\((.*?)\)\s*;",
+    re.S,
+)
+PARAM_RE = re.compile(
+    r"^(?:const\s+)?"
+    r"(std::uint32_t|std::int32_t|std::uint16_t|std::int16_t|"
+    r"std::uint8_t|std::int8_t|unsigned\s+int|unsigned\s+short|unsigned|"
+    r"int|short|char|bool)"
+    r"(?:\s+const)?\s+[A-Za-z_][A-Za-z0-9_]*$"
+)
+
+
+class HostFn:
+    def __init__(self, addr: int, ret: str, args: list[str], cpp: Path):
+        self.addr = addr
+        self.ret = ret
+        self.args = args
+        self.cpp = cpp
 
 
 def load_translator():
@@ -64,6 +94,83 @@ def lead_size(translator, addr: int) -> int | None:
         if start == addr:
             return size
     return None
+
+
+def function_end(translator, image, starts: list[int], addr: int) -> int | None:
+    size = lead_size(translator, addr)
+    if size and size % 4 == 0 and image.in_text(addr) and image.in_text(addr + size - 4):
+        return addr + size
+    later = [item for item in starts if item > addr]
+    if later and image.in_text(addr):
+        return later[0]
+    return None
+
+
+def strip_comments(text: str) -> str:
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    return re.sub(r"//.*?$", "", text, flags=re.M)
+
+
+def host_catalog() -> dict[int, HostFn]:
+    """Scalar host functions in components/exe, keyed by guest address.
+
+    A pointer or reference parameter is left out. A ``// gap:`` body is
+    left out. The pilot looks this table up by address.
+    """
+    global _CATALOG
+    if _CATALOG is not None:
+        return _CATALOG
+    found: dict[int, HostFn] = {}
+    for hpp in sorted(EXE_INC.glob("call_*.hpp")):
+        text = strip_comments(hpp.read_text(encoding="utf-8", errors="replace"))
+        for match in RET_RE.finditer(text):
+            ret, addr_text, params = match.group(1), match.group(2), match.group(3)
+            addr = int(addr_text, 16)
+            if addr in found or any(tok in params for tok in "*&["):
+                continue
+            raw = " ".join(params.split())
+            if raw in ("", "void"):
+                args: list[str] = []
+            else:
+                args = []
+                bad = False
+                for part in raw.split(","):
+                    part = " ".join(part.split())
+                    param = PARAM_RE.match(part)
+                    if param is None:
+                        bad = True
+                        break
+                    args.append(param.group(1))
+                if bad or len(args) > 4:
+                    continue
+            cpp = EXE_INC / f"call_{addr:08x}.cpp"
+            if not cpp.is_file():
+                continue
+            body = cpp.read_text(encoding="utf-8", errors="replace")
+            if "// gap:" in body or f"call_{addr:08x}(" not in body:
+                continue
+            found[addr] = HostFn(addr, " ".join(ret.split()), args, cpp)
+    _CATALOG = found
+    return found
+
+
+def jal_targets(translator, image, start: int, end: int) -> list[int]:
+    targets = []
+    for addr in range(start, end, 4):
+        word = image.word(addr)
+        if translator.op_of(word) == 0x03:
+            targets.append(translator.jump_target(addr, word))
+    return targets
+
+
+def override_rows(translator, image, spans: list[tuple[int, int]]) -> list[HostFn]:
+    catalog = host_catalog()
+    chosen = set()
+    for start, end in spans:
+        for target in jal_targets(translator, image, start, end):
+            if target in catalog:
+                chosen.add(target)
+    return [catalog[addr] for addr in sorted(chosen)]
 
 
 def make_synthetic(path: Path) -> None:
@@ -121,40 +228,155 @@ void am3d_rfe(CPU *c);
 """
 
 
-def runtime_cpp(stop_on_dispatch: bool) -> str:
-    stop = "1" if stop_on_dispatch else "0"
-    return f"""#include "cpu.h"
+def cxx_type(name: str) -> str:
+    return name.replace("std::", "")
+
+
+def override_source(rows: list[HostFn]) -> tuple[str, str]:
+    if not rows:
+        headers = ""
+        body = """static int override_call(CPU *c, uint32_t addr) {
+  (void)c;
+  (void)addr;
+  return 0;
+}
+"""
+        return headers, body
+    headers = "\n".join(f'#include "{row.cpp.with_suffix(".hpp").name}"' for row in rows)
+    wrappers = []
+    entries = []
+    for row in rows:
+        params = []
+        for index, arg in enumerate(row.args):
+            params.append(f"({cxx_type(arg)})c->r[{4 + index}]")
+        call = f"am3d::exe::call_{row.addr:08x}({', '.join(params)})"
+        if row.ret == "void":
+            statement = f"  {call};"
+        else:
+            statement = f"  c->r[2] = (uint32_t){call};"
+        wrappers.append(
+            f"static void ov_{row.addr:08x}(CPU *c) {{\n{statement}\n}}\n"
+        )
+        entries.append(f"  {{0x{row.addr:08x}u, ov_{row.addr:08x}}},")
+    body = "".join(wrappers) + """
+struct Am3dOverride { uint32_t addr; void (*fn)(CPU *); };
+static const Am3dOverride kOverrides[] = {
+""" + "\n".join(entries) + """
+};
+static int override_call(CPU *c, uint32_t addr) {
+  for (unsigned i = 0; i < sizeof kOverrides / sizeof kOverrides[0]; i++) {
+    if (kOverrides[i].addr == addr) {
+      note_enter(addr);
+      kOverrides[i].fn(c);
+      override_hits++;
+      return 1;
+    }
+  }
+  return 0;
+}
+"""
+    return headers, body
+
+
+def switch_source(addrs: list[int]) -> str:
+    cases = "\n".join(
+        f"  case 0x{addr:08x}u: note_enter(addr); F_{addr:08x}(c); return 1;"
+        for addr in addrs
+    )
+    return f"""static int translated_call(CPU *c, uint32_t addr) {{
+  switch (addr) {{
+{cases}
+  default:
+    (void)c;
+    return 0;
+  }}
+}}
+"""
+
+
+def decl_source(addrs: list[int]) -> str:
+    return "\n".join(f"extern \"C\" void F_{addr:08x}(CPU *c);" for addr in addrs)
+
+
+RUNTIME = r"""#include "cpu.h"
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <setjmp.h>
+@@HOST_HEADERS@@
+@@ENTER_DECLS@@
 
-enum {{ AM3D_RAM = {RAM_BYTES} }};
+enum { AM3D_RAM = @@RAM@@ };
 static uint8_t ram[AM3D_RAM];
+static uint32_t cop2[32];
 static int failures;
 static int steps;
-static uint32_t first_dispatch;
-static int stop_on_dispatch = {stop};
-static jmp_buf stop_jump;
 static int have_jump;
+static int record_on;
+static int override_hits;
+static int unresolved_count;
+static int entered_count;
+static uint32_t entered_addrs[64];
+static uint32_t stop_caller;
+static uint32_t stop_target;
+static uint32_t snap_pc, snap_ra, snap_a0, snap_a1, snap_a2, snap_a3;
+static uint32_t snap_v0, snap_v1, snap_s0, snap_s1, snap_sp;
+static const char *stop_kind = "none";
+static const char *stop_why = "none";
+static jmp_buf stop_jump;
+static const char unresolved_path[] = @@UNRESOLVED@@;
 
-static void note_fail(const char *kind, uint32_t addr) {{
-  fprintf(stderr, "diagnostic %s 0x%08x\\n", kind, addr);
+static void note_enter(uint32_t addr) {
+  for (int i = 0; i < entered_count; i++) {
+    if (entered_addrs[i] == addr) return;
+  }
+  if (entered_count < 64) entered_addrs[entered_count++] = addr;
+}
+
+static void snap_cpu(CPU *c) {
+  snap_pc = c->pc;
+  snap_ra = c->r[31];
+  snap_a0 = c->r[4];
+  snap_a1 = c->r[5];
+  snap_a2 = c->r[6];
+  snap_a3 = c->r[7];
+  snap_v0 = c->r[2];
+  snap_v1 = c->r[3];
+  snap_s0 = c->r[16];
+  snap_s1 = c->r[17];
+  snap_sp = c->r[29];
+}
+
+static void note_fail(const char *kind, uint32_t addr) {
+  fprintf(stderr, "diagnostic %s 0x%08x\n", kind, addr);
   failures++;
   if (have_jump) longjmp(stop_jump, 1);
-}}
+}
 
-static int phys_of(uint32_t addr, uint32_t size, const char *op) {{
+static void record_unresolved(uint32_t caller, uint32_t target, const char *kind, const char *why) {
+  stop_caller = caller;
+  stop_target = target;
+  stop_kind = kind;
+  stop_why = why;
+  unresolved_count++;
+  if (!record_on || unresolved_path[0] == 0) return;
+  FILE *file = fopen(unresolved_path, "a");
+  if (!file) return;
+  fprintf(file, "0x%08x 0x%08x %s\n", caller, target, kind);
+  fclose(file);
+}
+
+static int phys_of(uint32_t addr, uint32_t size, const char *op) {
   uint32_t phys = addr & 0x1fffffffu;
-  if ((size == 4 && (addr & 3u)) || (size == 2 && (addr & 1u)) || phys > AM3D_RAM - size) {{
+  if ((size == 4 && (addr & 3u)) || (size == 2 && (addr & 1u)) || phys > AM3D_RAM - size) {
     note_fail(op, addr);
     return -1;
-  }}
+  }
   return (int)phys;
-}}
+}
 
-static uint32_t load_bytes(uint32_t addr, uint32_t size, int sign, const char *op) {{
+static uint32_t load_bytes(uint32_t addr, uint32_t size, int sign, const char *op) {
   int off = phys_of(addr, size, op);
   if (off < 0) return 0;
   uint32_t value = 0;
@@ -162,92 +384,257 @@ static uint32_t load_bytes(uint32_t addr, uint32_t size, int sign, const char *o
   if (sign && size < 4 && (value & (1u << (size * 8 - 1))))
     value |= 0xffffffffu << (size * 8);
   return value;
-}}
+}
 
-static void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char *op) {{
+static void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char *op) {
   int off = phys_of(addr, size, op);
   if (off < 0) return;
   for (uint32_t i = 0; i < size; i++) ram[off + i] = (uint8_t)(value >> (8u * i));
-}}
+}
 
-extern "C" void am3d_step(CPU *c, uint32_t pc) {{
+static int quiet_word(uint32_t addr, uint32_t *out) {
+  uint32_t phys = addr & 0x1fffffffu;
+  if ((addr & 3u) || phys > AM3D_RAM - 4u) return 0;
+  *out = (uint32_t)ram[phys] | ((uint32_t)ram[phys + 1] << 8) |
+         ((uint32_t)ram[phys + 2] << 16) | ((uint32_t)ram[phys + 3] << 24);
+  return 1;
+}
+
+static uint32_t gpr(CPU *c, uint32_t index) {
+  return index == 0 ? 0u : c->r[index];
+}
+
+static void nclip_run(void) {
+  int32_t sx0 = (int16_t)cop2[12];
+  int32_t sy0 = (int16_t)(cop2[12] >> 16);
+  int32_t sx1 = (int16_t)cop2[13];
+  int32_t sy1 = (int16_t)(cop2[13] >> 16);
+  int32_t sx2 = (int16_t)cop2[14];
+  int32_t sy2 = (int16_t)(cop2[14] >> 16);
+  int64_t mac = (int64_t)sx0 * sy1 + (int64_t)sx1 * sy2 + (int64_t)sx2 * sy0
+              - (int64_t)sx0 * sy2 - (int64_t)sx1 * sy0 - (int64_t)sx2 * sy1;
+  if (mac > 2147483647LL) mac = 2147483647LL;
+  if (mac < -2147483648LL) mac = -2147483648LL;
+  cop2[24] = (uint32_t)(int32_t)mac;
+}
+
+static void cop_stop(CPU *c, uint32_t word) {
+  snap_cpu(c);
+  fprintf(stderr, "diagnostic cop word=0x%08x pc=0x%08x\n", word, c->pc);
+  record_unresolved(c->pc, word, "cop", "unsupported-cop");
+  failures++;
+  if (have_jump) longjmp(stop_jump, 1);
+}
+
+extern "C" void am3d_step(CPU *c, uint32_t pc) {
   c->pc = pc;
   steps++;
   if (steps > 1000000) note_fail("step-limit", pc);
-}}
-extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {{
-  (void)c;
-  if (first_dispatch == 0) first_dispatch = addr;
-  note_fail("unresolved", addr);
-}}
-extern "C" void am3d_bios(CPU *c, uint32_t table) {{ (void)c; note_fail("bios", table); }}
-extern "C" void am3d_mult(CPU *c, uint32_t rs, uint32_t rt) {{ (void)rs; (void)rt; note_fail("mult", c->pc); }}
-extern "C" void am3d_multu(CPU *c, uint32_t rs, uint32_t rt) {{ (void)rs; (void)rt; note_fail("multu", c->pc); }}
-extern "C" void am3d_div(CPU *c, uint32_t rs, uint32_t rt) {{ (void)rs; (void)rt; note_fail("div", c->pc); }}
-extern "C" void am3d_divu(CPU *c, uint32_t rs, uint32_t rt) {{ (void)rs; (void)rt; note_fail("divu", c->pc); }}
-extern "C" void am3d_syscall(CPU *c, uint32_t code) {{ (void)c; note_fail("syscall", code); }}
-extern "C" void am3d_break(CPU *c, uint32_t code) {{ (void)c; note_fail("break", code); }}
-extern "C" void am3d_cop(CPU *c, uint32_t word) {{ (void)c; note_fail("cop", word); }}
-extern "C" uint32_t am3d_lb(CPU *c, uint32_t addr) {{ (void)c; return load_bytes(addr, 1, 1, "lb"); }}
-extern "C" uint32_t am3d_lbu(CPU *c, uint32_t addr) {{ (void)c; return load_bytes(addr, 1, 0, "lbu"); }}
-extern "C" uint32_t am3d_lh(CPU *c, uint32_t addr) {{ (void)c; return load_bytes(addr, 2, 1, "lh"); }}
-extern "C" uint32_t am3d_lhu(CPU *c, uint32_t addr) {{ (void)c; return load_bytes(addr, 2, 0, "lhu"); }}
-extern "C" uint32_t am3d_lw(CPU *c, uint32_t addr) {{ (void)c; return load_bytes(addr, 4, 0, "lw"); }}
-extern "C" void am3d_lwl(CPU *c, int rt, uint32_t addr) {{ (void)c; (void)rt; note_fail("lwl", addr); }}
-extern "C" void am3d_lwr(CPU *c, int rt, uint32_t addr) {{ (void)c; (void)rt; note_fail("lwr", addr); }}
-extern "C" void am3d_sb(CPU *c, uint32_t addr, uint32_t value) {{ (void)c; store_bytes(addr, 1, value, "sb"); }}
-extern "C" void am3d_sh(CPU *c, uint32_t addr, uint32_t value) {{ (void)c; store_bytes(addr, 2, value, "sh"); }}
-extern "C" void am3d_sw(CPU *c, uint32_t addr, uint32_t value) {{ (void)c; store_bytes(addr, 4, value, "sw"); }}
-extern "C" void am3d_swl(CPU *c, int rt, uint32_t addr) {{ (void)c; (void)rt; note_fail("swl", addr); }}
-extern "C" void am3d_swr(CPU *c, int rt, uint32_t addr) {{ (void)c; (void)rt; note_fail("swr", addr); }}
-extern "C" uint32_t am3d_mfc0(CPU *c, int rd) {{ (void)c; (void)rd; note_fail("mfc0", 0); return 0; }}
-extern "C" void am3d_mtc0(CPU *c, int rd, uint32_t value) {{ (void)c; (void)rd; note_fail("mtc0", value); }}
-extern "C" void am3d_rfe(CPU *c) {{ (void)c; note_fail("rfe", 0); }}
+}
+@@OVERRIDE_FN@@
+@@SWITCH@@
+extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
+  if (override_call(c, addr)) return;
+  if (translated_call(c, addr)) return;
+  snap_cpu(c);
+  uint32_t site = c->pc >= 4u ? c->pc - 4u : c->pc;
+  uint32_t insn = 0;
+  const char *kind = "jal";
+  if (quiet_word(site, &insn)) {
+    uint32_t op = insn >> 26;
+    uint32_t funct = insn & 0x3fu;
+    if (op == 0u && (funct == 8u || funct == 9u)) kind = "jalr";
+  }
+  fprintf(stderr, "diagnostic unresolved 0x%08x\n", addr);
+  record_unresolved(site, addr, kind, "no-host-and-no-body");
+  failures++;
+  if (have_jump) longjmp(stop_jump, 1);
+}
+extern "C" void am3d_bios(CPU *c, uint32_t table) { (void)c; note_fail("bios", table); }
+extern "C" void am3d_mult(CPU *c, uint32_t rs, uint32_t rt) {
+  int64_t prod = (int64_t)(int32_t)rs * (int64_t)(int32_t)rt;
+  c->lo = (uint32_t)prod;
+  c->hi = (uint32_t)((uint64_t)prod >> 32);
+}
+extern "C" void am3d_multu(CPU *c, uint32_t rs, uint32_t rt) {
+  uint64_t prod = (uint64_t)rs * (uint64_t)rt;
+  c->lo = (uint32_t)prod;
+  c->hi = (uint32_t)(prod >> 32);
+}
+extern "C" void am3d_div(CPU *c, uint32_t rs, uint32_t rt) {
+  if (rt == 0u) { note_fail("div", c->pc); return; }
+  int32_t divisor = (int32_t)rt;
+  int32_t dividend = (int32_t)rs;
+  if (dividend == (int32_t)0x80000000u && divisor == -1) {
+    c->lo = 0x80000000u;
+    c->hi = 0u;
+    return;
+  }
+  c->lo = (uint32_t)(dividend / divisor);
+  c->hi = (uint32_t)(dividend % divisor);
+}
+extern "C" void am3d_divu(CPU *c, uint32_t rs, uint32_t rt) {
+  if (rt == 0u) { note_fail("divu", c->pc); return; }
+  c->lo = rs / rt;
+  c->hi = rs % rt;
+}
+extern "C" void am3d_syscall(CPU *c, uint32_t code) { (void)c; note_fail("syscall", code); }
+extern "C" void am3d_break(CPU *c, uint32_t code) { (void)c; note_fail("break", code); }
+extern "C" void am3d_cop(CPU *c, uint32_t word) {
+  uint32_t op = (word >> 26) & 0x3fu;
+  uint32_t rs = (word >> 21) & 31u;
+  uint32_t rt = (word >> 16) & 31u;
+  uint32_t rd = (word >> 11) & 31u;
+  if (op == 0x12u && ((word >> 25) & 1u) && (word & 0x3fu) == 0x06u) {
+    nclip_run();
+    return;
+  }
+  if (op == 0x12u && ((word >> 25) & 1u) == 0u && rs == 0u) {
+    if (rt != 0u) c->r[rt] = cop2[rd];
+    return;
+  }
+  if (op == 0x12u && ((word >> 25) & 1u) == 0u && rs == 4u) {
+    cop2[rd] = gpr(c, rt);
+    return;
+  }
+  if (op == 0x32u || op == 0x3au) {
+    int32_t imm = (int16_t)(word & 0xffffu);
+    uint32_t addr = gpr(c, rs) + (uint32_t)imm;
+    if (op == 0x32u) cop2[rt] = load_bytes(addr, 4, 0, "lwc2");
+    else store_bytes(addr, 4, cop2[rt], "swc2");
+    return;
+  }
+  cop_stop(c, word);
+}
+extern "C" uint32_t am3d_lb(CPU *c, uint32_t addr) { (void)c; return load_bytes(addr, 1, 1, "lb"); }
+extern "C" uint32_t am3d_lbu(CPU *c, uint32_t addr) { (void)c; return load_bytes(addr, 1, 0, "lbu"); }
+extern "C" uint32_t am3d_lh(CPU *c, uint32_t addr) { (void)c; return load_bytes(addr, 2, 1, "lh"); }
+extern "C" uint32_t am3d_lhu(CPU *c, uint32_t addr) { (void)c; return load_bytes(addr, 2, 0, "lhu"); }
+extern "C" uint32_t am3d_lw(CPU *c, uint32_t addr) { (void)c; return load_bytes(addr, 4, 0, "lw"); }
+extern "C" void am3d_lwl(CPU *c, int rt, uint32_t addr) { (void)c; (void)rt; note_fail("lwl", addr); }
+extern "C" void am3d_lwr(CPU *c, int rt, uint32_t addr) { (void)c; (void)rt; note_fail("lwr", addr); }
+extern "C" void am3d_sb(CPU *c, uint32_t addr, uint32_t value) { (void)c; store_bytes(addr, 1, value, "sb"); }
+extern "C" void am3d_sh(CPU *c, uint32_t addr, uint32_t value) { (void)c; store_bytes(addr, 2, value, "sh"); }
+extern "C" void am3d_sw(CPU *c, uint32_t addr, uint32_t value) { (void)c; store_bytes(addr, 4, value, "sw"); }
+extern "C" void am3d_swl(CPU *c, int rt, uint32_t addr) { (void)c; (void)rt; note_fail("swl", addr); }
+extern "C" void am3d_swr(CPU *c, int rt, uint32_t addr) { (void)c; (void)rt; note_fail("swr", addr); }
+extern "C" uint32_t am3d_mfc0(CPU *c, int rd) { (void)c; (void)rd; note_fail("mfc0", 0); return 0; }
+extern "C" void am3d_mtc0(CPU *c, int rd, uint32_t value) { (void)c; (void)rd; note_fail("mtc0", value); }
+extern "C" void am3d_rfe(CPU *c) { (void)c; note_fail("rfe", 0); }
 
-static uint32_t read32(uint32_t addr) {{
+static uint32_t read32(uint32_t addr) {
   int off = phys_of(addr, 4, "read");
   if (off < 0) return 0;
   return (uint32_t)ram[off] | ((uint32_t)ram[off + 1] << 8) |
          ((uint32_t)ram[off + 2] << 16) | ((uint32_t)ram[off + 3] << 24);
-}}
+}
 
-static int map_exe(const char *path, uint32_t load, uint32_t size) {{
+static int map_exe(const char *path, uint32_t load, uint32_t size) {
   FILE *file = fopen(path, "rb");
   if (!file) return 1;
-  if (fseek(file, 0x800, SEEK_SET) != 0) {{ fclose(file); return 1; }}
+  if (fseek(file, 0x800, SEEK_SET) != 0) { fclose(file); return 1; }
   int off = phys_of(load, size, "image");
-  if (off < 0) {{ fclose(file); return 1; }}
+  if (off < 0) { fclose(file); return 1; }
   size_t got = fread(ram + off, 1, size, file);
   fclose(file);
   return got == size ? 0 : 1;
-}}
+}
+
+static uint32_t cop_mfc2(int rt, int rd) {
+  return (0x12u << 26) | ((uint32_t)rt << 16) | ((uint32_t)rd << 11);
+}
+static uint32_t cop_mtc2(int rt, int rd) {
+  return (0x12u << 26) | (4u << 21) | ((uint32_t)rt << 16) | ((uint32_t)rd << 11);
+}
+static uint32_t cop_lwc2(int rs, int rt, int off) {
+  return (0x32u << 26) | ((uint32_t)rs << 21) | ((uint32_t)rt << 16) | ((uint32_t)off & 0xffffu);
+}
+static uint32_t cop_swc2(int rs, int rt, int off) {
+  return (0x3au << 26) | ((uint32_t)rs << 21) | ((uint32_t)rt << 16) | ((uint32_t)off & 0xffffu);
+}
+
+static int gte_check(void) {
+  CPU c;
+  memset(&c, 0, sizeof c);
+  memset(cop2, 0, sizeof cop2);
+  failures = 0;
+  c.r[4] = 0xa5a5a5a5u;
+  am3d_step(&c, 0x20u);
+  am3d_cop(&c, cop_mtc2(4, 5));
+  am3d_step(&c, 0x24u);
+  am3d_cop(&c, cop_mfc2(5, 5));
+  uint32_t roundtrip = c.r[5];
+  if (roundtrip != 0xa5a5a5a5u || failures != 0) return 1;
+
+  c.r[4] = 0u;
+  c.r[5] = 10u;
+  c.r[6] = 10u << 16;
+  am3d_cop(&c, cop_mtc2(4, 12));
+  am3d_cop(&c, cop_mtc2(5, 13));
+  am3d_cop(&c, cop_mtc2(6, 14));
+  cop2[24] = 0x11111111u;
+  am3d_step(&c, 0x28u);
+  am3d_cop(&c, 0x4b400006u);
+  am3d_cop(&c, cop_mfc2(3, 24));
+  if (c.r[3] != 100u) return 1;
+  cop2[24] = 0u;
+  am3d_cop(&c, 0x4a000006u);
+  am3d_cop(&c, cop_mfc2(3, 24));
+  if (c.r[3] != 100u) return 1;
+
+  store_bytes(0x80120000u, 4, 0u, "gte");
+  store_bytes(0x80120004u, 4, 0x000a0000u, "gte");
+  store_bytes(0x80120008u, 4, 10u, "gte");
+  c.r[8] = 0x80120000u;
+  am3d_cop(&c, cop_lwc2(8, 12, 0));
+  am3d_cop(&c, cop_lwc2(8, 13, 4));
+  am3d_cop(&c, cop_lwc2(8, 14, 8));
+  am3d_cop(&c, 0x4b400006u);
+  am3d_cop(&c, cop_mfc2(3, 24));
+  am3d_cop(&c, cop_swc2(8, 24, 12));
+  if (c.r[3] != 0xffffff9cu || read32(0x8012000cu) != 0xffffff9cu || failures != 0) return 1;
+
+  have_jump = 1;
+  failures = 0;
+  int stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    am3d_step(&c, 0x30u);
+    am3d_cop(&c, 0x4a180001u);
+  }
+  have_jump = 0;
+  if (stopped == 0 || failures == 0) return 1;
+  failures = 0;
+  printf("gte mfc2=0x%08x nclip=100 swc2=0xffffff9c unsupported_word=0x4a180001 unsupported_pc=0x00000030\n",
+         roundtrip);
+  return 0;
+}
+
+static void print_measure(const char *phase) {
+  printf("measure phase=%s entered=%d unresolved=%d kind=%s caller=0x%08x target=0x%08x why=%s pc=0x%08x ra=0x%08x a0=0x%08x a1=0x%08x a2=0x%08x a3=0x%08x v0=0x%08x v1=0x%08x s0=0x%08x s1=0x%08x sp=0x%08x overrides=%d entered_addrs=",
+         phase, entered_count, unresolved_count, stop_kind, stop_caller, stop_target, stop_why,
+         snap_pc, snap_ra, snap_a0, snap_a1, snap_a2, snap_a3, snap_v0, snap_v1, snap_s0, snap_s1, snap_sp,
+         override_hits);
+  for (int i = 0; i < entered_count; i++) printf("%s0x%08x", i ? "," : "", entered_addrs[i]);
+  printf("\n");
+}
 """
 
 
-def leaf_main(fn: str, leaf: int) -> str:
+def render_runtime(rows: list[HostFn], addrs: list[int], unresolved: str) -> str:
+    headers, overrides = override_source(rows)
+    text = RUNTIME
+    text = text.replace("@@HOST_HEADERS@@", headers)
+    text = text.replace("@@ENTER_DECLS@@", decl_source(addrs))
+    text = text.replace("@@RAM@@", str(RAM_BYTES))
+    escaped = unresolved.replace("\\", "\\\\").replace('"', '\\"')
+    text = text.replace("@@UNRESOLVED@@", f'"{escaped}"')
+    text = text.replace("@@OVERRIDE_FN@@", overrides)
+    text = text.replace("@@SWITCH@@", switch_source(addrs))
+    return text
+
+
+def leaf_main(fn: str) -> str:
     return f"""
-#include "call_80030dac.hpp"
-
-static void run_generated(uint32_t a1, uint32_t a2, uint32_t a3, uint32_t *x, uint32_t *y, uint32_t *z, uint32_t *v0, int *ran) {{
-  CPU c;
-  memset(&c, 0, sizeof c);
-  memset(ram, 0, sizeof ram);
-  failures = 0;
-  steps = 0;
-  c.r[4] = {OBJECT}u;
-  c.r[5] = a1;
-  c.r[6] = a2;
-  c.r[7] = a3;
-  c.r[2] = 0xa5a5a5a5u;
-  c.r[31] = 0x80000000u;
-  {fn}(&c);
-  *x = read32({OBJECT}u + 0x18u);
-  *y = read32({OBJECT}u + 0x1cu);
-  *z = read32({OBJECT}u + 0x20u);
-  *v0 = c.r[2];
-  *ran = steps;
-}}
-
 int main(void) {{
   static const uint32_t cases[][3] = {{
     {{0x3b640u, 0x1f29fu, 0u}},
@@ -256,9 +643,23 @@ int main(void) {{
   int failed = 0;
   for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {{
     uint32_t a1 = cases[i][0], a2 = cases[i][1], a3 = cases[i][2];
-    uint32_t gx, gy, gz, v0;
-    int ran = 0;
-    run_generated(a1, a2, a3, &gx, &gy, &gz, &v0, &ran);
+    CPU c;
+    memset(&c, 0, sizeof c);
+    memset(ram, 0, sizeof ram);
+    failures = 0;
+    steps = 0;
+    c.r[4] = {OBJECT}u;
+    c.r[5] = a1;
+    c.r[6] = a2;
+    c.r[7] = a3;
+    c.r[2] = 0xa5a5a5a5u;
+    c.r[31] = 0x80000000u;
+    {fn}(&c);
+    uint32_t gx = read32({OBJECT}u + 0x18u);
+    uint32_t gy = read32({OBJECT}u + 0x1cu);
+    uint32_t gz = read32({OBJECT}u + 0x20u);
+    uint32_t v0 = c.r[2];
+    int ran = steps;
     uint32_t nx = 0, ny = 0, nz = 0;
     am3d::exe::call_80030dac(nx, ny, nz, a1, a2, a3);
     uint32_t side = read32({OBJECT}u + 0x14u) | read32({OBJECT}u + 0x24u);
@@ -273,74 +674,162 @@ int main(void) {{
   }}
   if (failed) return 1;
   printf("leaf compare pass\\n");
+  if (gte_check() != 0) {{
+    printf("gte fail\\n");
+    return 1;
+  }}
+  printf("gte pass\\n");
   return 0;
 }}
 """
 
 
-def caller_main(fn: str) -> str:
+def caller_main(phase: str, compare: bool) -> str:
+    compare_src = ""
+    if compare:
+        compare_src = f"""
+  static const uint32_t angles[] = {{0u, 0x100u, 0x400u, 0x900u, 0xffffff00u, 0x80000000u}};
+  for (unsigned i = 0; i < sizeof angles / sizeof angles[0]; i++) {{
+    CPU sample;
+    memset(&sample, 0, sizeof sample);
+    sample.r[4] = angles[i];
+    sample.r[29] = 0x801fff00u;
+    sample.r[31] = 0x80000000u;
+    failures = 0;
+    F_{RSIN:08x}(&sample);
+    uint32_t native = (uint32_t)am3d::exe::call_{RSIN:08x}((int32_t)angles[i]);
+    printf("rsin angle=0x%08x generated=0x%08x native=0x%08x\\n",
+           angles[i], sample.r[2], native);
+    if (sample.r[2] != native || failures != 0) return 1;
+  }}
+  printf("rsin compare pass\\n");
+"""
     return f"""
 int main(int argc, char **argv) {{
-  if (argc != 5) return 2;
+  if (argc != 4) return 2;
   uint32_t load = (uint32_t)strtoul(argv[2], 0, 0);
   uint32_t size = (uint32_t)strtoul(argv[3], 0, 0);
-  uint32_t probe = (uint32_t)strtoul(argv[4], 0, 0);
   memset(ram, 0, sizeof ram);
   if (map_exe(argv[1], load, size) != 0) {{
     fprintf(stderr, "diagnostic image-load 0x%08x\\n", load);
     return 1;
   }}
+{compare_src}
+  entered_count = 0;
+  unresolved_count = 0;
+  override_hits = 0;
+  failures = 0;
+  steps = 0;
+  record_on = 1;
+  stop_kind = "none";
+  stop_why = "none";
+  memset(cop2, 0, sizeof cop2);
+  store_bytes(0x800dd7c8u, 2, 0x1000u, "flag");
+  store_bytes({OBJECT}u + 0x38u, 4, 0x1000u, "angle");
   CPU c;
   memset(&c, 0, sizeof c);
   c.r[4] = {OBJECT}u;
   c.r[29] = 0x801fff00u;
   c.r[31] = 0x80000000u;
+  note_enter({CALLER}u);
   have_jump = 1;
   int stopped = setjmp(stop_jump);
-  if (stopped == 0) {fn}(&c);
-  uint32_t run_failures = (uint32_t)failures;
-  uint32_t last_pc = c.pc;
-  int run_steps = steps;
-  first_dispatch = 0;
-  failures = 0;
-  int probed = setjmp(stop_jump);
-  if (probed == 0) am3d_dispatch(&c, probe);
-  printf("run last_pc=0x%08x steps=%d failures=%u returned=%d\\n",
-         last_pc, run_steps, run_failures, stopped == 0);
-  printf("probe dispatch=0x%08x stopped=%d failures=%d\\n",
-         first_dispatch, probed != 0, failures);
-  if (stopped != 0 || run_failures != 0 || probed == 0 || first_dispatch != probe || failures == 0)
-    return 1;
+  if (stopped == 0) {{
+    F_{CALLER:08x}(&c);
+    snap_cpu(&c);
+  }}
+  print_measure("{phase}");
+  if (stopped == 0 || unresolved_count != 1 || failures != 1) return 1;
   return 0;
 }}
 """
 
 
-def write_program(directory: Path, name: str, body: str, main_src: str, stop: bool) -> Path:
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / "cpu.h").write_text(cpu_header(), encoding="utf-8")
-    source = directory / f"{name}.cpp"
-    source.write_text(
-        runtime_cpp(stop) + "\nextern \"C\" {\n" + body + "\n}\n" + main_src,
-        encoding="utf-8",
-    )
-    return source
+def write_if_changed(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_file() and path.read_text(encoding="utf-8") == text:
+        return
+    path.write_text(text, encoding="utf-8")
 
 
-def compile_and_run(source: Path, binary: Path, extra: list[str], run_args: list[str]) -> subprocess.CompletedProcess[str]:
-    include = ROOT / "components" / "exe"
-    native = include / "call_80030dac.cpp"
+def cc_obj(src: Path, obj: Path, include: Path) -> int:
+    obj.parent.mkdir(parents=True, exist_ok=True)
+    if obj.is_file() and obj.stat().st_mtime >= src.stat().st_mtime:
+        return 0
     cmd = [
         "c++", "-std=c++17", "-Wall", "-Wextra",
-        "-Wno-unused-variable", "-Wno-unused-label", "-Wno-unused-but-set-variable",
-        "-I", str(source.parent), "-I", str(include),
-        "-o", str(binary), str(source), str(native), *extra,
+        "-Wno-unused-variable", "-Wno-unused-label",
+        "-Wno-unused-but-set-variable", "-Wno-unused-function",
+        "-Wno-unused-parameter",
+        "-I", str(include), "-I", str(EXE_INC),
+        "-c", str(src), "-o", str(obj),
     ]
     built = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     if built.returncode != 0:
         sys.stderr.write(built.stderr)
-        return built
-    return subprocess.run([str(binary), *run_args], cwd=ROOT, capture_output=True, text=True)
+    return built.returncode
+
+
+def link_bin(objs: list[Path], binary: Path) -> int:
+    cmd = ["c++", "-std=c++17", "-o", str(binary), *[str(obj) for obj in objs]]
+    built = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    if built.returncode != 0:
+        sys.stderr.write(built.stderr)
+    return built.returncode
+
+
+def run_bin(binary: Path, args: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run([str(binary), *args], cwd=ROOT, capture_output=True, text=True)
+
+
+def parse_measure(stdout: str) -> dict[str, str]:
+    for line in reversed(stdout.splitlines()):
+        if line.startswith("measure "):
+            return dict(part.split("=", 1) for part in line.split()[1:] if "=" in part)
+    return {}
+
+
+def write_fn(directory: Path, addr: int, body: str) -> Path:
+    path = directory / f"F_{addr:08x}.cpp"
+    write_if_changed(path, '#include "cpu.h"\nextern "C" {\n' + body + "\n}\n")
+    return path
+
+
+def compile_driver(
+    directory: Path,
+    name: str,
+    runtime: str,
+    main_src: str,
+    fn_sources: list[Path],
+    host_cpps: list[Path],
+) -> Path | None:
+    include = directory
+    obj_dir = directory / "obj"
+    runtime_path = directory / f"{name}.cpp"
+    write_if_changed(runtime_path, runtime + "\n" + main_src)
+    objects: list[Path] = []
+    runtime_obj = obj_dir / f"{name}.o"
+    if cc_obj(runtime_path, runtime_obj, include) != 0:
+        return None
+    objects.append(runtime_obj)
+    for src in fn_sources:
+        obj = obj_dir / (src.stem + ".o")
+        if cc_obj(src, obj, include) != 0:
+            return None
+        objects.append(obj)
+    seen = set()
+    for cpp in host_cpps:
+        if cpp in seen:
+            continue
+        seen.add(cpp)
+        obj = obj_dir / (cpp.stem + ".o")
+        if cc_obj(cpp, obj, include) != 0:
+            return None
+        objects.append(obj)
+    binary = directory / name
+    if link_bin(objects, binary) != 0:
+        return None
+    return binary
 
 
 def count_cop(image, start: int, end: int) -> int:
@@ -357,8 +846,25 @@ def header_words(path: Path) -> list[int]:
     return [struct.unpack_from("<I", data, off)[0] for off in range(0x10, 0x40, 4)]
 
 
+def seed_targets(path: Path, translator, image, starts, catalog: dict[int, HostFn], done: set[int]) -> list[int]:
+    if not path.is_file():
+        return []
+    found = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        parts = line.split()
+        if len(parts) != 3 or parts[2] not in ("jal", "jalr"):
+            continue
+        addr = int(parts[1], 16)
+        if addr in done or addr in catalog or addr in found:
+            continue
+        if function_end(translator, image, starts, addr) is None:
+            continue
+        found.append(addr)
+    return found
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Compile and run one recompiled leaf.")
+    parser = argparse.ArgumentParser(description="Compile and run the recompilation pilot.")
     parser.add_argument("--exe", type=Path, default=DEFAULT_EXE)
     parser.add_argument("--synthetic", action="store_true")
     parser.add_argument("--output-dir", type=Path, default=OUT)
@@ -424,14 +930,29 @@ def main(argv: list[str] | None = None) -> int:
     if "am3d_sw(c, (c->r[4] + 32), c->r[7]);" not in body or "return;" not in body.split("am3d_sw(c, (c->r[4] + 32)")[-1]:
         print("step2 translate fail delay-store", file=sys.stderr)
         return finish(1)
-    fn = f"F_{leaf:08x}"
-    source = write_program(out, "leaf", body, leaf_main(fn, leaf), stop=False)
-    binary = out / "leaf_driver"
-    ran = compile_and_run(source, binary, [], [])
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "cpu.h").write_text(cpu_header(), encoding="utf-8")
+    leaf_name = f"F_{leaf:08x}"
+    leaf_runtime = render_runtime([], [], "")
+    leaf_cpp = out / "leaf.cpp"
+    write_if_changed(
+        leaf_cpp,
+        leaf_runtime + "\n#include \"call_80030dac.hpp\"\nextern \"C\" {\n" + body + "\n}\n" + leaf_main(leaf_name),
+    )
+    leaf_bin = out / "leaf_driver"
+    leaf_obj = out / "obj" / "leaf.o"
+    native = EXE_INC / "call_80030dac.cpp"
+    if cc_obj(leaf_cpp, leaf_obj, out) != 0 or cc_obj(native, out / "obj" / "call_80030dac.o", out) != 0:
+        print("step3 execute fail")
+        return finish(1)
+    if link_bin([leaf_obj, out / "obj" / "call_80030dac.o"], leaf_bin) != 0:
+        print("step3 execute fail")
+        return finish(1)
+    ran = run_bin(leaf_bin, [])
     sys.stdout.write(ran.stdout)
     if ran.stderr:
         sys.stderr.write(ran.stderr)
-    if ran.returncode != 0 or "leaf compare pass" not in ran.stdout:
+    if ran.returncode != 0 or "leaf compare pass" not in ran.stdout or "gte pass" not in ran.stdout:
         print("step3 execute fail" if ran.returncode != 0 else "step4 compare fail")
         return finish(1)
     host = f"{platform.system()} {platform.machine()}"
@@ -439,72 +960,160 @@ def main(argv: list[str] | None = None) -> int:
     print(f"step3 execute pass host={host} compiler=c++")
     print("step4 compare pass stores=a1,a2,a3")
     print("step5 native pass call_80030dac match=yes swap=direct-compare")
+    print("step gte pass nclip=opcode-0x06 moves=mfc2,mtc2,lwc2,swc2")
 
     if args.synthetic:
         print("step6 caller skip synthetic=1")
         print(f"host {host}")
         return finish(0)
 
-    caller_size = lead_size(translator, CALLER)
-    if caller_size is None or CALLER not in starts:
+    caller_end = function_end(translator, image, starts, CALLER)
+    if caller_end is None or CALLER not in starts:
         print("step6 caller fail missing-lead", file=sys.stderr)
         return finish(1)
-    caller_end = CALLER + caller_size
-    indirect: list[tuple[int, str]] = []
+    refs = translator.referenced_insns(image)
     unnamed: list[tuple[int, str]] = []
-    caller_body = translator.translate_function(
-        image, CALLER, caller_end, set(starts), translator.referenced_insns(image),
-        indirect, [], unnamed,
+    bodies: dict[int, str] = {}
+    ends: dict[int, int] = {CALLER: caller_end}
+    bodies[CALLER] = translator.translate_function(
+        image, CALLER, caller_end, set(starts), refs, [], [], unnamed,
     )
+    static = unnamed[0] if unnamed else None
     first_jal = None
     for addr in range(CALLER, caller_end, 4):
         word = image.word(addr)
-        if ((word >> 26) & 0x3F) == 0x03:
+        if translator.op_of(word) == 0x03:
             first_jal = (addr, translator.jump_target(addr, word))
             break
-    static = unnamed[0] if unnamed else None
     if first_jal is None or static is None:
         print("step6 caller fail missing-site", file=sys.stderr)
         return finish(1)
-    caller_source = write_program(out, "caller", caller_body, caller_main(f"F_{CALLER:08x}"), stop=True)
-    caller_bin = out / "caller_driver"
-    caller_run = compile_and_run(
-        caller_source, caller_bin, [],
-        [str(exe), f"0x{load:08x}", f"0x{size:08x}", f"0x{first_jal[1]:08x}"],
-    )
-    sys.stdout.write(caller_run.stdout)
-    if caller_run.stderr:
-        sys.stderr.write(caller_run.stderr)
-    fields = {}
-    for line in caller_run.stdout.splitlines():
-        if line.startswith("run ") or line.startswith("probe "):
-            kind, rest = line.split(" ", 1)
-            fields[kind] = dict(part.split("=", 1) for part in rest.split())
-    run_fields = fields.get("run", {})
-    probe_fields = fields.get("probe", {})
-    probe_ok = (
-        caller_run.returncode == 0
-        and run_fields.get("returned") == "1"
-        and run_fields.get("failures") == "0"
-        and probe_fields.get("stopped") == "1"
-        and probe_fields.get("dispatch") == f"0x{first_jal[1]:08x}"
-    )
-    if not probe_ok:
+
+    unresolved = out / "unresolved.txt"
+    unresolved.write_text("", encoding="utf-8")
+    catalog = host_catalog()
+
+    def ensure(addr: int) -> bool:
+        if addr in bodies:
+            return True
+        end = function_end(translator, image, starts, addr)
+        if end is None:
+            return False
+        try:
+            bodies[addr] = translator.translate_function(
+                image, addr, end, set(starts), refs, [], [], [],
+            )
+        except Exception as exc:
+            print(f"error: translate 0x{addr:08x}: {exc}", file=sys.stderr)
+            return False
+        ends[addr] = end
+        return True
+
+    def build_phase(phase: str, addrs: list[int], use_table: bool) -> tuple[Path | None, list[HostFn]]:
+        spans = [(addr, ends[addr]) for addr in addrs]
+        rows = override_rows(translator, image, spans) if use_table else []
+        if use_table and not {RSIN, RCOS} <= {row.addr for row in rows}:
+            print("error: caller scalar targets missing from override table", file=sys.stderr)
+            return None, rows
+        for addr in addrs:
+            write_fn(out, addr, bodies[addr])
+        runtime = render_runtime(rows, addrs, str(unresolved.resolve()))
+        binary = compile_driver(
+            out,
+            f"caller_{phase}",
+            runtime,
+            caller_main(phase, compare=use_table),
+            [out / f"F_{addr:08x}.cpp" for addr in addrs],
+            [row.cpp for row in rows],
+        )
+        return binary, rows
+
+    if not ensure(CALLER):
+        return finish(1)
+    before_bin, _ = build_phase("before", [CALLER], False)
+    if before_bin is None:
         print("step6 caller fail")
         return finish(1)
+    before_run = run_bin(before_bin, [str(exe), f"0x{load:08x}", f"0x{size:08x}"])
+    sys.stdout.write(before_run.stdout)
+    if before_run.stderr:
+        sys.stderr.write(before_run.stderr)
+    before = parse_measure(before_run.stdout)
+    if before_run.returncode != 0 or before.get("entered") != "1" or before.get("unresolved") != "1":
+        print("step6 caller fail")
+        return finish(1)
+
+    translated = [CALLER, RSIN, SIN1]
+    for addr in translated:
+        if not ensure(addr):
+            print("step6 caller fail")
+            return finish(1)
+    final = before
+    final_run = before_run
+    for _ in range(12):
+        for addr in seed_targets(unresolved, translator, image, starts, catalog, set(translated)):
+            if ensure(addr):
+                translated.append(addr)
+                print(f"seed 0x{addr:08x}")
+        after_bin, rows = build_phase("after", translated, True)
+        if after_bin is None:
+            print("step6 caller fail")
+            return finish(1)
+        final_run = run_bin(after_bin, [str(exe), f"0x{load:08x}", f"0x{size:08x}"])
+        sys.stdout.write(final_run.stdout)
+        if final_run.stderr:
+            sys.stderr.write(final_run.stderr)
+        final = parse_measure(final_run.stdout)
+        if final_run.returncode != 0 or not final:
+            print("step6 caller fail")
+            return finish(1)
+        kind = final.get("kind", "")
+        target = int(final.get("target", "0"), 16)
+        if kind in ("jal", "jalr") and target in set(translated):
+            print("step6 caller fail linked-target-still-stopped")
+            return finish(1)
+        if kind == "cop":
+            break
+        if kind in ("jal", "jalr") and target not in catalog:
+            if function_end(translator, image, starts, target) is not None:
+                continue
+        break
+    else:
+        print("step6 caller fail seed-limit", file=sys.stderr)
+        return finish(1)
+
+    if final.get("phase") != "after" or final.get("unresolved") != "1":
+        print("step6 caller fail")
+        return finish(1)
+    if int(final.get("entered", "0")) <= int(before["entered"]):
+        print("step6 caller fail entered-not-improved")
+        return finish(1)
+    if "rsin compare pass" not in final_run.stdout:
+        print("step6 caller fail rsin-compare")
+        return finish(1)
     name = sdk_name(first_jal[1]) or "unnamed"
+    rel = unresolved.relative_to(ROOT)
     print(
-        f"step6 caller pass last_pc={run_fields.get('last_pc', '0x0')} "
+        "step6 caller pass "
+        f"entered_before={before['entered']} unresolved_before={before['unresolved']} "
+        f"entered_after={final['entered']} unresolved_after={final['unresolved']} "
+        f"stop_caller={final.get('caller', '0x0')} stop_target={final.get('target', '0x0')} "
+        f"stop_kind={final.get('kind', 'none')} "
         f"first_call=0x{first_jal[0]:08x} target=0x{first_jal[1]:08x} name={name} "
-        f"static_unnamed=0x{static[0]:08x} kind={static[1]} probe=diagnostic"
+        f"static_unnamed=0x{static[0]:08x} kind={static[1]} "
+        f"unresolved_file={rel.as_posix()} overrides={final.get('overrides', '0')}"
     )
-    print(f"caller_cop={count_cop(image, CALLER, caller_end)} leaf_cop={count_cop(image, leaf, leaf_end)}")
+    print(
+        f"caller_cop={count_cop(image, CALLER, caller_end)} "
+        f"leaf_cop={count_cop(image, leaf, leaf_end)}"
+    )
     words = header_words(exe)
     print(
         "exe_header "
         + " ".join(f"0x{off:02x}=0x{word:08x}" for off, word in zip(range(0x10, 0x40, 4), words))
     )
     print(f"host {host}")
+    print("linux-windows not-run")
     return finish(0)
 
 

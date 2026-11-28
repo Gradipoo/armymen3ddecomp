@@ -54,3 +54,21 @@ Linux and Windows were not run. The driver is C++17 and uses `stdio`, `stdlib`, 
 ## Blocker and next dependency
 
 The first blocker is the call at `0x80018d38` to `rsin` (`0x8008acac`). A zeroed entry returns before it. A path that reaches it needs a host body for `rsin`, or an SDK stop that records the name and does not pretend the call returned. After that, the `jalr` at `0x8001910c` is still an unnamed target.
+
+## Override table and cop2 moves
+
+The pilot runtime looks up a native override in a table. Each row is a guest address and an existing scalar function in `components/exe`. Pointer arguments and a `// gap:` body stay out of the table. The catalog is every such function, not one address. On this path the linked rows are `rsin` (`0x8008acac`, `call_8008acac`) and `rcos` (`0x8008ad7c`, `call_8008ad7c`). The lookup walks that table. Guest addresses stay indexes into the byte array.
+
+`am3d_cop` executes `mfc2`, `mtc2`, `lwc2`, `swc2`, and NCLIP (cop2 opcode `0x06`, including word `0x4b400006`). Any other cop word stops the driver and names the word and the pc. The leaf driver checks a register round trip, an NCLIP result of 100, an `lwc2`/`swc2` result of -100, and a stop on the RTPS word `0x4a180001`.
+
+The same after-driver prints generated `F_8008acac` and `call_8008acac` for six angles. They match, including `0x100` to `0x61f`.
+
+`FUN_80018c28` runs with the halfword at `0x800dd7c8` set to `0x1000` and the word at object `+0x38` set to `0x1000`, so the first `jal` is reached. Before the table and the seed file, the driver enters 1 discovered function and leaves 1 unresolved target (the `jal` at `0x80018d38` to `0x8008acac`). After the table and the seeds, it enters 8 and leaves 1. The file is `build/recomp-pilot/unresolved.txt`. Each line is the caller address, the target, and the kind (`jal`, `jalr`, or `cop`). The next build translates a `jal` or `jalr` target when that target lies in the executable and is not already a host row. It does not interpret the line.
+
+Entered addresses: `0x80018c28`, `0x8008acac`, `0x8008ad7c`, `0x8007ab9c`, `0x8008ccdc`, `0x8007b118`, `0x8001a364`, `0x8008b98c`.
+
+The remaining stop is the cop word `0x48c80000` at `0x8008b9a0`, inside the translated body of `0x8008b98c`. `pc` is `0x8008b9a0`. `ra` is `0x80018f34`. `a0` is `0x801000a0`. `a1` is `0x801ffe30`. `a2` is `0x801ffe40`. `s1` is `0x80100000`. `sp` is `0x801ffe20`. That word is `ctc2`. It is not `mfc2`, `mtc2`, `lwc2`, `swc2`, or NCLIP, so the driver does not execute it.
+
+Host is Darwin arm64. Compiler is `c++ -std=c++17`. Linux and Windows were not run. No BIOS, interpreter, or JIT. The rejections of psxrecomp `72b67fa9` and psx-recomp `56ba6bf` above still stand.
+
+Keep the native runtime plus this local translator.

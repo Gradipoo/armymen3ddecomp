@@ -322,6 +322,15 @@ def apply_const(consts: list[int | None], word: int) -> None:
             consts[reg] = None
 
 
+def emit_cop(word: int) -> str:
+    """Send every coprocessor word to the runtime.
+
+    The stock stub ignores the word. The pilot runtime executes mfc2,
+    mtc2, lwc2, swc2, and NCLIP (cop2 opcode 0x06), and stops on the rest.
+    """
+    return f"am3d_cop(c, 0x{word:08x}u);"
+
+
 def emit_alu(word: int) -> str:
     op = op_of(word)
     rs = (word >> 21) & 0x1F
@@ -387,7 +396,7 @@ def emit_alu(word: int) -> str:
             return f"am3d_syscall(c, {word >> 6});"
         if funct == 0x0D:
             return f"am3d_break(c, {word >> 6});"
-        return f"am3d_cop(c, 0x{word:08x}u);"
+        return emit_cop(word)
     off = simm(imm)
     base = f"({getr(rs)} + {off})"
     if op == 0x08:
@@ -436,7 +445,7 @@ def emit_alu(word: int) -> str:
         return f"am3d_mtc0(c, {rd}, {getr(rt)});"
     if op == 0x10 and (rs & 0x10) and funct == 0x10:
         return "am3d_rfe(c);"
-    return f"am3d_cop(c, 0x{word:08x}u);"
+    return emit_cop(word)
 
 
 def translate_function(
@@ -502,7 +511,7 @@ def delay_lines(
 ) -> list[str]:
     delay_addr = addr + 4
     if not image.in_text(delay_addr):
-        return ["  am3d_cop(c, 0u);"]
+        return [f"  {emit_cop(0)}"]
     lines = []
     if delay_addr in labels and delay_addr < end:
         lines.append(f"L_{delay_addr:08x}:")

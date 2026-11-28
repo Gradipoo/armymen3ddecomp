@@ -39,6 +39,13 @@ def make_exe(path: Path) -> None:
 
 
 class RecompPilotTests(unittest.TestCase):
+    def test_override_catalog_is_a_table(self):
+        rows = PILOT.host_catalog()
+        self.assertIn(0x8008ACAC, rows)
+        self.assertIn(0x8008AD7C, rows)
+        self.assertNotIn(0x8007AB9C, rows)
+        self.assertNotIn(0x8007B170, rows)
+        self.assertGreater(len(rows), 2)
     def test_synthetic_leaf_matches_native(self):
         stdout = io.StringIO()
         stderr = io.StringIO()
@@ -50,6 +57,7 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("step4 compare pass", text)
         self.assertIn("step5 native pass", text)
         self.assertIn("leaf compare pass", text)
+        self.assertIn("gte pass", text)
         self.assertIn("z=0x00000003", text)
 
     def test_missing_exe_fails(self):
@@ -80,6 +88,21 @@ class RecompPilotTests(unittest.TestCase):
         text = stdout.getvalue()
         self.assertIn("hash=ok", text)
         self.assertIn("step5 native pass", text)
+        self.assertIn("gte pass", text)
+        self.assertIn("rsin compare pass", text)
         self.assertIn("step6 caller pass", text)
+        self.assertIn("entered_before=1", text)
+        self.assertIn("unresolved_before=1", text)
+        self.assertIn("unresolved_after=1", text)
         self.assertIn("0x8008acac", text)
         self.assertIn("0x8001910c", text)
+        self.assertIn("unresolved_file=build/recomp-pilot/unresolved.txt", text)
+        self.assertNotIn("stop_target=0x8008acac", text)
+        runtime = (ROOT / "build" / "recomp-pilot" / "caller_after.cpp").read_text(encoding="utf-8")
+        self.assertIn("kOverrides", runtime)
+        self.assertIn("0x8008acacu", runtime)
+        self.assertIn("0x8008ad7cu", runtime)
+        self.assertNotIn("0x8006f7bc", runtime)
+        lines = (ROOT / "build" / "recomp-pilot" / "unresolved.txt").read_text(encoding="utf-8").splitlines()
+        self.assertTrue(any(line.endswith(" jal") and "0x8008acac" in line for line in lines))
+        self.assertGreaterEqual(len(lines), 2)
