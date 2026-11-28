@@ -399,6 +399,7 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("epc=0x00000000", text)
         self.assertIn("mvmva_mac1=0x00000009", text)
         self.assertIn("ncs=opcode-0x1e", text)
+        self.assertIn("gpf=opcode-0x3d", text)
         self.assertIn("ncs_mac1=0x00000018", text)
         self.assertIn("ncs_ir1=0x00000018", text)
         self.assertIn("ncs_rgb2=0x3a000001", text)
@@ -407,6 +408,14 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("ncs_open_ir=0xffffffff", text)
         self.assertIn("ncs_sat_rgb=0x000000ff", text)
         self.assertIn("ncs_sf0_mac=0x01000000", text)
+        self.assertIn("gpf_mac1=0x00000020", text)
+        self.assertIn("gpf_ir1=0x00000020", text)
+        self.assertIn("gpf_rgb2=0x3a000102", text)
+        self.assertIn("gpf_sf0_mac=0x00020000", text)
+        self.assertIn("gpf_clamp_ir=0x00007fff", text)
+        self.assertIn("gpf_neg_ir=0x00000000", text)
+        self.assertIn("gpf_open_ir=0xffffffff", text)
+        self.assertIn("gpf_sat_rgb=0x000000ff", text)
         self.assertIn("z=0x00000003", text)
 
     def test_missing_exe_fails(self):
@@ -449,11 +458,19 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("mvmva_mac1=0x00000009", text)
         self.assertIn("mvmva=opcode-0x12", text)
         self.assertIn("ncs=opcode-0x1e", text)
+        self.assertIn("gpf=opcode-0x3d", text)
         self.assertIn("ncs_mac1=0x00000018", text)
         self.assertIn("ncs_rgb2=0x3a000001", text)
         self.assertIn("ncs_clamp_ir=0x00000000", text)
         self.assertIn("ncs_open_ir=0xffffffff", text)
         self.assertIn("ncs_sat_rgb=0x000000ff", text)
+        self.assertIn("gpf_mac1=0x00000020", text)
+        self.assertIn("gpf_ir1=0x00000020", text)
+        self.assertIn("gpf_rgb2=0x3a000102", text)
+        self.assertIn("gpf_sf0_mac=0x00020000", text)
+        self.assertIn("gpf_clamp_ir=0x00007fff", text)
+        self.assertIn("gpf_open_ir=0xffffffff", text)
+        self.assertIn("gpf_sat_rgb=0x000000ff", text)
         self.assertIn("rtps_sxy2=0x00200011", text)
         self.assertIn("step screen pass", text)
         self.assertIn(
@@ -534,7 +551,7 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("chcr=0x00000401 madr=0x800e160c", text)
         self.assertIn(
             "step image pass entered=113 returned=1 stop=cop why=unsupported-cop "
-            "target=0x4b98003d pc=0x8006eaf0 planted=0 init=0 bytes=2097152 "
+            "target=0x4ba8003e pc=0x8006eb28 planted=0 init=0 bytes=2097152 "
             "entry=0x80010b4c sp=0x80010aec stores=2830 store=0x80010b48 "
             "last=0x80010afc scratch=1 back=821 bug=0 "
             "gpu_data=0 gpu_ctrl=6 timer_reads=0 timer=0x00000005 "
@@ -576,7 +593,8 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x800854bc 0x1f801814 outside" for line in lines))
         self.assertFalse(any(line == "0x80088a38 0x1f8010a8 lw" for line in lines))
         self.assertFalse(any(line == "0x800854c0 0x1f801110 lw" for line in lines))
-        self.assertTrue(any(line == "0x8006eaf0 0x4b98003d cop" for line in lines))
+        self.assertFalse(any(line == "0x8006eaf0 0x4b98003d cop" for line in lines))
+        self.assertTrue(any(line == "0x8006eb28 0x4ba8003e cop" for line in lines))
         self.assertFalse(any(line == "0x80087ab8 0x1f8010e8 sw" for line in lines))
         self.assertFalse(any(line == "0x80087a9c 0x1f8010f0 lw" for line in lines))
         self.assertFalse(any(line == "0x8007d460 0x8007d460 step-limit" for line in lines))
