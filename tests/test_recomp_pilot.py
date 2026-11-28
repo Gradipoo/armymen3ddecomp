@@ -105,6 +105,45 @@ class RecompPilotTests(unittest.TestCase):
             self.assertNotIn("0x8013a10cu", actor_planted)
             self.assertIn("obj_words[80]" if PILOT.GLOBAL_JSONL.is_file() else "obj_words[16]", actor_planted)
 
+    def test_full_image_fixture_does_not_plant(self):
+        if not PILOT.FULL_RAM.is_file():
+            self.skipTest("full image absent")
+        state = PILOT.full_state()
+        self.assertEqual(state["pc"], 0x800216E0)
+        self.assertEqual(state["gpr"][4], 0x80139078)
+        self.assertEqual(state["gpr"][29], 0x80010B4C)
+        self.assertEqual(state["known"][30], 1)
+        self.assertEqual(state["gpr"][30], 0x800A0000)
+        self.assertEqual(len(state["cop2"]), 32)
+        self.assertEqual(len(state["cop2c"]), 32)
+        self.assertEqual(state["live"], 0x80137E2C)
+        body = (
+            "  c->r[2] = (uint32_t)(c->hi);\n"
+            "  c->hi = c->r[4];\n"
+            "  c->lo = c->r[5];\n"
+            "  c->r[3] = (uint32_t)(c->lo);\n"
+            "  am3d_sw(c, (c->r[29] + 160), c->r[30]);\n"
+            "  c->r[30] = (uint32_t)(c->r[30] + c->r[4]);\n"
+            "  taken = (uint32_t)(c->r[30] == c->r[4]);\n"
+        )
+        guarded = PILOT.guard_uncaptured(body)
+        self.assertIn("am3d_get_hi(c)", guarded)
+        self.assertIn("am3d_set_hi(c, c->r[4]);", guarded)
+        self.assertIn("am3d_get_lo(c)", guarded)
+        self.assertNotIn("(c->hi)", guarded)
+        self.assertNotIn("(c->lo)", guarded)
+        self.assertIn("am3d_sw(c, (c->r[29] + 160), am3d_get_fp(c));", guarded)
+        self.assertIn("am3d_set_fp(c, (uint32_t)(am3d_get_fp(c) + c->r[4]));", guarded)
+        self.assertIn("am3d_get_fp(c) == c->r[4]", guarded)
+        main = PILOT.submit_full_main(state)
+        self.assertIn("0x80010b4cu", main)
+        self.assertIn("map_image", main)
+        self.assertIn("gpr_known[30]", main)
+        self.assertNotIn("0x801fff48", main)
+        self.assertNotIn("window[64]", main)
+        self.assertNotIn("capture-obj", main)
+        self.assertNotIn("0x801ffff0", main)
+
     def test_synthetic_leaf_matches_native(self):
         stdout = io.StringIO()
         stderr = io.StringIO()
@@ -234,3 +273,13 @@ class RecompPilotTests(unittest.TestCase):
         self.assertTrue(any(line == "0x8008c47c 0x801fff9a lw" for line in lines))
         self.assertFalse(any(line == "0x80021740 0x8013a10c lw" for line in lines))
         self.assertFalse(any(line == "0x80021718 0x80137eec lw" for line in lines))
+        self.assertIn(
+            "step image pass entered=17 returned=0 stop=scratch why=scratchpad "
+            "target=0x1f800000 pc=0x8007f48c planted=0 init=0 bytes=2097152 "
+            "entry=0x80010b4c sp=0x80010aa4 stores=88 store=0x80010b48 bug=0",
+            text,
+        )
+        self.assertIn("fixture=ram", text)
+        self.assertIn("0x8007f3c8", text)
+        self.assertTrue(any(line == "0x8007f48c 0x1f800000 scratch" for line in lines))
+        self.assertFalse(any(line.endswith(" 0x801fff9a fp") for line in lines))

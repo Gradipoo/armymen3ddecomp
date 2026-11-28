@@ -192,3 +192,13 @@ Entered 1: `0x800216e0`. At the stop, `pc` is `0x8002177c`, `sp` is `0x801fff48`
 The store at `0x8002173c` had written that stack slot. A store did not mark the bytes readable, so the reload was treated as uncovered. Stores now mark the written bytes. The same fixture then enters `SetColorMatrix` at `0x8008c46c`.
 
 `SetColorMatrix` is 48 bytes. It loads five words at `a0+0` through `a0+16` and `ctc2`s them to cop2 control registers 16 through 20. `a0` is `sp+0x40` (`0x801fff88`). The caller fills that record with halfword stores. The word at `a0+16` includes two bytes the halfword stores never write. The load stops on the first of those bytes, `0x801fff9a`. That is a missing stack byte, not a bad `SetColorMatrix` boundary. Entered 2: `0x800216e0`, `0x8008c46c`. The function still does not return. A full retail RAM image is the next fixture. Do not invent that byte.
+
+## FUN_800216e0 on the full RAM image
+
+Translated `FUN_800216e0` ran once on `build/research/behavior/submit-full/ram.bin`. The file is 2097152 bytes, the main RAM mirror from `0x80000000`. Every byte of that image is marked covered. No small window is planted on top of it. This fixture is not original initialization. The executable image is not copied over the capture.
+
+`regs.json` supplies the named general-purpose registers and cop2 data registers 0 through 31 and control registers 0 through 31. `pc` is `0x800216e0`. `a0` is `0x80139078`. `sp` starts at `0x80010b4c`. `ra` is `0x80035f68`. PCSX names the frame pointer `s8`, not `fp`. That value is `0x800a0000` and is loaded as `fp`. The file has no `hi` and no `lo`. Those two are not set to 0. Scratchpad `0x1f800000` is not in the image. A scratchpad access stops and is not read as zero. An address outside the 2MB mirror stops the same way. `0x801fff9a` does not recur.
+
+`addiu` at `0x800216e8` subtracts `0xa8` from `sp`, so `sp` is `0x80010aa4`. `sw` at `0x800216ec` stores `ra` at `0x80010b48`. That word is `0x80035f68`. It is the saved return address, not a GPU primitive. With `fp` loaded, the spill at `0x800216f0` runs. The function reaches `SetColorMatrix`, `RotMatrix`, `MulMatrix`, `SetGeomOffset`, and `FUN_8007f3c8`. `swc2` at `0x8007f48c` stores into scratchpad `0x1f800000` and stops. No GPU primitive is stored.
+
+Entered 17: `0x800216e0`, `0x8008c46c`, `0x8007abf8`, `0x8007acb0`, `0x8008c7bc`, `0x8008bfcc`, `0x8007b128`, `0x8007e130`, `0x8008c4dc`, `0x8007afa0`, `0x8008b87c`, `0x8008b98c`, `0x8008c43c`, `0x8006444c`, `0x8007f3c8`, `0x8007e198`, `0x8007e1a8`. The function does not return. At the stop, `pc` is `0x8007f48c` and `sp` is `0x80010aa4`. The line in `build/recomp-pilot/unresolved.txt` is `0x8007f48c 0x1f800000 scratch`.

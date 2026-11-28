@@ -59,6 +59,19 @@ ACTOR_JSONL = ROOT / "build" / "research" / "behavior" / "submit-actor-capture.j
 ACTOR_BASE = 0x80139F54
 ACTOR_COUNT = 128
 ACTOR_HELD_OFF = 0x1B8
+FULL_DIR = ROOT / "build" / "research" / "behavior" / "submit-full"
+FULL_RAM = FULL_DIR / "ram.bin"
+FULL_REGS = FULL_DIR / "regs.json"
+FULL_BYTES = 2 * 1024 * 1024
+RETAIL_SP = 0x80010B4C
+OLD_DRIVER_SP = 0x801FFF48
+OLD_STACK_BYTE = 0x801FFF9A
+GPR_NAMES = (
+    "r0", "at", "v0", "v1", "a0", "a1", "a2", "a3",
+    "t0", "t1", "t2", "t3", "t4", "t5", "t6", "t7",
+    "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7",
+    "t8", "t9", "k0", "k1", "gp", "sp", "fp", "ra",
+)
 LOAD_FROM_A0_OPS = (0x20, 0x21, 0x23, 0x24, 0x25, 0x31, 0x32)
 CAPTURE_ROW_RE = re.compile(
     r"^\|\s*`\+0x([0-9a-fA-F]+)`\s*\|\s*`(0x[0-9a-fA-F]+)`\s*\|",
@@ -251,6 +264,12 @@ void am3d_swr(CPU *c, int rt, uint32_t addr);
 uint32_t am3d_mfc0(CPU *c, int rd);
 void am3d_mtc0(CPU *c, int rd, uint32_t value);
 void am3d_rfe(CPU *c);
+uint32_t am3d_get_hi(CPU *c);
+void am3d_set_hi(CPU *c, uint32_t value);
+uint32_t am3d_get_lo(CPU *c);
+void am3d_set_lo(CPU *c, uint32_t value);
+uint32_t am3d_get_fp(CPU *c);
+void am3d_set_fp(CPU *c, uint32_t value);
 #ifdef __cplusplus
 }
 #endif
@@ -363,6 +382,15 @@ static int scratch_on;
 static uint8_t scratch[0x400];
 static int cover_on;
 static uint8_t covered[AM3D_RAM];
+static int strict_missing;
+static int hi_defined;
+static int lo_defined;
+static int fp_defined;
+static CPU *active_cpu;
+static int store_count;
+static uint32_t store_addr;
+static uint32_t store_value;
+static void record_unresolved(uint32_t caller, uint32_t target, const char *kind, const char *why);
 static const char *stop_kind = "none";
 static const char *stop_why = "none";
 static jmp_buf stop_jump;
@@ -391,6 +419,10 @@ static void snap_cpu(CPU *c) {
 
 static void note_fail(const char *kind, uint32_t addr) {
   fprintf(stderr, "diagnostic %s 0x%08x\n", kind, addr);
+  if (strict_missing) {
+    if (active_cpu) snap_cpu(active_cpu);
+    record_unresolved(active_cpu ? active_cpu->pc : 0u, addr, kind, "fail");
+  }
   failures++;
   if (have_jump) longjmp(stop_jump, 1);
 }
@@ -447,6 +479,45 @@ static uint32_t first_uncovered(uint32_t addr, uint32_t size) {
   return addr;
 }
 
+static void missing_stop(CPU *c, uint32_t addr, const char *kind, const char *why) {
+  if (c) snap_cpu(c);
+  fprintf(stderr, "diagnostic %s %s 0x%08x pc=0x%08x\n", why, kind, addr, c ? c->pc : 0u);
+  record_unresolved(c ? c->pc : 0u, addr, kind, why);
+  failures++;
+  if (have_jump) longjmp(stop_jump, 1);
+}
+
+static int hits_scratch(uint32_t addr, uint32_t size) {
+  uint32_t phys = addr & 0x1fffffffu;
+  if (size == 0u || phys > 0xffffffffu - size) return 0;
+  return phys < 0x1f800400u && phys + size > 0x1f800000u;
+}
+
+static int hits_byte(uint32_t addr, uint32_t size, uint32_t byte) {
+  uint32_t phys = addr & 0x1fffffffu;
+  uint32_t need = byte & 0x1fffffffu;
+  if (size == 0u || phys > 0xffffffffu - size) return 0;
+  return phys <= need && need < phys + size;
+}
+
+static int deny_missing(CPU *c, uint32_t addr, uint32_t size, const char *op) {
+  if (!strict_missing) return 0;
+  if (hits_scratch(addr, size)) {
+    missing_stop(c, addr, "scratch", "scratchpad");
+    return 1;
+  }
+  if (hits_byte(addr, size, 0x801fff9au)) {
+    missing_stop(c, 0x801fff9au, op, "translator-bug");
+    return 1;
+  }
+  uint32_t phys = addr & 0x1fffffffu;
+  if (size == 0u || size > (uint32_t)AM3D_RAM || phys > (uint32_t)AM3D_RAM - size) {
+    missing_stop(c, addr, "outside", "outside");
+    return 1;
+  }
+  return 0;
+}
+
 static void uncovered_load(CPU *c, uint32_t addr, const char *op) {
   snap_cpu(c);
   fprintf(stderr, "diagnostic uncovered %s 0x%08x pc=0x%08x\n", op, addr, c->pc);
@@ -456,6 +527,7 @@ static void uncovered_load(CPU *c, uint32_t addr, const char *op) {
 }
 
 static uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const char *op) {
+  if (deny_missing(c, addr, size, op)) return 0;
   int pad = scratch_off(addr, size);
   const uint8_t *src = ram;
   int off;
@@ -477,6 +549,7 @@ static uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const
 }
 
 static void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char *op) {
+  if (deny_missing(active_cpu, addr, size, op)) return;
   int pad = scratch_off(addr, size);
   uint8_t *dst = ram;
   int off;
@@ -488,6 +561,13 @@ static void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char
   }
   for (uint32_t i = 0; i < size; i++) dst[off + i] = (uint8_t)(value >> (8u * i));
   if (cover_on && pad < 0) mark_covered(addr, size);
+  if (strict_missing) {
+    if (store_count == 0) {
+      store_addr = addr;
+      store_value = value;
+    }
+    store_count++;
+  }
 }
 
 static int quiet_word(uint32_t addr, uint32_t *out) {
@@ -765,6 +845,7 @@ static void cop_stop(CPU *c, uint32_t word) {
 }
 
 extern "C" void am3d_step(CPU *c, uint32_t pc) {
+  active_cpu = c;
   c->pc = pc;
   steps++;
   if (steps > 1000000) note_fail("step-limit", pc);
@@ -793,11 +874,15 @@ extern "C" void am3d_mult(CPU *c, uint32_t rs, uint32_t rt) {
   int64_t prod = (int64_t)(int32_t)rs * (int64_t)(int32_t)rt;
   c->lo = (uint32_t)prod;
   c->hi = (uint32_t)((uint64_t)prod >> 32);
+  hi_defined = 1;
+  lo_defined = 1;
 }
 extern "C" void am3d_multu(CPU *c, uint32_t rs, uint32_t rt) {
   uint64_t prod = (uint64_t)rs * (uint64_t)rt;
   c->lo = (uint32_t)prod;
   c->hi = (uint32_t)(prod >> 32);
+  hi_defined = 1;
+  lo_defined = 1;
 }
 extern "C" void am3d_div(CPU *c, uint32_t rs, uint32_t rt) {
   if (rt == 0u) { note_fail("div", c->pc); return; }
@@ -806,15 +891,54 @@ extern "C" void am3d_div(CPU *c, uint32_t rs, uint32_t rt) {
   if (dividend == (int32_t)0x80000000u && divisor == -1) {
     c->lo = 0x80000000u;
     c->hi = 0u;
+    hi_defined = 1;
+    lo_defined = 1;
     return;
   }
   c->lo = (uint32_t)(dividend / divisor);
   c->hi = (uint32_t)(dividend % divisor);
+  hi_defined = 1;
+  lo_defined = 1;
 }
 extern "C" void am3d_divu(CPU *c, uint32_t rs, uint32_t rt) {
   if (rt == 0u) { note_fail("divu", c->pc); return; }
   c->lo = rs / rt;
   c->hi = rs % rt;
+  hi_defined = 1;
+  lo_defined = 1;
+}
+extern "C" uint32_t am3d_get_hi(CPU *c) {
+  if (strict_missing && !hi_defined) {
+    missing_stop(c, 0, "hi", "uncaptured");
+    return 0;
+  }
+  return c->hi;
+}
+extern "C" void am3d_set_hi(CPU *c, uint32_t value) {
+  c->hi = value;
+  hi_defined = 1;
+}
+extern "C" uint32_t am3d_get_lo(CPU *c) {
+  if (strict_missing && !lo_defined) {
+    missing_stop(c, 0, "lo", "uncaptured");
+    return 0;
+  }
+  return c->lo;
+}
+extern "C" void am3d_set_lo(CPU *c, uint32_t value) {
+  c->lo = value;
+  lo_defined = 1;
+}
+extern "C" uint32_t am3d_get_fp(CPU *c) {
+  if (strict_missing && !fp_defined) {
+    missing_stop(c, 0, "fp", "uncaptured");
+    return 0;
+  }
+  return c->r[30];
+}
+extern "C" void am3d_set_fp(CPU *c, uint32_t value) {
+  c->r[30] = value;
+  fp_defined = 1;
 }
 extern "C" void am3d_syscall(CPU *c, uint32_t code) { (void)c; note_fail("syscall", code); }
 extern "C" void am3d_break(CPU *c, uint32_t code) { (void)c; note_fail("break", code); }
@@ -894,6 +1018,17 @@ static int map_exe(const char *path, uint32_t load, uint32_t size) {
   fclose(file);
   if (got == size && cover_on) mark_covered(load, size);
   return got == size ? 0 : 1;
+}
+
+static int map_image(const char *path) {
+  FILE *file = fopen(path, "rb");
+  if (!file) return 1;
+  size_t got = fread(ram, 1, (size_t)AM3D_RAM, file);
+  int extra = fgetc(file);
+  fclose(file);
+  if (got != (size_t)AM3D_RAM || extra != EOF) return 1;
+  memset(covered, 1, sizeof covered);
+  return 0;
 }
 
 static uint32_t cop_mfc2(int rt, int rd) {
@@ -1725,6 +1860,74 @@ def parse_submit(stdout: str) -> dict[str, str]:
     return {}
 
 
+def parse_image(stdout: str) -> dict[str, str]:
+    for line in reversed(stdout.splitlines()):
+        if line.startswith("image "):
+            return dict(part.split("=", 1) for part in line.split() if "=" in part)
+    return {}
+
+
+def guard_uncaptured(body: str) -> str:
+    """Route uncaptured HI, LO, and fp through checks.
+
+    A multiply or an explicit move defines HI and LO. A read before that
+    stops. fp stops until this run writes it. The captured file has neither.
+    """
+    body = re.sub(r"c->hi = ([^;]+);", r"am3d_set_hi(c, \1);", body)
+    body = re.sub(r"c->lo = ([^;]+);", r"am3d_set_lo(c, \1);", body)
+    body = body.replace("(c->hi)", "am3d_get_hi(c)")
+    body = body.replace("(c->lo)", "am3d_get_lo(c)")
+    body = re.sub(r"c->r\[30\] = ([^;]+);", r"am3d_set_fp(c, \1);", body)
+    body = re.sub(r"c->r\[30\](?!\s*=(?!=))", "am3d_get_fp(c)", body)
+    return body
+
+
+def full_state() -> dict:
+    """Captured main RAM and registers at FUN_800216e0. Not initialization."""
+    if not FULL_RAM.is_file():
+        raise ValueError("full ram image is missing")
+    blob = FULL_RAM.read_bytes()
+    if len(blob) != FULL_BYTES:
+        raise ValueError(f"full ram image is {len(blob)} bytes")
+    live = struct.unpack_from("<I", blob, 0xA8468)[0]
+    if live != 0x80137E2C:
+        raise ValueError(f"full ram word at 0x800a8468 is 0x{live:08x}")
+    if not FULL_REGS.is_file():
+        raise ValueError("full regs are missing")
+    regs = json.loads(FULL_REGS.read_text(encoding="utf-8"))
+    if "hi" in regs or "lo" in regs:
+        raise ValueError("full regs include hi or lo")
+    gpr: list[int] = []
+    known: list[int] = []
+    for name in GPR_NAMES:
+        if name not in regs:
+            gpr.append(0)
+            known.append(0)
+            continue
+        gpr.append(int(str(regs[name]), 16) & 0xFFFFFFFF)
+        known.append(1)
+    for index, name in enumerate(GPR_NAMES):
+        if name != "fp" and not known[index]:
+            raise ValueError(f"full regs missing {name}")
+    if gpr[4] != SUBMIT_A0 or gpr[29] != RETAIL_SP:
+        raise ValueError("full regs a0 or sp does not match the note")
+    if gpr[29] == OLD_DRIVER_SP:
+        raise ValueError("full regs sp is the driver stack")
+    pc = int(str(regs["pc"]), 16)
+    if pc != SUBMIT:
+        raise ValueError("full regs pc does not match")
+    cop2 = [int(str(regs[f"cp2d{index}"]), 16) & 0xFFFFFFFF for index in range(32)]
+    cop2c = [int(str(regs[f"cp2c{index}"]), 16) & 0xFFFFFFFF for index in range(32)]
+    return {
+        "pc": pc,
+        "gpr": gpr,
+        "known": known,
+        "cop2": cop2,
+        "cop2c": cop2c,
+        "live": live,
+    }
+
+
 def _word_rows(words: list[int], width: int) -> str:
     rows = []
     for index in range(0, len(words), width):
@@ -1939,6 +2142,194 @@ def run_submit(translator, image, starts, exe: Path, load: int, size: int, out: 
         f"uncovered={uncovered} kind={kind} pc={pc} planted=1 "
         f"table={len(rows)} addrs={measure.get('entered_addrs', '')} "
         f"fixture=capture init=0 obj={len(obj)} actor={len(actor)}"
+    )
+    return 0
+
+
+def submit_full_main(state: dict) -> str:
+    """One call of FUN_800216e0 on the captured RAM image. No planted windows."""
+    text = r"""
+int main(int argc, char **argv) {
+  if (argc != 2) return 2;
+  static const uint32_t gpr_value[32] = {
+@@GPR@@
+  };
+  static const uint8_t gpr_known[32] = {
+@@KNOWN@@
+  };
+  static const uint32_t cop_data[32] = {
+@@COP2@@
+  };
+  static const uint32_t cop_ctrl[32] = {
+@@COP2C@@
+  };
+  strict_missing = 1;
+  scratch_on = 0;
+  cover_on = 1;
+  hi_defined = 0;
+  lo_defined = 0;
+  fp_defined = 0;
+  store_count = 0;
+  store_addr = 0;
+  store_value = 0;
+  /* Every byte of the 2MB mirror is captured state. Scratchpad, HI, and LO are not. */
+  if (map_image(argv[1]) != 0) return 1;
+  uint32_t live = 0;
+  if (!quiet_word(0x800a8468u, &live) || live != 0x@@LIVE@@u) return 1;
+  for (int i = 0; i < 32; i++) {
+    cop2[i] = cop_data[i];
+    cop2c[i] = cop_ctrl[i];
+  }
+  entered_count = 0;
+  unresolved_count = 0;
+  override_hits = 0;
+  failures = 0;
+  steps = 0;
+  record_on = 1;
+  stop_kind = "none";
+  stop_why = "none";
+  stop_caller = 0;
+  stop_target = 0;
+  CPU c;
+  memset(&c, 0, sizeof c);
+  /* r30 stays unread when the capture has no fp. */
+  for (int i = 1; i < 32; i++) if (gpr_known[i]) c.r[i] = gpr_value[i];
+  fp_defined = gpr_known[30];
+  if (c.r[4] != 0x80139078u || c.r[29] != 0x80010b4cu) return 4;
+  int planted = 0;
+  note_enter(0x@@FN@@u);
+  have_jump = 1;
+  active_cpu = &c;
+  int stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    F_@@FN@@(&c);
+    snap_cpu(&c);
+  }
+  uint32_t sp_out = stopped ? snap_sp : c.r[29];
+  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x\n",
+         entered_count, stopped == 0 ? 1 : 0, stop_target, stop_kind, stop_why,
+         stopped ? stop_caller : snap_pc, planted, sp_out, (unsigned)AM3D_RAM,
+         store_count, store_addr, store_value,
+         cop2c[16], cop2c[17], cop2c[18], cop2c[19], cop2c[20]);
+  print_measure("image");
+  if (stopped == 0) return failures == 0 ? 0 : 1;
+  if (unresolved_count == 1 && failures == 1) return 0;
+  return 1;
+}
+"""
+    return (
+        text.replace("@@GPR@@", _word_rows(state["gpr"], 4))
+        .replace("@@KNOWN@@", ", ".join(str(bit) for bit in state["known"]))
+        .replace("@@COP2@@", _word_rows(state["cop2"], 4))
+        .replace("@@COP2C@@", _word_rows(state["cop2c"], 4))
+        .replace("@@LIVE@@", f"{state['live']:08x}")
+        .replace("@@FN@@", f"{SUBMIT:08x}")
+    )
+
+
+def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> int:
+    """Run FUN_800216e0 once on the retail RAM image."""
+    try:
+        state = full_state()
+    except ValueError as exc:
+        print(f"step image fail {exc}", file=sys.stderr)
+        return 1
+    if state["gpr"][29] != RETAIL_SP:
+        print("step image fail sp", file=sys.stderr)
+        return 1
+    refs = translator.referenced_insns(image)
+    catalog = host_catalog()
+    bodies: dict[int, str] = {}
+    ends: dict[int, int] = {}
+
+    def ensure(addr: int) -> bool:
+        if addr in bodies:
+            return True
+        end = function_end(translator, image, starts, addr)
+        if end is None:
+            return False
+        try:
+            bodies[addr] = guard_uncaptured(translator.translate_function(
+                image, addr, end, set(starts), refs, [], [], [],
+            ))
+        except Exception as exc:
+            print(f"error: translate 0x{addr:08x}: {exc}", file=sys.stderr)
+            return False
+        ends[addr] = end
+        return True
+
+    translated = [SUBMIT]
+    final: dict[str, str] = {}
+    final_run = None
+    rows: list[HostFn] = []
+    for _ in range(32):
+        for addr in translated:
+            if not ensure(addr):
+                print(f"step image fail missing 0x{addr:08x}", file=sys.stderr)
+                return 1
+            write_fn(out, addr, bodies[addr])
+        rows = override_rows(translator, image, [(addr, ends[addr]) for addr in translated])
+        binary = compile_driver(
+            out,
+            "image",
+            render_runtime(rows, translated, str(unresolved.resolve())),
+            submit_full_main(state),
+            [out / f"F_{addr:08x}.cpp" for addr in translated],
+            [row.cpp for row in rows],
+        )
+        if binary is None:
+            print("step image fail", file=sys.stderr)
+            return 1
+        final_run = run_bin(binary, [str(FULL_RAM)])
+        sys.stdout.write(final_run.stdout)
+        if final_run.stderr:
+            sys.stderr.write(final_run.stderr)
+        final = parse_image(final_run.stdout)
+        if final_run.returncode != 0 or not final:
+            print("step image fail", file=sys.stderr)
+            return 1
+        if final.get("returned") == "1":
+            break
+        kind = final.get("kind", "")
+        if kind not in ("jal", "jalr"):
+            break
+        target = int(final.get("target", "0"), 16)
+        if target in catalog or target in translated:
+            break
+        if function_end(translator, image, starts, target) is None:
+            break
+        translated.append(target)
+        print(f"seed 0x{target:08x}")
+    else:
+        print("step image fail seed-limit", file=sys.stderr)
+        return 1
+    if final.get("planted") != "0" or final.get("entry") != f"0x{RETAIL_SP:08x}" or final_run is None:
+        print("step image fail entry", file=sys.stderr)
+        return 1
+    if final.get("bytes") != str(FULL_BYTES) or final.get("init") != "0":
+        print("step image fail image", file=sys.stderr)
+        return 1
+    returned = final.get("returned", "0")
+    kind = final.get("kind", "none") if returned != "1" else "none"
+    why = final.get("why", "none") if returned != "1" else "none"
+    target = final.get("target", "0x00000000")
+    pc = final.get("pc", "0x00000000")
+    bug = "1" if why == "translator-bug" or int(target, 16) == OLD_STACK_BYTE else "0"
+    if returned != "1":
+        line = f"{pc} {target} {kind}"
+        have = unresolved.read_text(encoding="utf-8").splitlines() if unresolved.is_file() else []
+        if line not in have:
+            with unresolved.open("a", encoding="utf-8") as handle:
+                handle.write(line + "\n")
+    measure = parse_measure(final_run.stdout)
+    print(
+        "step image pass "
+        f"entered={final.get('entered', '0')} returned={returned} "
+        f"stop={kind} why={why} target={target} pc={pc} "
+        f"planted=0 init=0 bytes={FULL_BYTES} entry=0x{RETAIL_SP:08x} "
+        f"sp={final.get('sp', '0x0')} stores={final.get('stores', '0')} "
+        f"store={final.get('store', '0x0')} bug={bug} "
+        f"addrs={measure.get('entered_addrs', '')} fixture=ram"
     )
     return 0
 
@@ -2232,6 +2623,8 @@ def main(argv: list[str] | None = None) -> int:
     if run_matrix(translator, image, starts, exe, load, size, out) != 0:
         return finish(1)
     if run_submit(translator, image, starts, exe, load, size, out, unresolved) != 0:
+        return finish(1)
+    if run_submit_full(translator, image, starts, out, unresolved) != 0:
         return finish(1)
     return finish(0)
 

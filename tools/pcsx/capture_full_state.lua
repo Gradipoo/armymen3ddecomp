@@ -53,6 +53,9 @@ local function write_regs(regs)
     end
     for _, name in ipairs(names) do
         local value = optional(g, name)
+        if not value and name == "fp" then
+            value = optional(g, "s8")
+        end
         if value then
             parts[#parts + 1] = '"' .. name .. '":"' .. value .. '"'
         end
