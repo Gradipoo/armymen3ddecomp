@@ -222,7 +222,7 @@ Unexecuted:
 
 ### Workers
 
-[function batch 2](bcd7c343-fe22-4e10-8d3d-a93083dee4d9) returned 16 compiled leaves. None are differentially verified. [static recomp](0bb403f4-9118-47a9-b3bf-00f28c36ea8f) is on the general override and cop2 hook. [NCLIP path](ff2e3849-2691-4d1a-a974-aa2aa1a10a71) left `MAC0` unknown: the screen words at `a1` are not in the handler notes, so `blez` at `0x8006f7f0` is not decided. Do not hand-follow the next fetch word.
+[function batch 2](bcd7c343-fe22-4e10-8d3d-a93083dee4d9) returned 16 compiled leaves. [function batch 3](d5fcc928-6b3a-498a-9741-412bb61b14de) added `StartRCnt` at `0x8007fd30` and found no further straight-line leaf on these seeds. None of those leaves are differentially verified. [static recomp](0bb403f4-9118-47a9-b3bf-00f28c36ea8f) is on the general override and cop2 hook. [NCLIP path](ff2e3849-2691-4d1a-a974-aa2aa1a10a71) left `MAC0` unknown: the screen words at `a1` are not in the handler notes, so `blez` at `0x8006f7f0` is not decided. Do not hand-follow the next fetch word.
 
 Earlier workers are accounted for. [ApplyMatrixLV](75aa77f2-ee2d-4c66-b806-8212b70d86b2)
 is in `e2b109c5`. [Command 0xab2a5518](a3da25ce-0f21-43a4-a59f-c293af229b9a),

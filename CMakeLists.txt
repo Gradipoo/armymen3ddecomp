@@ -846,7 +846,8 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/call_80082efc.cpp
     components/exe/call_800879cc.cpp
     components/exe/call_80093aa4.cpp
-    components/exe/call_80094104.cpp)
+    components/exe/call_80094104.cpp
+    components/exe/call_8007fd30.cpp)
 target_include_directories(am3d_exe PUBLIC components/exe)
 target_link_libraries(am3d_exe PUBLIC am3d_disc_data)
 
@@ -3370,6 +3371,9 @@ if(BUILD_TESTING)
     add_executable(test_call_batch_leaves2 tests/test_call_batch_leaves2.cpp)
     target_link_libraries(test_call_batch_leaves2 PRIVATE am3d_exe)
     add_test(NAME call_batch_leaves2 COMMAND test_call_batch_leaves2)
+    add_executable(test_call_batch_leaves3 tests/test_call_batch_leaves3.cpp)
+    target_link_libraries(test_call_batch_leaves3 PRIVATE am3d_exe)
+    add_test(NAME call_batch_leaves3 COMMAND test_call_batch_leaves3)
     add_executable(test_call_800197fc tests/test_call_800197fc.cpp)
     target_link_libraries(test_call_800197fc PRIVATE am3d_exe)
     add_test(NAME call_800197fc COMMAND test_call_800197fc)
