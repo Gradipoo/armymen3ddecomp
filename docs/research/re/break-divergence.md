@@ -57,3 +57,11 @@ Submit was seen on VSync 2 at `0x800216e0` with `a0` `0x80139078`, `a3` `0x01000
 `0x80021748` was hit on the same VSync 2. Retail at the `beq`: `pc` `0x80021748`, `t0` `0x00000000`, `v0` `0x80139f54`, `a3` `0x01000000`, `sp` `0x80010aa4`, `ra` `0x80035f68`. `t0` equals zero, so the branch is taken and `jal` `0x80013204` at `0x80021754` is skipped. `a3` is still the submit entry value.
 
 `addu` at `0x8002183c` is the delay slot of `jal` `0x8007abf8`. It copies `a1` into `a3`. `a1` is `0x1000`, so `a3` becomes `0x1000` at the call. That matches the recorded argument. The branch and the later `a3` agree. The next call is `jal` `0x8007acb0` at `0x80021854`.
+
+## First `0x8007acb0` from `jal` at `0x80021854` on the same submit fixture
+
+Fixture: `build/research/behavior/alpine-control/after-cross.sstate`. USA cue `Army Men 3D (USA)/Army Men 3D (USA).cue`. PCSX-Redux interpreter, OpenBIOS, no memory card argument on the command line. Script: `tools/pcsx/capture_rot_call.lua`. One run, VSync cap 30. Report: `build/research/behavior/rot-call/report.jsonl`. Break on the first execution of `0x800216e0`, then the next execution of `0x8007acb0` with `ra` `0x8002185c`. The script does not follow the BIOS vector.
+
+Submit was seen on VSync 2 at `0x800216e0` with `a0` `0x80139078`, `sp` `0x80010b4c`, `ra` `0x80035f68`, matching the submit sections above.
+
+The `0x8007acb0` call from `jal` at `0x80021854` was hit on the same VSync 2. Retail at entry: `pc` `0x8007acb0`, `a0` `0x80010ac4`, `a1` `0x00005000`, `a2` `0x00000000`, `a3` `0x0000c3d8`, `sp` `0x80010aa4`, `ra` `0x8002185c`. `a0` is `sp+0x20`. `addiu` at `0x80021844` writes `a1` `0x5000`. `addu` at `0x80021848` writes `a2` 0. `lhu` at `0x80021850` loads `a3` from `0x8009f364`. The image halfword there is `0xc3d8`. All four arguments match. The next call is `jal` `0x8007b128` at `0x80021868`.
