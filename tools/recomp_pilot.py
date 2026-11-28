@@ -330,6 +330,32 @@ def override_rows(translator, image, spans: list[tuple[int, int]]) -> list[HostF
     return [catalog[addr] for addr in sorted(chosen)]
 
 
+def host_support_cpps(cpps: list[Path]) -> list[Path]:
+    """Selected overrides plus host callees they call by name.
+
+    A callee is not a jal from the translated span, so the override table
+    does not list it. The link still needs its object.
+    """
+    catalog = {fn.addr: fn.cpp for fn in host_catalog().values()}
+    ordered: list[Path] = []
+    seen: set[Path] = set()
+    pending = list(cpps)
+    while pending:
+        cpp = pending.pop(0)
+        if cpp in seen:
+            continue
+        seen.add(cpp)
+        ordered.append(cpp)
+        if not cpp.is_file():
+            continue
+        text = cpp.read_text(encoding="utf-8", errors="replace")
+        for match in re.finditer(r"\bcall_([0-9a-fA-F]{8})\s*\(", text):
+            dep = catalog.get(int(match.group(1), 16))
+            if dep is not None and dep not in seen:
+                pending.append(dep)
+    return ordered
+
+
 def make_synthetic(path: Path) -> None:
     words = (0xAC850018, 0xAC86001C, 0x03E00008, 0xAC870020)
     text = struct.pack("<4I", *words)
@@ -514,6 +540,18 @@ static CPU *active_cpu;
 static int store_count;
 static uint32_t store_addr;
 static uint32_t store_value;
+/* First completed unaligned op in this process. The address is the
+   instruction effective address. The value is the register after a load. */
+static int unaligned_lwl_seen;
+static uint32_t unaligned_lwl_addr;
+static uint32_t unaligned_lwl_value;
+static int unaligned_lwr_seen;
+static uint32_t unaligned_lwr_addr;
+static uint32_t unaligned_lwr_value;
+static int unaligned_swl_count;
+static uint32_t unaligned_swl_addr;
+static int unaligned_swr_count;
+static uint32_t unaligned_swr_addr;
 /* Soldier-submit stack slot: sp 0x80010aa4 + 0x70. Trace stays off except the full image. */
 static int slot_watch;
 static int slot_watch_done;
@@ -1678,13 +1716,71 @@ extern "C" uint32_t am3d_lbu(CPU *c, uint32_t addr) { return load_bytes(c, addr,
 extern "C" uint32_t am3d_lh(CPU *c, uint32_t addr) { return load_bytes(c, addr, 2, 1, "lh"); }
 extern "C" uint32_t am3d_lhu(CPU *c, uint32_t addr) { return load_bytes(c, addr, 2, 0, "lhu"); }
 extern "C" uint32_t am3d_lw(CPU *c, uint32_t addr) { return load_bytes(c, addr, 4, 0, "lw"); }
-extern "C" void am3d_lwl(CPU *c, int rt, uint32_t addr) { (void)c; (void)rt; note_fail("lwl", addr); }
-extern "C" void am3d_lwr(CPU *c, int rt, uint32_t addr) { (void)c; (void)rt; note_fail("lwr", addr); }
+
+/* Little-endian LWL/LWR/SWL/SWR. The address names one byte.
+   LWL merges that byte, and the bytes down to the aligned word, into the
+   high end of the register. LWR merges that byte, and the bytes up through
+   the aligned word, into the low end. Bytes outside that span stay.
+   SWL and SWR write the same span and mark those bytes.
+   A needed byte that is uncovered, or unknown scratch, stops the load.
+   The register is left as it was. */
+extern "C" void am3d_lwl(CPU *c, int rt, uint32_t addr) {
+  uint32_t n = (addr & 3u) + 1u;
+  uint32_t aligned = addr & ~3u;
+  int before = failures;
+  uint32_t part = load_bytes(c, aligned, n, 0, "lwl");
+  if (failures != before || rt == 0) return;
+  if (n == 4u) {
+    c->r[rt] = part;
+  } else {
+    uint32_t shift = (4u - n) * 8u;
+    c->r[rt] = (c->r[rt] & (0xffffffffu >> (n * 8u))) | (part << shift);
+  }
+  if (!unaligned_lwl_seen) {
+    unaligned_lwl_seen = 1;
+    unaligned_lwl_addr = addr;
+    unaligned_lwl_value = c->r[rt];
+  }
+}
+extern "C" void am3d_lwr(CPU *c, int rt, uint32_t addr) {
+  uint32_t n = 4u - (addr & 3u);
+  int before = failures;
+  uint32_t part = load_bytes(c, addr, n, 0, "lwr");
+  if (failures != before || rt == 0) return;
+  if (n == 4u) {
+    c->r[rt] = part;
+  } else {
+    uint32_t keep = 0xffffffffu << (n * 8u);
+    c->r[rt] = (c->r[rt] & keep) | (part & ~keep);
+  }
+  if (!unaligned_lwr_seen) {
+    unaligned_lwr_seen = 1;
+    unaligned_lwr_addr = addr;
+    unaligned_lwr_value = c->r[rt];
+  }
+}
 extern "C" void am3d_sb(CPU *c, uint32_t addr, uint32_t value) { (void)c; store_bytes(addr, 1, value, "sb"); }
 extern "C" void am3d_sh(CPU *c, uint32_t addr, uint32_t value) { (void)c; store_bytes(addr, 2, value, "sh"); }
 extern "C" void am3d_sw(CPU *c, uint32_t addr, uint32_t value) { (void)c; store_bytes(addr, 4, value, "sw"); }
-extern "C" void am3d_swl(CPU *c, int rt, uint32_t addr) { (void)c; (void)rt; note_fail("swl", addr); }
-extern "C" void am3d_swr(CPU *c, int rt, uint32_t addr) { (void)c; (void)rt; note_fail("swr", addr); }
+extern "C" void am3d_swl(CPU *c, int rt, uint32_t addr) {
+  uint32_t n = (addr & 3u) + 1u;
+  uint32_t aligned = addr & ~3u;
+  uint32_t value = gpr(c, (uint32_t)rt);
+  if (n != 4u) value >>= (4u - n) * 8u;
+  int before = failures;
+  store_bytes(aligned, n, value, "swl");
+  if (failures != before) return;
+  if (unaligned_swl_count == 0) unaligned_swl_addr = addr;
+  unaligned_swl_count++;
+}
+extern "C" void am3d_swr(CPU *c, int rt, uint32_t addr) {
+  uint32_t n = 4u - (addr & 3u);
+  int before = failures;
+  store_bytes(addr, n, gpr(c, (uint32_t)rt), "swr");
+  if (failures != before) return;
+  if (unaligned_swr_count == 0) unaligned_swr_addr = addr;
+  unaligned_swr_count++;
+}
 extern "C" uint32_t am3d_mfc0(CPU *c, int rd) {
   (void)c;
   /* Register 14 is EPC. No exception was taken, so the read is 0. */
@@ -2717,6 +2813,192 @@ def run_scratch_probe(out: Path | None = None) -> tuple[int, str, str]:
     return ran.returncode, ran.stdout, ran.stderr
 
 
+def unaligned_probe_main() -> str:
+    """Host check for little-endian LWL, LWR, SWL, and SWR."""
+    return r"""
+static void arm_unaligned(CPU *c) {
+  failures = 0;
+  unresolved_count = 0;
+  stop_kind = "none";
+  stop_why = "none";
+  stop_caller = 0;
+  stop_target = 0;
+  have_jump = 1;
+  active_cpu = c;
+  c->pc = 0x80000000u;
+}
+
+int main(void) {
+  static CPU c;
+  const uint32_t word = 0xa1b2c3d4u;
+  const uint32_t base = 0x80010000u;
+  const uint32_t dest = 0x80010010u;
+  const uint32_t mark = 0x80010020u;
+  const uint32_t hole = 0x80010040u;
+  const uint32_t span = 0x80010060u;
+  memset(&c, 0, sizeof c);
+  memset(scratch, 0x5a, sizeof scratch);
+  memset(scratch_kind, 0, sizeof scratch_kind);
+  memset(covered, 0, sizeof covered);
+  memset(ram, 0, sizeof ram);
+  scratch_on = 1;
+  strict_missing = 1;
+  cover_on = 1;
+  arm_unaligned(&c);
+  int stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    store_bytes(base, 4, word, "sw");
+    c.r[9] = 0xffffffffu;
+    am3d_lwl(&c, 9, base + 3u);
+    uint32_t lwl = c.r[9];
+    c.r[9] = 0xffffffffu;
+    am3d_lwr(&c, 9, base);
+    uint32_t lwr = c.r[9];
+    c.r[9] = 0x11223344u;
+    am3d_lwl(&c, 9, base + 3u);
+    am3d_lwr(&c, 9, base);
+    uint32_t both = c.r[9];
+    c.r[9] = 0xffffffffu;
+    am3d_lwl(&c, 9, 0xa0010003u);
+    am3d_lwr(&c, 9, 0xa0010000u);
+    uint32_t kseg = c.r[9];
+    printf("unaligned pair lwl=0x%08x lwr=0x%08x both=0x%08x\n", lwl, lwr, both);
+    printf("unaligned kseg=0x%08x\n", kseg);
+    if (lwl != word || lwr != word || both != word || kseg != word) return 1;
+
+    c.r[9] = word;
+    am3d_swl(&c, 9, dest + 3u);
+    uint32_t swl = read32(dest);
+    int fullmark = 0;
+    for (int i = 0; i < 4; i++) fullmark += covered[0x10010 + i] ? 1 : 0;
+    int outside = covered[0x10014] ? 1 : 0;
+    for (int i = 0; i < 4; i++) ram[0x10010 + i] = 0;
+    am3d_swr(&c, 9, dest);
+    uint32_t swr = read32(dest);
+    printf("unaligned store swl=0x%08x swr=0x%08x\n", swl, swr);
+    printf("unaligned fullmark=%d outside=%d\n", fullmark, outside);
+    if (swl != word || swr != word || fullmark != 4 || outside != 0) return 1;
+
+    c.r[9] = 0xffffffffu;
+    am3d_lwl(&c, 9, base + 1u);
+    uint32_t lwl1 = c.r[9];
+    c.r[9] = 0xffffffffu;
+    am3d_lwr(&c, 9, base + 1u);
+    uint32_t lwr1 = c.r[9];
+    store_bytes(span, 4, 0x11223344u, "sw");
+    c.r[9] = word;
+    am3d_swl(&c, 9, span + 1u);
+    uint32_t swl1 = read32(span);
+    store_bytes(span, 4, 0x11223344u, "sw");
+    am3d_swr(&c, 9, span + 1u);
+    uint32_t swr1 = read32(span);
+    printf("unaligned span lwl1=0x%08x lwr1=0x%08x swl1=0x%08x swr1=0x%08x\n",
+           lwl1, lwr1, swl1, swr1);
+    if (lwl1 != 0xc3d4ffffu || lwr1 != 0xffa1b2c3u ||
+        swl1 != 0x1122a1b2u || swr1 != 0xb2c3d444u) return 1;
+
+    c.r[9] = word;
+    am3d_swl(&c, 9, mark);
+    am3d_swr(&c, 9, mark + 3u);
+    printf("unaligned mark b0=0x%02x b3=0x%02x c0=%d c1=%d c3=%d c4=%d\n",
+           ram[0x10020], ram[0x10023],
+           covered[0x10020] ? 1 : 0, covered[0x10021] ? 1 : 0,
+           covered[0x10023] ? 1 : 0, covered[0x10024] ? 1 : 0);
+    if (ram[0x10020] != 0xa1u || ram[0x10023] != 0xd4u ||
+        !covered[0x10020] || covered[0x10021] || !covered[0x10023] ||
+        covered[0x10024]) return 1;
+
+    ram[0x10030] = 0x11u;
+    covered[0x10030] = 1;
+    c.r[9] = word;
+    am3d_lwl(&c, 9, 0x80010030u);
+    uint32_t keep_lwl = c.r[9];
+    ram[0x10037] = 0x11u;
+    covered[0x10037] = 1;
+    c.r[9] = word;
+    am3d_lwr(&c, 9, 0x80010037u);
+    uint32_t keep_lwr = c.r[9];
+    printf("unaligned keep lwl=0x%08x lwr=0x%08x\n", keep_lwl, keep_lwr);
+    if (keep_lwl != 0x11b2c3d4u || keep_lwr != 0xa1b2c311u) return 1;
+
+    ram[0x10048] = 0xa1u;
+    covered[0x10048] = 1;
+    ram[0x10049] = 0xffu;
+    ram[0x1004a] = 0xffu;
+    ram[0x1004b] = 0xffu;
+    c.r[9] = 0;
+    am3d_lwl(&c, 9, 0x80010048u);
+    printf("unaligned neighbor=0x%08x\n", c.r[9]);
+    if (c.r[9] != 0xa1000000u) return 1;
+
+    ram[0x10040] = 0xabu;
+    c.r[9] = 0x11223344u;
+    am3d_lwr(&c, 9, hole);
+    printf("unaligned uncovered continued\n");
+    return 1;
+  }
+  printf("unaligned uncovered kind=%s why=%s target=0x%08x reg=0x%08x byte=0x%02x\n",
+         stop_kind, stop_why, stop_target, c.r[9], ram[0x10040]);
+  if (strcmp(stop_kind, "lwr") != 0 || strcmp(stop_why, "uncovered") != 0 ||
+      stop_target != hole || c.r[9] != 0x11223344u || ram[0x10040] != 0xabu) return 1;
+
+  arm_unaligned(&c);
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    c.r[9] = word;
+    am3d_swr(&c, 9, 0x1f800000u);
+    c.r[9] = 0xffffffffu;
+    am3d_lwl(&c, 9, 0x9f800003u);
+    am3d_lwr(&c, 9, 0xbf800000u);
+    printf("unaligned scratch pair=0x%08x\n", c.r[9]);
+    if (c.r[9] != word) return 1;
+    c.r[9] = word;
+    am3d_swl(&c, 9, 0x1f800010u);
+    c.r[9] = 0;
+    am3d_lwl(&c, 9, 0x1f800010u);
+    printf("unaligned scratch merge=0x%08x kind=%u,%u\n",
+           c.r[9], scratch_kind[0x10], scratch_kind[0x11]);
+    if (c.r[9] != 0xa1000000u || scratch_kind[0x10] != 2u || scratch_kind[0x11] != 0u) return 1;
+    c.r[9] = word;
+    am3d_swr(&c, 9, 0x1f800013u);
+    printf("unaligned scratch mark=%u,%u,%u,%u\n",
+           scratch_kind[0x10], scratch_kind[0x11], scratch_kind[0x12], scratch_kind[0x13]);
+    if (scratch_kind[0x10] != 2u || scratch_kind[0x11] != 0u ||
+        scratch_kind[0x12] != 0u || scratch_kind[0x13] != 2u ||
+        scratch[0x10] != 0xa1u || scratch[0x13] != 0xd4u || scratch[0x12] != 0x5au) return 1;
+    c.r[9] = 0x11223344u;
+    am3d_lwr(&c, 9, 0x1f800012u);
+    printf("unaligned scratch continued\n");
+    return 1;
+  }
+  printf("unaligned scratch stop kind=%s why=%s target=0x%08x reg=0x%08x byte=0x%02x\n",
+         stop_kind, stop_why, stop_target, c.r[9], scratch[0x12]);
+  if (strcmp(stop_kind, "lwr") != 0 || strcmp(stop_why, "scratchpad") != 0 ||
+      stop_target != 0x1f800012u || c.r[9] != 0x11223344u || scratch[0x12] != 0x5au) return 1;
+  printf("unaligned probe pass\n");
+  return 0;
+}
+"""
+
+
+def run_unaligned_probe(out: Path | None = None) -> tuple[int, str, str]:
+    directory = out or (OUT / "unaligned-probe")
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "cpu.h").write_text(cpu_header(), encoding="utf-8")
+    binary = compile_driver(
+        directory,
+        "unaligned",
+        render_runtime([], [], ""),
+        unaligned_probe_main(),
+        [],
+        [],
+    )
+    if binary is None:
+        return 1, "", "compile failed"
+    ran = run_bin(binary, [])
+    return ran.returncode, ran.stdout, ran.stderr
+
+
 def io_probe_main() -> str:
     """Host check for the hardware page. The pc is not a port load."""
     return r"""
@@ -3372,7 +3654,7 @@ def compile_driver(
             return None
         objects.append(obj)
     seen = set()
-    for cpp in host_cpps:
+    for cpp in host_support_cpps(host_cpps):
         if cpp in seen:
             continue
         seen.add(cpp)
@@ -4122,6 +4404,16 @@ int main(int argc, char **argv) {
   store_addr = 0;
   store_value = 0;
   last_store_addr = 0;
+  unaligned_lwl_seen = 0;
+  unaligned_lwl_addr = 0;
+  unaligned_lwl_value = 0;
+  unaligned_lwr_seen = 0;
+  unaligned_lwr_addr = 0;
+  unaligned_lwr_value = 0;
+  unaligned_swl_count = 0;
+  unaligned_swl_addr = 0;
+  unaligned_swr_count = 0;
+  unaligned_swr_addr = 0;
   slot_watch = 1;
   slot_watch_done = 0;
   slot_had_actor = 0;
@@ -4234,6 +4526,9 @@ int main(int argc, char **argv) {
   fprintf(stderr, "slot summary lines=%d had=%d clobber_pc=0x%08x clobber_value=0x%08x clobber_width=%u word=0x%08x reload_seen=%d reload=0x%08x\n",
           slot_lines, slot_had_actor, slot_clobber_pc, slot_clobber_value, slot_clobber_width, slot_word(),
           reload_seen, reload_word);
+  fprintf(stderr, "partial lwl_addr=0x%08x lwl=0x%08x lwr_addr=0x%08x lwr=0x%08x swl=%d swl_addr=0x%08x swr=%d swr_addr=0x%08x\n",
+          unaligned_lwl_addr, unaligned_lwl_value, unaligned_lwr_addr, unaligned_lwr_value,
+          unaligned_swl_count, unaligned_swl_addr, unaligned_swr_count, unaligned_swr_addr);
   printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x gpu_data=%d gpu_ctrl=%d timer_reads=%d timer=0x%08x chcr=0x%08x madr=0x%08x bcr=0x%08x header=0x%08x dicr=0x%08x otc_madr=0x%08x otc_bcr=0x%08x otc_chcr=0x%08x otc_start=0x%08x otc_cleared=%d otc_ram=%d busy_reads=%d mask_read=0x%08x mask_write=0x%08x mask=0x%08x mask_reads=%d mask_stores=%d reload_seen=%d reload=0x%08x after=0x%08x reached=%d cb_slot=0x%08x cb=0x%08x\n",
          entered_count, entry_returned, stop_target, stop_kind, stop_why,
          stopped ? stop_caller : snap_pc, planted, sp_out, (unsigned)AM3D_RAM,

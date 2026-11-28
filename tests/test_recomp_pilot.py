@@ -223,6 +223,35 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("scratch span kind=sw why=fail target=0x1f8003fe byte0=0xdd tail=0x5a", out)
         self.assertIn("scratch probe pass", out)
 
+    def test_unaligned_word_merges_bytes(self):
+        rc, out, err = PILOT.run_unaligned_probe()
+        self.assertEqual(rc, 0, err + out)
+        self.assertIn("unaligned pair lwl=0xa1b2c3d4 lwr=0xa1b2c3d4 both=0xa1b2c3d4", out)
+        self.assertIn("unaligned kseg=0xa1b2c3d4", out)
+        self.assertIn("unaligned store swl=0xa1b2c3d4 swr=0xa1b2c3d4", out)
+        self.assertIn("unaligned fullmark=4 outside=0", out)
+        self.assertIn(
+            "unaligned span lwl1=0xc3d4ffff lwr1=0xffa1b2c3 swl1=0x1122a1b2 swr1=0xb2c3d444",
+            out,
+        )
+        self.assertIn("unaligned mark b0=0xa1 b3=0xd4 c0=1 c1=0 c3=1 c4=0", out)
+        self.assertIn("unaligned keep lwl=0x11b2c3d4 lwr=0xa1b2c311", out)
+        self.assertIn("unaligned neighbor=0xa1000000", out)
+        self.assertIn(
+            "unaligned uncovered kind=lwr why=uncovered target=0x80010040 "
+            "reg=0x11223344 byte=0xab",
+            out,
+        )
+        self.assertIn("unaligned scratch pair=0xa1b2c3d4", out)
+        self.assertIn("unaligned scratch merge=0xa1000000 kind=2,0", out)
+        self.assertIn("unaligned scratch mark=2,0,0,2", out)
+        self.assertIn(
+            "unaligned scratch stop kind=lwr why=scratchpad target=0x1f800012 "
+            "reg=0x11223344 byte=0x5a",
+            out,
+        )
+        self.assertIn("unaligned probe pass", out)
+
     def test_hardware_page_ports(self):
         rc, out, err = PILOT.run_io_probe()
         self.assertEqual(rc, 0, err + out)
@@ -618,10 +647,10 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("header=0x06ffffff", text)
         self.assertIn("chcr=0x00000401 madr=0x800e160c", text)
         self.assertIn(
-            "step image pass entered=140 returned=1 stop=lwl why=fail "
-            "target=0x8013a0f3 pc=0x80042204 planted=0 init=0 bytes=2097152 "
-            "entry=0x80010b4c sp=0x80010ad4 stores=3114 store=0x80010b48 "
-            "last=0x80010afc scratch=1 back=885 bug=0 "
+            "step image pass entered=195 returned=1 stop=outside why=outside "
+            "target=0x7ffafdb0 pc=0x8004f3ec planted=0 init=0 bytes=2097152 "
+            "entry=0x80010b4c sp=0x80010a04 stores=4715 store=0x80010b48 "
+            "last=0x800e18bc scratch=1 back=1273 bug=0 "
             "gpu_data=0 gpu_ctrl=6 timer_reads=0 timer=0x00000005 "
             "chcr=0x00000401 madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 "
             "dicr=0x08000000 "
@@ -656,8 +685,17 @@ class RecompPilotTests(unittest.TestCase):
             "0x80079124,0x80043d18,0x8008d85c,0x8008b53c,0x80043cdc,0x80043574,"
             "0x80011da0,0x80011cd4,0x8004a1b8,0x8008d44c,0x8008c23c,0x80044220,"
             "0x80030fc8,0x8007f920,0x8008b78c,0x8008b6cc,"
-            "0x8004391c,0x80044608,0x80018aec,0x80030680,0x800421ac "
-            "fixture=ram",
+            "0x8004391c,0x80044608,0x80018aec,0x80030680,0x800421ac,"
+            "0x8002f008,0x80027010,0x8008c650,0x8008b66c,0x8004a06c,0x8003107c,"
+            "0x800272a4,0x80031354,0x800304fc,0x8001312c,0x80018c28,0x80031fd8,"
+            "0x8007fdcc,0x8001f42c,0x80032be4,0x800228d4,0x800799f8,0x8002b6e0,"
+            "0x80037f10,0x8002b4a0,0x80079e1c,0x80078db4,0x80073df8,0x800793d4,"
+            "0x80079510,0x80078d70,0x80078ddc,0x8007a250,0x8007a2b0,0x80030678,"
+            "0x8002f5f8,0x8004626c,0x80065294,0x8005e380,0x80029050,0x80061950,"
+            "0x80029864,0x800285d0,0x80060b7c,0x80061ec4,0x8008c4bc,0x80071f54,"
+            "0x80076020,0x8007630c,0x80057848,0x80018b7c,0x8008c77c,0x8008bc3c,"
+            "0x8008bd7c,0x8004ef40,0x8008acac,0x8008ad7c,0x8004f2d4,0x8008c29c,"
+            "0x80072000 fixture=ram",
             text,
         )
         self.assertIn("fixture=ram", text)
@@ -670,7 +708,8 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x8006eb28 0x4ba8003e cop" for line in lines))
         self.assertFalse(any(line == "0x8008b7cc 0x4b78000c cop" for line in lines))
         self.assertFalse(any(line == "0x8008b6dc 0x4aa00428 cop" for line in lines))
-        self.assertTrue(any(line == "0x80042204 0x8013a0f3 lwl" for line in lines))
+        self.assertFalse(any(line == "0x80042204 0x8013a0f3 lwl" for line in lines))
+        self.assertTrue(any(line == "0x8004f3ec 0x7ffafdb0 outside" for line in lines))
         self.assertFalse(any(line == "0x80087ab8 0x1f8010e8 sw" for line in lines))
         self.assertFalse(any(line == "0x80087a9c 0x1f8010f0 lw" for line in lines))
         self.assertFalse(any(line == "0x8007d460 0x8007d460 step-limit" for line in lines))
@@ -695,6 +734,19 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("case 0x80018aecu:", image)
         self.assertIn("case 0x80030680u:", image)
         self.assertIn("case 0x800421acu:", image)
+        for addr in (
+            0x8002F008, 0x80027010, 0x8008C650, 0x8008B66C, 0x8004A06C, 0x8003107C,
+            0x800272A4, 0x80031354, 0x800304FC, 0x8001312C, 0x80018C28, 0x80031FD8,
+            0x8001F42C, 0x80032BE4, 0x800228D4, 0x800799F8, 0x8002B6E0, 0x80037F10,
+            0x8002B4A0, 0x80079E1C, 0x80078DB4, 0x80073DF8, 0x800793D4, 0x80079510,
+            0x80078D70, 0x80078DDC, 0x8007A250, 0x8007A2B0, 0x80030678, 0x8002F5F8,
+            0x8004626C, 0x80065294, 0x8005E380, 0x80029050, 0x80061950, 0x80029864,
+            0x800285D0, 0x80060B7C, 0x80061EC4, 0x8008C4BC, 0x80071F54, 0x80076020,
+            0x8007630C, 0x80057848, 0x80018B7C, 0x8008C77C, 0x8008BC3C, 0x8008BD7C,
+            0x8004EF40, 0x8004F2D4, 0x8008C29C, 0x80072000,
+        ):
+            self.assertIn(f"case 0x{addr:08x}u:", image)
+        self.assertNotIn("case 0x8007fdccu:", image)
         self.assertNotIn("case 0x80088b30u:", image)
         self.assertNotIn("ov_8007c2a8", image)
         self.assertNotIn("ov_8007d234", image)
