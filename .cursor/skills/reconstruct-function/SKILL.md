@@ -14,4 +14,6 @@ description: Reconstruct a complete original PS1 function using decompiler outpu
 7. Write portable C++ and a check. One function, or one verified path inside it, per change.
 8. Do not promote the ledger to verified until the existing evidence fields are satisfied.
 
-A statically translated body is not this procedure. Use these steps when replacing that body with readable C. Do not use them to unblock a translated path one input at a time. A passing host test is not a byte match.
+A statically translated body is not this procedure. Use these steps when replacing that body with readable C. Do not use them to unblock a translated path one input at a time. A passing host test is not a byte match. Agreement with the translator is not retail correctness.
+
+Batches rise by verification feasibility. Tier 1 is a straight-line leaf. Tier 2 adds a forward conditional branch. Tier 3 adds a bounded loop. Tier 4 calls a known or verified function. Tier 5 is a related group. Tier 6 is a subsystem. A branch does not by itself disqualify a function. When a tier accepts nothing, try the next tier. Do not repeat the exhausted search and do not raise the hop limit to manufacture candidates. Escalate one hard function. Do not stop the batch for it. Generated C stays under `build/`. It is not verified readable source.

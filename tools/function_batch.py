@@ -157,11 +157,19 @@ def _jr_ra(word: int) -> bool:
     return word >> 26 == 0 and (word & 63) == 8 and ((word >> 21) & 31) == 31
 
 
-def boundary_and_flow(body: bytes, start: int = 0) -> tuple[str, list[int]]:
+def _branch_target(pc: int, word: int) -> int:
+    imm = word & 0xFFFF
+    if imm & 0x8000:
+        imm -= 0x10000
+    return pc + 4 + (imm << 2)
+
+
+def boundary_and_flow(body: bytes, start: int = 0, tier: int = 1) -> tuple[str, list[int]]:
     """Return a skip reason, or ('ok', jal targets).
 
-    A branch, jump, jalr, or coprocessor op is a skip. The side of a branch
-    is not guessed.
+    Tier 1 skips every branch. Tier 2 allows a forward branch inside the
+    body and still skips a back edge, a coprocessor op, and an indirect jump.
+    The taken side is not guessed.
     """
     if len(body) < 8 or len(body) % 4 != 0:
         return "invalid-boundary", []
@@ -171,21 +179,36 @@ def boundary_and_flow(body: bytes, start: int = 0) -> tuple[str, list[int]]:
         int.from_bytes(body[i:i + 4], "little")
         for i in range(0, len(body), 4)
     ]
+    end = start + len(body)
     if not _jr_ra(words[-2]):
         return "invalid-boundary", []
     jals: list[int] = []
+    saw_branch = False
     for index, word in enumerate(words):
         op = word >> 26
         funct = word & 63
-        if op in BRANCH_OPS or op in (16, 17, 18):
-            return "unknown-branch", []
+        pc = start + index * 4
+        if op in (16, 17, 18):
+            return "coprocessor", []
         if op == 0 and funct in (9, 12, 13):
             return "indirect-or-trap", []
         if op == 0 and funct == 8 and not _jr_ra(word):
             return "unknown-branch", []
+        if op in BRANCH_OPS:
+            if tier < 2:
+                return "unknown-branch", []
+            if op == 2:
+                target = ((pc + 4) & 0xF0000000) | ((word & 0x03FFFFFF) << 2)
+            else:
+                target = _branch_target(pc, word)
+            if target <= pc or target < start or target >= end:
+                return "loop-or-outside", []
+            saw_branch = True
+            continue
         if op == 3:
-            pc = start + index * 4
             jals.append(((pc + 4) & 0xF0000000) | ((word & 0x03FFFFFF) << 2))
+    if tier >= 2 and not saw_branch:
+        return "tier1-only", []
     return "ok", jals
 
 
@@ -211,6 +234,8 @@ def select_rows(
     excluded: set[int],
     names: dict[int, str],
     seeds: tuple[int, ...] = SEEDS,
+    tier: int = 1,
+    max_accepted: int | None = None,
 ) -> list[dict[str, str]]:
     """Classify inventory rows. Accepted rows are readable-candidate."""
     distance = reachable_from(seeds, callees, MAX_HOPS)
@@ -233,7 +258,7 @@ def select_rows(
         if body is None:
             skipped.append(_row(address, size, name, "skipped", "no-body"))
             continue
-        reason, jals = boundary_and_flow(body, address)
+        reason, jals = boundary_and_flow(body, address, tier)
         if reason != "ok":
             skipped.append(_row(address, size, name, "skipped", reason))
             continue
@@ -250,10 +275,12 @@ def select_rows(
             skipped.append(_row(address, size, name, "skipped", f"duplicate-of-{prior:08x}"))
             continue
         seen_body[body] = address
-        if len(accepted) >= MAX_ACCEPTED:
+        cap = MAX_ACCEPTED if max_accepted is None else max_accepted
+        if len(accepted) >= cap:
             skipped.append(_row(address, size, name, "skipped", "over-cap"))
             continue
-        accepted.append(_row(address, size, name, "readable-candidate", "straight-line"))
+        kind = "branch" if tier >= 2 else "straight-line"
+        accepted.append(_row(address, size, name, "readable-candidate", kind))
 
     accepted.sort(key=lambda item: int(item["address"], 16))
     skipped.sort(key=lambda item: int(item["address"], 16))
@@ -310,6 +337,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--names", type=Path, default=NAMES)
     parser.add_argument("--exe-dir", type=Path, default=EXE_DIR)
     parser.add_argument("--report", type=Path, default=REPORT)
+    parser.add_argument("--tier", type=int, default=1, choices=(1, 2))
+    parser.add_argument("--max-accepted", type=int, default=None)
     args = parser.parse_args(argv)
     if not args.exe.is_file():
         print(f"error: PS-X EXE not found: {args.exe}", file=sys.stderr)
@@ -326,6 +355,8 @@ def main(argv: list[str] | None = None) -> int:
         implemented_addresses(args.exe_dir),
         EXCLUDED,
         load_names(args.names),
+        tier=args.tier,
+        max_accepted=args.max_accepted,
     )
     write_report(args.report, selected)
     tally = counts(selected)

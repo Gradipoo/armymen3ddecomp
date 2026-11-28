@@ -83,6 +83,13 @@ class SelectTests(unittest.TestCase):
             rows, bodies, callees, set(), set(), {0x8007FDCC: "abs"}, seeds=(0x80020000,))
         by_addr = {row["address"]: row for row in selected}
         self.assertEqual(by_addr["0x80020020"]["reason"], "unknown-branch")
+        tier2 = BATCH.select_rows(
+            rows, bodies, callees, set(), set(), {0x8007FDCC: "abs"},
+            seeds=(0x80020000,), tier=2, max_accepted=10,
+        )
+        tier2_by = {row["address"]: row for row in tier2}
+        self.assertEqual(tier2_by["0x80020020"]["classification"], "readable-candidate")
+        self.assertEqual(tier2_by["0x80020020"]["reason"], "branch")
         self.assertEqual(by_addr["0x80020040"]["reason"], "unnamed-call")
         self.assertEqual(by_addr["0x80020060"]["classification"], "readable-candidate")
         self.assertEqual(by_addr["0x80020080"]["reason"], "duplicate-of-80020060")
