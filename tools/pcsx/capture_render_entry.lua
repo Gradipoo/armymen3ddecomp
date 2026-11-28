@@ -19,6 +19,8 @@ local OUT = os.getenv("PCSX_OUT") or "build/research/behavior/render-entry-captu
 local ACTOR_WORDS = tonumber(os.getenv("PCSX_ACTOR_WORDS") or "8")
 local SUBMIT_GLOBAL_ADDR = 0x800a8468
 local SUBMIT_PTR_WORDS = tonumber(os.getenv("PCSX_PTR_WORDS") or "80")
+local EXTRA_ADDR = tonumber(os.getenv("PCSX_EXTRA_ADDR") or "0") or 0
+local EXTRA_WORDS = tonumber(os.getenv("PCSX_EXTRA_WORDS") or "0") or 0
 
 local function hex32(value)
     return string.format("0x%08x", tonumber(value) % 4294967296)
@@ -160,6 +162,15 @@ local function finish_capture(regs, gpr, mem, a0, actor_ptr, actor_words_ok, act
         parts[#parts + 1] = '"a0_readable":' .. (a0_ok and "true" or "false")
         if #word_parts > 0 then
             parts[#parts + 1] = '"a0_words":{' .. table.concat(word_parts, ",") .. "}"
+        end
+    end
+    if EXTRA_ADDR ~= 0 and EXTRA_WORDS > 0 then
+        local extra_ok, extra_parts = dump_words(mem, EXTRA_ADDR, EXTRA_WORDS)
+        parts[#parts + 1] = '"extra_addr":"' .. hex32(EXTRA_ADDR) .. '"'
+        parts[#parts + 1] = '"extra_readable":' .. (extra_ok and "true" or "false")
+        if #extra_parts > 0 then
+            parts[#parts + 1] =
+                '"extra_words":{' .. table.concat(extra_parts, ",") .. "}"
         end
     end
     local global_word, global_ptr_ok, global_ptr_parts =

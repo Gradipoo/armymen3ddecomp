@@ -79,7 +79,18 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("0x800a8468u", planted)
         self.assertIn("0x80137e2cu", planted)
         self.assertIn("0xb1860000u", planted)
+        self.assertIn("obj_words[16]", planted)
         self.assertNotIn("capture-ptr", planted)
+        if PILOT.GLOBAL_JSONL.is_file():
+            wide = PILOT.global_ptr_window()
+            self.assertEqual(len(wide), 80)
+            self.assertEqual(wide[:16], obj)
+            self.assertEqual(wide[0xC0 // 4], 0)
+            wide_planted = PILOT.submit_main(words, 0x801FFFF0, live, wide, a0_words)
+            self.assertIn("obj_words[80]", wide_planted)
+            self.assertIn("mark_covered(0x80137e2cu, 320u);", wide_planted)
+            self.assertNotIn("320uu", wide_planted)
+            self.assertIn("0x80137e20u", wide_planted)
 
     def test_synthetic_leaf_matches_native(self):
         stdout = io.StringIO()
@@ -196,12 +207,14 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any("0x4a41e012" in line for line in lines))
         self.assertGreaterEqual(len(lines), 7)
         self.assertIn(
-            "step submit pass entered=1 returned=0 uncovered=0x80137eec",
+            "step submit pass entered=1 returned=0 uncovered=0x8013a10c",
             text,
         )
         self.assertIn("planted=1", text)
         self.assertIn("init=0", text)
         self.assertIn("fixture=capture", text)
+        self.assertIn("obj=80", text)
         self.assertIn("kind=lw", text)
-        self.assertIn("pc=0x80021718", text)
-        self.assertTrue(any(line == "0x80021718 0x80137eec lw" for line in lines))
+        self.assertIn("pc=0x80021740", text)
+        self.assertTrue(any(line == "0x80021740 0x8013a10c lw" for line in lines))
+        self.assertFalse(any(line == "0x80021718 0x80137eec lw" for line in lines))

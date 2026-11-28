@@ -53,6 +53,8 @@ SUBMIT_SLOT = 0x8013A48C
 CAPTURE_NOTE = ROOT / "docs" / "research" / "re" / "submit-entry-capture.md"
 CAPTURE_JSONL = ROOT / "build" / "research" / "behavior" / "submit-entry-capture.jsonl"
 GLOBAL_NOTE = ROOT / "docs" / "research" / "re" / "submit-global-capture.md"
+GLOBAL_JSONL = ROOT / "build" / "research" / "behavior" / "submit-global-capture-80.jsonl"
+GLOBAL_PTR_COUNT = 80
 LOAD_FROM_A0_OPS = (0x20, 0x21, 0x23, 0x24, 0x25, 0x31, 0x32)
 CAPTURE_ROW_RE = re.compile(
     r"^\|\s*`\+0x([0-9a-fA-F]+)`\s*\|\s*`(0x[0-9a-fA-F]+)`\s*\|",
@@ -1611,6 +1613,48 @@ def global_capture(text: str | None = None) -> tuple[int, list[int], list[int]]:
     return live, obj, a0
 
 
+def global_ptr_window(text: str | None = None) -> list[int]:
+    """Eighty words at 0x80137e2c from the wider retail capture.
+
+    The jsonl is the source. The note still supplies the pointer and the
+    first sixteen words. This window is not original initialization.
+    The word at offset 0xc0 is planted. It is not a separate object.
+    """
+    if text is None:
+        if not GLOBAL_JSONL.is_file():
+            raise ValueError("submit global 80-word capture is missing")
+        text = GLOBAL_JSONL.read_text(encoding="utf-8")
+    found = None
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        obj = json.loads(line)
+        if obj.get("event") != "hit" or "global_ptr_words" not in obj:
+            continue
+        raw = obj["global_ptr_words"]
+        a0_raw = obj.get("a0_words") or {}
+        try:
+            words = [int(str(raw[f"w{index}"]), 16) for index in range(GLOBAL_PTR_COUNT)]
+            a0_words = [int(str(a0_raw[f"w{index}"]), 16) for index in range(8)]
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("submit global 80-word window is incomplete") from exc
+        live = int(str(obj.get("global_800a8468", "0")), 16)
+        a0 = int(str(obj.get("a0", "0")), 16)
+        found = (live, a0, words, a0_words)
+        break
+    if found is None:
+        raise ValueError("submit global 80-word capture has no hit")
+    live, a0, words, a0_words = found
+    note_live, note_obj, note_a0 = global_capture()
+    if live != note_live or a0 != SUBMIT_A0 or a0_words != note_a0:
+        raise ValueError("submit global 80-word capture does not match the note")
+    if words[:16] != note_obj:
+        raise ValueError("submit global 80-word window does not extend the note")
+    if words[0xC0 // 4] != 0:
+        raise ValueError("submit global word at offset 0xc0 is not zero")
+    return words
+
+
 def exe_initial_sp(path: Path) -> int:
     return struct.unpack_from("<I", path.read_bytes(), 0x30)[0]
 
@@ -1642,7 +1686,7 @@ int main(int argc, char **argv) {
   static const uint32_t a0_words[8] = {
 @@A0_WORDS@@
   };
-  static const uint32_t obj_words[16] = {
+  static const uint32_t obj_words[@@COUNT@@] = {
 @@OBJ_WORDS@@
   };
   memset(ram, 0, sizeof ram);
@@ -1659,8 +1703,8 @@ int main(int argc, char **argv) {
   mark_covered(@@A0@@u, 32u);
   store_bytes(@@GLOBAL@@u, 4, @@LIVE@@u, "capture-global");
   mark_covered(@@GLOBAL@@u, 4u);
-  for (int i = 0; i < 16; i++) store_bytes(@@OBJ@@u + (uint32_t)i * 4u, 4, obj_words[i], "capture-obj");
-  mark_covered(@@OBJ@@u, 64u);
+  for (int i = 0; i < @@COUNT@@; i++) store_bytes(@@OBJ@@u + (uint32_t)i * 4u, 4, obj_words[i], "capture-obj");
+  mark_covered(@@OBJ@@u, @@BYTES@@u);
   int planted = 1;
   entered_count = 0;
   unresolved_count = 0;
@@ -1692,10 +1736,13 @@ int main(int argc, char **argv) {
   return 1;
 }
 """
+    count = len(obj)
     return (
         text.replace("@@WORDS@@", _word_rows(words, 4))
         .replace("@@A0_WORDS@@", _word_rows(a0_words, 4))
         .replace("@@OBJ_WORDS@@", _word_rows(obj, 4))
+        .replace("@@COUNT@@", str(count))
+        .replace("@@BYTES@@", str(count * 4))
         .replace("@@SP@@", f"0x{sp:08x}")
         .replace("@@A0@@", f"0x{SUBMIT_A0:08x}")
         .replace("@@SLOT@@", f"0x{SUBMIT_SLOT:08x}")
@@ -1710,7 +1757,8 @@ def run_submit(translator, image, starts, exe: Path, load: int, size: int, out: 
     """Run FUN_800216e0 once. Stop at the first uncovered load or cop word."""
     try:
         words = capture_window()
-        live, obj, a0_words = global_capture()
+        live, _note_obj, a0_words = global_capture()
+        obj = global_ptr_window()
     except ValueError as exc:
         print(f"step submit fail {exc}", file=sys.stderr)
         return 1
@@ -1804,7 +1852,7 @@ def run_submit(translator, image, starts, exe: Path, load: int, size: int, out: 
         f"entered={final.get('entered', '0')} returned={returned} "
         f"uncovered={uncovered} kind={kind} pc={pc} planted=1 "
         f"table={len(rows)} addrs={measure.get('entered_addrs', '')} "
-        f"fixture=capture init=0"
+        f"fixture=capture init=0 obj={len(obj)}"
     )
     return 0
 

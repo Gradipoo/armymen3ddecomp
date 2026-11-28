@@ -170,3 +170,13 @@ Planted RAM is the executable image, the 64 words at `0x8013a48c`, eight words a
 `lw` at `0x800216e4` reads `0x800a8468`, so `v0` is `0x80137e2c`. `lw` at `0x80021718` then addresses `0x80137eec`. Those four bytes are outside the planted window. The run stops there and does not read them. It does not reach `bne` at `0x80021720` or the load at `0x80021728`. It does not return.
 
 Entered 1: `0x800216e0`. At the stop, `pc` is `0x80021718`, `sp` is `0x801fff48`, and `a0` is still `0x80139078`. The override table is linked (6 rows) and no override runs. The line in `build/recomp-pilot/unresolved.txt` is `0x80021718 0x80137eec lw`.
+
+## FUN_800216e0 with the 80-word window
+
+The same call ran again with the eighty `global_ptr_words` from `build/research/behavior/submit-global-capture-80.jsonl`. The note still supplies `a0`, the word at `0x800a8468`, and the first sixteen words. This fixture is not original initialization. No rotation matrix was written by the driver.
+
+Planted RAM is the executable image, the 64 words at `0x8013a48c`, eight words at `0x80139078` (`0x8013a48c`, `0x00580270`, `0x00080028`, `0x001d0000`, `0xb1860000`, `0x0040026c`, `0x00080018`, `0x00190005`), the word `0x80137e2c` at `0x800a8468`, and the eighty captured words at `0x80137e2c`. `a0` is `0x80139078`. `sp` starts at `0x801ffff0`. `ra` is `0x80000000`. The other registers start at 0. Cop2 stays the zero file.
+
+`lw` at `0x800216e4` reads `0x800a8468`, so `v0` is `0x80137e2c`. `lw` at `0x80021718` reads offset `0xc0`. That word is `0x00000000`, inside the eighty-word window. `bne` at `0x80021720` is not taken. `lw` at `0x80021728` reads `0(a0)` and gets `0x8013a48c`. `lw` at `0x80021730` reads offset `0x1c` of that pointer and gets `0x80139f54`. `beq` at `0x80021738` is not taken. `lw` at `0x80021740` then addresses `0x80139f54 + 0x1b8`, which is `0x8013a10c`. Those four bytes are not in the executable and not in the planted windows. The run stops there and does not read them. It does not reach `beq` at `0x80021748`. It does not return.
+
+Entered 1: `0x800216e0`. At the stop, `pc` is `0x80021740`, `sp` is `0x801fff48`, `a0` is still `0x80139078`, and `v0` is `0x80139f54`. The override table is linked (6 rows) and no override runs. The line in `build/recomp-pilot/unresolved.txt` is `0x80021740 0x8013a10c lw`.
