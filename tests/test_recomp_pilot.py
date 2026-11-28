@@ -400,6 +400,7 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("mvmva_mac1=0x00000009", text)
         self.assertIn("ncs=opcode-0x1e", text)
         self.assertIn("gpf=opcode-0x3d", text)
+        self.assertIn("gpl=opcode-0x3e", text)
         self.assertIn("ncs_mac1=0x00000018", text)
         self.assertIn("ncs_ir1=0x00000018", text)
         self.assertIn("ncs_rgb2=0x3a000001", text)
@@ -416,6 +417,15 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("gpf_neg_ir=0x00000000", text)
         self.assertIn("gpf_open_ir=0xffffffff", text)
         self.assertIn("gpf_sat_rgb=0x000000ff", text)
+        self.assertIn("gpl_mac1=0x00000030", text)
+        self.assertIn("gpl_ir1=0x00000030", text)
+        self.assertIn("gpl_rgb2=0x3a000103", text)
+        self.assertIn("gpl_sf0_mac=0x00000012", text)
+        self.assertIn("gpl_clamp_mac=0x00008000", text)
+        self.assertIn("gpl_clamp_ir=0x00007fff", text)
+        self.assertIn("gpl_neg_mac=0xfffffffe", text)
+        self.assertIn("gpl_neg_ir=0x00000000", text)
+        self.assertIn("gpl_open_ir=0xfffffffe", text)
         self.assertIn("z=0x00000003", text)
 
     def test_missing_exe_fails(self):
@@ -459,6 +469,7 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("mvmva=opcode-0x12", text)
         self.assertIn("ncs=opcode-0x1e", text)
         self.assertIn("gpf=opcode-0x3d", text)
+        self.assertIn("gpl=opcode-0x3e", text)
         self.assertIn("ncs_mac1=0x00000018", text)
         self.assertIn("ncs_rgb2=0x3a000001", text)
         self.assertIn("ncs_clamp_ir=0x00000000", text)
@@ -471,6 +482,15 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("gpf_clamp_ir=0x00007fff", text)
         self.assertIn("gpf_open_ir=0xffffffff", text)
         self.assertIn("gpf_sat_rgb=0x000000ff", text)
+        self.assertIn("gpl_mac1=0x00000030", text)
+        self.assertIn("gpl_ir1=0x00000030", text)
+        self.assertIn("gpl_rgb2=0x3a000103", text)
+        self.assertIn("gpl_sf0_mac=0x00000012", text)
+        self.assertIn("gpl_clamp_mac=0x00008000", text)
+        self.assertIn("gpl_clamp_ir=0x00007fff", text)
+        self.assertIn("gpl_neg_mac=0xfffffffe", text)
+        self.assertIn("gpl_neg_ir=0x00000000", text)
+        self.assertIn("gpl_open_ir=0xfffffffe", text)
         self.assertIn("rtps_sxy2=0x00200011", text)
         self.assertIn("step screen pass", text)
         self.assertIn(
@@ -550,10 +570,10 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("header=0x06ffffff", text)
         self.assertIn("chcr=0x00000401 madr=0x800e160c", text)
         self.assertIn(
-            "step image pass entered=113 returned=1 stop=cop why=unsupported-cop "
-            "target=0x4ba8003e pc=0x8006eb28 planted=0 init=0 bytes=2097152 "
-            "entry=0x80010b4c sp=0x80010aec stores=2830 store=0x80010b48 "
-            "last=0x80010afc scratch=1 back=821 bug=0 "
+            "step image pass entered=134 returned=1 stop=cop why=unsupported-cop "
+            "target=0x4b78000c pc=0x8008b7cc planted=0 init=0 bytes=2097152 "
+            "entry=0x80010b4c sp=0x80010abc stores=3069 store=0x80010b48 "
+            "last=0x80139f68 scratch=1 back=874 bug=0 "
             "gpu_data=0 gpu_ctrl=6 timer_reads=0 timer=0x00000005 "
             "chcr=0x00000401 madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 "
             "dicr=0x08000000 "
@@ -583,7 +603,11 @@ class RecompPilotTests(unittest.TestCase):
             "0x800864d0,0x80086bbc,0x8008572c,0x80086148,0x80088610,0x8007c00c,"
             "0x80022dc0,0x8007c03c,0x80086ab4,0x80087a80,0x8007c25c,0x800644a8,"
             "0x80064d6c,0x80094fe0,0x80097c04,0x8006471c,0x800645a8,0x80057794,"
-            "0x8003291c,0x80034050,0x8004232c,0x80012318,0x8006eaac "
+            "0x8003291c,0x80034050,0x8004232c,0x80012318,0x8006eaac,"
+            "0x800163d8,0x8008c1ec,0x8008ae1c,0x8008aeec,0x8001f5c4,0x8007a3fc,"
+            "0x80079124,0x80043d18,0x8008d85c,0x8008b53c,0x80043cdc,0x80043574,"
+            "0x80011da0,0x80011cd4,0x8004a1b8,0x8008d44c,0x8008c23c,0x80044220,"
+            "0x80030fc8,0x8007f920,0x8008b78c "
             "fixture=ram",
             text,
         )
@@ -594,7 +618,8 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x80088a38 0x1f8010a8 lw" for line in lines))
         self.assertFalse(any(line == "0x800854c0 0x1f801110 lw" for line in lines))
         self.assertFalse(any(line == "0x8006eaf0 0x4b98003d cop" for line in lines))
-        self.assertTrue(any(line == "0x8006eb28 0x4ba8003e cop" for line in lines))
+        self.assertFalse(any(line == "0x8006eb28 0x4ba8003e cop" for line in lines))
+        self.assertTrue(any(line == "0x8008b7cc 0x4b78000c cop" for line in lines))
         self.assertFalse(any(line == "0x80087ab8 0x1f8010e8 sw" for line in lines))
         self.assertFalse(any(line == "0x80087a9c 0x1f8010f0 lw" for line in lines))
         self.assertFalse(any(line == "0x8007d460 0x8007d460 step-limit" for line in lines))
@@ -612,6 +637,7 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("case 0x80086bbcu:", image)
         self.assertIn("case 0x80087a80u:", image)
         self.assertIn("case 0x8006eaacu:", image)
+        self.assertIn("case 0x8008b78cu:", image)
         self.assertNotIn("case 0x80088b30u:", image)
         self.assertNotIn("ov_8007c2a8", image)
         self.assertNotIn("ov_8007d234", image)

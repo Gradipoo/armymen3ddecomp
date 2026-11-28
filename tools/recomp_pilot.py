@@ -1433,6 +1433,32 @@ static void gpf_run(uint32_t word) {
   flag_finish();
 }
 
+static void gpl_run(uint32_t word) {
+  int sf = (word >> 19) & 1;
+  int lm = (word >> 10) & 1;
+  int shift = sf ? 12 : 0;
+  int32_t ir0 = elem_lo(cop2[8]);
+  int32_t ir1 = elem_lo(cop2[9]);
+  int32_t ir2 = elem_lo(cop2[10]);
+  int32_t ir3 = elem_lo(cop2[11]);
+  int64_t mac1 = (int32_t)cop2[25];
+  int64_t mac2 = (int32_t)cop2[26];
+  int64_t mac3 = (int32_t)cop2[27];
+  cop2c[31] = 0;
+  ncs_mac_ir((mac1 << shift) + (int64_t)ir1 * ir0,
+             (mac2 << shift) + (int64_t)ir2 * ir0,
+             (mac3 << shift) + (int64_t)ir3 * ir0,
+             shift, lm);
+  int32_t red = sat_rgb((int32_t)cop2[25], 21);
+  int32_t green = sat_rgb((int32_t)cop2[26], 20);
+  int32_t blue = sat_rgb((int32_t)cop2[27], 19);
+  uint32_t code = cop2[6] & 0xff000000u;
+  cop2[20] = cop2[21];
+  cop2[21] = cop2[22];
+  cop2[22] = code | ((uint32_t)blue << 16) | ((uint32_t)green << 8) | (uint32_t)red;
+  flag_finish();
+}
+
 static uint32_t guest_word(uint32_t addr) {
   uint32_t phys = addr & 0x1fffffffu;
   if ((addr & 3u) || phys > (uint32_t)AM3D_RAM - 4u) return 0;
@@ -1587,6 +1613,7 @@ extern "C" void am3d_cop(CPU *c, uint32_t word) {
     if (cmd == 0x12u) { mvmva_run(word); return; }
     if (cmd == 0x1eu) { ncs_run(word); return; }
     if (cmd == 0x3du) { gpf_run(word); return; }
+    if (cmd == 0x3eu) { gpl_run(word); return; }
   }
   if (op == 0x12u && ((word >> 25) & 1u) == 0u && rs == 0u) {
     if (rt != 0u) c->r[rt] = cop2[rd];
@@ -1985,10 +2012,108 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(5, 22));
   if (c.r[3] != 0x1000u || c.r[4] != 0x1000u || c.r[5] != 0x000000ffu || failures != 0) return 1;
 
+  c.r[4] = 0x10u;
+  am3d_cop(&c, cop_mtc2(4, 25));
+  c.r[4] = 0x08u;
+  am3d_cop(&c, cop_mtc2(4, 26));
+  c.r[4] = 0x04u;
+  am3d_cop(&c, cop_mtc2(4, 27));
+  c.r[4] = 0x1000u;
+  am3d_cop(&c, cop_mtc2(4, 8));
+  c.r[4] = 0x20u;
+  am3d_cop(&c, cop_mtc2(4, 9));
+  c.r[4] = 0x10u;
+  am3d_cop(&c, cop_mtc2(4, 10));
+  c.r[4] = 0x08u;
+  am3d_cop(&c, cop_mtc2(4, 11));
+  c.r[4] = 0x3a000000u;
+  am3d_cop(&c, cop_mtc2(4, 6));
+  c.r[4] = 0x11111111u;
+  am3d_cop(&c, cop_mtc2(4, 20));
+  c.r[4] = 0x22222222u;
+  am3d_cop(&c, cop_mtc2(4, 21));
+  c.r[4] = 0x33333333u;
+  am3d_cop(&c, cop_mtc2(4, 22));
+  am3d_cop(&c, 0x4ba8003eu);
+  am3d_cop(&c, cop_mfc2(3, 25));
+  am3d_cop(&c, cop_mfc2(4, 26));
+  am3d_cop(&c, cop_mfc2(5, 27));
+  am3d_cop(&c, cop_mfc2(6, 9));
+  am3d_cop(&c, cop_mfc2(7, 22));
+  am3d_cop(&c, cop_mfc2(8, 20));
+  am3d_cop(&c, cop_mfc2(9, 21));
+  if (c.r[3] != 0x30u || c.r[4] != 0x18u || c.r[5] != 0x0cu || c.r[6] != 0x30u ||
+      c.r[7] != 0x3a000103u || c.r[8] != 0x22222222u || c.r[9] != 0x33333333u ||
+      failures != 0) return 1;
+
+  c.r[4] = 0x10u;
+  am3d_cop(&c, cop_mtc2(4, 25));
+  c.r[4] = 0;
+  am3d_cop(&c, cop_mtc2(4, 26));
+  am3d_cop(&c, cop_mtc2(4, 27));
+  c.r[4] = 1u;
+  am3d_cop(&c, cop_mtc2(4, 8));
+  c.r[4] = 2u;
+  am3d_cop(&c, cop_mtc2(4, 9));
+  c.r[4] = 0;
+  am3d_cop(&c, cop_mtc2(4, 10));
+  am3d_cop(&c, cop_mtc2(4, 11));
+  am3d_cop(&c, 0x4ba0003eu);
+  am3d_cop(&c, cop_mfc2(3, 25));
+  if (c.r[3] != 0x12u || failures != 0) return 1;
+  c.r[4] = 0x10u;
+  am3d_cop(&c, cop_mtc2(4, 25));
+  c.r[4] = 1u;
+  am3d_cop(&c, cop_mtc2(4, 8));
+  c.r[4] = 2u;
+  am3d_cop(&c, cop_mtc2(4, 9));
+  am3d_cop(&c, 0x4ba8003eu);
+  am3d_cop(&c, cop_mfc2(3, 25));
+  if (c.r[3] != 0x10u || failures != 0) return 1;
+
+  c.r[4] = 0x7fffu;
+  am3d_cop(&c, cop_mtc2(4, 25));
+  c.r[4] = 0;
+  am3d_cop(&c, cop_mtc2(4, 26));
+  am3d_cop(&c, cop_mtc2(4, 27));
+  c.r[4] = 0x1000u;
+  am3d_cop(&c, cop_mtc2(4, 8));
+  c.r[4] = 1u;
+  am3d_cop(&c, cop_mtc2(4, 9));
+  c.r[4] = 0;
+  am3d_cop(&c, cop_mtc2(4, 10));
+  am3d_cop(&c, cop_mtc2(4, 11));
+  am3d_cop(&c, 0x4ba8003eu);
+  am3d_cop(&c, cop_mfc2(3, 25));
+  am3d_cop(&c, cop_mfc2(4, 9));
+  if (c.r[3] != 0x8000u || c.r[4] != 0x7fffu || failures != 0) return 1;
+
+  c.r[4] = 0xffffffffu;
+  am3d_cop(&c, cop_mtc2(4, 25));
+  c.r[4] = 1u;
+  am3d_cop(&c, cop_mtc2(4, 8));
+  c.r[4] = 0xffffffffu;
+  am3d_cop(&c, cop_mtc2(4, 9));
+  c.r[4] = 0;
+  am3d_cop(&c, cop_mtc2(4, 10));
+  am3d_cop(&c, cop_mtc2(4, 11));
+  am3d_cop(&c, 0x4ba0043eu);
+  am3d_cop(&c, cop_mfc2(3, 25));
+  am3d_cop(&c, cop_mfc2(4, 9));
+  if (c.r[3] != 0xfffffffeu || c.r[4] != 0u) return 1;
+  c.r[4] = 0xffffffffu;
+  am3d_cop(&c, cop_mtc2(4, 25));
+  c.r[4] = 0xffffffffu;
+  am3d_cop(&c, cop_mtc2(4, 9));
+  am3d_cop(&c, 0x4ba0003eu);
+  am3d_cop(&c, cop_mfc2(3, 25));
+  am3d_cop(&c, cop_mfc2(4, 9));
+  if (c.r[3] != 0xfffffffeu || c.r[4] != 0xfffffffeu) return 1;
+
   uint32_t epc = am3d_mfc0(&c, 14);
   if (epc != 0u || failures != 0) return 1;
 
-  printf("gte mfc2=0x%08x nclip=100 swc2=0xffffff9c rtps_sxy2=0x00200011 rtps_sz3=0x00000001 mvmva_mac1=0x00000009 ncs_mac1=0x00000018 ncs_ir1=0x00000018 ncs_rgb2=0x3a000001 ncs_clamp_mac=0xffffffff ncs_clamp_ir=0x00000000 ncs_open_ir=0xffffffff ncs_sat_rgb=0x000000ff ncs_sf0_mac=0x01000000 gpf_mac1=0x00000020 gpf_ir1=0x00000020 gpf_rgb2=0x3a000102 gpf_sf0_mac=0x00020000 gpf_clamp_ir=0x00007fff gpf_neg_ir=0x00000000 gpf_open_ir=0xffffffff gpf_sat_rgb=0x000000ff epc=0x%08x\n",
+  printf("gte mfc2=0x%08x nclip=100 swc2=0xffffff9c rtps_sxy2=0x00200011 rtps_sz3=0x00000001 mvmva_mac1=0x00000009 ncs_mac1=0x00000018 ncs_ir1=0x00000018 ncs_rgb2=0x3a000001 ncs_clamp_mac=0xffffffff ncs_clamp_ir=0x00000000 ncs_open_ir=0xffffffff ncs_sat_rgb=0x000000ff ncs_sf0_mac=0x01000000 gpf_mac1=0x00000020 gpf_ir1=0x00000020 gpf_rgb2=0x3a000102 gpf_sf0_mac=0x00020000 gpf_clamp_ir=0x00007fff gpf_neg_ir=0x00000000 gpf_open_ir=0xffffffff gpf_sat_rgb=0x000000ff gpl_mac1=0x00000030 gpl_ir1=0x00000030 gpl_rgb2=0x3a000103 gpl_sf0_mac=0x00000012 gpl_clamp_mac=0x00008000 gpl_clamp_ir=0x00007fff gpl_neg_mac=0xfffffffe gpl_neg_ir=0x00000000 gpl_open_ir=0xfffffffe epc=0x%08x\n",
          roundtrip, epc);
   return 0;
 }
@@ -4240,7 +4365,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"step3 execute pass host={host} compiler=c++")
     print("step4 compare pass stores=a1,a2,a3")
     print("step5 native pass call_80030dac match=yes swap=direct-compare")
-    print("step gte pass nclip=opcode-0x06 moves=mfc2,mtc2,cfc2,ctc2,lwc2,swc2 rtps=opcode-0x01 mvmva=opcode-0x12 ncs=opcode-0x1e gpf=opcode-0x3d")
+    print("step gte pass nclip=opcode-0x06 moves=mfc2,mtc2,cfc2,ctc2,lwc2,swc2 rtps=opcode-0x01 mvmva=opcode-0x12 ncs=opcode-0x1e gpf=opcode-0x3d gpl=opcode-0x3e")
 
     if args.synthetic:
         print("step6 caller skip synthetic=1")
