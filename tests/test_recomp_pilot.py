@@ -101,6 +101,12 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("mvmva=opcode-0x12", text)
         self.assertIn("rtps_sxy2=0x00200011", text)
         self.assertIn("step screen pass", text)
+        self.assertIn(
+            "matrix first=0x00001000,0x00000000,0xf6c3fc2c,0x0ec80000,0xfffff9e1 "
+            "second=0x00000aaa,0x00000000,0x000006aa,0x00000000,0x00000aaa",
+            text,
+        )
+        self.assertIn("step matrix pass", text)
         self.assertIn("screen model=0x8006946c", text)
         self.assertIn("a0_reg=sp", text)
         self.assertIn("a3=0x00000032", text)

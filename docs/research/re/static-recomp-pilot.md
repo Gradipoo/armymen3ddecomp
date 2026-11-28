@@ -98,3 +98,20 @@ Those screen words are not the greensarge values. The pilot passes the three wor
 Scratchpad stores use a 1KB buffer at `0x1f800000` only while this screen driver runs. The camera caller leaves that buffer off.
 
 Keep the native runtime plus this local translator.
+
+## Greensarge MulMatrix
+
+`jal` `0x8007acfc` is `MulMatrix`. `a0` is set by `addu a0, s1, zero` at `0x8007acf8`. `s1` is the caller's matrix, saved by `addu s1, a0, zero` at `0x8007acb8`. `a1` is set by `addu a1, s0, zero` at `0x8007ad00`. `s0` is set by `addiu s0, sp, 0x18` at `0x8007acc8`, so `a1` is `FUN_8007acb0`'s `sp+0x18`. That is the matrix `RotMatrix` (`0x8008c7bc`) writes. `MulMatrix` does not read `a2`.
+
+`RotMatrix` reads the halfwords at `sp+0x10`. `FUN_8007acb0` builds them from its `a1`, `a2`, and `a3`, each masked to 16 bits and shifted right by 4. The sine and cosine words are the table at `0x800b85b8`.
+
+The first greensarge call is `jal` `0x80021854`. `addiu` at `0x80021844` sets `a1` to `0x5000`. `addu` at `0x80021848` sets `a2` to 0. `lhu` at `0x80021850` sets `a3` from `0x8009f364`, whose halfword in this executable is 0. The angles are `0x500`, 0, 0. The left matrix is the `FUN_8007abf8` halfwords `0x1000`, 0, 0, 0, `0xa00`, 0, 0, 0, `0x1000`.
+
+The second greensarge call is `jal` `0x80021cac`. `addiu` at `0x80021c40` sets `s1` to `0x8009f310`. `lhu` at `0x80021ca0`, `0x80021ca4`, and `0x80021ca8` read `0x8009f318`, `0x8009f31c`, and `0x8009f320`. Those three halfwords are 0. `FUN_8007abf8` writes the same left matrix again before this call. `FUN_8007af74` then calls `ScaleMatrix` with `0xaaa`, `0xaaa`, `0xaaa`.
+
+Translated `FUN_8007acb0`, `RotMatrix`, `MulMatrix`, `FUN_8007af74`, and `ScaleMatrix` ran in `build/recomp-pilot/matrix`. No BIOS, interpreter, or JIT.
+
+| Call | Five words |
+| --- | --- |
+| First, after `MulMatrix` | `0x00001000`, `0x00000000`, `0xf6c3fc2c`, `0x0ec80000`, `0xfffff9e1` |
+| Second, after `ScaleMatrix` | `0x00000aaa`, `0x00000000`, `0x000006aa`, `0x00000000`, `0x00000aaa` |

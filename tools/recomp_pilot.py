@@ -37,6 +37,14 @@ OBJECT = 0x80100000
 SCREEN = 0x8007F3C8
 SCREEN_LOAD = 0x8007E198
 SCREEN_SCALE = 0x8007E1A8
+MATRIX_CALL = 0x8007ACB0
+MATRIX_ROT = 0x8008C7BC
+MATRIX_MUL = 0x8008BFCC
+MATRIX_SCALE_WRAP = 0x8007AF74
+MATRIX_SCALE = 0x8008C2CC
+MATRIX_FUNCS = (
+    MATRIX_CALL, MATRIX_ROT, MATRIX_MUL, MATRIX_SCALE_WRAP, MATRIX_SCALE,
+)
 RAM_BYTES = 2 * 1024 * 1024
 EXE_INC = ROOT / "components" / "exe"
 _CATALOG = None
@@ -1308,6 +1316,102 @@ def count_cop(image, start: int, end: int) -> int:
     return count
 
 
+def matrix_main() -> str:
+    """FUN_8007acb0 then, for the second greensarge call, FUN_8007af74.
+
+    The first call's angles are the immediates at 0x80021844 and 0x80021848
+    and the halfword at 0x8009f364. The second call's angles are the
+    halfwords at 0x8009f318, 0x8009f31c, and 0x8009f320. Each path starts
+    from the FUN_8007abf8 halfwords.
+    """
+    return """
+static void write_known(uint32_t a0) {
+  store_bytes(a0 + 0x00u, 4, 0x00001000u, "known");
+  store_bytes(a0 + 0x04u, 4, 0x00000000u, "known");
+  store_bytes(a0 + 0x08u, 4, 0x00000a00u, "known");
+  store_bytes(a0 + 0x0cu, 4, 0x00000000u, "known");
+  store_bytes(a0 + 0x10u, 4, 0x00001000u, "known");
+}
+
+static int call_fn(void (*fn)(CPU *), uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3) {
+  CPU c;
+  memset(&c, 0, sizeof c);
+  memset(cop2, 0, sizeof cop2);
+  memset(cop2c, 0, sizeof cop2c);
+  failures = 0;
+  steps = 0;
+  c.r[4] = a0;
+  c.r[5] = a1;
+  c.r[6] = a2;
+  c.r[7] = a3;
+  c.r[29] = 0x801fff00u;
+  c.r[31] = 0x80000000u;
+  have_jump = 1;
+  int stopped = setjmp(stop_jump);
+  if (stopped == 0) fn(&c);
+  return (stopped || failures) ? 1 : 0;
+}
+
+int main(int argc, char **argv) {
+  if (argc != 4) return 2;
+  uint32_t load = (uint32_t)strtoul(argv[2], 0, 0);
+  uint32_t size = (uint32_t)strtoul(argv[3], 0, 0);
+  memset(ram, 0, sizeof ram);
+  scratch_on = 0;
+  record_on = 0;
+  if (map_exe(argv[1], load, size) != 0) return 1;
+  uint32_t a0 = 0x80100000u;
+  write_known(a0);
+  if (call_fn(F_8007acb0, a0, 0x5000u, 0u, 0u) != 0) return 1;
+  uint32_t first[5];
+  uint32_t second[5];
+  for (int i = 0; i < 5; i++) first[i] = read32(a0 + (uint32_t)i * 4u);
+  write_known(a0);
+  if (call_fn(F_8007acb0, a0, 0u, 0u, 0u) != 0) return 1;
+  if (call_fn(F_8007af74, a0, 0xaaau, 0xaaau, 0xaaau) != 0) return 1;
+  for (int i = 0; i < 5; i++) second[i] = read32(a0 + (uint32_t)i * 4u);
+  printf("matrix first=0x%08x,0x%08x,0x%08x,0x%08x,0x%08x second=0x%08x,0x%08x,0x%08x,0x%08x,0x%08x\\n",
+         first[0], first[1], first[2], first[3], first[4],
+         second[0], second[1], second[2], second[3], second[4]);
+  return 0;
+}
+"""
+
+
+def run_matrix(translator, image, starts, exe: Path, load: int, size: int, out: Path) -> int:
+    refs = translator.referenced_insns(image)
+    bodies = {}
+    for addr in MATRIX_FUNCS:
+        end = function_end(translator, image, starts, addr)
+        if end is None:
+            print(f"step matrix fail missing 0x{addr:08x}", file=sys.stderr)
+            return 1
+        bodies[addr] = translator.translate_function(
+            image, addr, end, set(starts), refs, [], [], [],
+        )
+        write_fn(out, addr, bodies[addr])
+    binary = compile_driver(
+        out,
+        "matrix",
+        render_runtime([], list(MATRIX_FUNCS), ""),
+        matrix_main(),
+        [out / f"F_{addr:08x}.cpp" for addr in MATRIX_FUNCS],
+        [],
+    )
+    if binary is None:
+        print("step matrix fail", file=sys.stderr)
+        return 1
+    ran = run_bin(binary, [str(exe), f"0x{load:08x}", f"0x{size:08x}"])
+    sys.stdout.write(ran.stdout)
+    if ran.stderr:
+        sys.stderr.write(ran.stderr)
+    if ran.returncode != 0 or "matrix first=" not in ran.stdout:
+        print("step matrix fail", file=sys.stderr)
+        return 1
+    print("step matrix pass")
+    return 0
+
+
 def header_words(path: Path) -> list[int]:
     data = path.read_bytes()
     return [struct.unpack_from("<I", data, off)[0] for off in range(0x10, 0x40, 4)]
@@ -1616,6 +1720,8 @@ def main(argv: list[str] | None = None) -> int:
         return finish(1)
     report_screen_words(screen_run.stdout)
     print("step screen pass")
+    if run_matrix(translator, image, starts, exe, load, size, out) != 0:
+        return finish(1)
     return finish(0)
 
 
