@@ -222,8 +222,10 @@ addresses remain drafts in
 
 The static recompilation pilot is integrated as a leaf tool. It is not
 the gameplay runtime. `rsin` at `0x8008acac` is `call_8008acac`.
-It uses the quarter-wave table at `0x800b7718`. `rcos` at `0x8008ad7c` is `call_8008ad7c`. The next named SDK call
-in that caller is `ApplyMatrixLV` at `0x8008b98c`.
+It uses the quarter-wave table at `0x800b7718`. `rcos` at `0x8008ad7c` is `call_8008ad7c`. `ApplyMatrixLV` at
+`0x8008b98c` is `call_8008b98c`. A 15-bit component matches
+`ApplyMatrix`. The caller then reaches `0x800272a4`, which still
+stops on the unknown `bltz`.
 
 `call_800708fc` stores halfword `0x0007` at scratch `+0x4`, `+0x18`,
 and `+0x2c`. No primitive is stored.
@@ -237,7 +239,6 @@ No primitive is stored.
 
 Workers still running:
 
-- `ApplyMatrixLV` at `0x8008b98c`.
 - Command `0xab2a5518`, handler `0x8007083c`.
 
 `call_8008c29c` is still a failed CTest from the previous closeout. Do
