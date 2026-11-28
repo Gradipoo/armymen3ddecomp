@@ -229,6 +229,7 @@ and `+0x2c`. No primitive is stored.
 Workers still running:
 
 - `rsin` at `0x8008acac`.
+- Command `0x00000024`, handler `0x8007090c`.
 
 `call_8008c29c` is still a failed CTest from the previous closeout. Do
 not claim the SDL capture ran.

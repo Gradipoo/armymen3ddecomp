@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0x00000024`, handler `0x8007090c`. | Assigned. Running as [command 0x24](398d3fcc-982b-4332-97fc-ef854f1c252c). | Integrate on return. |
 | 2026-11-27 | sdk (`grok-4.7-medium`) | Host body for `rsin` at `0x8008acac`. | Assigned. Running as [rsin leaf](5cb02741-d463-4d91-8bdf-65f38e4ea492). Does not edit `CMakeLists.txt`. | Integrate on return. |
 | 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0x00000720`, handler `0x800708fc`. | No primitive. Three halfwords `0x0007` at scratch `+0x4`, `+0x18`, and `+0x2c`. Note `call-800708fc.md`. Test `call_800708fc` passed. [command 0x720](48c62e04-58ed-465e-a543-91afe1ee5f55). | Command `0x00000024`, handler `0x8007090c`. |
 | 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0x80808008`, handler `0x8007076c`. | No primitive. Scratch `+0x54` gets `command >> 8` (`0x00808080`). Note `call-8007076c.md`. Test `call_8007076c` passed. [next scratch command](5d2d6921-e52e-42cb-88e2-e6864d8e9fdf). | Command `0x00000720`, handler `0x800708fc`. |
