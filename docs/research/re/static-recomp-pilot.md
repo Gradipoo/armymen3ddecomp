@@ -592,4 +592,16 @@ Entered 225. 4145 calls return. `FUN_800216e0` had already returned. `DrawSync` 
 
 The entered addresses stay the previous 225. `0x8001f5c4` stays entered. `0x80088b30` stays out. `0x8007fdcc`, `0x8008acac`, and `0x8008ad7c` stay host overrides.
 
-The next gap is that `break`. The code field is `0x1c00`. The data port `0x1f801810` was not stored.
+## Break 0x1c00
+
+This `break` uses the general exception vector. The retail vector at `0x80000080` is `lui k0, 0`, `addiu k0, k0, 0x2638`, `jr k0`, `nop`. That lands at `0x80002638`, the same physical word as `0x2638`. Four nops follow. `addiu k0, zero, 0x100` and `lw k0, 8(k0)` at `0x8000264c` load the word at `0x80000108`. That word is `0x8eb0`. `lw` at `0x80002654` loads the word at `0x8eb0`, which is `0x8ec0`. `addi` at `0x8000265c` adds 8. The register save base is `0x8ec8`.
+
+`jal` `0x80002628` reads Cause into `v0` and EPC into `v1`. A `break` is exception code 9, so Cause masked with `0x3c` is `0x24`. `bne` at `0x8000267c` is taken. The cop2 adjustment that adds 4 to EPC does not run. The saved EPC is `0x8001f6b4`. `jalr` `0x3408` returns at once: the word at `0x4b20` is 0.
+
+The first callback is `0x1de4`, from the node at `0x4514`. It reads the saved Cause. The value `0x20` is a syscall, exception code 8. That path adds 4 to the saved EPC and calls `0x2858`, which returns through the saved EPC. Code 9 is not that path. `bne` at `0x80001e14` goes to `0x1ec8`.
+
+`jal` `0x249c` scans the event table at `0x8ce8` (length `0x1c0`, 16 records) for class `0xf0000010` and spec `0x1000`. No record matches. The scan returns. `jr` at `0x80001ee4` goes to `0xbfc002f8`. That address is BIOS ROM. It is not in the 2MB image. The RAM handler does not come back, and it does not store EPC+4.
+
+Later callbacks, including `0x80095538`, are not reached. `am3d_break` still stops. The continuation was not rerun. The stop line above stays.
+
+`0xbfc002f8` is BIOS ROM. The gameplay target does not include that ROM, and this handler does not return to the break. The path stops on `break` `0x1c00`. The data port `0x1f801810` was not stored.
