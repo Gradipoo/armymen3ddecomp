@@ -4,6 +4,9 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-27 | sdk (`grok-4.7-high`) | Execute `FUN_800216e0` as a whole. Keep any `H` `0x200` numbers already produced. | Redirected. [soldier submit](6f7bb5d6-9d95-4146-9d3b-b2a317bce620). | Stop at the first unresolved target. Do not chase the next register. |
+| 2026-11-27 | verification (`composer-2.5`) | One retail capture at the first `0x8007f3c8` after the objective text. | Assigned. [render entry capture](383b7b09-e78f-4dcc-8389-5e4632aed268). | One run. Do not repeat a failed setup. |
+| 2026-11-27 | decomp-worker (`grok-4.7-low`) | Short leaves from `FUN_800216e0`, cap 16, isolated `build/batch-4`. | Assigned. [function batch 4](b362c205-3e8f-475e-b50d-7aed094c0340). | Compiled is not verified. |
 | 2026-11-27 | coordinator | Stop assigning one missing register at a time. | The recurrence came from `AGENTS.md` "next unblocked piece", `PLAN.md` calling the translator a leaf tool, `HANDOFF.md` leaving the NCLIP register as the task, and the coordinator briefs that followed them. Those lines now say to run the larger path first. | Execute `FUN_800216e0`. Do not chase the next register. |
 | 2026-11-27 | sdk (`grok-4.7-high`) | Rerun `FUN_8007f3c8` with `H` `0x200` and the known offsets. | Assigned. [H 0x200 RTPS](6f7bb5d6-9d95-4146-9d3b-b2a317bce620). | This seed is not a retail frame. |
 | 2026-11-27 | decompiler (`grok-4.7-high`) | Name `a0` at each caller of `FUN_8007e150`. | One `jal`, at `0x800253f4` in `FUN_800251f8`. The delay writes `a0` with `0x200`. That is the only `H`. Note `nclip-h-value.md`. [H value](031dad6d-f9e2-4331-8edf-64f1211a153c). | Rerun `RTPS` with `H` `0x200` and the known offsets. |
