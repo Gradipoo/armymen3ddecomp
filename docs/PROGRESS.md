@@ -106,8 +106,8 @@ from the payload. See [research/re/call-800587ac.md](research/re/call-800587ac.m
 Remaining dependencies: slot 0 at `0x8009f170` selects `0x8006946c`.
 The side record selects `0x8006d530`. Actor `+0x74` is the name, not
 the stream. See [research/re/alpine-model-slot.md](research/re/alpine-model-slot.md).
-Next implementation task: command `0x80808000` at `0x8006d670`,
-handler `0x8007075c`.
+Next implementation task: command `0x80808004` at `0x8006d674`.
+`0x80808000` writes scratch `+0x4c` and stores no primitive.
 
 Chain: player position to gameplay camera.
 Current stage: 1. A rotated offset was observed and is not player
@@ -115,9 +115,10 @@ translation.
 Native integration: diagnostic camera only.
 Retail verification: none for the camera functions.
 Remaining dependencies: the camera update and its player reference.
-Next implementation task: the caller through `0x80019778`. The Up
-trace wrote the derived pair at `0x80019814` and `0x80019830`. See
-[research/re/alpine-camera-target.md](research/re/alpine-camera-target.md).
+Next implementation task: the instruction that reads the derived
+pair for the picture. `call_800197fc` adds one quarter of the
+distance to the goal. See
+[research/re/alpine-camera-caller.md](research/re/alpine-camera-caller.md).
 
 Chain: movement to collision and ground contact.
 Current stage: 1. `0x80027010` probes a candidate position during the

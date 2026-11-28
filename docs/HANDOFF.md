@@ -123,16 +123,14 @@ copy the index to 2 when it becomes 8. Left and Right call
 `rifle_lca`, `call_80011da0`, `call_80044220`, `mdl_body`.
 
 Next:
-1. Extra VSyncs inside `FUN_80023c18`, ahead of the single timer-3
-   wait. `0x800e1974` stayed 0 for 40 VSyncs. `FUN_8007cbbc` does
-   not choose the two-VSync gap.
-2. Command `0x80808000` at `0x8006d670`, handler `0x8007075c`.
-   `0xc000005c` jumps to `0x80070c0c` and stores no primitive.
-3. The camera caller through `0x80019778`.
+1. Command `0x80808004` at `0x8006d674`, handler `0x80070764`.
+   `0x80808000` only writes scratch `+0x4c` and stores no primitive.
+2. Extra VSyncs inside `FUN_80023c18`. The step target stayed 0.
+3. The picture load of the derived pair. `call_800197fc` moves that
+   pair one quarter of the way toward its goal.
 
-Blocker: no handler in the first greensarge commands has stored a
-visible primitive. Slot 0 selects embedded model `0x8006946c`.
-Actor `+0x74` remains the name. Do not hardcode a scale list.
+Blocker: the first greensarge commands do not emit a primitive.
+Idle clip selection is still unknown. Do not hardcode a scale list.
 
 ## Checks
 
