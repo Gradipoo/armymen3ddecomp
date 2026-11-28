@@ -121,3 +121,29 @@ Entered 100. 802 calls return. `FUN_800216e0` had already returned. `DrawSync` r
 The entered addresses stay as they were. `0x80087a80` stays entered. `0x80088b30` stays out.
 
 The next gap is that `sw` of `0x1f8010e8`. The data port `0x1f801810` was not stored.
+
+## DMA6 OTC `0x1f8010e0`, `0x1f8010e4`, and `0x1f8010e8`
+
+`0x1f8010e0` is DMA channel 6 (OTC) MADR. `0x1f8010e4` is BCR. `0x1f8010e8` is CHCR. The [DMA channels](https://psx-spx.consoledev.net/dmachannels/) page names channel 6 the OTC. Bit 24 of CHCR is start/busy.
+
+`lui` at `0x80087aac` and `lw` at `0x80087ab0` load the pointer at `0x800b76e8`. The image word is `0x1f8010e8`. `sw` at `0x80087ab8` stores 0. A word store of 0 leaves CHCR at 0.
+
+`sw` at `0x80087ad0` stores the address formed at `0x80087acc` through the pointer at `0x800b76e0`. That pointer is `0x1f8010e0`. The stored word is `0x800ca914`. `sw` at `0x80087ae0` stores `s0` through the pointer at `0x800b76e4`. That pointer is `0x1f8010e4`. The stored word is `0x00000900`.
+
+`lui` at `0x80087adc` loads `0x11000000`. `or` at `0x80087aec` makes `0x11000002`. `jal` at `0x80087af0` calls `0x80088afc`. The delay `sw` at `0x80087af4` stores that word at CHCR. The word sets bit 24. The host records `0x11000002`, then clears bit 24. A later read returns `0x10000002`. The clear writes no ordering-table links and changes no main RAM. The `0xbf8010e0`, `0xbf8010e4`, and `0xbf8010e8` mirrors see the same words.
+
+A byte load, a halfword load, a byte store, and a halfword store of these three addresses still stop. The stored word stays. A word load of `0x1f8010ec` still stops. The check is the address and the width. It is not `pc` `0x80087ab8`. DMA2 CHCR, MADR, and BCR stay on their own words. The store does not write `0x1f801810`.
+
+## This continuation
+
+RAM and scratch were not recaptured. The store of 0 at `0x80087ab8` completes. MADR becomes `0x800ca914` and BCR becomes `0x00000900`. The start word is `0x11000002`. Bit 24 is cleared, so the readable CHCR is `0x10000002`. `otc_ram` stays 0. The header at `0x800e160c` stays `0x06ffffff`. Those six command words stay unsent. `gpu_data` stays 0. `gpu_ctrl` stays 6.
+
+`0x80088afc` calls `VSync` with `a0` -1. The delay slot at `0x80088b08` stores that -1. Eight timer reads have already completed. `lw` at `0x800854c0` is the next read and stops. The call does not return. `lw` at `0x80087b04` does not run, so the bit 24 test at `0x80087b10` does not run. `0x80088b30` is not entered.
+
+Entered 100. 802 calls return. `FUN_800216e0` had already returned. `DrawSync` had already returned. `sp` is `0x80010b04`. There are 2708 stores. The first is still the saved return address at `0x80010b48`. The last is `0x80010b1c`. Six stores write the control port `0x1f801814`. DMA2 CHCR is `0x00000401`. DMA2 MADR is `0x800ccd14`. DMA2 BCR is 0. The recorded header is `0x000e7e28`. The DMA control word is `0x08000000`. `busy_reads` stays 0. `timer_reads=8` and `timer=0x00000004`. `mask_reads=6` and `mask_stores=6`. `mask` stays 0. The line in `build/recomp-pilot/unresolved.txt` is `0x800854c0 0x1f801110 lw`. `0x80087ab8 0x1f8010e8 sw` is absent. `0x80087a9c 0x1f8010f0 lw` is absent.
+
+`step image pass entered=100 returned=1 stop=lw why=timer-cap target=0x1f801110 pc=0x800854c0 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b04 stores=2708 store=0x80010b48 last=0x80010b1c scratch=1 back=802 bug=0 gpu_data=0 gpu_ctrl=6 timer_reads=8 timer=0x00000004 chcr=0x00000401 madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 dicr=0x08000000 otc_madr=0x800ca914 otc_bcr=0x00000900 otc_chcr=0x10000002 otc_start=0x11000002 otc_cleared=1 otc_ram=0 busy_reads=0 mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 mask_reads=6 mask_stores=6 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 cb_slot=0x800b7518 cb=0x8007cc18`
+
+The entered addresses stay as they were. `0x80087a80` stays entered. `0x80088b30` stays out.
+
+The next gap is that timer read. The OTC start is recorded and bit 24 is clear, and `VSync` inside `0x80088afc` stops before the call returns. The data port `0x1f801810` was not stored.

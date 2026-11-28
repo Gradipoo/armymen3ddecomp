@@ -427,3 +427,19 @@ Entered 100. 802 calls return. `FUN_800216e0` had already returned. `DrawSync` r
 The entered addresses stay as they were. `0x80087a80` stays entered. `0x80088b30` stays out.
 
 The next gap is that `sw` of `0x1f8010e8`. The data port `0x1f801810` was not stored.
+
+## DMA6 OTC start
+
+[vsync-ports.md](vsync-ports.md) records DMA6 MADR `0x1f8010e0`, BCR `0x1f8010e4`, and CHCR `0x1f8010e8`. A word store of 0 leaves CHCR at 0. A CHCR store that sets bit 24 records that word and then clears the bit. The clear writes no ordering-table links and changes no main RAM. Byte and halfword accesses still stop. The check is the address and the width. It is not `pc` `0x80087ab8`.
+
+RAM and scratch were not recaptured. MADR is `0x800ca914`. BCR is `0x00000900`. The start word is `0x11000002`. Bit 24 was cleared, so the readable CHCR is `0x10000002`. The completion wrote no RAM. The header at `0x800e160c` stays `0x06ffffff`. Those six command words stay unsent. `gpu_data` stays 0. `gpu_ctrl` stays 6.
+
+`jal` at `0x80087af0` calls `0x80088afc`. That function calls `VSync` with `a0` -1. Eight timer reads have already completed. `lw` at `0x800854c0` stops. The call does not return. `lw` at `0x80087b04` does not run. `0x80088b30` is not entered.
+
+Entered 100. 802 calls return. `FUN_800216e0` had already returned. `DrawSync` had already returned. `sp` is `0x80010b04`. There are 2708 stores. The first is still the saved return address at `0x80010b48`. The last is `0x80010b1c`. DMA2 CHCR is `0x00000401`. DMA2 MADR is `0x800ccd14`. DMA2 BCR is 0. The recorded header is `0x000e7e28`. The DMA control word is `0x08000000`. `busy_reads` stays 0. `timer_reads=8` and `timer=0x00000004`. `mask_reads=6` and `mask_stores=6`. `mask` stays 0. The line in `build/recomp-pilot/unresolved.txt` is `0x800854c0 0x1f801110 lw`. `0x80087ab8 0x1f8010e8 sw` is absent.
+
+`step image pass entered=100 returned=1 stop=lw why=timer-cap target=0x1f801110 pc=0x800854c0 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b04 stores=2708 store=0x80010b48 last=0x80010b1c scratch=1 back=802 bug=0 gpu_data=0 gpu_ctrl=6 timer_reads=8 timer=0x00000004 chcr=0x00000401 madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 dicr=0x08000000 otc_madr=0x800ca914 otc_bcr=0x00000900 otc_chcr=0x10000002 otc_start=0x11000002 otc_cleared=1 otc_ram=0 busy_reads=0 mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 mask_reads=6 mask_stores=6 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 cb_slot=0x800b7518 cb=0x8007cc18`
+
+The entered addresses stay as they were. `0x80087a80` stays entered. `0x80088b30` stays out.
+
+The next gap is that timer read. The OTC start is recorded and bit 24 is clear, and `VSync` inside `0x80088afc` stops before the call returns. The data port `0x1f801810` was not stored.
