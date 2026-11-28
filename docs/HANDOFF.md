@@ -238,7 +238,7 @@ writes GTE VXY0 `0xfac0f560` and VZ0 `0x00000a80`. Command
 Command `0xab2a5518` writes cop2 rd 4 `0x0540f560` and rd 5
 `0x00000aa0`. No primitive is stored.
 
-Command `0x00300240` loads two 8-byte records into cop2 registers and scratch flags. No primitive is stored. The next word is `0x0000003a` at `0x8006d698`.
+Command `0x00300240` loads two 8-byte records into cop2 registers and scratch flags. No primitive is stored. The next word is `0x0000003a` at `0x8006d698`, handler `0x80070a14`.
 
 `call_8008c29c` is still a failed CTest from the previous closeout. Do
 not claim the SDL capture ran.
