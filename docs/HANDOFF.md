@@ -236,6 +236,7 @@ is stored.
 Workers still running:
 
 - `ApplyMatrixLV` at `0x8008b98c`.
+- Command `0x99432114`, handler `0x800707dc`.
 
 `call_8008c29c` is still a failed CTest from the previous closeout. Do
 not claim the SDL capture ran.
