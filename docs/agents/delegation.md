@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-28 | verification (`composer-2.5`) | Compare the first `0x8007b128` with `ra` `0x80021870`. | Assigned. | Record `a0` through `a3`. |
 | 2026-11-28 | verification (`composer-2.5`) | Compare the first `0x8007acb0` after the skipped call. | Hit on VSync 2. `ra` `0x8002185c`. `a0` `0x80010ac4`, `a1` `0x5000`, `a2` 0, and `a3` `0xc3d8` match the instructions and the image halfword. [next call check](7679838b-9509-4ec7-ac9a-890816f50ea8). | The next call is `0x8007b128`. |
 | 2026-11-28 | verification (`composer-2.5`) | Read `t0` at the branch `0x80021748` on the submit. | Hit on VSync 2. `t0` is 0, so `jal` `0x80013204` is skipped. `a3` is still `0x01000000`. The delay slot at `0x8002183c` copies `a1` into `a3`, which is why the later call sees `0x1000`. [branch condition](7e7c2c27-f8dd-408e-bcff-0c16dd9675bc). | The next call is `0x8007acb0`. |
 | 2026-11-28 | verification (`composer-2.5`) | Record `v0` and `a3` when `0x80013204` returns to `0x8002175c`. | The return was not hit in 30 VSyncs. Submit `a3` stayed `0x01000000` at entry. [early callee return](716ff240-c735-46f1-9e8a-464e5cba342d). | Read `t0` at `0x80021748`. A taken branch would leave `a3` unchanged, and the later call has `a3` `0x1000`. |
