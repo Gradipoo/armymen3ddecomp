@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-27 | sdk (`grok-4.7-high`) | Rerun `FUN_800216e0` with 80 words at `0x80137e2c`. | Assigned. [wider submit object](81aceac6-35e5-4fa7-be48-ec65d79ddb74). | Stop at the next uncovered load. The word at offset `0xc0` is 0. |
 | 2026-11-27 | sdk (`grok-4.7-high`) | Rerun `FUN_800216e0` with the live word `0x80137e2c` at `0x800a8468`. | Entered 1. Did not return. `lw` at `0x80021718` addresses `0x80137eec`, which is offset `0xc0` and was outside the 16-word window. Tests passed. [submit global planted](a602e893-0e79-434e-b41f-1acca60837ac). | Widen that window. Do not reconstruct address `0xc0`. |
 | 2026-11-27 | verification (`composer-2.5`) | One retail word at `0x800a8468` on entry to `0x800216e0`. | The first run hit the PC and quit before the read (`dump_words` was nil). The fixed script then ran once. The live word is `0x80137e2c`. Sixteen words there were captured. [submit global](f99e8622-6379-45cd-80b8-8ae1c0ef8727). | Plant that window and rerun `FUN_800216e0`. Stop at the next uncovered load. |
 | 2026-11-27 | sdk (`grok-4.7-high`) | Run `FUN_800216e0` with the captured window at `0x8013a48c`. | Entered 1. Did not return. The file word at `0x800a8468` is 0, so `lw` at `0x80021718` addresses `0xc0`, which the capture does not cover. Tests passed. [submit from capture](b634a48d-76c3-45f2-ae14-1d4e57fe073a). | Capture the live word at `0x800a8468`. Do not treat `0xc0` as an object. |
