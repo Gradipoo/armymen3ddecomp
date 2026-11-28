@@ -55,6 +55,10 @@ CAPTURE_JSONL = ROOT / "build" / "research" / "behavior" / "submit-entry-capture
 GLOBAL_NOTE = ROOT / "docs" / "research" / "re" / "submit-global-capture.md"
 GLOBAL_JSONL = ROOT / "build" / "research" / "behavior" / "submit-global-capture-80.jsonl"
 GLOBAL_PTR_COUNT = 80
+ACTOR_JSONL = ROOT / "build" / "research" / "behavior" / "submit-actor-capture.jsonl"
+ACTOR_BASE = 0x80139F54
+ACTOR_COUNT = 128
+ACTOR_HELD_OFF = 0x1B8
 LOAD_FROM_A0_OPS = (0x20, 0x21, 0x23, 0x24, 0x25, 0x31, 0x32)
 CAPTURE_ROW_RE = re.compile(
     r"^\|\s*`\+0x([0-9a-fA-F]+)`\s*\|\s*`(0x[0-9a-fA-F]+)`\s*\|",
@@ -476,6 +480,7 @@ static void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char
     if (off < 0) return;
   }
   for (uint32_t i = 0; i < size; i++) dst[off + i] = (uint8_t)(value >> (8u * i));
+  if (cover_on && pad < 0) mark_covered(addr, size);
 }
 
 static int quiet_word(uint32_t addr, uint32_t *out) {
@@ -1655,6 +1660,53 @@ def global_ptr_window(text: str | None = None) -> list[int]:
     return words
 
 
+def actor_window(text: str | None = None) -> list[int]:
+    """128 words at 0x80139f54 from the retail actor capture.
+
+    The jsonl is the source. The earlier windows stay as they were.
+    This window is not original initialization. The word at offset
+    0x1b8 is inside the window. It is not a separate object.
+    """
+    if text is None:
+        if not ACTOR_JSONL.is_file():
+            raise ValueError("submit actor capture is missing")
+        text = ACTOR_JSONL.read_text(encoding="utf-8")
+    found = None
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        obj = json.loads(line)
+        if obj.get("event") != "hit" or "extra_words" not in obj:
+            continue
+        raw = obj["extra_words"]
+        raw_global = obj.get("global_ptr_words") or {}
+        raw_a0 = obj.get("a0_words") or {}
+        try:
+            words = [int(str(raw[f"w{index}"]), 16) for index in range(ACTOR_COUNT)]
+            got_global = [int(str(raw_global[f"w{index}"]), 16) for index in range(GLOBAL_PTR_COUNT)]
+            a0_words = [int(str(raw_a0[f"w{index}"]), 16) for index in range(8)]
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("submit actor window is incomplete") from exc
+        base = int(str(obj.get("extra_addr", "0")), 16)
+        a0 = int(str(obj.get("a0", "0")), 16)
+        live = int(str(obj.get("global_800a8468", "0")), 16)
+        found = (base, a0, live, words, got_global, a0_words)
+        break
+    if found is None:
+        raise ValueError("submit actor capture has no hit")
+    base, a0, live, words, got_global, a0_words = found
+    if base != ACTOR_BASE or a0 != SUBMIT_A0:
+        raise ValueError("submit actor capture address does not match")
+    if words[ACTOR_HELD_OFF // 4] != 0:
+        raise ValueError("submit actor word at offset 0x1b8 is not zero")
+    note_live, _note_obj, note_a0 = global_capture()
+    if live != note_live or a0_words != note_a0 or a0_words[0] != SUBMIT_SLOT:
+        raise ValueError("submit actor capture does not match the earlier fixture")
+    if got_global != global_ptr_window():
+        raise ValueError("submit actor capture global window does not match")
+    return words
+
+
 def exe_initial_sp(path: Path) -> int:
     return struct.unpack_from("<I", path.read_bytes(), 0x30)[0]
 
@@ -1673,7 +1725,14 @@ def _word_rows(words: list[int], width: int) -> str:
     return ",\n".join(rows)
 
 
-def submit_main(words: list[int], sp: int, live: int, obj: list[int], a0_words: list[int]) -> str:
+def submit_main(
+    words: list[int],
+    sp: int,
+    live: int,
+    obj: list[int],
+    a0_words: list[int],
+    actor: list[int] | None = None,
+) -> str:
     """One call of FUN_800216e0 on the captured windows and the executable image."""
     text = r"""
 int main(int argc, char **argv) {
@@ -1689,6 +1748,7 @@ int main(int argc, char **argv) {
   static const uint32_t obj_words[@@COUNT@@] = {
 @@OBJ_WORDS@@
   };
+@@ACTOR_DECL@@
   memset(ram, 0, sizeof ram);
   memset(covered, 0, sizeof covered);
   memset(cop2, 0, sizeof cop2);
@@ -1705,6 +1765,7 @@ int main(int argc, char **argv) {
   mark_covered(@@GLOBAL@@u, 4u);
   for (int i = 0; i < @@COUNT@@; i++) store_bytes(@@OBJ@@u + (uint32_t)i * 4u, 4, obj_words[i], "capture-obj");
   mark_covered(@@OBJ@@u, @@BYTES@@u);
+@@ACTOR_PLANT@@
   int planted = 1;
   entered_count = 0;
   unresolved_count = 0;
@@ -1737,10 +1798,27 @@ int main(int argc, char **argv) {
 }
 """
     count = len(obj)
+    if actor:
+        actor_decl = (
+            f"  static const uint32_t actor_words[{len(actor)}] = {{\n"
+            f"{_word_rows(actor, 4)}\n"
+            "  };"
+        )
+        actor_plant = (
+            "  /* Actor window. The word at +0x1b8 stays inside it. */\n"
+            f"  for (int i = 0; i < {len(actor)}; i++) "
+            f"store_bytes(0x{ACTOR_BASE:08x}u + (uint32_t)i * 4u, 4, actor_words[i], \"capture-actor\");\n"
+            f"  mark_covered(0x{ACTOR_BASE:08x}u, {len(actor) * 4}u);"
+        )
+    else:
+        actor_decl = ""
+        actor_plant = ""
     return (
         text.replace("@@WORDS@@", _word_rows(words, 4))
         .replace("@@A0_WORDS@@", _word_rows(a0_words, 4))
         .replace("@@OBJ_WORDS@@", _word_rows(obj, 4))
+        .replace("@@ACTOR_DECL@@", actor_decl)
+        .replace("@@ACTOR_PLANT@@", actor_plant)
         .replace("@@COUNT@@", str(count))
         .replace("@@BYTES@@", str(count * 4))
         .replace("@@SP@@", f"0x{sp:08x}")
@@ -1759,6 +1837,7 @@ def run_submit(translator, image, starts, exe: Path, load: int, size: int, out: 
         words = capture_window()
         live, _note_obj, a0_words = global_capture()
         obj = global_ptr_window()
+        actor = actor_window()
     except ValueError as exc:
         print(f"step submit fail {exc}", file=sys.stderr)
         return 1
@@ -1802,7 +1881,7 @@ def run_submit(translator, image, starts, exe: Path, load: int, size: int, out: 
             out,
             "submit",
             render_runtime(rows, translated, str(unresolved.resolve())),
-            submit_main(words, sp, live, obj, a0_words),
+            submit_main(words, sp, live, obj, a0_words, actor),
             [out / f"F_{addr:08x}.cpp" for addr in translated],
             [row.cpp for row in rows],
         )
@@ -1852,7 +1931,7 @@ def run_submit(translator, image, starts, exe: Path, load: int, size: int, out: 
         f"entered={final.get('entered', '0')} returned={returned} "
         f"uncovered={uncovered} kind={kind} pc={pc} planted=1 "
         f"table={len(rows)} addrs={measure.get('entered_addrs', '')} "
-        f"fixture=capture init=0 obj={len(obj)}"
+        f"fixture=capture init=0 obj={len(obj)} actor={len(actor)}"
     )
     return 0
 

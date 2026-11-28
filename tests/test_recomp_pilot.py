@@ -91,6 +91,19 @@ class RecompPilotTests(unittest.TestCase):
             self.assertIn("mark_covered(0x80137e2cu, 320u);", wide_planted)
             self.assertNotIn("320uu", wide_planted)
             self.assertIn("0x80137e20u", wide_planted)
+        if PILOT.ACTOR_JSONL.is_file():
+            actor = PILOT.actor_window()
+            self.assertEqual(len(actor), 128)
+            self.assertEqual(actor[0], 0x801393B4)
+            self.assertEqual(actor[0x1B8 // 4], 0)
+            self.assertEqual(actor[127], 0x80139240)
+            self.assertNotIn(0x8013A10C, actor)
+            actor_planted = PILOT.submit_main(words, 0x801FFFF0, live, wide if PILOT.GLOBAL_JSONL.is_file() else obj, a0_words, actor)
+            self.assertIn("actor_words[128]", actor_planted)
+            self.assertIn("mark_covered(0x80139f54u, 512u);", actor_planted)
+            self.assertIn("0x801393b4u", actor_planted)
+            self.assertNotIn("0x8013a10cu", actor_planted)
+            self.assertIn("obj_words[80]" if PILOT.GLOBAL_JSONL.is_file() else "obj_words[16]", actor_planted)
 
     def test_synthetic_leaf_matches_native(self):
         stdout = io.StringIO()
@@ -207,14 +220,17 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any("0x4a41e012" in line for line in lines))
         self.assertGreaterEqual(len(lines), 7)
         self.assertIn(
-            "step submit pass entered=1 returned=0 uncovered=0x8013a10c",
+            "step submit pass entered=2 returned=0 uncovered=0x801fff98",
             text,
         )
         self.assertIn("planted=1", text)
         self.assertIn("init=0", text)
         self.assertIn("fixture=capture", text)
         self.assertIn("obj=80", text)
+        self.assertIn("actor=128", text)
         self.assertIn("kind=lw", text)
-        self.assertIn("pc=0x80021740", text)
-        self.assertTrue(any(line == "0x80021740 0x8013a10c lw" for line in lines))
+        self.assertIn("pc=0x8008c47c", text)
+        self.assertIn("0x8008c46c", text)
+        self.assertTrue(any(line == "0x8008c47c 0x801fff98 lw" for line in lines))
+        self.assertFalse(any(line == "0x80021740 0x8013a10c lw" for line in lines))
         self.assertFalse(any(line == "0x80021718 0x80137eec lw" for line in lines))
