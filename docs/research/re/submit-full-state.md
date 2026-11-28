@@ -6,4 +6,8 @@ Fixture: `build/research/behavior/alpine-control/after-cross.sstate`. Script: `t
 
 `regs.json` has the named general-purpose registers, `pc` `0x800216e0`, `a0` `0x80139078`, and `sp` `0x80010b4c`. PCSX calls the frame pointer `s8`. The capture stores that value as `fp`. It is `0x800a0000`. The file has 32 GTE data registers and 32 GTE control registers. The register struct has no `hi` or `lo` member. Scratchpad `0x1f800000` is not in this 2 MiB mirror. COP0 and the GPU were not read. There is no return snapshot.
 
+The same script then read scratchpad once. `PCSX.getScratchPtr` followed by `ffi.string` of 1024 bytes wrote `scratch.bin`. `scratch-how.txt` records that call as ok. The process exited 139 after the files were written. `ram.bin` and `regs.json` are the same bytes as the earlier image. Do not commit `scratch.bin`. 667 of the 1024 bytes are non-zero. The translator marks them captured. A zero fill is not that state.
+
+The FFI names register 1 `at`. GDB calls it `r1`. The FFI names register 30 `s8`. The loader accepts `at` or `r1`, and `fp` or `s8`. `GPR.n.hi` is `0x00000000` and `GPR.n.lo` is `0x01000000`. Those fields are not on the register struct and they are not in `regs.json`. They are not loaded, and they are not replaced with a guessed 0.
+
 This image is a fixture. It is not original initialization.

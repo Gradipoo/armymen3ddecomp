@@ -144,6 +144,40 @@ class RecompPilotTests(unittest.TestCase):
         self.assertNotIn("capture-obj", main)
         self.assertNotIn("0x801ffff0", main)
 
+    def test_gpr_alias_alone_loads(self):
+        frame, known = PILOT.gpr_from_capture({"s8": "0x800a0000"})
+        self.assertEqual(known[30], 1)
+        self.assertEqual(frame[30], 0x800A0000)
+        self.assertEqual(known[1], 0)
+        same, known = PILOT.gpr_from_capture({"fp": "0x800a0000"})
+        self.assertEqual(same[30], 0x800A0000)
+        temp, known = PILOT.gpr_from_capture({"r1": "0x000000ab"})
+        self.assertEqual(known[1], 1)
+        self.assertEqual(temp[1], 0xAB)
+        named, known = PILOT.gpr_from_capture({"at": "0x000000ab"})
+        self.assertEqual(named[1], 0xAB)
+        with self.assertRaises(ValueError):
+            PILOT.gpr_from_capture({"fp": "0x1", "s8": "0x2"})
+        with self.assertRaises(ValueError):
+            PILOT.gpr_from_capture({"at": "0x1", "r1": "0x2"})
+
+    def test_scratchpad_store_and_unknown_load(self):
+        rc, out, err = PILOT.run_scratch_probe()
+        self.assertEqual(rc, 0, err + out)
+        self.assertIn(
+            "scratch match=0xaabbccdd kseg0=0xaabbccdd kseg1=0xaabbccdd "
+            "byte=0x11 half=0x2233 captured=0xab written=0xcd kind=2 cop=0x89abcdef",
+            out,
+        )
+        self.assertIn(
+            "scratch stop kind=lbu why=scratchpad target=0x1f800020 byte=0x5a",
+            out,
+        )
+        self.assertIn("scratch partial kind=lw why=scratchpad target=0x1f80001a", out)
+        self.assertIn("scratch misaligned kind=sw why=fail target=0x1f800001 low=0xdd mid=0xcc", out)
+        self.assertIn("scratch span kind=sw why=fail target=0x1f8003fe byte0=0xdd tail=0x5a", out)
+        self.assertIn("scratch probe pass", out)
+
     def test_synthetic_leaf_matches_native(self):
         stdout = io.StringIO()
         stderr = io.StringIO()
@@ -274,12 +308,22 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x80021740 0x8013a10c lw" for line in lines))
         self.assertFalse(any(line == "0x80021718 0x80137eec lw" for line in lines))
         self.assertIn(
-            "step image pass entered=17 returned=0 stop=scratch why=scratchpad "
-            "target=0x1f800000 pc=0x8007f48c planted=0 init=0 bytes=2097152 "
-            "entry=0x80010b4c sp=0x80010aa4 stores=88 store=0x80010b48 bug=0",
+            "step image pass entered=43 returned=0 stop=cop why=unsupported-cop "
+            "target=0x4ac8041e pc=0x8006f860 planted=0 init=0 bytes=2097152 "
+            "entry=0x80010b4c sp=0x80010a6c stores=287 store=0x80010b48 "
+            "last=0x1f8003ff scratch=1 back=22 bug=0 "
+            "addrs=0x800216e0,0x8008c46c,0x8007abf8,0x8007acb0,0x8008c7bc,0x8008bfcc,"
+            "0x8007b128,0x8007e130,0x8008c4dc,0x8007afa0,0x8008b87c,0x8008b98c,"
+            "0x8008c43c,0x8006444c,0x8007f3c8,0x8007e198,0x8007e1a8,0x8006f19c,"
+            "0x8007c2a8,0x8007c2c4,0x800644d4,0x800644f0,0x80064518,0x8006f784,"
+            "0x8006f358,0x8006f360,0x8006f2a8,0x8006f2b0,0x8006f2b8,0x8006f2e8,"
+            "0x8006f2f0,0x8006f2f8,0x8006f2c8,0x8006f2d0,0x8006f2d8,0x8006f328,"
+            "0x8006f318,0x8006f2c0,0x8006f300,0x8006f2e0,0x8006f340,0x8006f320,"
+            "0x8006f338 fixture=ram",
             text,
         )
         self.assertIn("fixture=ram", text)
         self.assertIn("0x8007f3c8", text)
-        self.assertTrue(any(line == "0x8007f48c 0x1f800000 scratch" for line in lines))
+        self.assertTrue(any(line == "0x8006f860 0x4ac8041e cop" for line in lines))
+        self.assertFalse(any(line == "0x8007f48c 0x1f800000 scratch" for line in lines))
         self.assertFalse(any(line.endswith(" 0x801fff9a fp") for line in lines))

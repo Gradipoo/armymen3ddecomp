@@ -53,8 +53,12 @@ local function write_regs(regs)
     end
     for _, name in ipairs(names) do
         local value = optional(g, name)
+        -- PCSX FFI names register 30 s8. GDB names register 1 r1.
         if not value and name == "fp" then
             value = optional(g, "s8")
+        end
+        if not value and name == "at" then
+            value = optional(g, "r1")
         end
         if value then
             parts[#parts + 1] = '"' .. name .. '":"' .. value .. '"'
@@ -76,6 +80,19 @@ local function write_regs(regs)
     end
     dump_bank(regs, "CP2D", "cp2d")
     dump_bank(regs, "CP2C", "cp2c")
+    -- lo and hi live on GPR.n. The register struct has neither field.
+    -- Leave them out of regs.json. Do not write 0.
+    local hi_n = optional(g, "hi")
+    local lo_n = optional(g, "lo")
+    local hilo = io.open(OUT .. "/hilo.txt", "w")
+    if hilo then
+        if hi_n or lo_n then
+            hilo:write("ok GPR.n hi=" .. tostring(hi_n) .. " lo=" .. tostring(lo_n) .. "\n")
+        else
+            hilo:write("fail GPR.n.hi GPR.n.lo\n")
+        end
+        hilo:close()
+    end
     local file = io.open(OUT .. "/regs.json", "w")
     file:write("{" .. table.concat(parts, ",") .. "}\n")
     file:close()
@@ -116,12 +133,44 @@ local function write_ram(mem)
     return "words"
 end
 
+local function write_scratch()
+    local how_path = OUT .. "/scratch-how.txt"
+    local ok, err = pcall(function()
+        local ffi = require("ffi")
+        local ptr = PCSX.getScratchPtr()
+        if ptr == nil then
+            error("PCSX.getScratchPtr returned nil")
+        end
+        local blob = ffi.string(ptr, 1024)
+        if type(blob) ~= "string" or #blob ~= 1024 then
+            error("PCSX.getScratchPtr ffi.string length " .. tostring(type(blob) == "string" and #blob or -1))
+        end
+        local file = io.open(OUT .. "/scratch.bin", "wb")
+        if not file then
+            error("cannot open scratch.bin")
+        end
+        file:write(blob)
+        file:close()
+    end)
+    local note = io.open(how_path, "w")
+    if not note then
+        error("cannot open " .. how_path)
+    end
+    if ok then
+        note:write("ok PCSX.getScratchPtr ffi.string 1024\n")
+    else
+        note:write("fail PCSX.getScratchPtr " .. tostring(err) .. "\n")
+    end
+    note:close()
+end
+
 local function on_hit()
     if captured then
         return true
     end
     captured = true
     ensure_dir(OUT)
+    write_scratch()
     local regs = PCSX.getRegisters()
     local mem = PCSX.getMemoryAsFile()
     write_regs(regs)

@@ -66,12 +66,45 @@ FULL_BYTES = 2 * 1024 * 1024
 RETAIL_SP = 0x80010B4C
 OLD_DRIVER_SP = 0x801FFF48
 OLD_STACK_BYTE = 0x801FFF9A
-GPR_NAMES = (
-    "r0", "at", "v0", "v1", "a0", "a1", "a2", "a3",
-    "t0", "t1", "t2", "t3", "t4", "t5", "t6", "t7",
-    "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7",
-    "t8", "t9", "k0", "k1", "gp", "sp", "fp", "ra",
+# Installed PCSX-Redux FFI names GPR.n fields r0, at, v0, v1, a0-a3,
+# t0-t7, s0-s7, t8, t9, k0, k1, gp, sp, s8, ra. GDB calls register 1 r1
+# and register 30 r30. The capture stores s8 as fp. HI and LO are GPR.n.hi
+# and GPR.n.lo, not fields of the register struct, and are not invented here.
+GPR_FIELD_ALIASES = (
+    ("r0",),
+    ("at", "r1"),
+    ("v0",),
+    ("v1",),
+    ("a0",),
+    ("a1",),
+    ("a2",),
+    ("a3",),
+    ("t0",),
+    ("t1",),
+    ("t2",),
+    ("t3",),
+    ("t4",),
+    ("t5",),
+    ("t6",),
+    ("t7",),
+    ("s0",),
+    ("s1",),
+    ("s2",),
+    ("s3",),
+    ("s4",),
+    ("s5",),
+    ("s6",),
+    ("s7",),
+    ("t8",),
+    ("t9",),
+    ("k0",),
+    ("k1",),
+    ("gp",),
+    ("sp",),
+    ("fp", "s8"),
+    ("ra",),
 )
+GPR_NAMES = tuple(names[0] for names in GPR_FIELD_ALIASES)
 LOAD_FROM_A0_OPS = (0x20, 0x21, 0x23, 0x24, 0x25, 0x31, 0x32)
 CAPTURE_ROW_RE = re.compile(
     r"^\|\s*`\+0x([0-9a-fA-F]+)`\s*\|\s*`(0x[0-9a-fA-F]+)`\s*\|",
@@ -317,6 +350,7 @@ static int override_call(CPU *c, uint32_t addr) {
     if (kOverrides[i].addr == addr) {
       note_enter(addr);
       kOverrides[i].fn(c);
+      note_return(addr);
       override_hits++;
       return 1;
     }
@@ -329,7 +363,7 @@ static int override_call(CPU *c, uint32_t addr) {
 
 def switch_source(addrs: list[int]) -> str:
     cases = "\n".join(
-        f"  case 0x{addr:08x}u: note_enter(addr); F_{addr:08x}(c); return 1;"
+        f"  case 0x{addr:08x}u: note_enter(addr); F_{addr:08x}(c); note_return(addr); return 1;"
         for addr in addrs
     )
     return f"""static int translated_call(CPU *c, uint32_t addr) {{
@@ -380,6 +414,11 @@ static uint32_t rtps_h, rtps_ofx, rtps_ofy;
 static uint32_t rtps_c0, rtps_c4, rtps_c7;
 static int scratch_on;
 static uint8_t scratch[0x400];
+/* 0 unknown, 1 retail capture, 2 written during this run. Not the RAM cover map. */
+static uint8_t scratch_kind[0x400];
+static int scratch_captured;
+static int returned_calls;
+static uint32_t last_store_addr;
 static int cover_on;
 static uint8_t covered[AM3D_RAM];
 static int strict_missing;
@@ -401,6 +440,11 @@ static void note_enter(uint32_t addr) {
     if (entered_addrs[i] == addr) return;
   }
   if (entered_count < 64) entered_addrs[entered_count++] = addr;
+}
+
+static void note_return(uint32_t addr) {
+  (void)addr;
+  returned_calls++;
 }
 
 static void snap_cpu(CPU *c) {
@@ -503,8 +547,11 @@ static int hits_byte(uint32_t addr, uint32_t size, uint32_t byte) {
 static int deny_missing(CPU *c, uint32_t addr, uint32_t size, const char *op) {
   if (!strict_missing) return 0;
   if (hits_scratch(addr, size)) {
-    missing_stop(c, addr, "scratch", "scratchpad");
-    return 1;
+    if (!scratch_on) {
+      missing_stop(c, addr, "scratch", "scratchpad");
+      return 1;
+    }
+    return 0;
   }
   if (hits_byte(addr, size, 0x801fff9au)) {
     missing_stop(c, 0x801fff9au, op, "translator-bug");
@@ -526,18 +573,41 @@ static void uncovered_load(CPU *c, uint32_t addr, const char *op) {
   if (have_jump) longjmp(stop_jump, 1);
 }
 
+static uint32_t scratch_byte_addr(uint32_t addr, int pad, uint32_t index) {
+  uint32_t seg = addr & 0xe0000000u;
+  return seg | (0x1f800000u + (uint32_t)pad + index);
+}
+
+static void note_store(uint32_t addr, uint32_t value) {
+  if (!strict_missing) return;
+  if (store_count == 0) {
+    store_addr = addr;
+    store_value = value;
+  }
+  last_store_addr = addr;
+  store_count++;
+}
+
 static uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const char *op) {
   if (deny_missing(c, addr, size, op)) return 0;
   int pad = scratch_off(addr, size);
   const uint8_t *src = ram;
   int off;
   if (pad == -2) { note_fail(op, addr); return 0; }
-  if (cover_on && (pad >= 0 || !span_covered(addr, size))) {
-    uncovered_load(c, pad >= 0 ? addr : first_uncovered(addr, size), op);
-    return 0;
-  }
-  if (pad >= 0) { src = scratch; off = pad; }
-  else {
+  if (pad >= 0) {
+    for (uint32_t i = 0; i < size; i++) {
+      if (scratch_kind[pad + i] == 0) {
+        missing_stop(c, scratch_byte_addr(addr, pad, i), op, "scratchpad");
+        return 0;
+      }
+    }
+    src = scratch;
+    off = pad;
+  } else {
+    if (cover_on && !span_covered(addr, size)) {
+      uncovered_load(c, first_uncovered(addr, size), op);
+      return 0;
+    }
     off = phys_of(addr, size, op);
     if (off < 0) return 0;
   }
@@ -560,14 +630,12 @@ static void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char
     if (off < 0) return;
   }
   for (uint32_t i = 0; i < size; i++) dst[off + i] = (uint8_t)(value >> (8u * i));
-  if (cover_on && pad < 0) mark_covered(addr, size);
-  if (strict_missing) {
-    if (store_count == 0) {
-      store_addr = addr;
-      store_value = value;
-    }
-    store_count++;
+  if (pad >= 0) {
+    for (uint32_t i = 0; i < size; i++) scratch_kind[off + i] = 2;
+  } else if (cover_on) {
+    mark_covered(addr, size);
   }
+  note_store(addr, value);
 }
 
 static int quiet_word(uint32_t addr, uint32_t *out) {
@@ -998,8 +1066,11 @@ static uint32_t read32(uint32_t addr) {
   int pad = scratch_off(addr, 4);
   const uint8_t *src = ram;
   int off;
-  if (pad >= 0) { src = scratch; off = pad; }
-  else {
+  if (pad >= 0) {
+    for (uint32_t i = 0; i < 4u; i++) if (scratch_kind[pad + i] == 0) return 0;
+    src = scratch;
+    off = pad;
+  } else {
     if (pad == -2) return 0;
     off = phys_of(addr, 4, "read");
     if (off < 0) return 0;
@@ -1265,7 +1336,9 @@ static int run_model(uint32_t model, const uint32_t rec[8], uint32_t ofx, uint32
   uint32_t a0 = sp + 0x20u;
   uint32_t a1 = model + 0x18u;
   uint32_t a3 = read32(model + 8u);
+  /* Diagnostic clear. These zeros are not retail scratch and stay unknown. */
   memset(scratch, 0, sizeof scratch);
+  memset(scratch_kind, 0, sizeof scratch_kind);
   memset(cop2, 0, sizeof cop2);
   memset(cop2c, 0, sizeof cop2c);
   cop2_ctc2(24u, ofx);
@@ -1466,7 +1539,8 @@ def write_if_changed(path: Path, text: str) -> None:
 
 def cc_obj(src: Path, obj: Path, include: Path) -> int:
     obj.parent.mkdir(parents=True, exist_ok=True)
-    if obj.is_file() and obj.stat().st_mtime >= src.stat().st_mtime:
+    # Same-second writes keep the old object if the test is >=.
+    if obj.is_file() and obj.stat().st_mtime > src.stat().st_mtime:
         return 0
     cmd = [
         "c++", "-std=c++17", "-Wall", "-Wextra",
@@ -1492,6 +1566,122 @@ def link_bin(objs: list[Path], binary: Path) -> int:
 
 def run_bin(binary: Path, args: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run([str(binary), *args], cwd=ROOT, capture_output=True, text=True)
+
+
+def scratch_probe_main() -> str:
+    """Host check: a scratch store reloads, and an unwritten byte stops."""
+    return r"""
+static void arm_scratch(CPU *c) {
+  failures = 0;
+  unresolved_count = 0;
+  stop_kind = "none";
+  stop_why = "none";
+  stop_caller = 0;
+  stop_target = 0;
+  have_jump = 1;
+  active_cpu = c;
+  c->pc = 0x80000000u;
+}
+
+int main(void) {
+  CPU c;
+  memset(&c, 0, sizeof c);
+  memset(scratch, 0x5a, sizeof scratch);
+  memset(scratch_kind, 0, sizeof scratch_kind);
+  memset(covered, 0, sizeof covered);
+  scratch_on = 1;
+  strict_missing = 1;
+  cover_on = 1;
+  c.r[6] = 0x1f800040u;
+  arm_scratch(&c);
+  int stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    store_bytes(0x1f800000u, 4, 0xaabbccddu, "sw");
+    uint32_t word = load_bytes(&c, 0x1f800000u, 4, 0, "lw");
+    uint32_t kseg0 = load_bytes(&c, 0x9f800000u, 4, 0, "lw");
+    uint32_t kseg1 = load_bytes(&c, 0xbf800000u, 4, 0, "lw");
+    store_bytes(0x1f800008u, 1, 0x11u, "sb");
+    uint32_t byte = load_bytes(&c, 0x9f800008u, 1, 0, "lbu");
+    store_bytes(0x1f80000au, 2, 0x2233u, "sh");
+    uint32_t half = load_bytes(&c, 0xbf80000au, 2, 0, "lhu");
+    scratch[0x10] = 0xab;
+    scratch_kind[0x10] = 1;
+    uint32_t captured = load_bytes(&c, 0x1f800010u, 1, 0, "lbu");
+    store_bytes(0x1f800010u, 1, 0xcdu, "sb");
+    uint32_t written = load_bytes(&c, 0x1f800010u, 1, 0, "lbu");
+    cop2[14] = 0x89abcdefu;
+    am3d_cop(&c, (0x3au << 26) | (6u << 21) | (14u << 16));
+    cop2[14] = 0;
+    am3d_cop(&c, (0x32u << 26) | (6u << 21) | (14u << 16));
+    printf("scratch match=0x%08x kseg0=0x%08x kseg1=0x%08x byte=0x%02x half=0x%04x captured=0x%02x written=0x%02x kind=%u cop=0x%08x\n",
+           word, kseg0, kseg1, byte, half, captured, written, scratch_kind[0x10], cop2[14]);
+    if (word != 0xaabbccddu || kseg0 != word || kseg1 != word || byte != 0x11u ||
+        half != 0x2233u || captured != 0xabu || written != 0xcdu ||
+        scratch_kind[0x10] != 2u || cop2[14] != 0x89abcdefu) return 1;
+    load_bytes(&c, 0x1f800020u, 1, 0, "lbu");
+    printf("scratch unknown continued\n");
+    return 1;
+  }
+  printf("scratch stop kind=%s why=%s target=0x%08x byte=0x%02x\n",
+         stop_kind, stop_why, stop_target, scratch[0x20]);
+  if (strcmp(stop_kind, "lbu") != 0 || strcmp(stop_why, "scratchpad") != 0 ||
+      stop_target != 0x1f800020u || scratch[0x20] != 0x5au) return 1;
+  arm_scratch(&c);
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    store_bytes(0x1f800018u, 2, 0x1234u, "sh");
+    load_bytes(&c, 0x1f800018u, 4, 0, "lw");
+    printf("scratch partial continued\n");
+    return 1;
+  }
+  printf("scratch partial kind=%s why=%s target=0x%08x\n", stop_kind, stop_why, stop_target);
+  if (strcmp(stop_kind, "lw") != 0 || stop_target != 0x1f80001au || scratch[0x1a] != 0x5au) return 1;
+  uint8_t low = scratch[0];
+  uint8_t mid = scratch[1];
+  arm_scratch(&c);
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    store_bytes(0x1f800001u, 4, 0xffffffffu, "sw");
+    printf("scratch misaligned continued\n");
+    return 1;
+  }
+  printf("scratch misaligned kind=%s why=%s target=0x%08x low=0x%02x mid=0x%02x\n",
+         stop_kind, stop_why, stop_target, scratch[0], scratch[1]);
+  if (strcmp(stop_why, "fail") != 0 || stop_target != 0x1f800001u ||
+      scratch[0] != low || scratch[1] != mid) return 1;
+  arm_scratch(&c);
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    store_bytes(0x1f8003feu, 4, 0xffffffffu, "sw");
+    printf("scratch span continued\n");
+    return 1;
+  }
+  printf("scratch span kind=%s why=%s target=0x%08x byte0=0x%02x tail=0x%02x\n",
+         stop_kind, stop_why, stop_target, scratch[0], scratch[0x3fe]);
+  if (strcmp(stop_why, "fail") != 0 || stop_target != 0x1f8003feu ||
+      scratch[0] != low || scratch[0x3fe] != 0x5au) return 1;
+  printf("scratch probe pass\n");
+  return 0;
+}
+"""
+
+
+def run_scratch_probe(out: Path | None = None) -> tuple[int, str, str]:
+    directory = out or (OUT / "scratch-probe")
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "cpu.h").write_text(cpu_header(), encoding="utf-8")
+    binary = compile_driver(
+        directory,
+        "scratch",
+        render_runtime([], [], ""),
+        scratch_probe_main(),
+        [],
+        [],
+    )
+    if binary is None:
+        return 1, "", "compile failed"
+    ran = run_bin(binary, [])
+    return ran.returncode, ran.stdout, ran.stderr
 
 
 def parse_measure(stdout: str) -> dict[str, str]:
@@ -1882,6 +2072,38 @@ def guard_uncaptured(body: str) -> str:
     return body
 
 
+def gpr_from_capture(regs: dict) -> tuple[list[int], list[int]]:
+    """Load one GPR value from the first present alias. Do not invent it."""
+    gpr: list[int] = []
+    known: list[int] = []
+    for names in GPR_FIELD_ALIASES:
+        found = [name for name in names if name in regs]
+        if not found:
+            gpr.append(0)
+            known.append(0)
+            continue
+        values = {int(str(regs[name]), 16) & 0xFFFFFFFF for name in found}
+        if len(values) != 1:
+            raise ValueError(f"full regs disagree on {names[0]}")
+        gpr.append(values.pop())
+        known.append(1)
+    return gpr, known
+
+
+def scratch_capture() -> bytes | None:
+    """Retail scratchpad when the one dump succeeded. Unknown when it did not."""
+    how = FULL_DIR / "scratch-how.txt"
+    path = FULL_DIR / "scratch.bin"
+    if how.is_file() and how.read_text(encoding="utf-8").startswith("fail"):
+        return None
+    if not path.is_file():
+        return None
+    blob = path.read_bytes()
+    if len(blob) != 0x400:
+        raise ValueError(f"scratch image is {len(blob)} bytes")
+    return blob
+
+
 def full_state() -> dict:
     """Captured main RAM and registers at FUN_800216e0. Not initialization."""
     if not FULL_RAM.is_file():
@@ -1897,18 +2119,10 @@ def full_state() -> dict:
     regs = json.loads(FULL_REGS.read_text(encoding="utf-8"))
     if "hi" in regs or "lo" in regs:
         raise ValueError("full regs include hi or lo")
-    gpr: list[int] = []
-    known: list[int] = []
-    for name in GPR_NAMES:
-        if name not in regs:
-            gpr.append(0)
-            known.append(0)
-            continue
-        gpr.append(int(str(regs[name]), 16) & 0xFFFFFFFF)
-        known.append(1)
-    for index, name in enumerate(GPR_NAMES):
-        if name != "fp" and not known[index]:
-            raise ValueError(f"full regs missing {name}")
+    gpr, known = gpr_from_capture(regs)
+    for index, names in enumerate(GPR_FIELD_ALIASES):
+        if index != 30 and not known[index]:
+            raise ValueError(f"full regs missing {names[0]}")
     if gpr[4] != SUBMIT_A0 or gpr[29] != RETAIL_SP:
         raise ValueError("full regs a0 or sp does not match the note")
     if gpr[29] == OLD_DRIVER_SP:
@@ -1925,6 +2139,7 @@ def full_state() -> dict:
         "cop2": cop2,
         "cop2c": cop2c,
         "live": live,
+        "scratch": scratch_capture(),
     }
 
 
@@ -2164,7 +2379,8 @@ int main(int argc, char **argv) {
 @@COP2C@@
   };
   strict_missing = 1;
-  scratch_on = 0;
+  scratch_on = 1;
+  scratch_captured = 0;
   cover_on = 1;
   hi_defined = 0;
   lo_defined = 0;
@@ -2172,7 +2388,11 @@ int main(int argc, char **argv) {
   store_count = 0;
   store_addr = 0;
   store_value = 0;
-  /* Every byte of the 2MB mirror is captured state. Scratchpad, HI, and LO are not. */
+  last_store_addr = 0;
+  returned_calls = 0;
+  memset(scratch_kind, 0, sizeof scratch_kind);
+  /* Every byte of the 2MB mirror is captured state. Scratch stays unknown unless a dump is present. HI and LO are not set to 0. */
+@@SCRATCH@@
   if (map_image(argv[1]) != 0) return 1;
   uint32_t live = 0;
   if (!quiet_word(0x800a8468u, &live) || live != 0x@@LIVE@@u) return 1;
@@ -2206,10 +2426,10 @@ int main(int argc, char **argv) {
     snap_cpu(&c);
   }
   uint32_t sp_out = stopped ? snap_sp : c.r[29];
-  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x\n",
+  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x\n",
          entered_count, stopped == 0 ? 1 : 0, stop_target, stop_kind, stop_why,
          stopped ? stop_caller : snap_pc, planted, sp_out, (unsigned)AM3D_RAM,
-         store_count, store_addr, store_value,
+         store_count, store_addr, store_value, last_store_addr, scratch_captured, returned_calls,
          cop2c[16], cop2c[17], cop2c[18], cop2c[19], cop2c[20]);
   print_measure("image");
   if (stopped == 0) return failures == 0 ? 0 : 1;
@@ -2217,6 +2437,23 @@ int main(int argc, char **argv) {
   return 1;
 }
 """
+    scratch = state.get("scratch")
+    if scratch:
+        rows = []
+        blob = scratch
+        for index in range(0, len(blob), 16):
+            chunk = blob[index:index + 16]
+            rows.append("  " + ", ".join(f"0x{byte:02x}" for byte in chunk))
+        planted = (
+            "  static const uint8_t scratch_capture[0x400] = {\n"
+            + ",\n".join(rows)
+            + "\n  };\n"
+            "  memcpy(scratch, scratch_capture, sizeof scratch_capture);\n"
+            "  memset(scratch_kind, 1, sizeof scratch_kind);\n"
+            "  scratch_captured = 1;"
+        )
+    else:
+        planted = "  /* Scratchpad bytes were not captured. Loads of them stop. */"
     return (
         text.replace("@@GPR@@", _word_rows(state["gpr"], 4))
         .replace("@@KNOWN@@", ", ".join(str(bit) for bit in state["known"]))
@@ -2224,6 +2461,7 @@ int main(int argc, char **argv) {
         .replace("@@COP2C@@", _word_rows(state["cop2c"], 4))
         .replace("@@LIVE@@", f"{state['live']:08x}")
         .replace("@@FN@@", f"{SUBMIT:08x}")
+        .replace("@@SCRATCH@@", planted)
     )
 
 
@@ -2262,7 +2500,7 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
     final: dict[str, str] = {}
     final_run = None
     rows: list[HostFn] = []
-    for _ in range(32):
+    for _ in range(160):
         for addr in translated:
             if not ensure(addr):
                 print(f"step image fail missing 0x{addr:08x}", file=sys.stderr)
@@ -2328,7 +2566,8 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
         f"stop={kind} why={why} target={target} pc={pc} "
         f"planted=0 init=0 bytes={FULL_BYTES} entry=0x{RETAIL_SP:08x} "
         f"sp={final.get('sp', '0x0')} stores={final.get('stores', '0')} "
-        f"store={final.get('store', '0x0')} bug={bug} "
+        f"store={final.get('store', '0x0')} last={final.get('last', '0x0')} "
+        f"scratch={final.get('scratch', '0')} back={final.get('back', '0')} bug={bug} "
         f"addrs={measure.get('entered_addrs', '')} fixture=ram"
     )
     return 0

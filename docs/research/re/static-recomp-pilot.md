@@ -202,3 +202,19 @@ Translated `FUN_800216e0` ran once on `build/research/behavior/submit-full/ram.b
 `addiu` at `0x800216e8` subtracts `0xa8` from `sp`, so `sp` is `0x80010aa4`. `sw` at `0x800216ec` stores `ra` at `0x80010b48`. That word is `0x80035f68`. It is the saved return address, not a GPU primitive. With `fp` loaded, the spill at `0x800216f0` runs. The function reaches `SetColorMatrix`, `RotMatrix`, `MulMatrix`, `SetGeomOffset`, and `FUN_8007f3c8`. `swc2` at `0x8007f48c` stores into scratchpad `0x1f800000` and stops. No GPU primitive is stored.
 
 Entered 17: `0x800216e0`, `0x8008c46c`, `0x8007abf8`, `0x8007acb0`, `0x8008c7bc`, `0x8008bfcc`, `0x8007b128`, `0x8007e130`, `0x8008c4dc`, `0x8007afa0`, `0x8008b87c`, `0x8008b98c`, `0x8008c43c`, `0x8006444c`, `0x8007f3c8`, `0x8007e198`, `0x8007e1a8`. The function does not return. At the stop, `pc` is `0x8007f48c` and `sp` is `0x80010aa4`. The line in `build/recomp-pilot/unresolved.txt` is `0x8007f48c 0x1f800000 scratch`.
+
+## Scratchpad
+
+`0x1f800000` through `0x1f8003ff` is scratchpad, including the KSEG0 and KSEG1 aliases. The physical mask is `addr & 0x1fffffff`. Byte, halfword, and word loads and stores use it, and so do `lwc2` and `swc2`. A misaligned access or an access that runs past `0x1f800400` fails. It does not wrap. That check is separate from the 2 MiB cover map.
+
+A store into a valid scratchpad address succeeds even when those bytes were never read. It marks the written bytes known. A load of a byte that was neither captured nor written stops on the first unknown byte and does not write a zero there. Captured bytes, bytes written during the run, and unknown bytes stay distinct. The screen driver still clears its scratch buffer. That clear is not retail scratch and does not mark the bytes known.
+
+The retail dump is the 1024 bytes from `PCSX.getScratchPtr`. Those bytes are marked captured. The full-image run does not zero-fill scratch and call that the retail state.
+
+## FUN_800216e0 after the scratchpad dump
+
+The same call ran again with that dump. `swc2` at `0x8007f48c` stores into `0x1f800000` and continues. The image seed cap is 160 so the command stubs from `0x8006f2a8` are translated until the stop is not a call.
+
+Entered 43. 22 calls return. `FUN_800216e0` does not return. The stop is `NCS` at `0x8006f860` (`0x4ac8041e`, opcode `0x1e`). `sp` is `0x80010a6c`. There are 287 stores. The first is the saved return address at `0x80010b48`. The last is scratch `0x1f8003ff`. No GPU primitive is stored. The line in `build/recomp-pilot/unresolved.txt` is `0x8006f860 0x4ac8041e cop`.
+
+`step image pass entered=43 returned=0 stop=cop why=unsupported-cop target=0x4ac8041e pc=0x8006f860 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010a6c stores=287 store=0x80010b48 last=0x1f8003ff scratch=1 back=22 bug=0 fixture=ram`
