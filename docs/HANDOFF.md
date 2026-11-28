@@ -408,12 +408,12 @@ The soldier is not drawn.
 Do not resume the greensarge fetch by hand, and do not assign the
 next unset screen register. The seeded camera caller `FUN_80018c28`
 returns after 9 entered functions. `FUN_8007f3c8` has been run on
-seeded inputs. `H` `0x200` is the only stored distance and is not yet
-confirmed by a retail capture. With that seed, both models produced
-nonzero `SXY2`. `MAC0` was -18 for `0x8006946c` and 36 for
-`0x8006d530`. That is not a retail frame. The next execution is
-`FUN_800216e0` as a whole, or the initialization that reaches it.
-The command at `0x8006d698` stays unread.
+seeded inputs. A retail capture at the first `0x8007f3c8` confirms `H` `0x200`.
+`OFX` is `0x01000000` and `OFY` is `0x00780000`. `ra` is
+`0x8007b160` in `FUN_8007b150`, so this hit is not the greensarge
+submit. The seeded model run is a different call. The next execution
+is still `FUN_800216e0` as a whole. The command at `0x8006d698` stays
+unread.
 
 Other open items, unchanged by this stop:
 
