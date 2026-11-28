@@ -89,11 +89,11 @@ Supported native paths: forward Up from `RIFLE.LCA` ordinal 1, including
 the index copy to 2. Left and Right on the undivided heading path at
 scale `0x32`, including a walk step at a nonzero 12-bit heading.
 Unsupported original paths: reverse playback, idle, stopping, and Down.
-The signed byte at pad record `+0xa` is passed as 0. The live scale
-delta is not the native step.
-Next implementation task: which function decides a step is two VSyncs
-instead of three. `vsync_sample` already sums those gaps. Do not
-hardcode the captured scale list.
+The signed byte at pad record `+0xa` is passed as 0. The host step
+still runs every third frame and consumes three addends.
+Next implementation task: read `0x800e1974` on a hold that switches
+from three VSyncs to two. `FUN_8007cbbc` compares the addend sum with
+that word. See [research/re/sim-step-dispatch.md](research/re/sim-step-dispatch.md).
 
 Chain: original assets to player rendering.
 Current stage: 1. The type-5 name is `greensarge`. The model pointer is
@@ -103,11 +103,10 @@ Retail verification: a screenshot shows a green soldier from behind.
 A 6-byte record is three signed halfwords. `TORSO.PAI` begins
 35, 64, -56. `FUN_800587ac` copies that width from `0x8009f0b4`, not
 from the payload. See [research/re/call-800587ac.md](research/re/call-800587ac.md).
-Remaining dependencies: the function that loads payload `+0x18`.
-Next implementation task: the primitive handler reached from
-`0x8006f798`. `FUN_8006f19c` submits the greensarge actor from embedded
-models at `0x8006946c` and `0x8006d530`, not from `TORSO.PAI`. See
-[research/re/alpine-soldier-draw.md](research/re/alpine-soldier-draw.md).
+Remaining dependencies: `FUN_8006f19c` submits embedded models
+`0x8006946c` and `0x8006d530`. Command `0x58` stores nothing while
+`a3` is 0. See [research/re/alpine-soldier-draw.md](research/re/alpine-soldier-draw.md).
+Next implementation task: command `0xc000005c` at `0x8006d66c`.
 
 Chain: player position to gameplay camera.
 Current stage: 1. A rotated offset was observed and is not player
