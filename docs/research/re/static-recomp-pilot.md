@@ -291,3 +291,21 @@ Entered 61. 739 calls return. `VSync` returned. `FUN_800216e0` had already retur
 The entered addresses are the same 61. The two new returns are `0x8008549c` and `0x80088afc`. `0x800889c0` does not return.
 
 The next gap is that GPU DMA channel control load, `0x1f8010a8`. The following `and` keeps bit 24. Do not map the address as a one-word exception. The data port `0x1f801810` was not stored.
+
+## DMA2 channel control
+
+[vsync-ports.md](vsync-ports.md) records DMA2 CHCR at `0x1f8010a8`. RAM and scratch were not recaptured.
+
+`lw` at `0x80088a38` reads that register. The word is 0. Bit 24, the published start/busy flag, is clear because no store started a transfer. `bne` at `0x80088a44` is not taken. The busy loop exited.
+
+`lw` at `0x80088a58` reads GPU status again. `and` at `0x80088a60` keeps `0x04000000`, bit 26. That published bit is ready to receive a command word. The stand-in is only bit 31, so the bit is clear. `beq` at `0x80088a64` is taken and returns to `0x80088a1c`. The status word is not changed. There is no command FIFO.
+
+`jal` at `0x80088a1c` enters `0x80088b30`. That function calls `VSync`. The call returns 0, the two tests run again, and `VSync` is called until the timer stand-in stops. `timer_reads=8` and `timer=0x00000004`. The stop is `lw` at `0x800854c0` of `0x1f801110`, `why=timer-cap`.
+
+Entered 62. 745 calls return. `VSync` had already returned once, then the ready check called it again. `FUN_800216e0` had already returned. `sp` is `0x80010b0c`. There are 2418 stores. The first is still the saved return address at `0x80010b48`. The last is `0x80010b24`. No store writes the GPU data port `0x1f801810` or the control port `0x1f801814`. CHCR stays 0. The line in `build/recomp-pilot/unresolved.txt` is `0x800854c0 0x1f801110 lw`. `0x80088a38 0x1f8010a8 lw` is absent.
+
+`step image pass entered=62 returned=1 stop=lw why=timer-cap target=0x1f801110 pc=0x800854c0 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b0c stores=2418 store=0x80010b48 last=0x80010b24 scratch=1 back=745 bug=0 gpu_data=0 gpu_ctrl=0 timer_reads=8 timer=0x00000004 chcr=0x00000000 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 fixture=ram`
+
+The entered addresses add `0x80088b30` after the previous 61. `0x800889c0` does not return.
+
+The next gap is GPU status bit 26. It stays clear, so the ready check does not fall through. Do not invent a command FIFO. The data port `0x1f801810` was not stored.

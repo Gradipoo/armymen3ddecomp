@@ -514,13 +514,21 @@ static uint32_t slot_clobber_width;
 static int gpu_data_stores;
 static int gpu_ctrl_stores;
 /* GPUSTAT bit 31 is the published even/odd field (1 = odd). Bit 22 stays clear.
+   Bit 26 is the published ready-to-receive-command flag and stays clear.
    The VSync bne does not test this word. Timer 1 is a host stand-in: two loads
-   share one count, then the count advances. The ninth load stops. */
+   share one count, then the count advances. The ninth load stops.
+   DMA2 CHCR bit 24 is the published start/busy flag (1 = start/busy). No store
+   has started a transfer, so a read is 0. A store that sets bit 24 stays busy.
+   The ninth busy read stops. */
 static const uint32_t GPUSTAT_ODD_FIELD = 0x80000000u;
+static const uint32_t DMA2_CHCR_BUSY = 0x01000000u;
 static const int TIMER1_READ_CAP = 8;
+static const int DMA2_CHCR_READ_CAP = 8;
 static uint32_t timer1_count;
 static int timer1_pair;
 static int timer1_reads;
+static uint32_t dma2_chcr;
+static int dma2_chcr_busy_reads;
 static int reload_seen;
 static uint32_t reload_word;
 static void record_unresolved(uint32_t caller, uint32_t target, const char *kind, const char *why);
@@ -670,6 +678,18 @@ static int timer1_load(CPU *c, uint32_t addr, const char *op, uint32_t *out) {
   return 1;
 }
 
+static int dma2_chcr_load(CPU *c, uint32_t addr, const char *op, uint32_t *out) {
+  if ((dma2_chcr & DMA2_CHCR_BUSY) != 0u) {
+    if (dma2_chcr_busy_reads >= DMA2_CHCR_READ_CAP) {
+      io_stop(c, addr, op, "dma-cap");
+      return 0;
+    }
+    dma2_chcr_busy_reads++;
+  }
+  *out = dma2_chcr;
+  return 1;
+}
+
 static int deny_missing(CPU *c, uint32_t addr, uint32_t size, const char *op) {
   if (!strict_missing) return 0;
   if (hits_scratch(addr, size)) {
@@ -767,6 +787,8 @@ static uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const
     if (size == 4u && iophys == 0x1f801814u) value = GPUSTAT_ODD_FIELD;
     else if (size == 4u && iophys == 0x1f801110u) {
       if (!timer1_load(c, addr, op, &value)) return 0;
+    } else if (size == 4u && iophys == 0x1f8010a8u) {
+      if (!dma2_chcr_load(c, addr, op, &value)) return 0;
     } else {
       io_stop(c, addr, op, "unimplemented");
       return 0;
@@ -814,6 +836,12 @@ static void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char
     }
     if (size == 4u && iophys == 0x1f801814u) {
       gpu_ctrl_stores++;
+      note_store(addr, value);
+      return;
+    }
+    if (size == 4u && iophys == 0x1f8010a8u) {
+      dma2_chcr = value;
+      dma2_chcr_busy_reads = 0;
       note_store(addr, value);
       return;
     }
@@ -2078,6 +2106,8 @@ static void reset_timer(void) {
   timer1_count = 0;
   timer1_pair = 0;
   timer1_reads = 0;
+  dma2_chcr = 0;
+  dma2_chcr_busy_reads = 0;
   gpu_data_stores = 0;
   gpu_ctrl_stores = 0;
   store_count = 0;
@@ -2108,6 +2138,24 @@ int main(void) {
   if (t0 != 0u || t1 != 0u || t2 != 1u || t3 != 1u || t4 != 2u || t5 != 2u ||
       t6 != 3u || t7 != 3u || timer1_reads != 8 || timer1_count != 4u) return 1;
   if (gpu_data_stores != 1 || gpu_ctrl_stores != 1 || store_count != 2) return 1;
+  uint32_t chcr = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
+  uint32_t chcr_kseg = load_bytes(&c, 0xbf8010a8u, 4, 0, "lw");
+  store_bytes(0x1f8010a8u, 4, 0x00000401u, "sw");
+  uint32_t chcr_idle = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
+  store_bytes(0x1f8010a8u, 4, 0x01000401u, "sw");
+  uint32_t b0 = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
+  uint32_t b1 = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
+  uint32_t b2 = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
+  uint32_t b3 = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
+  uint32_t b4 = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
+  uint32_t b5 = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
+  uint32_t b6 = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
+  uint32_t b7 = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
+  printf("io chcr=0x%08x kseg=0x%08x idle=0x%08x busy=0x%08x reads=%d\n",
+         chcr, chcr_kseg, chcr_idle, b0, dma2_chcr_busy_reads);
+  if (chcr != 0u || chcr_kseg != 0u || chcr_idle != 0x00000401u) return 1;
+  if (b0 != 0x01000401u || b1 != b0 || b2 != b0 || b3 != b0 || b4 != b0 ||
+      b5 != b0 || b6 != b0 || b7 != b0 || dma2_chcr_busy_reads != 8) return 1;
   int stopped = setjmp(stop_jump);
   if (stopped == 0) {
     load_bytes(&c, 0x1f801110u, 4, 0, "lw");
@@ -2121,13 +2169,24 @@ int main(void) {
   arm_io(&c);
   stopped = setjmp(stop_jump);
   if (stopped == 0) {
-    uint32_t missed = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
+    uint32_t again = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
+    printf("io dma continued value=0x%08x\n", again);
+    return 1;
+  }
+  printf("io dma cap kind=%s why=%s target=0x%08x reads=%d\n",
+         stop_kind, stop_why, stop_target, dma2_chcr_busy_reads);
+  if (strcmp(stop_kind, "lw") != 0 || strcmp(stop_why, "dma-cap") != 0 ||
+      stop_target != 0x1f8010a8u || dma2_chcr_busy_reads != 8) return 1;
+  arm_io(&c);
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    uint32_t missed = load_bytes(&c, 0x1f8010a0u, 4, 0, "lw");
     printf("io missing continued value=0x%08x\n", missed);
     return 1;
   }
   printf("io missing kind=%s why=%s target=0x%08x\n", stop_kind, stop_why, stop_target);
   if (strcmp(stop_kind, "lw") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
-      stop_target != 0x1f8010a8u) return 1;
+      stop_target != 0x1f8010a0u) return 1;
   arm_io(&c);
   stopped = setjmp(stop_jump);
   if (stopped == 0) {
@@ -2961,6 +3020,8 @@ int main(int argc, char **argv) {
   timer1_count = 0;
   timer1_pair = 0;
   timer1_reads = 0;
+  dma2_chcr = 0;
+  dma2_chcr_busy_reads = 0;
   reload_seen = 0;
   reload_word = 0;
   returned_calls = 0;
@@ -3033,12 +3094,12 @@ int main(int argc, char **argv) {
   fprintf(stderr, "slot summary lines=%d had=%d clobber_pc=0x%08x clobber_value=0x%08x clobber_width=%u word=0x%08x reload_seen=%d reload=0x%08x\n",
           slot_lines, slot_had_actor, slot_clobber_pc, slot_clobber_value, slot_clobber_width, slot_word(),
           reload_seen, reload_word);
-  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x gpu_data=%d gpu_ctrl=%d timer_reads=%d timer=0x%08x reload_seen=%d reload=0x%08x after=0x%08x reached=%d\n",
+  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x gpu_data=%d gpu_ctrl=%d timer_reads=%d timer=0x%08x chcr=0x%08x reload_seen=%d reload=0x%08x after=0x%08x reached=%d\n",
          entered_count, entry_returned, stop_target, stop_kind, stop_why,
          stopped ? stop_caller : snap_pc, planted, sp_out, (unsigned)AM3D_RAM,
          store_count, store_addr, store_value, last_store_addr, scratch_captured, returned_calls,
          cop2c[16], cop2c[17], cop2c[18], cop2c[19], cop2c[20],
-         gpu_data_stores, gpu_ctrl_stores, timer1_reads, timer1_count, reload_seen, reload_word,
+         gpu_data_stores, gpu_ctrl_stores, timer1_reads, timer1_count, dma2_chcr, reload_seen, reload_word,
          after_epilogue, reached_24984);
   print_measure("image");
   if (stopped == 0) return failures == 0 ? 0 : 1;
@@ -3202,6 +3263,7 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
         f"scratch={final.get('scratch', '0')} back={final.get('back', '0')} bug={bug} "
         f"gpu_data={final.get('gpu_data', '0')} gpu_ctrl={final.get('gpu_ctrl', '0')} "
         f"timer_reads={final.get('timer_reads', '0')} timer={final.get('timer', '0x0')} "
+        f"chcr={final.get('chcr', '0x0')} "
         f"reload_seen={final.get('reload_seen', '0')} reload={final.get('reload', '0x0')} "
         f"after={final.get('after', '0x0')} reached={final.get('reached', '0')} "
         f"addrs={measure.get('entered_addrs', '')} fixture=ram"
