@@ -96,6 +96,8 @@ EXCLUDED = {
 # Camera update, frame/VSync dispatcher, the movement entry, FUN_800216e0,
 # and FUN_80035e8c.
 SEEDS = (0x80018C28, 0x80023C18, 0x80011DA0, 0x8007CC18, 0x800216E0, 0x80035E8C)
+# Camera update and the soldier-submit entry. Tier 3 sorts these paths first.
+PREFERRED_SEEDS = frozenset({0x80018C28, 0x800216E0})
 
 MAX_BYTES = 64 * 4
 # Two hops were the first batch. Four hops were the second. The next
@@ -169,7 +171,9 @@ def boundary_and_flow(body: bytes, start: int = 0, tier: int = 1) -> tuple[str, 
 
     Tier 1 skips every branch. Tier 2 allows a forward branch inside the
     body and still skips a back edge, a coprocessor op, and an indirect jump.
-    The taken side is not guessed.
+    Tier 3 allows those forward branches plus one back edge whose target
+    stays inside the body. A second back edge, a coprocessor op, and an
+    indirect jump stay skipped. The taken side is not guessed.
     """
     if len(body) < 8 or len(body) % 4 != 0:
         return "invalid-boundary", []
@@ -184,6 +188,7 @@ def boundary_and_flow(body: bytes, start: int = 0, tier: int = 1) -> tuple[str, 
         return "invalid-boundary", []
     jals: list[int] = []
     saw_branch = False
+    back_edges = 0
     for index, word in enumerate(words):
         op = word >> 26
         funct = word & 63
@@ -195,20 +200,28 @@ def boundary_and_flow(body: bytes, start: int = 0, tier: int = 1) -> tuple[str, 
         if op == 0 and funct == 8 and not _jr_ra(word):
             return "unknown-branch", []
         if op in BRANCH_OPS:
-            if tier < 2:
-                return "unknown-branch", []
             if op == 2:
                 target = ((pc + 4) & 0xF0000000) | ((word & 0x03FFFFFF) << 2)
             else:
                 target = _branch_target(pc, word)
-            if target <= pc or target < start or target >= end:
+            if target < start or target >= end:
                 return "loop-or-outside", []
+            if target <= pc:
+                if tier < 3:
+                    return "loop-or-outside", []
+                back_edges += 1
+                if back_edges > 1:
+                    return "multi-loop", []
+            elif tier < 2:
+                return "unknown-branch", []
             saw_branch = True
             continue
         if op == 3:
             jals.append(((pc + 4) & 0xF0000000) | ((word & 0x03FFFFFF) << 2))
-    if tier >= 2 and not saw_branch:
+    if tier == 2 and not saw_branch:
         return "tier1-only", []
+    if tier >= 3 and back_edges != 1:
+        return "no-loop", []
     return "ok", jals
 
 
@@ -239,6 +252,10 @@ def select_rows(
 ) -> list[dict[str, str]]:
     """Classify inventory rows. Accepted rows are readable-candidate."""
     distance = reachable_from(seeds, callees, MAX_HOPS)
+    preferred = set()
+    if tier >= 3:
+        preferred_seeds = tuple(seed for seed in seeds if seed in PREFERRED_SEEDS)
+        preferred = set(reachable_from(preferred_seeds, callees, MAX_HOPS))
     seen_body: dict[bytes, int] = {}
     accepted: list[dict[str, str]] = []
     skipped: list[dict[str, str]] = []
@@ -262,14 +279,18 @@ def select_rows(
         if reason != "ok":
             skipped.append(_row(address, size, name, "skipped", reason))
             continue
-        unnamed = [target for target in jals if target not in names]
+        unnamed = [
+            target for target in jals
+            if target not in names and target not in implemented
+        ]
         if unnamed:
             skipped.append(_row(address, size, name, "skipped", "unnamed-call"))
             continue
-        pending.append((distance[address], size, address, name, body))
+        rank = 0 if address in preferred else 1
+        pending.append((rank, distance[address], size, address, name, body))
 
     pending.sort()
-    for _hops, size, address, name, body in pending:
+    for _rank, _hops, size, address, name, body in pending:
         prior = seen_body.get(body)
         if prior is not None:
             skipped.append(_row(address, size, name, "skipped", f"duplicate-of-{prior:08x}"))
@@ -279,7 +300,12 @@ def select_rows(
         if len(accepted) >= cap:
             skipped.append(_row(address, size, name, "skipped", "over-cap"))
             continue
-        kind = "branch" if tier >= 2 else "straight-line"
+        if tier >= 3:
+            kind = "loop"
+        elif tier >= 2:
+            kind = "branch"
+        else:
+            kind = "straight-line"
         accepted.append(_row(address, size, name, "readable-candidate", kind))
 
     accepted.sort(key=lambda item: int(item["address"], 16))
@@ -337,7 +363,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--names", type=Path, default=NAMES)
     parser.add_argument("--exe-dir", type=Path, default=EXE_DIR)
     parser.add_argument("--report", type=Path, default=REPORT)
-    parser.add_argument("--tier", type=int, default=1, choices=(1, 2))
+    parser.add_argument("--tier", type=int, default=1, choices=(1, 2, 3))
     parser.add_argument("--max-accepted", type=int, default=None)
     args = parser.parse_args(argv)
     if not args.exe.is_file():
