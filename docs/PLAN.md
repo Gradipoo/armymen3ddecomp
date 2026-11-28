@@ -34,10 +34,16 @@ external emulator. An incompatible runtime is not adopted silently. A
 BIOS or interpreter requirement goes through the existing decision
 process.
 
-The execution architecture stays the current native path until the Stage
-A gate records a pass. Reference projects and the techniques worth
-copying are listed in [REUSE.md](REUSE.md). Do not repeat broad
-comparisons of those repositories.
+The Stage A gate kept the native runtime. `tools/recomp_pilot.py`
+compiled the 16-byte leaf at `0x80030dac` and matched `call_80030dac`,
+then stopped the caller at `0x80018c28` on `rsin` (`0x8008acac`).
+psxrecomp at `72b67fa9` needs a BIOS and a MIPS interpreter.
+psx-recomp at `56ba6bf` still interprets unknown addresses. Neither is
+adopted. The local translator stays a leaf tool under `build/`. It is
+not the gameplay runtime. The evidence is
+[static-recomp-pilot.md](research/re/static-recomp-pilot.md). Reference
+projects are listed in [REUSE.md](REUSE.md). Do not repeat that
+comparison.
 
 Stages are priorities, not rigid barriers. Readable decompilation
 continues through all of them. The immediate gameplay milestone is still
@@ -349,10 +355,9 @@ retail MEMCARD path is a separate lane with a nonzero backup count. Use
 that evidence to choose runtime work. Do not manufacture state to make
 the parked lane continue.
 
-Stage A tries static translation on this executable. psxrecomp is the
-primary external candidate. It is not an adopted backend until the gate
-in the strategy section passes. All generated game source stays in
-`build/`. Do not make the Alpine screen wait on that trial.
+Stage A ran `tools/recomp_pilot.py` on this executable. The native
+runtime stays. psxrecomp is not adopted. All generated game source
+stays in `build/`. Do not make the Alpine screen wait on that trial.
 
 Keep each implementation change to one gap or one stand-in. Favor gaps
 that connect an observed dependency of the selected screen. Keep the

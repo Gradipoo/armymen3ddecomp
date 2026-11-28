@@ -186,8 +186,12 @@ tree had no uncommitted source.
 
 The strategic direction is assigned. [PLAN.md](PLAN.md) now records
 recompilation-first execution, continuous readable decompilation, and
-stages A through F. The native path remains the execution architecture
-until a Stage A pilot passes. `wip/primary-local-edits` stays parked.
+stages A through F. The Stage A gate kept the native runtime.
+`tools/recomp_pilot.py` runs the leaf at `0x80030dac` and matches
+`call_80030dac`. The caller at `0x80018c28` stops on `rsin`
+(`0x8008acac`). psxrecomp and psx-recomp were not adopted. See
+[research/re/static-recomp-pilot.md](research/re/static-recomp-pilot.md).
+`wip/primary-local-edits` stays parked.
 
 Verified this session:
 
@@ -212,9 +216,12 @@ dispatcher, movement, and VSync seeds. Five are compiled host leaves.
 addresses remain drafts in
 [research/re/function-batch.md](research/re/function-batch.md).
 
+The static recompilation pilot is integrated as a leaf tool. It is not
+the gameplay runtime. `rsin` at `0x8008acac` has no host body.
+
 Workers still running:
 
-- Static recompilation pilot.
+- Command `0x00000720`, handler `0x800708fc`.
 
 `call_8008c29c` is still a failed CTest from the previous closeout. Do
 not claim the SDL capture ran.
