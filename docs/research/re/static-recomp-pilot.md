@@ -549,3 +549,19 @@ The entered addresses add `0x80030608`, `0x800278ec`, `0x8007b150`, `0x8006eba4`
 The loop head at `0x8007d45c` is the second sample. The host runs `0x8007cc18` once, on the first visit. A later visit does not run it again. The same-sample cap is 4. The wait stops there. The diagnostic callback word is `0x8007cc18`.
 
 The next gap is that same-sample wait. The data port `0x1f801810` was not stored.
+
+## One tick per wait
+
+Each entry of `FUN_8007d40c` clears the once-only flag and the same-sample count. The loop head at `0x8007d45c` is still the second sample. One call of `0x8007cc18` runs there when the slot at `0x800b7518` still holds that word. Later visits of that same entry do not call it. If the two samples still match, the cap of 4 stops that entry. The counter word is not incremented by hand.
+
+RAM and scratch were not recaptured. The second entry of the wait got that tick. The slot still holds `0x8007cc18`. The two samples differ, so `beq` at `0x8007d464` falls through. `0x8007d45c 0x8007d45c same-sample` is absent.
+
+`div` at `0x8001f6a8` is `div a0, a2`. `a2` is 0. `a0` is 0. The divisor was cleared by `addu a2, zero, zero` at `0x8001f650`. The loop from `0x8001f670` can add 1 to `a2`. It is still 0. `sll a0, a0, 12` at `0x8001f6a4` has already run. `ra` is `0x800164f4`. `jal` at `0x800164ec` entered `0x8001f5c4`. The next instruction is `bne a2, zero` at `0x8001f6ac`. The delay slot is a nop. A zero `a2` would not take that branch, and `break` at `0x8001f6b4` would follow. This run stops at the `div` and does not reach that check.
+
+Entered 225. 4145 calls return. `FUN_800216e0` had already returned. `DrawSync` had already returned. `0x80088afc` returned. `sp` is `0x80010aa4`. There are 14471 stores. The first is still the saved return address at `0x80010b48`. The last is `0x800c54c4`. No store writes the GPU data port `0x1f801810`. Twelve stores write the control port `0x1f801814`. `gpu_data` stays 0. `gpu_ctrl` is 12. The six list-header words stay unsent. `timer` is `0x0000000a`. The line in `build/recomp-pilot/unresolved.txt` is `0x8001f6a8 0x8001f6a8 div`. `0x8007d45c 0x8007d45c same-sample` is absent. `0x8004f3ec 0x7ffafdb0 outside` is absent.
+
+`step image pass entered=225 returned=1 stop=div why=fail target=0x8001f6a8 pc=0x8001f6a8 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010aa4 stores=14471 store=0x80010b48 last=0x800c54c4 scratch=1 back=4145 bug=0 gpu_data=0 gpu_ctrl=12 timer_reads=0 timer=0x0000000a chcr=0x00000401 madr=0x800ca914 bcr=0x00000000 header=0x00105ff4 dicr=0x08000000 otc_madr=0x800ccd14 otc_bcr=0x00000900 otc_chcr=0x10000002 otc_start=0x11000002 otc_cleared=1 otc_ram=0 busy_reads=0 mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 mask_reads=12 mask_stores=12 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 cb_slot=0x800b7518 cb=0x8007cc18`
+
+The entered addresses stay the previous 225. `0x8001f5c4` stays entered. `0x80088b30` stays out. `0x8007fdcc`, `0x8008acac`, and `0x8008ad7c` stay host overrides.
+
+The next gap is that `div`. The divisor `a2` is 0. The data port `0x1f801810` was not stored.

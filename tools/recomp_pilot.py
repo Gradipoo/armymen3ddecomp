@@ -722,11 +722,13 @@ static int reload_seen;
 static uint32_t reload_word;
 /* VSync callback pointer. VSyncCallback calls the setter with a0 4.
    The setter's base is 0x800b7508, so the slot is 0x800b7518.
-   One original call of that word runs between the two counter samples
-   when the word is 0x8007cc18. A different word is not called.
-   The wait stops after a few identical samples. */
+   Each entry of FUN_8007d40c gets one original call of that word,
+   at the second sample, when the word is still 0x8007cc18.
+   A different word is not called. The same-sample count starts
+   over on that entry. The wait stops after a few identical samples. */
 static const uint32_t VSYNC_CB_SLOT = 0x800b7518u;
 static const uint32_t VSYNC_CB_BODY = 0x8007cc18u;
+static const uint32_t COUNTER3_WAIT = 0x8007d40cu;
 static const int COUNTER_SAME_CAP = 4;
 static int vsync_ticked;
 static int same_hits;
@@ -752,6 +754,11 @@ static void vsync_loop_stop(CPU *c) {
 }
 
 static void note_enter(uint32_t addr) {
+  /* A later entry must be allowed to tick once. The count is per entry. */
+  if (addr == COUNTER3_WAIT) {
+    vsync_ticked = 0;
+    same_hits = 0;
+  }
   if (call_depth < 128) call_stack[call_depth] = addr;
   call_depth++;
   for (int i = 0; i < entered_count; i++) {
@@ -1615,7 +1622,9 @@ static void same_sample_stop(CPU *c) {
 }
 
 /* The loop head at 0x8007d45c is the second sample. The first sample is
-   already in s0. One callback tick runs before that jal's delay slot. */
+   already in s0. One callback tick runs before that jal's delay slot.
+   note_enter of FUN_8007d40c clears the once-only flag, so this is once
+   per entry, not once per run. Later visits of this entry only count. */
 static void counter3_between(CPU *c) {
   if (!vsync_ticked) {
     vsync_ticked = 1;

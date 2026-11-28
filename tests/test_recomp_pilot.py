@@ -660,18 +660,18 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("header=0x06ffffff", text)
         self.assertIn("chcr=0x00000401 madr=0x800e160c", text)
         self.assertIn(
-            "step image pass entered=225 returned=1 stop=same-sample why=counter-wait "
-            "target=0x8007d45c pc=0x8007d45c planted=0 init=0 bytes=2097152 "
-            "entry=0x80010b4c sp=0x80010b7c stores=13951 store=0x80010b48 "
-            "last=0x80010b74 scratch=1 back=4061 bug=0 "
-            "gpu_data=0 gpu_ctrl=6 timer_reads=0 timer=0x00000006 "
-            "chcr=0x00000401 madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 "
+            "step image pass entered=225 returned=1 stop=div why=fail "
+            "target=0x8001f6a8 pc=0x8001f6a8 planted=0 init=0 bytes=2097152 "
+            "entry=0x80010b4c sp=0x80010aa4 stores=14471 store=0x80010b48 "
+            "last=0x800c54c4 scratch=1 back=4145 bug=0 "
+            "gpu_data=0 gpu_ctrl=12 timer_reads=0 timer=0x0000000a "
+            "chcr=0x00000401 madr=0x800ca914 bcr=0x00000000 header=0x00105ff4 "
             "dicr=0x08000000 "
-            "otc_madr=0x800ca914 otc_bcr=0x00000900 otc_chcr=0x10000002 "
+            "otc_madr=0x800ccd14 otc_bcr=0x00000900 otc_chcr=0x10000002 "
             "otc_start=0x11000002 otc_cleared=1 otc_ram=0 "
             "busy_reads=0 "
             "mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 "
-            "mask_reads=6 mask_stores=6 "
+            "mask_reads=12 mask_stores=12 "
             "reload_seen=1 reload=0x80139f54 "
             "after=0x80024984 reached=1 "
             "cb_slot=0x800b7518 cb=0x8007cc18 "
@@ -728,7 +728,8 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x8008b6dc 0x4aa00428 cop" for line in lines))
         self.assertFalse(any(line == "0x80042204 0x8013a0f3 lwl" for line in lines))
         self.assertFalse(any(line == "0x8004f3ec 0x7ffafdb0 outside" for line in lines))
-        self.assertTrue(any(line == "0x8007d45c 0x8007d45c same-sample" for line in lines))
+        self.assertFalse(any(line == "0x8007d45c 0x8007d45c same-sample" for line in lines))
+        self.assertTrue(any(line == "0x8001f6a8 0x8001f6a8 div" for line in lines))
         self.assertFalse(any(line == "0x80087ab8 0x1f8010e8 sw" for line in lines))
         self.assertFalse(any(line == "0x80087a9c 0x1f8010f0 lw" for line in lines))
         self.assertFalse(any(line == "0x8007d460 0x8007d460 step-limit" for line in lines))
