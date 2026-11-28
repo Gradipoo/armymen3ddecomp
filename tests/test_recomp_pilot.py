@@ -243,11 +243,32 @@ class RecompPilotTests(unittest.TestCase):
             "io store kind=sw why=unimplemented target=0x1f801000 gpu_data=1 gpu_ctrl=1",
             out,
         )
+        self.assertIn(
+            "io mask first=0x00000000 kseg=0x00000000 stored=0x00000012 "
+            "again=0x00008001 signed=0xffff8001 reads=5 stores=2 gpu_data=1 gpu_ctrl=1",
+            out,
+        )
+        self.assertIn("io mask word kind=lw why=unimplemented target=0x1f801074", out)
+        self.assertIn("io mask byte kind=lbu why=unimplemented target=0x1f801074", out)
+        self.assertIn(
+            "io mask word store kind=sw why=unimplemented target=0x1f801074 still=0x00008001",
+            out,
+        )
+        self.assertIn(
+            "io mask byte store kind=sb why=unimplemented target=0x1f801074 still=0x00008001",
+            out,
+        )
+        self.assertIn("io mask other kind=lhu why=unimplemented target=0x1f801070", out)
         self.assertIn("io probe pass", out)
         self.assertNotIn("io cap continued", out)
         self.assertNotIn("io dma continued", out)
         self.assertNotIn("io missing continued", out)
         self.assertNotIn("io store continued", out)
+        self.assertNotIn("io mask word continued", out)
+        self.assertNotIn("io mask byte continued", out)
+        self.assertNotIn("io mask word store continued", out)
+        self.assertNotIn("io mask byte store continued", out)
+        self.assertNotIn("io mask other continued", out)
 
     def test_synthetic_leaf_matches_native(self):
         stdout = io.StringIO()
@@ -396,11 +417,13 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x80021740 0x8013a10c lw" for line in lines))
         self.assertFalse(any(line == "0x80021718 0x80137eec lw" for line in lines))
         self.assertIn(
-            "step image pass entered=87 returned=1 stop=lhu why=unimplemented "
-            "target=0x1f801074 pc=0x80085854 planted=0 init=0 bytes=2097152 "
-            "entry=0x80010b4c sp=0x80010b2c stores=2587 store=0x80010b48 "
-            "last=0x800b7708 scratch=1 back=772 bug=0 "
-            "gpu_data=0 gpu_ctrl=4 timer_reads=4 timer=0x00000002 chcr=0x00000000 "
+            "step image pass entered=88 returned=1 stop=sw why=unimplemented "
+            "target=0x1f8010a0 pc=0x800882e4 planted=0 init=0 bytes=2097152 "
+            "entry=0x80010b4c sp=0x80010b2c stores=2591 store=0x80010b48 "
+            "last=0x1f801814 scratch=1 back=773 bug=0 "
+            "gpu_data=0 gpu_ctrl=5 timer_reads=4 timer=0x00000002 chcr=0x00000000 "
+            "mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 "
+            "mask_reads=1 mask_stores=1 "
             "reload_seen=1 reload=0x80139f54 "
             "after=0x80024984 reached=1 "
             "cb_slot=0x800b7518 cb=0x8007cc18 "
@@ -418,7 +441,7 @@ class RecompPilotTests(unittest.TestCase):
             "0x8007a750,0x80077878,0x8007ea1c,0x8007f0b8,0x8006eeb8,0x80076164,"
             "0x8008abbc,0x80086df8,0x8008824c,0x80086230,0x8007f598,0x8008aafc,"
             "0x80086c2c,0x8008760c,0x8008789c,0x80087934,0x800879cc,0x8008787c,"
-            "0x800879e8,0x80088360,0x80085848 "
+            "0x800879e8,0x80088360,0x80085848,0x800882c4 "
             "fixture=ram",
             text,
         )
@@ -430,12 +453,14 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x800854c0 0x1f801110 lw" for line in lines))
         self.assertFalse(any(line == "0x8007d460 0x8007d460 step-limit" for line in lines))
         self.assertFalse(any(line == "0x8006ed44 0x00000000 mfc0" for line in lines))
-        self.assertTrue(any(line == "0x80085854 0x1f801074 lhu" for line in lines))
+        self.assertFalse(any(line == "0x80085854 0x1f801074 lhu" for line in lines))
+        self.assertTrue(any(line == "0x800882e4 0x1f8010a0 sw" for line in lines))
         image = (ROOT / "build" / "recomp-pilot" / "image.cpp").read_text(encoding="utf-8")
         self.assertIn("case 0x8007c2a8u:", image)
         self.assertIn("case 0x80035f68u:", image)
         self.assertIn("case 0x8007d234u:", image)
         self.assertIn("case 0x8007cc18u:", image)
+        self.assertIn("case 0x800882c4u:", image)
         self.assertNotIn("ov_8007c2a8", image)
         self.assertNotIn("ov_8007d234", image)
         self.assertNotIn("ov_8007cc18", image)

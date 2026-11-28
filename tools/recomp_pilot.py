@@ -532,7 +532,14 @@ static int gpu_ctrl_stores;
    test this word. Timer 1 is a host stand-in: two loads share one count, then
    the count advances. The ninth load stops. DMA2 CHCR bit 24 is the published
    start/busy flag (1 = start/busy). No store has started a transfer, so a read
-   is 0. A store that sets bit 24 stays busy. The ninth busy read stops. */
+   is 0. A store that sets bit 24 stays busy. The ninth busy read stops.
+   I_MASK at 0x1f801074 is a host stand-in, not a retail capture. No mask
+   was captured. A halfword load returns the low 16 bits. The first read
+   is 0. That 0 is not a retail mask. A halfword store replaces those bits.
+   A later halfword read returns the stored halfword. Word and byte accesses
+   still stop. No other I/O address is filled with 0. The check is the
+   address and the width, not pc 0x80085854. The counts are separate from
+   the GPU ports. */
 static const uint32_t GPUSTAT_WORD = 0x84000000u;
 static const uint32_t DMA2_CHCR_BUSY = 0x01000000u;
 static const int TIMER1_READ_CAP = 8;
@@ -542,6 +549,11 @@ static int timer1_pair;
 static int timer1_reads;
 static uint32_t dma2_chcr;
 static int dma2_chcr_busy_reads;
+static uint32_t imask_half;
+static int imask_reads;
+static int imask_stores;
+static uint32_t imask_read_value;
+static uint32_t imask_write_value;
 static int reload_seen;
 static uint32_t reload_word;
 /* VSync callback pointer. VSyncCallback calls the setter with a0 4.
@@ -813,6 +825,11 @@ static uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const
       if (!timer1_load(c, addr, op, &value)) return 0;
     } else if (size == 4u && iophys == 0x1f8010a8u) {
       if (!dma2_chcr_load(c, addr, op, &value)) return 0;
+    } else if (size == 2u && iophys == 0x1f801074u) {
+      value = imask_half & 0xffffu;
+      if (imask_reads == 0) imask_read_value = value;
+      imask_reads++;
+      if (sign && (value & 0x8000u)) value |= 0xffff0000u;
     } else {
       io_stop(c, addr, op, "unimplemented");
       return 0;
@@ -867,6 +884,13 @@ static void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char
       dma2_chcr = value;
       dma2_chcr_busy_reads = 0;
       note_store(addr, value);
+      return;
+    }
+    if (size == 2u && iophys == 0x1f801074u) {
+      imask_half = value & 0xffffu;
+      if (imask_stores == 0) imask_write_value = imask_half;
+      imask_stores++;
+      note_store(addr, imask_half);
       return;
     }
     io_stop(active_cpu, addr, op, "unimplemented");
@@ -2149,7 +2173,7 @@ def run_scratch_probe(out: Path | None = None) -> tuple[int, str, str]:
 
 
 def io_probe_main() -> str:
-    """Host check for the hardware page. The pc is not the VSync load."""
+    """Host check for the hardware page. The pc is not a port load."""
     return r"""
 static void arm_io(CPU *c) {
   failures = 0;
@@ -2172,6 +2196,11 @@ static void reset_timer(void) {
   dma2_chcr_busy_reads = 0;
   gpu_data_stores = 0;
   gpu_ctrl_stores = 0;
+  imask_half = 0;
+  imask_reads = 0;
+  imask_stores = 0;
+  imask_read_value = 0;
+  imask_write_value = 0;
   store_count = 0;
 }
 
@@ -2260,6 +2289,73 @@ int main(void) {
          stop_kind, stop_why, stop_target, gpu_data_stores, gpu_ctrl_stores);
   if (strcmp(stop_kind, "sw") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
       stop_target != 0x1f801000u || gpu_data_stores != 1 || gpu_ctrl_stores != 1) return 1;
+  uint32_t mask0 = load_bytes(&c, 0x1f801074u, 2, 0, "lhu");
+  uint32_t mask_kseg = load_bytes(&c, 0xbf801074u, 2, 0, "lhu");
+  store_bytes(0x1f801074u, 2, 0x00000012u, "sh");
+  uint32_t mask1 = load_bytes(&c, 0xbf801074u, 2, 0, "lhu");
+  store_bytes(0xbf801074u, 2, 0x00008001u, "sh");
+  uint32_t mask2 = load_bytes(&c, 0x1f801074u, 2, 0, "lhu");
+  uint32_t mask_signed = load_bytes(&c, 0x1f801074u, 2, 1, "lh");
+  printf("io mask first=0x%08x kseg=0x%08x stored=0x%08x again=0x%08x signed=0x%08x reads=%d stores=%d gpu_data=%d gpu_ctrl=%d\n",
+         mask0, mask_kseg, mask1, mask2, mask_signed, imask_reads, imask_stores,
+         gpu_data_stores, gpu_ctrl_stores);
+  if (mask0 != 0u || mask_kseg != 0u || mask1 != 0x00000012u || mask2 != 0x00008001u ||
+      mask_signed != 0xffff8001u || imask_reads != 5 || imask_stores != 2 ||
+      gpu_data_stores != 1 || gpu_ctrl_stores != 1) return 1;
+  arm_io(&c);
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    uint32_t word = load_bytes(&c, 0x1f801074u, 4, 0, "lw");
+    printf("io mask word continued value=0x%08x\n", word);
+    return 1;
+  }
+  printf("io mask word kind=%s why=%s target=0x%08x\n", stop_kind, stop_why, stop_target);
+  if (strcmp(stop_kind, "lw") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
+      stop_target != 0x1f801074u) return 1;
+  arm_io(&c);
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    uint32_t byte = load_bytes(&c, 0x1f801074u, 1, 0, "lbu");
+    printf("io mask byte continued value=0x%08x\n", byte);
+    return 1;
+  }
+  printf("io mask byte kind=%s why=%s target=0x%08x\n", stop_kind, stop_why, stop_target);
+  if (strcmp(stop_kind, "lbu") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
+      stop_target != 0x1f801074u) return 1;
+  arm_io(&c);
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    store_bytes(0x1f801074u, 4, 0xffffffffu, "sw");
+    printf("io mask word store continued\n");
+    return 1;
+  }
+  uint32_t still = load_bytes(&c, 0x1f801074u, 2, 0, "lhu");
+  printf("io mask word store kind=%s why=%s target=0x%08x still=0x%08x\n",
+         stop_kind, stop_why, stop_target, still);
+  if (strcmp(stop_kind, "sw") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
+      stop_target != 0x1f801074u || still != 0x00008001u) return 1;
+  arm_io(&c);
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    store_bytes(0x1f801074u, 1, 0xffu, "sb");
+    printf("io mask byte store continued\n");
+    return 1;
+  }
+  still = load_bytes(&c, 0x1f801074u, 2, 0, "lhu");
+  printf("io mask byte store kind=%s why=%s target=0x%08x still=0x%08x\n",
+         stop_kind, stop_why, stop_target, still);
+  if (strcmp(stop_kind, "sb") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
+      stop_target != 0x1f801074u || still != 0x00008001u) return 1;
+  arm_io(&c);
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    uint32_t other = load_bytes(&c, 0x1f801070u, 2, 0, "lhu");
+    printf("io mask other continued value=0x%08x\n", other);
+    return 1;
+  }
+  printf("io mask other kind=%s why=%s target=0x%08x\n", stop_kind, stop_why, stop_target);
+  if (strcmp(stop_kind, "lhu") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
+      stop_target != 0x1f801070u) return 1;
   printf("io probe pass\n");
   return 0;
 }
@@ -3084,6 +3180,11 @@ int main(int argc, char **argv) {
   timer1_reads = 0;
   dma2_chcr = 0;
   dma2_chcr_busy_reads = 0;
+  imask_half = 0;
+  imask_reads = 0;
+  imask_stores = 0;
+  imask_read_value = 0;
+  imask_write_value = 0;
   reload_seen = 0;
   reload_word = 0;
   vsync_ticked = 0;
@@ -3160,12 +3261,14 @@ int main(int argc, char **argv) {
   fprintf(stderr, "slot summary lines=%d had=%d clobber_pc=0x%08x clobber_value=0x%08x clobber_width=%u word=0x%08x reload_seen=%d reload=0x%08x\n",
           slot_lines, slot_had_actor, slot_clobber_pc, slot_clobber_value, slot_clobber_width, slot_word(),
           reload_seen, reload_word);
-  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x gpu_data=%d gpu_ctrl=%d timer_reads=%d timer=0x%08x chcr=0x%08x reload_seen=%d reload=0x%08x after=0x%08x reached=%d cb_slot=0x%08x cb=0x%08x\n",
+  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x gpu_data=%d gpu_ctrl=%d timer_reads=%d timer=0x%08x chcr=0x%08x mask_read=0x%08x mask_write=0x%08x mask=0x%08x mask_reads=%d mask_stores=%d reload_seen=%d reload=0x%08x after=0x%08x reached=%d cb_slot=0x%08x cb=0x%08x\n",
          entered_count, entry_returned, stop_target, stop_kind, stop_why,
          stopped ? stop_caller : snap_pc, planted, sp_out, (unsigned)AM3D_RAM,
          store_count, store_addr, store_value, last_store_addr, scratch_captured, returned_calls,
          cop2c[16], cop2c[17], cop2c[18], cop2c[19], cop2c[20],
-         gpu_data_stores, gpu_ctrl_stores, timer1_reads, timer1_count, dma2_chcr, reload_seen, reload_word,
+         gpu_data_stores, gpu_ctrl_stores, timer1_reads, timer1_count, dma2_chcr,
+         imask_read_value, imask_write_value, imask_half, imask_reads, imask_stores,
+         reload_seen, reload_word,
          after_epilogue, reached_24984, VSYNC_CB_SLOT, vsync_cb_word);
   print_measure("image");
   if (stopped == 0) return failures == 0 ? 0 : 1;
@@ -3334,6 +3437,11 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
         f"gpu_data={final.get('gpu_data', '0')} gpu_ctrl={final.get('gpu_ctrl', '0')} "
         f"timer_reads={final.get('timer_reads', '0')} timer={final.get('timer', '0x0')} "
         f"chcr={final.get('chcr', '0x0')} "
+        f"mask_read={final.get('mask_read', '0x0')} "
+        f"mask_write={final.get('mask_write', '0x0')} "
+        f"mask={final.get('mask', '0x0')} "
+        f"mask_reads={final.get('mask_reads', '0')} "
+        f"mask_stores={final.get('mask_stores', '0')} "
         f"reload_seen={final.get('reload_seen', '0')} reload={final.get('reload', '0x0')} "
         f"after={final.get('after', '0x0')} reached={final.get('reached', '0')} "
         f"cb_slot={final.get('cb_slot', '0x0')} cb={final.get('cb', '0x0')} "

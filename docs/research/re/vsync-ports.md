@@ -37,3 +37,19 @@ After the busy test, `lw` at `0x80088a50` loads the pointer at `0x800b76d0`. Tha
 The [GPU status register](https://psx-spx.consoledev.net/graphicsprocessingunitgpu/#gpu-status-register) calls bit 26 ready to receive a command word (0 = no, 1 = ready). The published note says the bit is set when the GPU wants a command, and clear when it wants parameters or is busy executing. The status word is a host stand-in, not a retail capture. No command has been stored, so the idle GPU is ready and bit 26 is set. The `and` result is `0x04000000`. `beq` at `0x80088a64` falls through. The delay slot still writes 0 to `v0`. `j` at `0x80088a6c` goes to the epilogue at `0x80088aec`. A word store to `0x1f801814` does not change the status word and is not decoded as a command. There is no command FIFO.
 
 The other side, `0x80088a1c`, calls `0x80088b30`. That function calls `VSync` with `a0` -1. This run does not take that side. `0x80088b30` is not entered. `timer_reads` stays 2.
+
+## Interrupt mask `0x1f801074`
+
+`SetIntrMask` at `0x80085848` is 24 bytes. `lui` at `0x80085848` and `lw` at `0x8008584c` load `v1` from `0x800b74f0`. The image word is `0x1f801074`. That address is I_MASK, the interrupt mask. `nop` is at `0x80085850`. `lhu` at `0x80085854` reads the old halfword into `v0`. `jr ra` at `0x80085858` returns. The delay slot `sh` at `0x8008585c` stores `a0` at the same address.
+
+No retail mask was captured. A halfword load returns the low 16 bits held for this address. The first read is 0. That 0 is an uncaptured stand-in. It is not a retail mask. A halfword store replaces those bits. A later halfword read returns the stored halfword. `lhu` zero-extends. `lh` sign-extends. The same halfword is visible through the `0xbf801074` mirror.
+
+A word load, a word store, a byte load, and a byte store of `0x1f801074` still stop. The access does not complete as 0. A halfword of any other address in the hardware page still stops. `0x1f801070` is one of those. The check is the address and the width. It is not `pc` `0x80085854`. `mask_reads` and `mask_stores` are separate from `gpu_data` and `gpu_ctrl`.
+
+## This continuation
+
+RAM and scratch were not recaptured. `jal` at `0x800883cc` calls `SetIntrMask`. The delay slot is `addu a0, zero, zero`, so `a0` is 0. `ra` is `0x800883d4`. The halfword read is 0. The halfword store writes 0. `mask_reads=1` and `mask_stores=1`. The written 0 is that argument. It is not a captured retail mask. `SetIntrMask` returns.
+
+`jalr` at `0x80088464` enters `0x800882c4`. `sw` at `0x800882d4` stores `0x04000002` through the pointer at `0x800b76d0`, which is `0x1f801814`. That is the fifth GPU control store. `sw` at `0x800882e4` then stores `a0` through the pointer at `0x800b76d4`. That word is `0x1f8010a0`. The store stops. It does not complete. No store writes the GPU data port `0x1f801810`. `gpu_data=0` and `gpu_ctrl=5`.
+
+The next gap is that `sw` of `0x1f8010a0`.

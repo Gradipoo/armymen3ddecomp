@@ -363,3 +363,21 @@ Entered 87. 772 calls return. `FUN_800216e0` had already returned. `VSync` had a
 The entered addresses add `0x8007a750`, `0x80077878`, `0x8007ea1c`, `0x8007f0b8`, `0x8006eeb8`, `0x80076164`, `0x8008abbc`, `0x80086df8`, `0x8008824c`, `0x80086230`, `0x8007f598`, `0x8008aafc`, `0x80086c2c`, `0x8008760c`, `0x8008789c`, `0x80087934`, `0x800879cc`, `0x8008787c`, `0x800879e8`, `0x80088360`, and `0x80085848` after the previous 66. `0x8006ed3c` returns.
 
 The next gap is that `lhu` of `0x1f801074`. The data port `0x1f801810` was not stored.
+
+## Interrupt mask
+
+RAM and scratch were not recaptured. A halfword load of `0x1f801074` returns the low 16 bits. The first read is 0. That 0 is an uncaptured stand-in. It is not a retail mask. A halfword store replaces those bits. A later halfword read returns the stored halfword. A word or a byte access of this address still stops. A halfword of any other I/O address still stops. The check is the address and the width. It is not `pc` `0x80085854`. The mask counts are separate from the GPU ports.
+
+`SetIntrMask` loads the pointer at `0x800b74f0`. That word is `0x1f801074`. `lhu` at `0x80085854` reads the old halfword into `v0`. `jr ra` follows. The delay slot `sh` at `0x8008585c` stores `a0` at the same address.
+
+`jal` at `0x800883cc` calls `SetIntrMask`. The delay slot is `addu a0, zero, zero`, so `a0` is 0. `ra` is `0x800883d4`. The halfword read is 0. The halfword store writes 0. `mask_reads=1` and `mask_stores=1`. The written 0 is that argument. It is not a captured retail mask. `SetIntrMask` returns. `sw` at `0x800883e0` stores that return value at `0x800b76f8`.
+
+`jalr` at `0x80088464` enters `0x800882c4` with `a0` `0x800e160c`. `sw` at `0x800882d4` stores `0x04000002` at `0x1f801814`, through the pointer at `0x800b76d0`. That is the fifth GPU control store. `sw` at `0x800882e4` stores `a0` at `0x1f8010a0`, through the pointer at `0x800b76d4`. The image word there is `0x1f8010a0`. The store stops and does not complete.
+
+Entered 88. 773 calls return. `FUN_800216e0` had already returned. `VSync` had already returned once. `sp` is `0x80010b2c`. There are 2591 stores. The first is still the saved return address at `0x80010b48`. The last is `0x1f801814`. No store writes the GPU data port `0x1f801810`. Five stores write the control port `0x1f801814`. CHCR stays 0. `timer_reads=4` and `timer=0x00000002`. The line in `build/recomp-pilot/unresolved.txt` is `0x800882e4 0x1f8010a0 sw`. `0x80085854 0x1f801074 lhu` is absent. `0x8006ed44 0x00000000 mfc0` is absent.
+
+`step image pass entered=88 returned=1 stop=sw why=unimplemented target=0x1f8010a0 pc=0x800882e4 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b2c stores=2591 store=0x80010b48 last=0x1f801814 scratch=1 back=773 bug=0 gpu_data=0 gpu_ctrl=5 timer_reads=4 timer=0x00000002 chcr=0x00000000 mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 mask_reads=1 mask_stores=1 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 cb_slot=0x800b7518 cb=0x8007cc18`
+
+The entered addresses add `0x800882c4` after the previous 87. `0x80085848` returns.
+
+The next gap is that `sw` of `0x1f8010a0`. The data port `0x1f801810` was not stored.
