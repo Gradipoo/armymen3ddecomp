@@ -11,8 +11,11 @@ below.
 
 ## Closeout
 
-Latest gameplay commit: `cdb4ef6a` (`cdb4ef6a3bdf3a0d04a2d52555d8f00295a4eb34`),
+Latest gameplay commit before this handler: `cdb4ef6a`
+(`cdb4ef6a3bdf3a0d04a2d52555d8f00295a4eb34`),
 "Step the camera pair by a quarter and record the color command."
+`call_80070764` is the next gameplay commit. It stores a scratch
+color and does not draw a primitive.
 The handoff commit follows it. Do not rewrite [PLAN.md](PLAN.md) for
 the note at the end of this file. That note is for the next coordinator.
 It is not a roadmap change.
@@ -93,10 +96,12 @@ Do not repeat these.
 - Command `0x01000058` enters `0x80070c3c` and stores nothing while
   `a3` is 0. Command `0xc000005c` enters `0x80070c0c` and stores no
   primitive. Command `0x80808000` enters `0x8007075c` and writes
-  `0x00808080` at scratch `+0x4c` only.
+  `0x00808080` at scratch `+0x4c` only. Command `0x80808004` enters
+  `0x80070764` and writes `0x00808080` at scratch `+0x50` only.
   [research/re/call-8006f798.md](research/re/call-8006f798.md),
   [research/re/call-8006d66c.md](research/re/call-8006d66c.md),
-  [research/re/call-8007075c.md](research/re/call-8007075c.md).
+  [research/re/call-8007075c.md](research/re/call-8007075c.md),
+  [research/re/call-80070764.md](research/re/call-80070764.md).
 - Idle clip selection is unknown. `andi` at `0x80042584` can call
   `FUN_80018aec` with 1, 6, or 11. None of those is shown to replace
   the walk clip. [research/re/alpine-idle-select.md](research/re/alpine-idle-select.md).
@@ -130,9 +135,8 @@ Do not repeat these.
 
 ### Blockers
 
-1. Command `0x80808004` at `0x8006d674`, handler `0x80070764`. No
-   visible soldier primitive has been stored by the commands already
-   read.
+1. Command `0x80808008` at `0x8006d678`, handler `0x8007076c`. The
+   commands through `0x80808004` store scratch color words only.
 2. Who writes actor `+0x194` and the mode word 3 at `0x8009f820`.
 3. The picture load of the derived camera pair, and the half at
    object `+0x14` plus the word at `0x8009e940`.
@@ -196,10 +200,12 @@ Two-player keys are in
 `FUN_80022f1c` loads map, facing, and flag keys. The executable has no
 `Capture` string. That is not a networking implementation.
 
-Workers running, not yet integrated:
+`call_80070764` stores the shifted command at scratch `+0x50`. The
+test `call_80070764` passed. No primitive is stored.
+
+Workers still running:
 
 - Static recompilation pilot.
-- Handler `0x80070764`.
 - Function batch.
 
 `call_8008c29c` is still a failed CTest from the previous closeout. Do
@@ -322,7 +328,7 @@ copy the index to 2 when it becomes 8. Left and Right call
 The soldier is not drawn.
 
 Next, when reconstruction resumes:
-1. Command `0x80808004` at `0x8006d674`, handler `0x80070764`.
+1. Command `0x80808008` at `0x8006d678`, handler `0x8007076c`.
 2. Extra VSyncs inside `FUN_80023c18`. The step target stayed 0.
 3. The picture load of the derived pair.
 
