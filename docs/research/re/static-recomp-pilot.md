@@ -309,3 +309,21 @@ Entered 62. 745 calls return. `VSync` had already returned once, then the ready 
 The entered addresses add `0x80088b30` after the previous 61. `0x800889c0` does not return.
 
 The next gap is GPU status bit 26. It stays clear, so the ready check does not fall through. Do not invent a command FIFO. The data port `0x1f801810` was not stored.
+
+## GPU command ready
+
+[vsync-ports.md](vsync-ports.md) records GPU status bit 26. RAM and scratch were not recaptured. The status word is a host stand-in, `0x84000000`, not a retail capture. Bit 31 stays set. Bit 26 is set because no command has been stored. A store to `0x1f801814` still does not change the word and is not decoded as a command.
+
+`lw` at `0x80088a58` reads that word. `and` at `0x80088a60` keeps `0x04000000`. The result is not 0, so `beq` at `0x80088a64` falls through. The delay slot writes 0 to `v0`. `j` at `0x80088a6c` reaches the epilogue at `0x80088aec`. `FUN_800889c0` returns. `DrawSync` returns. `FUN_8007c17c` returns. `0x80088b30` is not entered. `timer_reads=2`.
+
+The image word at `0x8007f9a8` is 0, so `beqz` at `0x80024a64` goes to `0x80024ccc`. `jal` at `0x80024f08` enters `FUN_8007d40c` with `a0` 3. The record is `0x800e1940 + 3 * 0x14`, which is `0x800e197c`. That word is 0, so `bnez` at `0x8007d448` is not taken. `jal` at `0x8007d450` and `jal` at `0x8007d45c` call `FUN_8007d234`. The pilot uses the host body `call_8007d234`, which returns 0. `beq` at `0x8007d464` branches back to `0x8007d45c` while the two returns match. They stay 0. The step cap stops at `0x8007d460`.
+
+The original load in `FUN_8007d234`, for `a0` 3, reads `0x800e1980`. The image word is `0x00000cb2`. This loop does not store that address. Both samples would still match. `sw` at `0x8007ccb4` in `FUN_8007cc18` adds 1 there when `0x800e197c` is 0. That function did not run. There is no interrupt between the two samples.
+
+Entered 63. 243476 calls return. `FUN_800216e0` had already returned. `VSync` had already returned once. `sp` is `0x80010b7c`. There are 2399 stores. The first is still the saved return address at `0x80010b48`. The last is `0x80010b8c`. No store writes the GPU data port `0x1f801810` or the control port `0x1f801814`. CHCR stays 0. The line in `build/recomp-pilot/unresolved.txt` is `0x8007d460 0x8007d460 step-limit`. `0x800854c0 0x1f801110 lw` is absent.
+
+`step image pass entered=63 returned=1 stop=step-limit why=fail target=0x8007d460 pc=0x8007d460 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b7c stores=2399 store=0x80010b48 last=0x80010b8c scratch=1 back=243476 bug=0 gpu_data=0 gpu_ctrl=0 timer_reads=2 timer=0x00000001 chcr=0x00000000 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 fixture=ram`
+
+The entered addresses drop `0x80088b30` and add `0x8007d40c` and `0x8007d234` after the previous 62. `0x800889c0` returns.
+
+The next gap is counter 3 at `0x800e1980`. Both samples match, so the wait at `0x8007d464` does not fall through. Do not treat the host return of 0 as that word. The data port `0x1f801810` was not stored.
