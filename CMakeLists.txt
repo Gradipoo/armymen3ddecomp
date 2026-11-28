@@ -166,6 +166,7 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/call_80028da4.cpp
     components/exe/call_80030ba4.cpp
     components/exe/call_8008d44c.cpp
+    components/exe/call_8008acac.cpp
     components/exe/call_8001201c.cpp
     components/exe/call_8004a0d8.cpp
     components/exe/call_80019074.cpp
@@ -750,6 +751,7 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/call_80070764.cpp
     components/exe/call_8007076c.cpp
     components/exe/call_800708fc.cpp
+    components/exe/call_8007090c.cpp
     components/exe/call_800197fc.cpp
     components/exe/call_800453a8.cpp
     components/exe/call_80062434_5.cpp
@@ -1314,6 +1316,9 @@ if(BUILD_TESTING)
     add_executable(test_call_8008d44c tests/test_call_8008d44c.cpp)
     target_link_libraries(test_call_8008d44c PRIVATE am3d_exe)
     add_test(NAME call_8008d44c COMMAND test_call_8008d44c)
+    add_executable(test_call_8008acac tests/test_call_8008acac.cpp)
+    target_link_libraries(test_call_8008acac PRIVATE am3d_exe)
+    add_test(NAME call_8008acac COMMAND test_call_8008acac)
     add_executable(test_call_8001201c tests/test_call_8001201c.cpp)
     target_link_libraries(test_call_8001201c PRIVATE am3d_exe)
     add_test(NAME call_8001201c COMMAND test_call_8001201c)
@@ -3312,6 +3317,9 @@ if(BUILD_TESTING)
     add_executable(test_call_800708fc tests/test_call_800708fc.cpp)
     target_link_libraries(test_call_800708fc PRIVATE am3d_exe)
     add_test(NAME call_800708fc COMMAND test_call_800708fc)
+    add_executable(test_call_8007090c tests/test_call_8007090c.cpp)
+    target_link_libraries(test_call_8007090c PRIVATE am3d_exe)
+    add_test(NAME call_8007090c COMMAND test_call_8007090c)
     add_executable(test_call_batch_leaves tests/test_call_batch_leaves.cpp)
     target_link_libraries(test_call_batch_leaves PRIVATE am3d_exe)
     add_test(NAME call_batch_leaves COMMAND test_call_batch_leaves)

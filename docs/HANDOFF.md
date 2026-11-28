@@ -221,14 +221,15 @@ addresses remain drafts in
 [research/re/function-batch.md](research/re/function-batch.md).
 
 The static recompilation pilot is integrated as a leaf tool. It is not
-the gameplay runtime. `rsin` at `0x8008acac` has no host body.
+the gameplay runtime. `rsin` at `0x8008acac` is `call_8008acac`.
+It uses the quarter-wave table at `0x800b7718`. `rcos` at
+`0x8008ad7c` is still open.
 
 `call_800708fc` stores halfword `0x0007` at scratch `+0x4`, `+0x18`,
 and `+0x2c`. No primitive is stored.
 
 Workers still running:
 
-- `rsin` at `0x8008acac`.
 - Command `0x00000024`, handler `0x8007090c`.
 
 `call_8008c29c` is still a failed CTest from the previous closeout. Do
