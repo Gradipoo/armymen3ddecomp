@@ -7,6 +7,9 @@
 --   PCSX_LW_PC       optional second stop; loads actor from a0 and dumps PCSX_ACTOR_WORDS there
 --   PCSX_ACTOR_WORDS word dump count at the lw load (default 8; a0 dump when PCSX_LW_PC unset)
 --   PCSX_OUT         JSONL report path
+--
+-- On hit, also reads the live word at 0x800a8468. When that word is a main RAM
+-- or scratchpad pointer (not 0 or 0xc0), dumps 16 words there.
 
 local TARGET_PC = tonumber(os.getenv("PCSX_PC") or "0x8007f3c8")
 local LW_PC = tonumber(os.getenv("PCSX_LW_PC") or "")
@@ -14,6 +17,8 @@ local STATE = os.getenv("PCSX_STATE")
 local FRAMES = tonumber(os.getenv("PCSX_FRAMES") or "240")
 local OUT = os.getenv("PCSX_OUT") or "build/research/behavior/render-entry-capture.jsonl"
 local ACTOR_WORDS = tonumber(os.getenv("PCSX_ACTOR_WORDS") or "8")
+local SUBMIT_GLOBAL_ADDR = 0x800a8468
+local SUBMIT_PTR_WORDS = 16
 
 local function hex32(value)
     return string.format("0x%08x", tonumber(value) % 4294967296)
@@ -77,7 +82,20 @@ local function flush_status(kind, detail)
     append_json("{" .. table.concat(parts, ",") .. "}")
 end
 
-local function dump_words(mem, base, count)
+local function global_ptr_ok(word)
+    word = tonumber(word)
+    if not word then
+        return false
+    end
+    if word == 0 or word == 0xc0 then
+        return false
+    end
+    return ram_readable(word)
+end
+
+local dump_words
+
+local function dump_words_impl(mem, base, count)
     local word_parts = {}
     local ok_all = ram_readable(base)
     if ok_all then
@@ -92,6 +110,22 @@ local function dump_words(mem, base, count)
         end
     end
     return ok_all, word_parts
+end
+
+dump_words = dump_words_impl
+
+local function capture_submit_global(mem)
+    local global_word = nil
+    local ok, value = pcall(read_word, mem, SUBMIT_GLOBAL_ADDR)
+    if ok then
+        global_word = value
+    end
+    local ptr_ok = false
+    local ptr_parts = {}
+    if global_word and global_ptr_ok(global_word) then
+        ptr_ok, ptr_parts = dump_words(mem, global_word, SUBMIT_PTR_WORDS)
+    end
+    return global_word, ptr_ok, ptr_parts
 end
 
 local function finish_capture(regs, gpr, mem, a0, actor_ptr, actor_words_ok, actor_word_parts)
@@ -126,6 +160,18 @@ local function finish_capture(regs, gpr, mem, a0, actor_ptr, actor_words_ok, act
         parts[#parts + 1] = '"a0_readable":' .. (a0_ok and "true" or "false")
         if #word_parts > 0 then
             parts[#parts + 1] = '"a0_words":{' .. table.concat(word_parts, ",") .. "}"
+        end
+    end
+    local global_word, global_ptr_ok, global_ptr_parts =
+        capture_submit_global(mem)
+    if global_word then
+        parts[#parts + 1] =
+            '"global_800a8468":"' .. hex32(global_word) .. '"'
+        parts[#parts + 1] =
+            '"global_ptr_readable":' .. (global_ptr_ok and "true" or "false")
+        if #global_ptr_parts > 0 then
+            parts[#parts + 1] = '"global_ptr_words":{'
+                .. table.concat(global_ptr_parts, ",") .. "}"
         end
     end
     append_json("{" .. table.concat(parts, ",") .. "}")
