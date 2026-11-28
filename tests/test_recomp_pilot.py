@@ -220,7 +220,7 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any("0x4a41e012" in line for line in lines))
         self.assertGreaterEqual(len(lines), 7)
         self.assertIn(
-            "step submit pass entered=2 returned=0 uncovered=0x801fff98",
+            "step submit pass entered=2 returned=0 uncovered=0x801fff9a",
             text,
         )
         self.assertIn("planted=1", text)
@@ -231,6 +231,6 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("kind=lw", text)
         self.assertIn("pc=0x8008c47c", text)
         self.assertIn("0x8008c46c", text)
-        self.assertTrue(any(line == "0x8008c47c 0x801fff98 lw" for line in lines))
+        self.assertTrue(any(line == "0x8008c47c 0x801fff9a lw" for line in lines))
         self.assertFalse(any(line == "0x80021740 0x8013a10c lw" for line in lines))
         self.assertFalse(any(line == "0x80021718 0x80137eec lw" for line in lines))

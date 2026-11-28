@@ -23,3 +23,7 @@ Use this when PCSX-Redux capture would otherwise run open-ended.
 4. Set a max VSync count and stop when it is hit.
 5. Flush the report after every sample so a crash does not lose partial output.
 6. If one capture fails, stop. Change the method before the next attempt. Do not repeat the same failing setup.
+
+## Coherent state
+
+For a large original function, capture one entry image: main RAM, scratchpad when the API allows it, general-purpose registers, PC, HI/LO, and GTE data and control registers. Keep the image under `build/`. Do not commit it. Do not keep slicing the same object into small windows when that image can be dumped. A narrow watch remains the right tool for one known field.

@@ -440,6 +440,13 @@ static int span_covered(uint32_t addr, uint32_t size) {
   return 1;
 }
 
+static uint32_t first_uncovered(uint32_t addr, uint32_t size) {
+  uint32_t phys = addr & 0x1fffffffu;
+  if (phys > AM3D_RAM - size) return addr;
+  for (uint32_t i = 0; i < size; i++) if (!covered[phys + i]) return addr + i;
+  return addr;
+}
+
 static void uncovered_load(CPU *c, uint32_t addr, const char *op) {
   snap_cpu(c);
   fprintf(stderr, "diagnostic uncovered %s 0x%08x pc=0x%08x\n", op, addr, c->pc);
@@ -454,7 +461,7 @@ static uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const
   int off;
   if (pad == -2) { note_fail(op, addr); return 0; }
   if (cover_on && (pad >= 0 || !span_covered(addr, size))) {
-    uncovered_load(c, addr, op);
+    uncovered_load(c, pad >= 0 ? addr : first_uncovered(addr, size), op);
     return 0;
   }
   if (pad >= 0) { src = scratch; off = pad; }

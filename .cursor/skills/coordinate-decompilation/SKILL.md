@@ -40,7 +40,7 @@ After each integration, staff the largest original path that can run. Do not kee
 
 Reconstruct a shared piece once: animation playback, model decode, actor state, camera projection, SDK transforms, and resource loading. Do not start a second copy.
 
-When translated execution stops, try a shared runtime or SDK body, then original initialization, then one retail capture, then a wider build-time translation, then rerun that same path. Manual reconstruction of the missing input is the fallback, and the handoff says why. Update `docs/PLAN.md` only when the mission order changes.
+When translated execution stops, try a shared runtime or SDK body, then original initialization, then one coherent retail state image, then a wider build-time translation, then rerun that same path. A small memory window is for one known field, not for growing the same object by the next load. Fix a shared translator rule instead of an address exception. Manual reconstruction of the missing input is the fallback, and the handoff says why. Update `docs/PLAN.md` only when the mission order changes.
 
 Static translation may run an unresolved original function. Readable reconstruction continues beside it and replaces the generated body. One simulation. Generated C stays in `build/`. Do not add an interpreter, a JIT, a BIOS, or an emulator to the gameplay target. The native path stays the execution architecture until `docs/PLAN.md` records a Stage A pass.
 

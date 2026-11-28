@@ -189,4 +189,6 @@ The same call ran again with the 128 `extra_words` from `build/research/behavior
 
 Entered 1: `0x800216e0`. At the stop, `pc` is `0x8002177c`, `sp` is `0x801fff48`, `a0` is still `0x80139078`, and `v0` is `0x80139f54`. The override table is linked (6 rows) and no override runs. The line in `build/recomp-pilot/unresolved.txt` is `0x8002177c 0x801fffb8 lw`.
 
-The store at `0x8002173c` had written that stack slot. A store did not mark the bytes readable, so the reload was treated as uncovered. Stores now mark the written bytes. The same fixture then enters `SetColorMatrix` at `0x8008c46c` and stops on `lw` at `0x8008c47c` of `sp+0x50` (`0x801fff98`). That slot was not stored by this run. Entered 2: `0x800216e0`, `0x8008c46c`. The function still does not return.
+The store at `0x8002173c` had written that stack slot. A store did not mark the bytes readable, so the reload was treated as uncovered. Stores now mark the written bytes. The same fixture then enters `SetColorMatrix` at `0x8008c46c`.
+
+`SetColorMatrix` is 48 bytes. It loads five words at `a0+0` through `a0+16` and `ctc2`s them to cop2 control registers 16 through 20. `a0` is `sp+0x40` (`0x801fff88`). The caller fills that record with halfword stores. The word at `a0+16` includes two bytes the halfword stores never write. The load stops on the first of those bytes, `0x801fff9a`. That is a missing stack byte, not a bad `SetColorMatrix` boundary. Entered 2: `0x800216e0`, `0x8008c46c`. The function still does not return. A full retail RAM image is the next fixture. Do not invent that byte.

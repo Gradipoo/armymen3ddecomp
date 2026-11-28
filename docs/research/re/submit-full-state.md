@@ -1,0 +1,9 @@
+# Full RAM image at `FUN_800216e0` entry
+
+Fixture: `build/research/behavior/alpine-control/after-cross.sstate`. Script: `tools/pcsx/capture_full_state.lua`. One hit at `0x800216e0`, frame 2. The image stays under `build/research/behavior/submit-full/`. Do not commit it.
+
+`ram.bin` is 2097152 bytes. `PCSX.getMemoryAsFile():read` did not return that image, so the script stored words from `0x80000000` through `0x801ffffc`. The word at file offset `0xa8468` is `0x80137e2c`, the same live global as the earlier capture.
+
+`regs.json` has the named general-purpose registers, `pc` `0x800216e0`, `a0` `0x80139078`, and `sp` `0x80010b4c`. It has 32 GTE data registers and 32 GTE control registers. The register struct has no `hi` or `lo` member. Scratchpad `0x1f800000` is not in this 2 MiB mirror. COP0 and the GPU were not read. There is no return snapshot.
+
+This image is a fixture. It is not original initialization.
