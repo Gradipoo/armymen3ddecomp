@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Translator differential for the tier-2 function batch."""
+
+import importlib.util
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+EXE = ROOT / "build" / "disc" / "SLUS_004.91"
+
+SPEC = importlib.util.spec_from_file_location("am3d_batch_diff", ROOT / "tools" / "batch_diff.py")
+BATCH = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(BATCH)
+
+
+class BatchDiffTests(unittest.TestCase):
+    def test_negative_control_mutated_expectation(self):
+        self.assertTrue(BATCH.negative_control())
+
+    def test_case_catalog_matches_tier2(self):
+        self.assertEqual(len(BATCH.TIER2), 9)
+        for addr in BATCH.TIER2:
+            cases = BATCH.cases_for(addr)
+            self.assertGreaterEqual(len(cases), 1, hex(addr))
+
+    def test_tier2_translator_matches_readable(self):
+        if not EXE.is_file():
+            self.skipTest("EXE absent")
+        results = BATCH.run_all(EXE, ROOT / "build" / "batch-tier2-diff" / "pytest")
+        for row in results:
+            with self.subTest(address=row.address):
+                self.assertTrue(row.translator_ok, f"0x{row.address:08x} {row.notes}")
+
+    def test_tier2_wrong_wrapper_reports_mismatch(self):
+        if not EXE.is_file():
+            self.skipTest("EXE absent")
+        translator, image, starts = BATCH.load_image(EXE)
+        addr = 0x8007FDCC
+        body, _size, cops, _un = BATCH.translate_body(addr, image, translator, starts)
+        self.assertEqual(cops, 0)
+        out = ROOT / "build" / "batch-tier2-diff" / "negative"
+        # Build a driver whose native path expects v0+1 on the first case.
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "cpu.h").write_text(BATCH.PILOT.cpu_header(), encoding="utf-8")
+        fn_path = BATCH.PILOT.write_fn(out, addr, body)
+        headers = f'#include "call_{addr:08x}.hpp"'
+        runtime = BATCH.PILOT.RUNTIME.replace("@@RAM@@", str(BATCH.PILOT.RAM_BYTES))
+        runtime = runtime.replace("@@HOST_HEADERS@@", headers)
+        runtime = runtime.replace("@@ENTER_DECLS@@", BATCH.PILOT.decl_source([addr]))
+        runtime = runtime.replace("@@UNRESOLVED@@", '""')
+        runtime = runtime.replace("@@OVERRIDE_FN@@", BATCH.override_block(addr))
+        runtime = runtime.replace("@@SWITCH@@", BATCH.PILOT.switch_source([addr]))
+        main_src = (
+            BATCH.mem_support()
+            + f"""
+extern "C" void F_{addr:08x}(CPU *c);
+int main(void) {{
+  batch_mem_clear();
+  uint32_t a0 = 5u;
+  uint32_t nv = (uint32_t)am3d::exe::call_8007fdcc((int32_t)a0);
+  CPU c;
+  memset(&c, 0, sizeof c);
+  c.r[4] = a0;
+  c.r[29] = 0x80100000u;
+  F_{addr:08x}(&c);
+  uint32_t wrong = nv + 1u;
+  if (c.r[2] == wrong) return 0;
+  return 1;
+}}
+"""
+        )
+        cpp = ROOT / "components" / "exe" / f"call_{addr:08x}.cpp"
+        binary = BATCH.PILOT.compile_driver(out, "diff_negative", runtime, main_src, [fn_path], [cpp])
+        self.assertIsNotNone(binary)
+        ran = BATCH.PILOT.run_bin(binary, [])
+        self.assertEqual(ran.returncode, 1, "wrong expectation must not match translator")
+
+
+if __name__ == "__main__":
+    unittest.main()
