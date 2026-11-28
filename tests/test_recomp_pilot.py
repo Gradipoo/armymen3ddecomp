@@ -426,6 +426,20 @@ class RecompPilotTests(unittest.TestCase):
         self.assertNotIn("io vsync cap continued", out)
         self.assertNotIn("io vsync loop continued", out)
 
+    def test_div_by_zero_sets_hi_and_lo(self):
+        rc, out, err = PILOT.run_div_probe()
+        self.assertEqual(rc, 0, err + out)
+        self.assertIn("div zero hi=0x00000000 lo=0xffffffff fail=0", out)
+        self.assertIn("div neg hi=0x80000000 lo=0x00000001 fail=0", out)
+        self.assertIn("divu zero hi=0x0000002a lo=0xffffffff fail=0", out)
+        self.assertIn("div min hi=0x00000000 lo=0x80000000 fail=0", out)
+        self.assertIn(
+            "div break kind=break why=fail target=0x00001c00 pc=0x8001f6b4",
+            out,
+        )
+        self.assertIn("div probe pass", out)
+        self.assertNotIn("div break continued", out)
+
     def test_synthetic_leaf_matches_native(self):
         stdout = io.StringIO()
         stderr = io.StringIO()
@@ -660,8 +674,8 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("header=0x06ffffff", text)
         self.assertIn("chcr=0x00000401 madr=0x800e160c", text)
         self.assertIn(
-            "step image pass entered=225 returned=1 stop=div why=fail "
-            "target=0x8001f6a8 pc=0x8001f6a8 planted=0 init=0 bytes=2097152 "
+            "step image pass entered=225 returned=1 stop=break why=fail "
+            "target=0x00001c00 pc=0x8001f6b4 planted=0 init=0 bytes=2097152 "
             "entry=0x80010b4c sp=0x80010aa4 stores=14471 store=0x80010b48 "
             "last=0x800c54c4 scratch=1 back=4145 bug=0 "
             "gpu_data=0 gpu_ctrl=12 timer_reads=0 timer=0x0000000a "
@@ -729,7 +743,8 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x80042204 0x8013a0f3 lwl" for line in lines))
         self.assertFalse(any(line == "0x8004f3ec 0x7ffafdb0 outside" for line in lines))
         self.assertFalse(any(line == "0x8007d45c 0x8007d45c same-sample" for line in lines))
-        self.assertTrue(any(line == "0x8001f6a8 0x8001f6a8 div" for line in lines))
+        self.assertTrue(any(line == "0x8001f6b4 0x00001c00 break" for line in lines))
+        self.assertFalse(any(line == "0x8001f6a8 0x8001f6a8 div" for line in lines))
         self.assertFalse(any(line == "0x80087ab8 0x1f8010e8 sw" for line in lines))
         self.assertFalse(any(line == "0x80087a9c 0x1f8010f0 lw" for line in lines))
         self.assertFalse(any(line == "0x8007d460 0x8007d460 step-limit" for line in lines))

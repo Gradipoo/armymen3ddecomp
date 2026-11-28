@@ -565,3 +565,31 @@ Entered 225. 4145 calls return. `FUN_800216e0` had already returned. `DrawSync` 
 The entered addresses stay the previous 225. `0x8001f5c4` stays entered. `0x80088b30` stays out. `0x8007fdcc`, `0x8008acac`, and `0x8008ad7c` stay host overrides.
 
 The next gap is that `div`. The divisor `a2` is 0. The data port `0x1f801810` was not stored.
+
+## Division by zero
+
+The [CPU specification](https://psx-spx.consoledev.net/cpuspecifications/) says the hardware does not generate an exception on a divide overflow. A zero divisor returns these values. `Rs` is the dividend. `Rt` is the divisor. HI is the remainder column. LO is the result column.
+
+```
+  Opcode  Rs              Rt       Hi/Remainder  Lo/Result
+  divu    0..FFFFFFFFh    0   -->  Rs            FFFFFFFFh
+  div     0..+7FFFFFFFh   0   -->  Rs            -1
+  div     -80000000h..-1  0   -->  Rs            +1
+  div     -80000000h      -1  -->  0             -80000000h
+```
+
+`-1` in LO is `0xffffffff`. `+1` is 1. `-80000000h` is `0x80000000`. A non-negative signed dividend divided by zero leaves LO all-ones and HI equal to the dividend. A negative signed dividend leaves LO equal to 1 and HI equal to the dividend. Unsigned division by zero leaves LO all-ones and HI equal to the dividend. `0x80000000` divided by `-1` still leaves LO `0x80000000` and HI 0.
+
+`am3d_div` and `am3d_divu` write those words and return. They do not call `note_fail`. `am3d_break` still does.
+
+`div` at `0x8001f6a8` is `div a0, a2`. `a0` is 0. `a2` is 0. HI is 0. LO is `0xffffffff`. `bne` at `0x8001f6ac` tests `a2`. The delay slot is a nop. `a2` is 0, so the branch to `0x8001f6b8` is not taken. `break` at `0x8001f6b4` runs. Its code field is `0x1c00`.
+
+RAM and scratch were not recaptured. `0x8001f6b4` was reached.
+
+Entered 225. 4145 calls return. `FUN_800216e0` had already returned. `DrawSync` had already returned. `0x80088afc` returned. `sp` is `0x80010aa4`. There are 14471 stores. The first is still the saved return address at `0x80010b48`. The last is `0x800c54c4`. No store writes the GPU data port `0x1f801810`. Twelve stores write the control port `0x1f801814`. `gpu_data` stays 0. `gpu_ctrl` is 12. The six list-header words stay unsent. `timer` is `0x0000000a`. The line in `build/recomp-pilot/unresolved.txt` is `0x8001f6b4 0x00001c00 break`. `0x8001f6a8 0x8001f6a8 div` is absent. `0x8007d45c 0x8007d45c same-sample` is absent. `0x8004f3ec 0x7ffafdb0 outside` is absent.
+
+`step image pass entered=225 returned=1 stop=break why=fail target=0x00001c00 pc=0x8001f6b4 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010aa4 stores=14471 store=0x80010b48 last=0x800c54c4 scratch=1 back=4145 bug=0 gpu_data=0 gpu_ctrl=12 timer_reads=0 timer=0x0000000a chcr=0x00000401 madr=0x800ca914 bcr=0x00000000 header=0x00105ff4 dicr=0x08000000 otc_madr=0x800ccd14 otc_bcr=0x00000900 otc_chcr=0x10000002 otc_start=0x11000002 otc_cleared=1 otc_ram=0 busy_reads=0 mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 mask_reads=12 mask_stores=12 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 cb_slot=0x800b7518 cb=0x8007cc18`
+
+The entered addresses stay the previous 225. `0x8001f5c4` stays entered. `0x80088b30` stays out. `0x8007fdcc`, `0x8008acac`, and `0x8008ad7c` stay host overrides.
+
+The next gap is that `break`. The code field is `0x1c00`. The data port `0x1f801810` was not stored.

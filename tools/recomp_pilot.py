@@ -1693,9 +1693,15 @@ extern "C" void am3d_multu(CPU *c, uint32_t rs, uint32_t rt) {
   lo_defined = 1;
 }
 extern "C" void am3d_div(CPU *c, uint32_t rs, uint32_t rt) {
-  if (rt == 0u) { note_fail("div", c->pc); return; }
   int32_t divisor = (int32_t)rt;
   int32_t dividend = (int32_t)rs;
+  if (divisor == 0) {
+    c->lo = dividend < 0 ? 1u : 0xffffffffu;
+    c->hi = rs;
+    hi_defined = 1;
+    lo_defined = 1;
+    return;
+  }
   if (dividend == (int32_t)0x80000000u && divisor == -1) {
     c->lo = 0x80000000u;
     c->hi = 0u;
@@ -1709,7 +1715,13 @@ extern "C" void am3d_div(CPU *c, uint32_t rs, uint32_t rt) {
   lo_defined = 1;
 }
 extern "C" void am3d_divu(CPU *c, uint32_t rs, uint32_t rt) {
-  if (rt == 0u) { note_fail("divu", c->pc); return; }
+  if (rt == 0u) {
+    c->lo = 0xffffffffu;
+    c->hi = rs;
+    hi_defined = 1;
+    lo_defined = 1;
+    return;
+  }
   c->lo = rs / rt;
   c->hi = rs % rt;
   hi_defined = 1;
@@ -3678,6 +3690,75 @@ int main(void) {
   return 0;
 }
 """
+
+
+def div_probe_main() -> str:
+    """Host check: a zero divisor writes HI and LO, and break still stops."""
+    return r"""
+int main(void) {
+  CPU c;
+  memset(&c, 0, sizeof c);
+  failures = 0;
+  have_jump = 0;
+  strict_missing = 1;
+  active_cpu = &c;
+  stop_kind = "none";
+  stop_why = "none";
+  c.pc = 0x8001f6a8u;
+  am3d_div(&c, 0u, 0u);
+  printf("div zero hi=0x%08x lo=0x%08x fail=%d\n", c.hi, c.lo, failures);
+  if (c.hi != 0u || c.lo != 0xffffffffu || failures != 0) return 1;
+  am3d_div(&c, 0x80000000u, 0u);
+  printf("div neg hi=0x%08x lo=0x%08x fail=%d\n", c.hi, c.lo, failures);
+  if (c.hi != 0x80000000u || c.lo != 1u || failures != 0) return 1;
+  am3d_divu(&c, 0x0000002au, 0u);
+  printf("divu zero hi=0x%08x lo=0x%08x fail=%d\n", c.hi, c.lo, failures);
+  if (c.hi != 0x0000002au || c.lo != 0xffffffffu || failures != 0) return 1;
+  am3d_div(&c, 0x80000000u, 0xffffffffu);
+  printf("div min hi=0x%08x lo=0x%08x fail=%d\n", c.hi, c.lo, failures);
+  if (c.hi != 0u || c.lo != 0x80000000u || failures != 0) return 1;
+  have_jump = 1;
+  c.hi = 0;
+  c.lo = 0;
+  c.pc = 0x8001f6a8u;
+  int stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    am3d_div(&c, 0u, 0u);
+    if (c.hi != 0u || c.lo != 0xffffffffu || failures != 0) {
+      printf("div before break hi=0x%08x lo=0x%08x fail=%d\n", c.hi, c.lo, failures);
+      return 1;
+    }
+    c.pc = 0x8001f6b4u;
+    am3d_break(&c, 0x1c00u);
+    printf("div break continued\n");
+    return 1;
+  }
+  printf("div break kind=%s why=%s target=0x%08x pc=0x%08x\n",
+         stop_kind, stop_why, stop_target, stop_caller);
+  if (strcmp(stop_kind, "break") != 0 || strcmp(stop_why, "fail") != 0 ||
+      stop_target != 0x1c00u || stop_caller != 0x8001f6b4u) return 1;
+  printf("div probe pass\n");
+  return 0;
+}
+"""
+
+
+def run_div_probe(out: Path | None = None) -> tuple[int, str, str]:
+    directory = out or (OUT / "div-probe")
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "cpu.h").write_text(cpu_header(), encoding="utf-8")
+    binary = compile_driver(
+        directory,
+        "div",
+        render_runtime([], [], ""),
+        div_probe_main(),
+        [],
+        [],
+    )
+    if binary is None:
+        return 1, "", "compile failed"
+    ran = run_bin(binary, [])
+    return ran.returncode, ran.stdout, ran.stderr
 
 
 def run_io_probe(out: Path | None = None) -> tuple[int, str, str]:
