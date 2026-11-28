@@ -123,15 +123,17 @@ copy the index to 2 when it becomes 8. Left and Right call
 `rifle_lca`, `call_80011da0`, `call_80044220`, `mdl_body`.
 
 Next:
-1. The dispatcher that samples after two VSyncs. Three addends already
-   sum to `0x32`. `vsync_sample(2)` is `0x22`, then `0x21`, then `0x21`.
-2. The primitive handler at `0x8006f798` for the greensarge submit
-   `FUN_8006f19c`.
+1. A retail read of `0x800e1974` on a hold that switches from three
+   VSyncs to two. `FUN_8007cbbc` compares the addend sum with that
+   target, and nothing in the executable calls its only writer.
+2. The next greensarge command `0xc000005c` at `0x8006d66c`. Command
+   `0x58` stores no packet while `a3` is 0.
 3. The camera caller through `0x80019778`.
 
-Blocker: the step scheduler, not the addend. Ghidra headless needs
-`JAVA_HOME` in [research/re/ghidra-java.md](research/re/ghidra-java.md).
-Do not hardcode degrees or a captured scale list.
+Blocker: the step target at `0x800e1974` is unread in a live hold.
+Ghidra headless needs `JAVA_HOME` in
+[research/re/ghidra-java.md](research/re/ghidra-java.md). Do not
+hardcode degrees or a captured scale list.
 
 ## Checks
 

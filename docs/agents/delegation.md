@@ -4,7 +4,8 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
-| 2026-11-27 | coordinator | Sum VSync addends into the walk budget and the heading scale. | `vsync_sample(3)` is `0x32`. `vsync_sample(2)` then repeats `0x22`, `0x21`, `0x21`. The host gate is still every third frame. | The dispatcher that chooses two VSyncs. |
+| 2026-11-27 | decompiler | Who chooses a two-VSync step. | `FUN_8007cbbc` compares the addend sum with `0x800e1974`. Its only writer, `FUN_8007d350`, has no caller. Not implemented. Note `sim-step-dispatch.md`. | Read that word on a live hold. |
+| 2026-11-27 | decompiler | Handler for command `0x01000058`. | `jr` enters `0x80070c3c`. With `a3` 0 it stores nothing. The scratch `+0x40` store is in `call_80070c3c`. Note `call-8006f798.md`. | Command `0xc000005c`. |
 | 2026-11-27 | generalPurpose | Point Ghidra at an installed JDK. | Java 25 at `/opt/homebrew/opt/openjdk@25`. `build/ghidra/8007cc18.c` exists. Note `ghidra-java.md`. | Export `JAVA_HOME` in new shells. |
 | 2026-11-27 | decompiler | Reconstruct the VSync addend at `FUN_8007cc18`. | `0x14` when `0x8007f9ac` is `0x32`, else `0x11` then `0x10`. Test passed. | How many callbacks sit between samples. |
 | 2026-11-27 | decompiler | Who submits the greensarge body in Alpine. | `FUN_8006f19c` from `FUN_800216e0`. Embedded models `0x8006946c` and `0x8006d530`. Not `TORSO.PAI`. Note `alpine-soldier-draw.md`. | Handler at `0x8006f798`. |

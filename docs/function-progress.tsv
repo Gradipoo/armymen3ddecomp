@@ -13,4 +13,5 @@ address	category	status	note	source	verification
 800587ac	game	implemented	docs/research/re/call-800587ac.md	components/exe/call_800587ac.cpp	tests/test_mdl_body.cpp
 80058908	game	implemented	docs/research/re/call-800587ac.md	components/exe/call_80058908.cpp	tests/test_mdl_body.cpp
 8007cc18	game	implemented	docs/research/re/call-8007cc18.md	components/exe/call_8007cc18.cpp	tests/test_call_8007cc18.cpp
+80070c3c	game	implemented	docs/research/re/call-8006f798.md	components/exe/call_80070c3c.cpp	tests/test_soldier_packet.cpp
 80043d18	game	implemented	docs/research/re/call-80043df4.md	components/exe/call_80043df4.cpp	tests/test_call_80044220.cpp
