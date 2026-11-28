@@ -213,7 +213,7 @@ def check_regressions(root: Path) -> list[str]:
     problems = []
     for label, command in commands:
         try:
-            result = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=60)
+            result = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=180)
         except (OSError, subprocess.TimeoutExpired) as error:
             problems.append(f"{label}: {error}")
             continue

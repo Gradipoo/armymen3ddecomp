@@ -89,6 +89,19 @@ class RecompPilotTests(unittest.TestCase):
         rows = PILOT.override_rows(translator, image, [(0x80021FAC, 0x80021FB0)])
         self.assertEqual([row.addr for row in rows], [])
 
+    def test_cut_off_callee_restore_stays_in_the_span(self):
+        if not EXE.is_file():
+            self.skipTest("EXE absent")
+        translator = PILOT.load_translator()
+        _pc, _load, _size, text = translator.read_exe(EXE)
+        image = translator.Image(_pc, _load, text)
+        leads = translator.read_lead_sizes(translator.TSV)
+        starts = translator.discover(
+            image, [start for start, _size in leads], translator.tsv_bodies(image, leads),
+        )
+        self.assertEqual(PILOT.function_end(translator, image, starts, 0x80072000), 0x80073100)
+        self.assertEqual(PILOT.lead_size(translator, 0x80072000), 4288)
+
     def test_submit_capture_window(self):
         words = PILOT.capture_window()
         self.assertEqual(len(words), 64)
@@ -647,11 +660,11 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("header=0x06ffffff", text)
         self.assertIn("chcr=0x00000401 madr=0x800e160c", text)
         self.assertIn(
-            "step image pass entered=195 returned=1 stop=outside why=outside "
-            "target=0x7ffafdb0 pc=0x8004f3ec planted=0 init=0 bytes=2097152 "
-            "entry=0x80010b4c sp=0x80010a04 stores=4715 store=0x80010b48 "
-            "last=0x800e18bc scratch=1 back=1273 bug=0 "
-            "gpu_data=0 gpu_ctrl=6 timer_reads=0 timer=0x00000005 "
+            "step image pass entered=225 returned=1 stop=same-sample why=counter-wait "
+            "target=0x8007d45c pc=0x8007d45c planted=0 init=0 bytes=2097152 "
+            "entry=0x80010b4c sp=0x80010b7c stores=13951 store=0x80010b48 "
+            "last=0x80010b74 scratch=1 back=4061 bug=0 "
+            "gpu_data=0 gpu_ctrl=6 timer_reads=0 timer=0x00000006 "
             "chcr=0x00000401 madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 "
             "dicr=0x08000000 "
             "otc_madr=0x800ca914 otc_bcr=0x00000900 otc_chcr=0x10000002 "
@@ -695,7 +708,12 @@ class RecompPilotTests(unittest.TestCase):
             "0x80029864,0x800285d0,0x80060b7c,0x80061ec4,0x8008c4bc,0x80071f54,"
             "0x80076020,0x8007630c,0x80057848,0x80018b7c,0x8008c77c,0x8008bc3c,"
             "0x8008bd7c,0x8004ef40,0x8008acac,0x8008ad7c,0x8004f2d4,0x8008c29c,"
-            "0x80072000 fixture=ram",
+            "0x80072000,0x80030608,0x800278ec,0x8007b150,0x8006eba4,0x8006ebb0,"
+            "0x800274fc,0x80026934,0x8006eb60,0x80035e8c,0x80034464,0x80032bec,"
+            "0x80071500,0x8007100c,0x8007103c,0x8007106c,0x800710cc,0x800710dc,"
+            "0x800710ec,0x80071624,0x80071d18,0x8007109c,0x800710fc,0x8007199c,"
+            "0x80071294,0x8007110c,0x80071134,0x8007115c,0x80071184,0x80071b1c,"
+            "0x80020364 fixture=ram",
             text,
         )
         self.assertIn("fixture=ram", text)
@@ -709,7 +727,8 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x8008b7cc 0x4b78000c cop" for line in lines))
         self.assertFalse(any(line == "0x8008b6dc 0x4aa00428 cop" for line in lines))
         self.assertFalse(any(line == "0x80042204 0x8013a0f3 lwl" for line in lines))
-        self.assertTrue(any(line == "0x8004f3ec 0x7ffafdb0 outside" for line in lines))
+        self.assertFalse(any(line == "0x8004f3ec 0x7ffafdb0 outside" for line in lines))
+        self.assertTrue(any(line == "0x8007d45c 0x8007d45c same-sample" for line in lines))
         self.assertFalse(any(line == "0x80087ab8 0x1f8010e8 sw" for line in lines))
         self.assertFalse(any(line == "0x80087a9c 0x1f8010f0 lw" for line in lines))
         self.assertFalse(any(line == "0x8007d460 0x8007d460 step-limit" for line in lines))
@@ -744,6 +763,11 @@ class RecompPilotTests(unittest.TestCase):
             0x800285D0, 0x80060B7C, 0x80061EC4, 0x8008C4BC, 0x80071F54, 0x80076020,
             0x8007630C, 0x80057848, 0x80018B7C, 0x8008C77C, 0x8008BC3C, 0x8008BD7C,
             0x8004EF40, 0x8004F2D4, 0x8008C29C, 0x80072000,
+            0x80030608, 0x800278EC, 0x8007B150, 0x8006EBA4, 0x8006EBB0, 0x800274FC,
+            0x80026934, 0x8006EB60, 0x80035E8C, 0x80034464, 0x80032BEC, 0x80071500,
+            0x8007100C, 0x8007103C, 0x8007106C, 0x800710CC, 0x800710DC, 0x800710EC,
+            0x80071624, 0x80071D18, 0x8007109C, 0x800710FC, 0x8007199C, 0x80071294,
+            0x8007110C, 0x80071134, 0x8007115C, 0x80071184, 0x80071B1C, 0x80020364,
         ):
             self.assertIn(f"case 0x{addr:08x}u:", image)
         self.assertNotIn("case 0x8007fdccu:", image)

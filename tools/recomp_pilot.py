@@ -184,14 +184,85 @@ def lead_size(translator, addr: int) -> int | None:
     return None
 
 
+# s0-s7, fp, and ra. A callee restores these from the stack.
+CALLEE_SAVED = set(range(16, 24)) | {30, 31}
+
+
+def stack_callee(word: int) -> tuple[str, int, int] | None:
+    """A sw or lw of one callee-saved register through sp."""
+    op = word >> 26
+    base = (word >> 21) & 0x1F
+    reg = (word >> 16) & 0x1F
+    if op not in (0x23, 0x2B) or base != 29 or reg not in CALLEE_SAVED:
+        return None
+    imm = word & 0xFFFF
+    offset = imm - 0x10000 if imm & 0x8000 else imm
+    return ("lw" if op == 0x23 else "sw", reg, offset)
+
+
+def extend_saved_restore(translator, image, starts: list[int], addr: int, end: int) -> int:
+    """Include a straight-line tail that reloads saved callee registers.
+
+    The lead size can stop on the jal before that tail. The generated
+    function would then return from C and leave s0-s7 or ra dirty.
+    A branch, an indirect jump, or the next function start ends the scan.
+    """
+    pending: set[tuple[int, int]] = set()
+    pc = addr
+    while pc < end:
+        info = stack_callee(image.word(pc))
+        if info is not None:
+            kind, reg, offset = info
+            slot = (reg, offset)
+            if kind == "sw":
+                pending.add(slot)
+            else:
+                pending.discard(slot)
+        pc += 4
+    if not pending:
+        return end
+    later = [item for item in starts if item >= end]
+    limit = later[0] if later else image.end
+    pc = end
+    restored = False
+    while pc < limit and image.in_text(pc):
+        word = image.word(pc)
+        op = word >> 26
+        funct = word & 0x3F
+        if translator.is_control(word):
+            if op == 0x03 and pc + 4 < limit and image.in_text(pc + 4):
+                delay = image.word(pc + 4)
+                if translator.is_control(delay):
+                    return end
+                info = stack_callee(delay)
+                if info is not None and info[0] == "lw" and (info[1], info[2]) in pending:
+                    restored = True
+                pc += 8
+                continue
+            if op == 0x00 and funct == 0x08 and ((word >> 21) & 0x1F) == 31:
+                delay = pc + 4
+                if not restored or delay >= limit or not image.in_text(delay):
+                    return end
+                return delay + 4
+            return end
+        info = stack_callee(word)
+        if info is not None and info[0] == "lw" and (info[1], info[2]) in pending:
+            restored = True
+        pc += 4
+    return end
+
+
 def function_end(translator, image, starts: list[int], addr: int) -> int | None:
     size = lead_size(translator, addr)
     if size and size % 4 == 0 and image.in_text(addr) and image.in_text(addr + size - 4):
-        return addr + size
-    later = [item for item in starts if item > addr]
-    if later and image.in_text(addr):
-        return later[0]
-    return None
+        end = addr + size
+    else:
+        later = [item for item in starts if item > addr]
+        if later and image.in_text(addr):
+            end = later[0]
+        else:
+            return None
+    return extend_saved_restore(translator, image, starts, addr, end)
 
 
 def strip_comments(text: str) -> str:
