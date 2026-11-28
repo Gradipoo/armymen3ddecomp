@@ -69,3 +69,33 @@ Entered 91. 784 calls return. `FUN_800216e0` had already returned. `VSync` had a
 The entered addresses add `0x8007c19c`, `0x8007c11c`, and `0x80088b30` after the previous 88. `0x800882c4` returns.
 
 The next gap is that timer read. CHCR bit 24 stays set, so the ready check does not fall through. The wait calls `VSync`, and the timer cap stops it before the DMA busy cap. The data port `0x1f801810` was not stored.
+
+## Linked-list DMA start
+
+CHCR bits 9-10 are the sync mode. Value 2 is linked-list mode. `0x01000401` has bit 0 set, bit 10 set, and bit 24 set, so the mode is 2. BCR is unused in that mode.
+
+A word store that sets bit 24 in linked-list mode reads one header word when MADR points at a word inside the 2MB image. The physical address is the low 29 bits. The address is word-aligned, and the word sits inside the 2MB image. The read does not follow the next pointer. It does not write `0x1f801810`. Bit 24 is then clear. That clear is a host completion. It is not a retail transfer and it is not a decoded primitive. A later word read of CHCR returns the stored word with bit 24 clear.
+
+A linked-list store whose MADR is outside the image, or is not a word address, leaves bit 24 set. Sync mode 1 stays busy. The probe stores `0x01000201` and reads CHCR eight times. The ninth read stops with `dma-cap`. Modes other than linked list take that same busy path.
+
+The host probe writes `0x800e160c` to MADR and fills that word with `0xa3a2a1a0`. The CHCR store `0x01000401` records that header and a later read returns `0x00000401`. The 64 bytes stay in place. `gpu_data` does not increase. The same header is read through MADR `0xa00e160c`, and that read also returns `0x00000401`. MADR `0x80200000` and MADR `0x800e160d` leave the stored `0x01000401` in place. The header word stays `0xa3a2a1a0`.
+
+## This continuation
+
+RAM and scratch were not recaptured. The store in `0x800882c4` still writes MADR `0x800e160c`, BCR 0, and CHCR `0x01000401`. The header word at `0x800e160c` is `0x06ffffff`. Bit 24 is cleared. A later read of CHCR returns `0x00000401`. `busy_reads` stays 0. No store writes `0x1f801810`. `gpu_data` stays 0. `gpu_ctrl` is still 5 at this point.
+
+`0x800882c4` returns. The next `SetIntrMask` stores 0 again. `jal` at `0x80024fcc` enters `0x8007c19c` and returns. `jal` at `0x80024fd8` enters `0x8007c11c`. `jal` at `0x8007c134` calls `DrawSync` with `a0` 0. `jal` at `0x800889d0` enters `0x80088afc`, which calls `VSync`. `timer_reads` becomes 6. `lw` at `0x80088a38` reads CHCR. Bit 24 is clear, so `bne` at `0x80088a44` falls through. The ready check falls through. `DrawSync` returns. `0x80088b30` is not entered.
+
+`lw` at `0x8007c13c` loads `gp+12`. The word is not 0, so `beq` at `0x8007c144` is not taken. `jal` at `0x8007c150` calls `DrawSyncCallback` (`0x800864d0`). That call returns. `jal` at `0x8007c160` calls `DrawOTag` (`0x80086bbc`).
+
+The same run then enters `DMACallback` (`0x8008572c`), `0x80086148`, `0x80088610`, `0x8007c00c`, `0x80022dc0`, `0x8007c03c`, and `ClearOTagR` (`0x80086ab4`). A later linked-list start uses MADR `0x800ccd14`. Its header word is `0x000e7e28`. Bit 24 is clear again. `gpu_ctrl` is 6. `gpu_data` stays 0.
+
+`jalr` at `0x80086b10` enters `0x80087a80`. `lui` at `0x80087a8c` and `lw` at `0x80087a90` load the pointer at `0x800b76ec`. The image word is `0x1f8010f0`. `lw` at `0x80087a9c` reads that address and stops. The load does not complete as 0. [call-800834dc.md](call-800834dc.md) records that this word is not stated.
+
+Entered 100. 802 calls return. `FUN_800216e0` had already returned. `DrawSync` returned. `DrawOTag` was entered. `sp` is `0x80010b44`. There are 2699 stores. The first is still the saved return address at `0x80010b48`. The last is `0x80010b58`. No store writes the GPU data port `0x1f801810`. Six stores write the control port `0x1f801814`. CHCR is `0x00000401`. MADR is `0x800ccd14`. BCR is 0. The recorded header is `0x000e7e28`. `busy_reads` stays 0. `timer_reads=8` and `timer=0x00000004`. The timer cap is not the stop. `mask_reads=6` and `mask_stores=6`. `mask` stays 0. The line in `build/recomp-pilot/unresolved.txt` is `0x80087a9c 0x1f8010f0 lw`. `0x800854c0 0x1f801110 lw` is absent.
+
+`step image pass entered=100 returned=1 stop=lw why=unimplemented target=0x1f8010f0 pc=0x80087a9c planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b44 stores=2699 store=0x80010b48 last=0x80010b58 scratch=1 back=802 bug=0 gpu_data=0 gpu_ctrl=6 timer_reads=8 timer=0x00000004 chcr=0x00000401 madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 busy_reads=0 mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 mask_reads=6 mask_stores=6 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 cb_slot=0x800b7518 cb=0x8007cc18`
+
+The entered addresses keep `0x8007c19c` and `0x8007c11c`. `0x80088b30` stays out. The new addresses are `0x800864d0`, `0x80086bbc`, `0x8008572c`, `0x80086148`, `0x80088610`, `0x8007c00c`, `0x80022dc0`, `0x8007c03c`, `0x80086ab4`, and `0x80087a80`.
+
+The next gap is that `lw` of `0x1f8010f0`. The data port `0x1f801810` was not stored.

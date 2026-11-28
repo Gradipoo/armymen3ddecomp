@@ -530,10 +530,15 @@ static int gpu_ctrl_stores;
    is ready and that bit is set. A word store to 0x1f801814 is counted and does
    not change this word. It is not decoded as a command. The VSync bne does not
    test this word. Timer 1 is a host stand-in: two loads share one count, then
-   the count advances. The ninth load stops. DMA2 CHCR bit 24 is the published
+   the count advances. The ninth load stops.    DMA2 CHCR bit 24 is the published
    start/busy flag (1 = start/busy). No store has started a transfer, so a read
-   is 0. A store that sets bit 24 stays busy. The ninth busy read stops.
-   That store does not clear bit 24 and does not transfer the block.
+   is 0. Bits 9-10 are the sync mode. Mode 2 is linked list. A store that sets
+   bit 24 in that mode, when MADR points at one word inside the 2MB image,
+   reads that header word and clears bit 24. The read does not follow the next
+   pointer and does not write 0x1f801810. The clear is a host completion. It is
+   not a retail transfer and it is not a decoded primitive. A later read
+   returns the word with bit 24 clear. Any other sync mode leaves bit 24 set.
+   The ninth busy read stops.
    DMA2 MADR at 0x1f8010a0 and BCR at 0x1f8010a4 each remember one word.
    A word load returns that word. The first read is 0. A word store does
    not read or copy the bytes at the stored address. Byte and halfword
@@ -548,6 +553,8 @@ static int gpu_ctrl_stores;
    the GPU ports. */
 static const uint32_t GPUSTAT_WORD = 0x84000000u;
 static const uint32_t DMA2_CHCR_BUSY = 0x01000000u;
+static const uint32_t DMA2_CHCR_SYNC_MASK = 0x00000600u;
+static const uint32_t DMA2_CHCR_SYNC_LIST = 0x00000400u;
 static const int TIMER1_READ_CAP = 8;
 static const int DMA2_CHCR_READ_CAP = 8;
 static uint32_t timer1_count;
@@ -557,6 +564,7 @@ static uint32_t dma2_chcr;
 static int dma2_chcr_busy_reads;
 static uint32_t dma2_madr;
 static uint32_t dma2_bcr;
+static uint32_t dma2_header;
 static uint32_t imask_half;
 static int imask_reads;
 static int imask_stores;
@@ -734,6 +742,20 @@ static int dma2_chcr_load(CPU *c, uint32_t addr, const char *op, uint32_t *out) 
   return 1;
 }
 
+/* Linked-list start reads one header word and clears bit 24. The next
+   pointer stays unread. 0x1f801810 stays unwritten. Other modes stay busy. */
+static void dma2_chcr_store(uint32_t value) {
+  dma2_chcr = value;
+  dma2_chcr_busy_reads = 0;
+  if ((value & DMA2_CHCR_BUSY) == 0u) return;
+  if ((value & DMA2_CHCR_SYNC_MASK) != DMA2_CHCR_SYNC_LIST) return;
+  uint32_t phys = dma2_madr & 0x1fffffffu;
+  if ((dma2_madr & 3u) != 0u || phys > (uint32_t)AM3D_RAM - 4u) return;
+  dma2_header = (uint32_t)ram[phys] | ((uint32_t)ram[phys + 1] << 8) |
+                ((uint32_t)ram[phys + 2] << 16) | ((uint32_t)ram[phys + 3] << 24);
+  dma2_chcr = value & ~DMA2_CHCR_BUSY;
+}
+
 static int deny_missing(CPU *c, uint32_t addr, uint32_t size, const char *op) {
   if (!strict_missing) return 0;
   if (hits_scratch(addr, size)) {
@@ -893,8 +915,7 @@ static void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char
       return;
     }
     if (size == 4u && iophys == 0x1f8010a8u) {
-      dma2_chcr = value;
-      dma2_chcr_busy_reads = 0;
+      dma2_chcr_store(value);
       note_store(addr, value);
       return;
     }
@@ -2218,6 +2239,7 @@ static void reset_timer(void) {
   dma2_chcr_busy_reads = 0;
   dma2_madr = 0;
   dma2_bcr = 0;
+  dma2_header = 0;
   gpu_data_stores = 0;
   gpu_ctrl_stores = 0;
   imask_half = 0;
@@ -2263,7 +2285,7 @@ int main(void) {
   uint32_t chcr_kseg = load_bytes(&c, 0xbf8010a8u, 4, 0, "lw");
   store_bytes(0x1f8010a8u, 4, 0x00000401u, "sw");
   uint32_t chcr_idle = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
-  store_bytes(0x1f8010a8u, 4, 0x01000401u, "sw");
+  store_bytes(0x1f8010a8u, 4, 0x01000201u, "sw");
   uint32_t b0 = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
   uint32_t b1 = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
   uint32_t b2 = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
@@ -2275,7 +2297,7 @@ int main(void) {
   printf("io chcr=0x%08x kseg=0x%08x idle=0x%08x busy=0x%08x reads=%d\n",
          chcr, chcr_kseg, chcr_idle, b0, dma2_chcr_busy_reads);
   if (chcr != 0u || chcr_kseg != 0u || chcr_idle != 0x00000401u) return 1;
-  if (b0 != 0x01000401u || b1 != b0 || b2 != b0 || b3 != b0 || b4 != b0 ||
+  if (b0 != 0x01000201u || b1 != b0 || b2 != b0 || b3 != b0 || b4 != b0 ||
       b5 != b0 || b6 != b0 || b7 != b0 || dma2_chcr_busy_reads != 8) return 1;
   int stopped = setjmp(stop_jump);
   if (stopped == 0) {
@@ -2322,13 +2344,29 @@ int main(void) {
   }
   int copied = (!same || ram_sum() != sum_before || gpu_data_stores != gpu_before ||
                 store_count != stores_before + 3) ? 1 : 0;
-  printf("io dma regs first_madr=0x%08x first_bcr=0x%08x kseg=0x%08x madr=0x%08x bcr=0x%08x again_madr=0x%08x again_bcr=0x%08x chcr=0x%08x copied=%d gpu_data=%d\n",
+  printf("io dma regs first_madr=0x%08x first_bcr=0x%08x kseg=0x%08x madr=0x%08x bcr=0x%08x again_madr=0x%08x again_bcr=0x%08x chcr=0x%08x header=0x%08x copied=%d gpu_data=%d\n",
          first_madr, first_bcr, madr_kseg, stored_madr, stored_bcr, again_madr, again_bcr,
-         chcr_busy, copied, gpu_data_stores);
+         chcr_busy, dma2_header, copied, gpu_data_stores);
   if (first_madr != 0u || first_bcr != 0u || madr_kseg != 0u) return 1;
   if (stored_madr != 0x800e160cu || stored_bcr != 0u) return 1;
-  if (again_madr != 0x800e160cu || again_bcr != 0x00000010u || chcr_busy != 0x01000401u) return 1;
-  if (copied != 0 || gpu_data_stores != 1) return 1;
+  if (again_madr != 0x800e160cu || again_bcr != 0x00000010u || chcr_busy != 0x00000401u) return 1;
+  if (dma2_header != 0xa3a2a1a0u || copied != 0 || gpu_data_stores != 1) return 1;
+  store_bytes(0x1f8010a8u, 4, 0x01000201u, "sw");
+  uint32_t sync_busy = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
+  store_bytes(0x1f8010a0u, 4, 0xa00e160cu, "sw");
+  store_bytes(0x1f8010a8u, 4, 0x01000401u, "sw");
+  uint32_t list_kseg = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
+  store_bytes(0x1f8010a0u, 4, 0x80200000u, "sw");
+  store_bytes(0x1f8010a8u, 4, 0x01000401u, "sw");
+  uint32_t outside = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
+  store_bytes(0x1f8010a0u, 4, 0x800e160du, "sw");
+  store_bytes(0x1f8010a8u, 4, 0x01000401u, "sw");
+  uint32_t odd = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
+  store_bytes(0x1f8010a0u, 4, 0x800e160cu, "sw");
+  printf("io dma list sync=0x%08x kseg=0x%08x outside=0x%08x odd=0x%08x header=0x%08x gpu_data=%d\n",
+         sync_busy, list_kseg, outside, odd, dma2_header, gpu_data_stores);
+  if (sync_busy != 0x01000201u || list_kseg != 0x00000401u || outside != 0x01000401u ||
+      odd != 0x01000401u || dma2_header != 0xa3a2a1a0u || gpu_data_stores != 1) return 1;
   arm_io(&c);
   stopped = setjmp(stop_jump);
   if (stopped == 0) {
@@ -3331,6 +3369,7 @@ int main(int argc, char **argv) {
   dma2_chcr_busy_reads = 0;
   dma2_madr = 0;
   dma2_bcr = 0;
+  dma2_header = 0;
   imask_half = 0;
   imask_reads = 0;
   imask_stores = 0;
@@ -3412,13 +3451,13 @@ int main(int argc, char **argv) {
   fprintf(stderr, "slot summary lines=%d had=%d clobber_pc=0x%08x clobber_value=0x%08x clobber_width=%u word=0x%08x reload_seen=%d reload=0x%08x\n",
           slot_lines, slot_had_actor, slot_clobber_pc, slot_clobber_value, slot_clobber_width, slot_word(),
           reload_seen, reload_word);
-  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x gpu_data=%d gpu_ctrl=%d timer_reads=%d timer=0x%08x chcr=0x%08x madr=0x%08x bcr=0x%08x busy_reads=%d mask_read=0x%08x mask_write=0x%08x mask=0x%08x mask_reads=%d mask_stores=%d reload_seen=%d reload=0x%08x after=0x%08x reached=%d cb_slot=0x%08x cb=0x%08x\n",
+  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x gpu_data=%d gpu_ctrl=%d timer_reads=%d timer=0x%08x chcr=0x%08x madr=0x%08x bcr=0x%08x header=0x%08x busy_reads=%d mask_read=0x%08x mask_write=0x%08x mask=0x%08x mask_reads=%d mask_stores=%d reload_seen=%d reload=0x%08x after=0x%08x reached=%d cb_slot=0x%08x cb=0x%08x\n",
          entered_count, entry_returned, stop_target, stop_kind, stop_why,
          stopped ? stop_caller : snap_pc, planted, sp_out, (unsigned)AM3D_RAM,
          store_count, store_addr, store_value, last_store_addr, scratch_captured, returned_calls,
          cop2c[16], cop2c[17], cop2c[18], cop2c[19], cop2c[20],
          gpu_data_stores, gpu_ctrl_stores, timer1_reads, timer1_count, dma2_chcr,
-         dma2_madr, dma2_bcr, dma2_chcr_busy_reads,
+         dma2_madr, dma2_bcr, dma2_header, dma2_chcr_busy_reads,
          imask_read_value, imask_write_value, imask_half, imask_reads, imask_stores,
          reload_seen, reload_word,
          after_epilogue, reached_24984, VSYNC_CB_SLOT, vsync_cb_word);
@@ -3591,6 +3630,7 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
         f"chcr={final.get('chcr', '0x0')} "
         f"madr={final.get('madr', '0x0')} "
         f"bcr={final.get('bcr', '0x0')} "
+        f"header={final.get('header', '0x0')} "
         f"busy_reads={final.get('busy_reads', '0')} "
         f"mask_read={final.get('mask_read', '0x0')} "
         f"mask_write={final.get('mask_write', '0x0')} "

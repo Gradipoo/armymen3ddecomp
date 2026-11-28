@@ -234,14 +234,19 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("io cap kind=lw why=timer-cap target=0x1f801110 reads=8", out)
         self.assertIn(
             "io chcr=0x00000000 kseg=0x00000000 idle=0x00000401 "
-            "busy=0x01000401 reads=8",
+            "busy=0x01000201 reads=8",
             out,
         )
         self.assertIn("io dma cap kind=lw why=dma-cap target=0x1f8010a8 reads=8", out)
         self.assertIn(
             "io dma regs first_madr=0x00000000 first_bcr=0x00000000 kseg=0x00000000 "
             "madr=0x800e160c bcr=0x00000000 again_madr=0x800e160c again_bcr=0x00000010 "
-            "chcr=0x01000401 copied=0 gpu_data=1",
+            "chcr=0x00000401 header=0xa3a2a1a0 copied=0 gpu_data=1",
+            out,
+        )
+        self.assertIn(
+            "io dma list sync=0x01000201 kseg=0x00000401 outside=0x01000401 "
+            "odd=0x01000401 header=0xa3a2a1a0 gpu_data=1",
             out,
         )
         self.assertIn("io madr byte kind=lbu why=unimplemented target=0x1f8010a0", out)
@@ -450,15 +455,18 @@ class RecompPilotTests(unittest.TestCase):
         self.assertTrue(any(line == "0x8008c47c 0x801fff9a lw" for line in lines))
         self.assertFalse(any(line == "0x80021740 0x8013a10c lw" for line in lines))
         self.assertFalse(any(line == "0x80021718 0x80137eec lw" for line in lines))
+        self.assertIn("header=0x06ffffff", text)
+        self.assertIn("chcr=0x00000401 madr=0x800e160c", text)
         self.assertIn(
-            "step image pass entered=91 returned=1 stop=lw why=timer-cap "
-            "target=0x1f801110 pc=0x800854c0 planted=0 init=0 bytes=2097152 "
-            "entry=0x80010b4c sp=0x80010b04 stores=2643 store=0x80010b48 "
-            "last=0x80010b1c scratch=1 back=784 bug=0 "
-            "gpu_data=0 gpu_ctrl=5 timer_reads=8 timer=0x00000004 "
-            "chcr=0x01000401 madr=0x800e160c bcr=0x00000000 busy_reads=2 "
+            "step image pass entered=100 returned=1 stop=lw why=unimplemented "
+            "target=0x1f8010f0 pc=0x80087a9c planted=0 init=0 bytes=2097152 "
+            "entry=0x80010b4c sp=0x80010b44 stores=2699 store=0x80010b48 "
+            "last=0x80010b58 scratch=1 back=802 bug=0 "
+            "gpu_data=0 gpu_ctrl=6 timer_reads=8 timer=0x00000004 "
+            "chcr=0x00000401 madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 "
+            "busy_reads=0 "
             "mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 "
-            "mask_reads=2 mask_stores=2 "
+            "mask_reads=6 mask_stores=6 "
             "reload_seen=1 reload=0x80139f54 "
             "after=0x80024984 reached=1 "
             "cb_slot=0x800b7518 cb=0x8007cc18 "
@@ -477,7 +485,8 @@ class RecompPilotTests(unittest.TestCase):
             "0x8008abbc,0x80086df8,0x8008824c,0x80086230,0x8007f598,0x8008aafc,"
             "0x80086c2c,0x8008760c,0x8008789c,0x80087934,0x800879cc,0x8008787c,"
             "0x800879e8,0x80088360,0x80085848,0x800882c4,0x8007c19c,0x8007c11c,"
-            "0x80088b30 "
+            "0x800864d0,0x80086bbc,0x8008572c,0x80086148,0x80088610,0x8007c00c,"
+            "0x80022dc0,0x8007c03c,0x80086ab4,0x80087a80 "
             "fixture=ram",
             text,
         )
@@ -486,7 +495,8 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x80022388 0x01010d00 outside" for line in lines))
         self.assertFalse(any(line == "0x800854bc 0x1f801814 outside" for line in lines))
         self.assertFalse(any(line == "0x80088a38 0x1f8010a8 lw" for line in lines))
-        self.assertTrue(any(line == "0x800854c0 0x1f801110 lw" for line in lines))
+        self.assertFalse(any(line == "0x800854c0 0x1f801110 lw" for line in lines))
+        self.assertTrue(any(line == "0x80087a9c 0x1f8010f0 lw" for line in lines))
         self.assertFalse(any(line == "0x8007d460 0x8007d460 step-limit" for line in lines))
         self.assertFalse(any(line == "0x8006ed44 0x00000000 mfc0" for line in lines))
         self.assertFalse(any(line == "0x80085854 0x1f801074 lhu" for line in lines))
@@ -499,7 +509,9 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("case 0x800882c4u:", image)
         self.assertIn("case 0x8007c19cu:", image)
         self.assertIn("case 0x8007c11cu:", image)
-        self.assertIn("case 0x80088b30u:", image)
+        self.assertIn("case 0x80086bbcu:", image)
+        self.assertIn("case 0x80087a80u:", image)
+        self.assertNotIn("case 0x80088b30u:", image)
         self.assertNotIn("ov_8007c2a8", image)
         self.assertNotIn("ov_8007d234", image)
         self.assertNotIn("ov_8007cc18", image)
