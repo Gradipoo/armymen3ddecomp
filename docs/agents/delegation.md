@@ -4,7 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
-| 2026-11-28 | verification (`composer-2.5`) | Compare the first `SetColorMatrix` after the submit entry. | Assigned. | Record `a0`, `ra`, and the five words at `a0`. |
+| 2026-11-28 | verification (`composer-2.5`) | Compare the first `SetColorMatrix` after the submit entry. | Hit on VSync 2. `a0` `0x80010ae4`, `ra` `0x8002182c`. The five words match the stack stores. The fifth is the image word `0x800a7e68` with its low half cleared. [SetColorMatrix check](dad4ce8d-6344-48eb-ba39-f6fcb7fae5ed). | The next call is `0x8007abf8`. |
 | 2026-11-28 | verification (`composer-2.5`) | Compare the first retail `0x800216e0` with the translated entry. | Hit on VSync 2. `a0` `0x80139078`, `sp` `0x80010b4c`, `ra` `0x80035f68`, and the word at `0x800e18bc` `0x800f1414` all match. [submit entry check](4ae95508-4f60-4f85-9138-09fb9ac4fa54). | The next checkpoint is `SetColorMatrix` at `0x8008c46c`. |
 | 2026-11-28 | verification (`composer-2.5`) | Does retail reach `break` `0x8001f6b4` from the submit fixture? | Not within 240 VSyncs. Last PC `0x800707dc`. The first `ADD` at `0x80072060` is frame 1: `v0` `0x0001e1bc`, `s0` `0x800e7e38`, result `0x80105ff4`, no overflow. Callback `0x8007cc18` ran 239 times. [break divergence](59fa6440-e520-44d6-b4ba-5619a7d136c3). | That `ADD` is not the late translated call. The break is a later consequence. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | Signed `ADD` overflow, remaining cut-off epilogues, and separate build directories. | Assigned. | `0x80072060` is `ADD`, funct `0x20`. Do not patch `s1`. |

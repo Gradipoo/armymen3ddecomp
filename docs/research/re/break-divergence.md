@@ -19,3 +19,13 @@ Fixture: `build/research/behavior/alpine-control/after-cross.sstate`. USA cue `A
 Translated entry, from the full RAM image at this savestate: `pc` `0x800216e0`, `a0` `0x80139078`, `sp` `0x80010b4c`, `ra` `0x80035f68`, word at `0x800e18bc` `0x800f1414`.
 
 `0x800216e0` was hit on VSync 2. Retail at entry: `pc` `0x800216e0`, `a0` `0x80139078`, `sp` `0x80010b4c`, `ra` `0x80035f68`, word at `0x800e18bc` `0x800f1414`. All five fields match the translated entry. None differ. The first mismatch is after this entry. The next checkpoint is the first call, `SetColorMatrix` at `0x8008c46c`.
+
+## First `SetColorMatrix` after submit from the same fixture
+
+Fixture: `build/research/behavior/alpine-control/after-cross.sstate`. USA cue `Army Men 3D (USA)/Army Men 3D (USA).cue`. PCSX-Redux interpreter, OpenBIOS, no memory card argument on the command line. Script: `tools/pcsx/capture_setcolor_check.lua`. One run, VSync cap 30. Report: `build/research/behavior/setcolor-check/report.jsonl`. Break on the first execution of `0x800216e0`, then the next execution of `0x8008c46c`. The script does not follow the BIOS vector.
+
+Submit was seen on VSync 2 at `0x800216e0` with `a0` `0x80139078`, `sp` `0x80010b4c`, `ra` `0x80035f68`, matching the translated submit entry in the section above.
+
+`0x8008c46c` was hit on the same VSync 2. Retail at `SetColorMatrix` entry: `pc` `0x8008c46c`, `a0` `0x80010ae4`, `sp` `0x80010aa4`, `ra` `0x8002182c`. The five words at `a0` are `0x00000400`, `0x04000000`, `0x00000000`, `0x00000400`, and `0x800a0000` at offsets `+0`, `+4`, `+8`, `+12`, and `+16`. `a0` is `sp+0x40`.
+
+The halfword stores before the call write `0x400` at `sp+0x40`, `sp+0x46`, and `sp+0x4c`, and write 0 at the other low halves through `sp+0x50`. The image word at `sp+0x50` (`0x80010af4`) is `0x800a7e68` before those stores. Clearing its low half leaves `0x800a0000`. That is the fifth word. These five words match that stack. The next call is `jal` `0x8007abf8` at `0x80021838`.
