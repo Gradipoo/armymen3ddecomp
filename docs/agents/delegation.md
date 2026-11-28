@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-28 | sdk (`grok-4.7-high`) | Implement GTE `OP` opcode `0x0c`, then rerun. | Assigned. | Do not special-case `0x8008b7cc`. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | Implement GTE `GPL` opcode `0x3e`, then rerun. | Previous MAC `0x10` plus a product of `0x20` leaves MAC1 `0x30`. The command at `0x8006eb28` completed. Entered 134. Stops on OP `0x4b78000c` at `0x8008b7cc` in `MatrixNormal`. GPU data stores 0. Control stores 6. [GTE GPL](aef4a73f-9151-4373-94fb-19026ae893ff). | OP is opcode `0x0c`. Do not special-case that address. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | Implement GTE `GPF` opcode `0x3d`, then rerun. | The command at `0x8006eaf0` completed. Entered 113. Stops on GPL `0x4ba8003e` at `0x8006eb28`. GPU data stores 0. Control stores 6. [GTE GPF](2f6198aa-c02b-46da-9867-b7b1bc23d439). | GPL is opcode `0x3e`. It adds the previous MAC. Do not special-case that address. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | Give the next VSync its own timer budget, then rerun. | A returned wait clears its read count. `0x80088afc` returns and the CHCR poll sees bit 24 clear. Entered 113. Stops on GPF `0x4b98003d` at `0x8006eaf0`. GPU data stores 0. Control stores 6. [VSync timer budget](1699566a-d3a1-4cfd-a3c8-8e3fd11a3b5a). | GPF is opcode `0x3d`. Do not special-case that address. |
