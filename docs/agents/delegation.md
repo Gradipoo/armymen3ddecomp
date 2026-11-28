@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0x00000720`, handler `0x800708fc`. | Assigned. Running as [command 0x720](48c62e04-58ed-465e-a543-91afe1ee5f55). | Integrate on return. |
 | 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0x80808008`, handler `0x8007076c`. | No primitive. Scratch `+0x54` gets `command >> 8` (`0x00808080`). Note `call-8007076c.md`. Test `call_8007076c` passed. [next scratch command](5d2d6921-e52e-42cb-88e2-e6864d8e9fdf). | Command `0x00000720`, handler `0x800708fc`. |
 | 2026-11-27 | sdk (`grok-4.7-medium`) | Stage A static-recompilation pilot on the verified EXE. | Still running as [static recomp pilot](ee740dd7-7d56-466a-ae97-be1f755cfc72). `tools/recomp_pilot.py` exists and is not integrated. | Do not treat this row as a pass. |
 | 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0x80808004`, handler `0x80070764`. | No primitive. Scratch `+0x50` gets `command >> 8` (`0x00808080`). Note `call-80070764.md`. Test `call_80070764` passed. [soldier command](e88c7a51-bfe4-49c9-88fa-d45716f9ea7a). | Command `0x80808008`, handler `0x8007076c`. |
