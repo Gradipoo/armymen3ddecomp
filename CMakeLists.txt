@@ -830,7 +830,23 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/call_80033968.cpp
     components/exe/call_80064470.cpp
     components/exe/call_80018b4c.cpp
-    components/exe/call_8007c35c.cpp)
+    components/exe/call_8007c35c.cpp
+    components/exe/call_80028838.cpp
+    components/exe/call_80028868.cpp
+    components/exe/call_800288f8.cpp
+    components/exe/call_8006444c.cpp
+    components/exe/call_80064464.cpp
+    components/exe/call_8007a7c4.cpp
+    components/exe/call_8007afa0.cpp
+    components/exe/call_8007e124.cpp
+    components/exe/call_8007fd60.cpp
+    components/exe/call_8008031c.cpp
+    components/exe/call_80081e24.cpp
+    components/exe/call_80081fcc.cpp
+    components/exe/call_80082efc.cpp
+    components/exe/call_800879cc.cpp
+    components/exe/call_80093aa4.cpp
+    components/exe/call_80094104.cpp)
 target_include_directories(am3d_exe PUBLIC components/exe)
 target_link_libraries(am3d_exe PUBLIC am3d_disc_data)
 
@@ -3351,6 +3367,9 @@ if(BUILD_TESTING)
     add_executable(test_call_batch_leaves tests/test_call_batch_leaves.cpp)
     target_link_libraries(test_call_batch_leaves PRIVATE am3d_exe)
     add_test(NAME call_batch_leaves COMMAND test_call_batch_leaves)
+    add_executable(test_call_batch_leaves2 tests/test_call_batch_leaves2.cpp)
+    target_link_libraries(test_call_batch_leaves2 PRIVATE am3d_exe)
+    add_test(NAME call_batch_leaves2 COMMAND test_call_batch_leaves2)
     add_executable(test_call_800197fc tests/test_call_800197fc.cpp)
     target_link_libraries(test_call_800197fc PRIVATE am3d_exe)
     add_test(NAME call_800197fc COMMAND test_call_800197fc)

@@ -39,13 +39,49 @@ EXCLUDED = {
     0x800197FC,
     0x80043D18,
     0x80048398,
+    # First batch note, drafts and compiled leaves.
+    0x80018AEC,
+    0x80018B44,
+    0x80018B4C,
+    0x80033954,
+    0x80033968,
+    0x80064470,
+    0x80065294,
+    0x80071294,
+    0x80071500,
+    0x8007ACB0,
+    0x8007C05C,
+    0x8007C098,
+    0x8007C19C,
+    0x8007C35C,
+    0x80086230,
+    0x8008ABBC,
+    0x8008C77C,
+    # Owned by other workers.
+    0x8008C29C,
+    0x8008ACAC,
+    0x8008AD7C,
+    0x8008B98C,
+    0x8007075C,
+    0x80070764,
+    0x8007076C,
+    0x8007077C,
+    0x800707DC,
+    0x8007083C,
+    0x800708FC,
+    0x8007090C,
+    0x8007091C,
+    0x80070970,
+    0x80070A14,
 }
 
 # Camera update, frame/VSync dispatcher, and the movement entry.
 SEEDS = (0x80018C28, 0x80023C18, 0x80011DA0, 0x8007CC18)
 
 MAX_BYTES = 64 * 4
-MAX_HOPS = 2
+# Two hops were the first batch. The next straight-line leaves sit at three
+# and four hops from the same seeds.
+MAX_HOPS = 4
 MAX_ACCEPTED = 20
 
 BRANCH_OPS = {1, 2, 4, 5, 6, 7, 20, 21, 22, 23}
