@@ -222,7 +222,7 @@ Unexecuted:
 
 ### Workers
 
-The V2 session assigned three workers. They were not finished when this note was written. [static recomp](0bb403f4-9118-47a9-b3bf-00f28c36ea8f) owns the translator pilot. [NCLIP path](ff2e3849-2691-4d1a-a974-aa2aa1a10a71) owns the MAC0 check. [function batch 2](bcd7c343-fe22-4e10-8d3d-a93083dee4d9) owns the next short-function batch. Do not hand-follow the next fetch word.
+[function batch 2](bcd7c343-fe22-4e10-8d3d-a93083dee4d9) returned 16 compiled leaves. None are differentially verified. [static recomp](0bb403f4-9118-47a9-b3bf-00f28c36ea8f) was sent back to make the override and the GTE hook general, and to count newly executed functions. [NCLIP path](ff2e3849-2691-4d1a-a974-aa2aa1a10a71) still owns the MAC0 check. Do not hand-follow the next fetch word.
 
 Earlier workers are accounted for. [ApplyMatrixLV](75aa77f2-ee2d-4c66-b806-8212b70d86b2)
 is in `e2b109c5`. [Command 0xab2a5518](a3da25ce-0f21-43a4-a59f-c293af229b9a),
@@ -414,9 +414,9 @@ Other open items, unchanged by this stop:
 1. Extra VSyncs inside `FUN_80023c18`. The step target stayed 0.
 2. The picture load of the derived pair.
 3. Idle clip selection is still unknown. Do not hardcode a scale list.
-4. CTest at the previous closeout: 830 passed, 1 failed
-   (`call_8008c29c`, wrong destination words). The test expectation
-   is corrected. The SDL capture was not run.
+4. CTest after the `TransMatrix` correction and function batch 2:
+   832 passed, 0 failed. `call_8008c29c` and `call_batch_leaves2`
+   passed. The SDL capture was not run.
 
 ## Checks
 

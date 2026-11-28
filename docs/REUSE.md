@@ -51,6 +51,34 @@ actually builds.
 | [PsyDoom](https://github.com/BodbDearg/PsyDoom) | Replays and map overrides | Input tapes, custom maps, data overrides. |
 | [CTR-ModSDK](https://github.com/CTR-tools/CTR-ModSDK), [ctr-rs](https://github.com/elipp/ctr-rs) | Docs generated with the decomp | Modding beside recovered formats. Simulation stays reference-checked. |
 
+## Why those two recompilers stay out
+
+The pins and the trial are in
+[static-recomp-pilot.md](research/re/static-recomp-pilot.md). Neither
+tree was imported. Any local clone stays under `build/vendor/`.
+
+psxrecomp `72b67fa9da8691b9007f660199bf833eb77a4d46` is PolyForm
+Noncommercial 1.0.0 in that tree. Its README describes a recompiled
+BIOS kernel, bundled OpenBIOS or a retail `SCPH1001` image, and a MIPS
+interpreter for code that is not yet native. That runtime cannot be
+the gameplay target. The reusable ideas are per-game configs, overlay
+maps, and named callback lists. Do not copy the BIOS image, the
+interpreter, or the kernel.
+
+psx-recomp `56ba6bf5794e360ae83022a36e329960f0707213` is MIT in that
+tree. Its README says there is no CPU emulator and no BIOS ROM. It is
+still rejected: an unknown address is interpreted, and the generated C
+calls that project's hardware runtime, including its GTE helpers. It
+was not run on this executable. The reusable ideas are a compact C
+translation shape and a separate GTE helper, which our `am3d_cop` can
+follow. Do not copy the interpreter fallback or link that runtime.
+
+`tools/recomp_translate.py` remains the translator. The next change is
+a general instruction or shared runtime service, plus a count of
+functions and paths that service newly executes. A one-address special
+case is not that change. Unresolved targets are collected at build
+time for the next translation. They are not interpreted.
+
 Existing local tools come first: `tools/recomp_translate.py`, Ghidra,
 m2c, splat, and `tools/sdk_names.txt`. `ghidra_psx_ldr`, decomp-kit, and
 ps1toolkit are candidates only where the installed Ghidra lacks the same
