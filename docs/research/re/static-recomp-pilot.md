@@ -227,4 +227,17 @@ Entered 54. 735 calls return. `FUN_800216e0` does not return. The stop is outsid
 
 `step image pass entered=54 returned=0 stop=outside why=outside target=0x01010d00 pc=0x80022388 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010aa4 stores=2384 store=0x80010b48 last=0x800e18bc scratch=1 back=735 bug=0 fixture=ram`
 
-The retail image word at `0x8013a4a8` is actor `0x80139f54`. `sw` at `0x8002173c` stores that word at `sp+0x70`. `lw` at `0x80022380` reloads it, then `lw` at `0x80022388` reads offset `0x200`. Actor `0x80139f54 + 0x200` is inside the image and the word there is 0. The reloaded pointer is `0x01010b00`, so a later store overwrote `0x80010b14`. Do not map `0x01010d00`. The next gap is the store that replaced the actor pointer.
+The retail image word at `0x8013a4a8` is actor `0x80139f54`. `sw` at `0x8002173c` stores that word at `sp+0x70`. `lw` at `0x80022380` reloads it, then `lw` at `0x80022388` reads offset `0x200`. Actor `0x80139f54 + 0x200` is inside the image and the word there is 0. The reloaded pointer is `0x01010b00`. Do not map `0x01010d00`.
+
+Stores whose bytes cover `0x80010b14`, from the actor word until it changes:
+
+| pc | width | value | word after | source |
+| --- | --- | --- | --- | --- |
+| `0x8002173c` | 4 | `0x80139f54` | `0x80139f54` | `v0` |
+| `0x8008ac80` | 1 | `0x00000001` | `0x01139f54` | `v0` |
+
+`sw` at `0x8002173c` is `sw v0, 112(sp)`. `sp` is `0x80010aa4`. `v0` is the actor. `sb` at `0x8008ac80` is `sb v0, 3(a0)` in `SetDrawTPage` (`0x8008ac7c`). `v0` is 1. `a0` is `0x80010b14`. `ra` is `0x800220a8`. The byte is the packet length. `sp` is still `0x80010aa4`. The address is aligned. This is an original store. No shared store rule was changed.
+
+One later store writes the pointer the reload sees. `sw` at `0x800220bc` is `sw v1, 20(s0)`. Width 4. Value `0x01010b00`. `s0` is `0x80010b00`, so the address is the same slot. `v1` is the packet tag: the length byte from the `sb`, then `and` with `s6` at `0x800220b0`, `and` of the ordering-table word with `s4` at `0x800220b4`, and `or` at `0x800220b8`. The low 24 bits are `s0`.
+
+`s0` is the return of `jal` `0x8007c2a8` at `0x80021fac`, copied by `addu s0, v0, zero` at `0x80021fb4`. The pilot calls `call_8007c2a8`, which returns `a0`. The original `lw` at `0x8007c2ac` reads `0x800e18bc`. The image word there is `0x800f1414`. The next gap is that return. Do not patch the slot back to `0x80139f54`.

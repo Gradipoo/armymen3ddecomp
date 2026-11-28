@@ -429,6 +429,14 @@ static CPU *active_cpu;
 static int store_count;
 static uint32_t store_addr;
 static uint32_t store_value;
+/* Soldier-submit stack slot: sp 0x80010aa4 + 0x70. Trace stays off except the full image. */
+static int slot_watch;
+static int slot_watch_done;
+static int slot_had_actor;
+static int slot_lines;
+static uint32_t slot_clobber_pc;
+static uint32_t slot_clobber_value;
+static uint32_t slot_clobber_width;
 static void record_unresolved(uint32_t caller, uint32_t target, const char *kind, const char *why);
 static const char *stop_kind = "none";
 static const char *stop_why = "none";
@@ -588,6 +596,50 @@ static void note_store(uint32_t addr, uint32_t value) {
   store_count++;
 }
 
+static int slot_overlap(uint32_t addr, uint32_t size) {
+  uint32_t phys = addr & 0x1fffffffu;
+  const uint32_t slot = 0x00010b14u;
+  if (size == 0u || phys > 0xffffffffu - size) return 0;
+  return phys < slot + 4u && slot < phys + size;
+}
+
+static uint32_t slot_word(void) {
+  const uint32_t slot = 0x00010b14u;
+  return (uint32_t)ram[slot] | ((uint32_t)ram[slot + 1] << 8) |
+         ((uint32_t)ram[slot + 2] << 16) | ((uint32_t)ram[slot + 3] << 24);
+}
+
+static void trace_slot(uint32_t addr, uint32_t size, uint32_t value, const char *op) {
+  if (!slot_watch || slot_watch_done || !slot_overlap(addr, size)) return;
+  uint32_t word = slot_word();
+  if (word == 0x80139f54u) slot_had_actor = 1;
+  if (!slot_had_actor) return;
+  uint32_t pc = active_cpu ? active_cpu->pc : 0u;
+  uint32_t insn = 0u;
+  uint32_t ip = pc & 0x1fffffffu;
+  if (ip <= (uint32_t)AM3D_RAM - 4u) {
+    insn = (uint32_t)ram[ip] | ((uint32_t)ram[ip + 1] << 8) |
+           ((uint32_t)ram[ip + 2] << 16) | ((uint32_t)ram[ip + 3] << 24);
+  }
+  uint32_t rs = (insn >> 21) & 31u;
+  uint32_t rt = (insn >> 16) & 31u;
+  int32_t imm = (int16_t)(insn & 0xffffu);
+  uint32_t rs_val = (active_cpu && rs != 0u) ? active_cpu->r[rs] : 0u;
+  uint32_t rt_val = (active_cpu && rt != 0u) ? active_cpu->r[rt] : 0u;
+  uint32_t sp = active_cpu ? active_cpu->r[29] : 0u;
+  uint32_t ra = active_cpu ? active_cpu->r[31] : 0u;
+  fprintf(stderr,
+          "slot pc=0x%08x insn=0x%08x op=%s width=%u addr=0x%08x value=0x%08x word=0x%08x rs=%u rs_val=0x%08x rt=%u rt_val=0x%08x imm=%d sp=0x%08x ra=0x%08x\n",
+          pc, insn, op, size, addr, value, word, rs, rs_val, rt, rt_val, (int)imm, sp, ra);
+  slot_lines++;
+  if (word != 0x80139f54u) {
+    slot_clobber_pc = pc;
+    slot_clobber_value = value;
+    slot_clobber_width = size;
+    slot_watch_done = 1;
+  }
+}
+
 static uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const char *op) {
   if (deny_missing(c, addr, size, op)) return 0;
   int pad = scratch_off(addr, size);
@@ -636,6 +688,7 @@ static void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char
     mark_covered(addr, size);
   }
   note_store(addr, value);
+  trace_slot(addr, size, value, op);
 }
 
 static int quiet_word(uint32_t addr, uint32_t *out) {
@@ -2555,6 +2608,13 @@ int main(int argc, char **argv) {
   store_addr = 0;
   store_value = 0;
   last_store_addr = 0;
+  slot_watch = 1;
+  slot_watch_done = 0;
+  slot_had_actor = 0;
+  slot_lines = 0;
+  slot_clobber_pc = 0;
+  slot_clobber_value = 0;
+  slot_clobber_width = 0;
   returned_calls = 0;
   memset(scratch_kind, 0, sizeof scratch_kind);
   /* Every byte of the 2MB mirror is captured state. Scratch stays unknown unless a dump is present. HI and LO are not set to 0. */
@@ -2592,6 +2652,8 @@ int main(int argc, char **argv) {
     snap_cpu(&c);
   }
   uint32_t sp_out = stopped ? snap_sp : c.r[29];
+  fprintf(stderr, "slot summary lines=%d had=%d clobber_pc=0x%08x clobber_value=0x%08x clobber_width=%u word=0x%08x\n",
+          slot_lines, slot_had_actor, slot_clobber_pc, slot_clobber_value, slot_clobber_width, slot_word());
   printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x\n",
          entered_count, stopped == 0 ? 1 : 0, stop_target, stop_kind, stop_why,
          stopped ? stop_caller : snap_pc, planted, sp_out, (unsigned)AM3D_RAM,
