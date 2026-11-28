@@ -1414,7 +1414,13 @@ extern "C" void am3d_sh(CPU *c, uint32_t addr, uint32_t value) { (void)c; store_
 extern "C" void am3d_sw(CPU *c, uint32_t addr, uint32_t value) { (void)c; store_bytes(addr, 4, value, "sw"); }
 extern "C" void am3d_swl(CPU *c, int rt, uint32_t addr) { (void)c; (void)rt; note_fail("swl", addr); }
 extern "C" void am3d_swr(CPU *c, int rt, uint32_t addr) { (void)c; (void)rt; note_fail("swr", addr); }
-extern "C" uint32_t am3d_mfc0(CPU *c, int rd) { (void)c; (void)rd; note_fail("mfc0", 0); return 0; }
+extern "C" uint32_t am3d_mfc0(CPU *c, int rd) {
+  (void)c;
+  /* Register 14 is EPC. No exception was taken, so the read is 0. */
+  if (rd == 14) return 0;
+  note_fail("mfc0", (uint32_t)rd);
+  return 0;
+}
 extern "C" void am3d_mtc0(CPU *c, int rd, uint32_t value) { (void)c; (void)rd; note_fail("mtc0", value); }
 extern "C" void am3d_rfe(CPU *c) { (void)c; note_fail("rfe", 0); }
 
@@ -1704,8 +1710,11 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(4, 9));
   if (c.r[3] != 0x01000000u || c.r[4] != 0x7fffu || failures != 0) return 1;
 
-  printf("gte mfc2=0x%08x nclip=100 swc2=0xffffff9c rtps_sxy2=0x00200011 rtps_sz3=0x00000001 mvmva_mac1=0x00000009 ncs_mac1=0x00000018 ncs_ir1=0x00000018 ncs_rgb2=0x3a000001 ncs_clamp_mac=0xffffffff ncs_clamp_ir=0x00000000 ncs_open_ir=0xffffffff ncs_sat_rgb=0x000000ff ncs_sf0_mac=0x01000000\n",
-         roundtrip);
+  uint32_t epc = am3d_mfc0(&c, 14);
+  if (epc != 0u || failures != 0) return 1;
+
+  printf("gte mfc2=0x%08x nclip=100 swc2=0xffffff9c rtps_sxy2=0x00200011 rtps_sz3=0x00000001 mvmva_mac1=0x00000009 ncs_mac1=0x00000018 ncs_ir1=0x00000018 ncs_rgb2=0x3a000001 ncs_clamp_mac=0xffffffff ncs_clamp_ir=0x00000000 ncs_open_ir=0xffffffff ncs_sat_rgb=0x000000ff ncs_sf0_mac=0x01000000 epc=0x%08x\n",
+         roundtrip, epc);
   return 0;
 }
 

@@ -345,3 +345,21 @@ Entered 66. 743 calls return. `FUN_800216e0` had already returned. `VSync` had a
 The entered addresses add `0x8007cc18`, `0x80022c1c`, and `0x8006ed3c` after the previous 63. `0x8007d234` stays translated.
 
 The next gap is that `mfc0` of COP0 register 14. The data port `0x1f801810` was not stored.
+
+## EPC is zero
+
+`mfc0` of COP0 register 14 returns 0. Register 14 is EPC. This run took no exception. Any other COP0 register still stops. RAM and scratch were not recaptured. The callback still runs once.
+
+`mfc0` at `0x8006ed44` reads that 0 into `t0`. `sw` at `0x8006ed4c` stores it at `0x8006f120`. The `cfc2` reads of cop2 control registers 0 through 30 and the `swc2` stores after them run. `FUN_8006ed3c` returns to `0x80022c40`.
+
+The image word at `0x800a01a0` is 0, so `beq` at `0x80022c50` goes to `0x80022d7c`. The calls from `0x80022c58` through `0x80022d70` do not run. `0x80076164` is not entered there. The image word at `0x8007f9a8` is 0, so `beq` at `0x80022d84` goes to `0x80022d90`. `break` at `0x80022d8c` does not run. `jal` at `0x80022d90` enters `0x8007a750`. `jal` at `0x80022d98` enters `0x8006eeb8`. The epilogue returns. The callback returns.
+
+The callback had added 1 to `0x800e1980` before `FUN_8006ed3c`. The second sample differs from the first, so `beq` at `0x8007d464` falls through. `FUN_8007d40c` returns. `jal` at `0x80024f10` enters `0x80076164`. That path reaches `SetIntrMask` at `0x80085848`. `lw` at `0x8008584c` loads `0x1f801074` from `0x800b74f0`. `lhu` at `0x80085854` reads that halfword and stops. The address is the interrupt mask. No defined value is returned for it.
+
+Entered 87. 772 calls return. `FUN_800216e0` had already returned. `VSync` had already returned once. `sp` is `0x80010b2c`. There are 2587 stores. The first is still the saved return address at `0x80010b48`. The last is `0x800b7708`. No store writes the GPU data port `0x1f801810`. Four stores write the control port `0x1f801814`. CHCR stays 0. `timer_reads=4` and `timer=0x00000002`. The line in `build/recomp-pilot/unresolved.txt` is `0x80085854 0x1f801074 lhu`. `0x8006ed44 0x00000000 mfc0` is absent. `0x8007d460 0x8007d460 step-limit` is absent.
+
+`step image pass entered=87 returned=1 stop=lhu why=unimplemented target=0x1f801074 pc=0x80085854 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b2c stores=2587 store=0x80010b48 last=0x800b7708 scratch=1 back=772 bug=0 gpu_data=0 gpu_ctrl=4 timer_reads=4 timer=0x00000002 chcr=0x00000000 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 cb_slot=0x800b7518 cb=0x8007cc18`
+
+The entered addresses add `0x8007a750`, `0x80077878`, `0x8007ea1c`, `0x8007f0b8`, `0x8006eeb8`, `0x80076164`, `0x8008abbc`, `0x80086df8`, `0x8008824c`, `0x80086230`, `0x8007f598`, `0x8008aafc`, `0x80086c2c`, `0x8008760c`, `0x8008789c`, `0x80087934`, `0x800879cc`, `0x8008787c`, `0x800879e8`, `0x80088360`, and `0x80085848` after the previous 66. `0x8006ed3c` returns.
+
+The next gap is that `lhu` of `0x1f801074`. The data port `0x1f801810` was not stored.
