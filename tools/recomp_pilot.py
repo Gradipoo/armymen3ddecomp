@@ -513,6 +513,14 @@ static uint32_t slot_clobber_value;
 static uint32_t slot_clobber_width;
 static int gpu_data_stores;
 static int gpu_ctrl_stores;
+/* GPUSTAT bit 31 is the published even/odd field (1 = odd). Bit 22 stays clear.
+   The VSync bne does not test this word. Timer 1 is a host stand-in: two loads
+   share one count, then the count advances. The ninth load stops. */
+static const uint32_t GPUSTAT_ODD_FIELD = 0x80000000u;
+static const int TIMER1_READ_CAP = 8;
+static uint32_t timer1_count;
+static int timer1_pair;
+static int timer1_reads;
 static int reload_seen;
 static uint32_t reload_word;
 static void record_unresolved(uint32_t caller, uint32_t target, const char *kind, const char *why);
@@ -630,11 +638,36 @@ static int hits_byte(uint32_t addr, uint32_t size, uint32_t byte) {
   return phys <= need && need < phys + size;
 }
 
-static int covers_port(uint32_t addr, uint32_t size, uint32_t port) {
+/* 1: the access sits inside the hardware page. -1: it touches that page
+   and is not a clean register access. 0: not I/O. */
+static int io_phys(uint32_t addr, uint32_t size, uint32_t *phys_out) {
   uint32_t phys = addr & 0x1fffffffu;
-  uint32_t need = port & 0x1fffffffu;
   if (size == 0u || phys > 0xffffffffu - size) return 0;
-  return phys < need + 4u && need < phys + size;
+  uint32_t end = phys + size;
+  if (end <= 0x1f801000u || phys >= 0x1f802000u) return 0;
+  if (phys < 0x1f801000u || end > 0x1f802000u) return -1;
+  if ((size == 4u && (addr & 3u)) || (size == 2u && (addr & 1u))) return -1;
+  *phys_out = phys;
+  return 1;
+}
+
+static void io_stop(CPU *c, uint32_t addr, const char *op, const char *why) {
+  missing_stop(c, addr, op, why);
+}
+
+static int timer1_load(CPU *c, uint32_t addr, const char *op, uint32_t *out) {
+  if (timer1_reads >= TIMER1_READ_CAP) {
+    io_stop(c, addr, op, "timer-cap");
+    return 0;
+  }
+  *out = timer1_count & 0xffffu;
+  timer1_reads++;
+  timer1_pair++;
+  if (timer1_pair >= 2) {
+    timer1_pair = 0;
+    timer1_count = (timer1_count + 1u) & 0xffffu;
+  }
+  return 1;
 }
 
 static int deny_missing(CPU *c, uint32_t addr, uint32_t size, const char *op) {
@@ -726,6 +759,20 @@ static void trace_slot(uint32_t addr, uint32_t size, uint32_t value, const char 
 }
 
 static uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const char *op) {
+  uint32_t iophys = 0;
+  int io = io_phys(addr, size, &iophys);
+  if (io != 0) {
+    if (io < 0) { io_stop(c, addr, op, "unimplemented"); return 0; }
+    uint32_t value = 0;
+    if (size == 4u && iophys == 0x1f801814u) value = GPUSTAT_ODD_FIELD;
+    else if (size == 4u && iophys == 0x1f801110u) {
+      if (!timer1_load(c, addr, op, &value)) return 0;
+    } else {
+      io_stop(c, addr, op, "unimplemented");
+      return 0;
+    }
+    return value;
+  }
   if (deny_missing(c, addr, size, op)) return 0;
   int pad = scratch_off(addr, size);
   const uint8_t *src = ram;
@@ -756,8 +803,23 @@ static uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const
 }
 
 static void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char *op) {
-  if (covers_port(addr, size, 0x1f801810u)) gpu_data_stores++;
-  if (covers_port(addr, size, 0x1f801814u)) gpu_ctrl_stores++;
+  uint32_t iophys = 0;
+  int io = io_phys(addr, size, &iophys);
+  if (io != 0) {
+    if (io < 0) { io_stop(active_cpu, addr, op, "unimplemented"); return; }
+    if (size == 4u && iophys == 0x1f801810u) {
+      gpu_data_stores++;
+      note_store(addr, value);
+      return;
+    }
+    if (size == 4u && iophys == 0x1f801814u) {
+      gpu_ctrl_stores++;
+      note_store(addr, value);
+      return;
+    }
+    io_stop(active_cpu, addr, op, "unimplemented");
+    return;
+  }
   if (deny_missing(active_cpu, addr, size, op)) return;
   int pad = scratch_off(addr, size);
   uint8_t *dst = ram;
@@ -1996,6 +2058,111 @@ def run_scratch_probe(out: Path | None = None) -> tuple[int, str, str]:
     return ran.returncode, ran.stdout, ran.stderr
 
 
+def io_probe_main() -> str:
+    """Host check for the hardware page. The pc is not the VSync load."""
+    return r"""
+static void arm_io(CPU *c) {
+  failures = 0;
+  unresolved_count = 0;
+  stop_kind = "none";
+  stop_why = "none";
+  stop_caller = 0;
+  stop_target = 0;
+  have_jump = 1;
+  strict_missing = 1;
+  active_cpu = c;
+  c->pc = 0x80000000u;
+}
+
+static void reset_timer(void) {
+  timer1_count = 0;
+  timer1_pair = 0;
+  timer1_reads = 0;
+  gpu_data_stores = 0;
+  gpu_ctrl_stores = 0;
+  store_count = 0;
+}
+
+int main(void) {
+  CPU c;
+  memset(&c, 0, sizeof c);
+  reset_timer();
+  arm_io(&c);
+  uint32_t stat = load_bytes(&c, 0x1f801814u, 4, 0, "lw");
+  uint32_t stat_kseg = load_bytes(&c, 0xbf801814u, 4, 0, "lw");
+  uint32_t t0 = load_bytes(&c, 0x1f801110u, 4, 0, "lw");
+  uint32_t t1 = load_bytes(&c, 0x1f801110u, 4, 0, "lw");
+  uint32_t t2 = load_bytes(&c, 0x1f801110u, 4, 0, "lw");
+  uint32_t t3 = load_bytes(&c, 0x1f801110u, 4, 0, "lw");
+  store_bytes(0x1f801810u, 4, 0x20ffffffu, "sw");
+  store_bytes(0x1f801814u, 4, 0x01000000u, "sw");
+  uint32_t stat_after = load_bytes(&c, 0x1f801814u, 4, 0, "lw");
+  uint32_t t4 = load_bytes(&c, 0x1f801110u, 4, 0, "lw");
+  uint32_t t5 = load_bytes(&c, 0x1f801110u, 4, 0, "lw");
+  uint32_t t6 = load_bytes(&c, 0x1f801110u, 4, 0, "lw");
+  uint32_t t7 = load_bytes(&c, 0x1f801110u, 4, 0, "lw");
+  printf("io stat=0x%08x kseg=0x%08x after=0x%08x t=%u,%u,%u,%u,%u,%u,%u,%u reads=%d count=0x%08x gpu_data=%d gpu_ctrl=%d stores=%d\n",
+         stat, stat_kseg, stat_after, t0, t1, t2, t3, t4, t5, t6, t7,
+         timer1_reads, timer1_count, gpu_data_stores, gpu_ctrl_stores, store_count);
+  if (stat != 0x80000000u || stat_kseg != stat || stat_after != stat) return 1;
+  if (t0 != 0u || t1 != 0u || t2 != 1u || t3 != 1u || t4 != 2u || t5 != 2u ||
+      t6 != 3u || t7 != 3u || timer1_reads != 8 || timer1_count != 4u) return 1;
+  if (gpu_data_stores != 1 || gpu_ctrl_stores != 1 || store_count != 2) return 1;
+  int stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    load_bytes(&c, 0x1f801110u, 4, 0, "lw");
+    printf("io cap continued\n");
+    return 1;
+  }
+  printf("io cap kind=%s why=%s target=0x%08x reads=%d\n",
+         stop_kind, stop_why, stop_target, timer1_reads);
+  if (strcmp(stop_kind, "lw") != 0 || strcmp(stop_why, "timer-cap") != 0 ||
+      stop_target != 0x1f801110u || timer1_reads != 8) return 1;
+  arm_io(&c);
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    uint32_t missed = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
+    printf("io missing continued value=0x%08x\n", missed);
+    return 1;
+  }
+  printf("io missing kind=%s why=%s target=0x%08x\n", stop_kind, stop_why, stop_target);
+  if (strcmp(stop_kind, "lw") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
+      stop_target != 0x1f8010a8u) return 1;
+  arm_io(&c);
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    store_bytes(0x1f801000u, 4, 0xffffffffu, "sw");
+    printf("io store continued\n");
+    return 1;
+  }
+  printf("io store kind=%s why=%s target=0x%08x gpu_data=%d gpu_ctrl=%d\n",
+         stop_kind, stop_why, stop_target, gpu_data_stores, gpu_ctrl_stores);
+  if (strcmp(stop_kind, "sw") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
+      stop_target != 0x1f801000u || gpu_data_stores != 1 || gpu_ctrl_stores != 1) return 1;
+  printf("io probe pass\n");
+  return 0;
+}
+"""
+
+
+def run_io_probe(out: Path | None = None) -> tuple[int, str, str]:
+    directory = out or (OUT / "io-probe")
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "cpu.h").write_text(cpu_header(), encoding="utf-8")
+    binary = compile_driver(
+        directory,
+        "io",
+        render_runtime([], [], ""),
+        io_probe_main(),
+        [],
+        [],
+    )
+    if binary is None:
+        return 1, "", "compile failed"
+    ran = run_bin(binary, [])
+    return ran.returncode, ran.stdout, ran.stderr
+
+
 def parse_measure(stdout: str) -> dict[str, str]:
     for line in reversed(stdout.splitlines()):
         if line.startswith("measure "):
@@ -2791,6 +2958,9 @@ int main(int argc, char **argv) {
   slot_clobber_width = 0;
   gpu_data_stores = 0;
   gpu_ctrl_stores = 0;
+  timer1_count = 0;
+  timer1_pair = 0;
+  timer1_reads = 0;
   reload_seen = 0;
   reload_word = 0;
   returned_calls = 0;
@@ -2863,12 +3033,12 @@ int main(int argc, char **argv) {
   fprintf(stderr, "slot summary lines=%d had=%d clobber_pc=0x%08x clobber_value=0x%08x clobber_width=%u word=0x%08x reload_seen=%d reload=0x%08x\n",
           slot_lines, slot_had_actor, slot_clobber_pc, slot_clobber_value, slot_clobber_width, slot_word(),
           reload_seen, reload_word);
-  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x gpu_data=%d gpu_ctrl=%d reload_seen=%d reload=0x%08x after=0x%08x reached=%d\n",
+  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x gpu_data=%d gpu_ctrl=%d timer_reads=%d timer=0x%08x reload_seen=%d reload=0x%08x after=0x%08x reached=%d\n",
          entered_count, entry_returned, stop_target, stop_kind, stop_why,
          stopped ? stop_caller : snap_pc, planted, sp_out, (unsigned)AM3D_RAM,
          store_count, store_addr, store_value, last_store_addr, scratch_captured, returned_calls,
          cop2c[16], cop2c[17], cop2c[18], cop2c[19], cop2c[20],
-         gpu_data_stores, gpu_ctrl_stores, reload_seen, reload_word,
+         gpu_data_stores, gpu_ctrl_stores, timer1_reads, timer1_count, reload_seen, reload_word,
          after_epilogue, reached_24984);
   print_measure("image");
   if (stopped == 0) return failures == 0 ? 0 : 1;
@@ -3031,6 +3201,7 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
         f"store={final.get('store', '0x0')} last={final.get('last', '0x0')} "
         f"scratch={final.get('scratch', '0')} back={final.get('back', '0')} bug={bug} "
         f"gpu_data={final.get('gpu_data', '0')} gpu_ctrl={final.get('gpu_ctrl', '0')} "
+        f"timer_reads={final.get('timer_reads', '0')} timer={final.get('timer', '0x0')} "
         f"reload_seen={final.get('reload_seen', '0')} reload={final.get('reload', '0x0')} "
         f"after={final.get('after', '0x0')} reached={final.get('reached', '0')} "
         f"addrs={measure.get('entered_addrs', '')} fixture=ram"

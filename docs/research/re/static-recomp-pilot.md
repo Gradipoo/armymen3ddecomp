@@ -273,3 +273,21 @@ Entered 61. 737 calls return. `VSync` does not return. `lui` at `0x8008549c` and
 The entered addresses add `0x80035f68`, `0x80024984`, `0x8007c17c`, `0x800865c8`, `0x800889c0`, `0x80088afc`, and `0x8008549c` after the previous 54. `0x80035e8c` is not one of them.
 
 The next gap is that GPU control port load. Do not map `0x1f801814` as a one-word exception. The data port `0x1f801810` was not read or stored.
+
+## VSync ports
+
+The hardware page `0x1f801000` through `0x1f801fff` is I/O. [vsync-ports.md](vsync-ports.md) records the two registers this wait reads. RAM and scratch were not recaptured.
+
+`lw` at `0x800854bc` reads GPU status. The word is `0x80000000`, GPUSTAT bit 31 set (odd field). Bit 22 stays clear. `bne` at `0x800854d8` does not test that word. The call at `0x80088b04` passes `a0` -1, so the field compare at `0x8008557c` is not reached.
+
+`lw` at `0x800854c0` and `lw` at `0x800854d0` both read timer 1. The host stand-in returns 0 for both, so `bne` at `0x800854d8` falls through to `0x800854e0`. The stand-in then holds 1. `timer_reads=2`.
+
+`jr` at `0x8008560c` returns. `v0` is the image word at `0x800b7528` (`0x00000db3`). `addiu` at `0x80088b0c` adds `0xf0`. `sw` at `0x80088b14` writes that sum at `0x800b7704`. `sw` at `0x80088b1c` writes 0 at `0x800b7708`. `0x80088afc` returns. `beq` at `0x80088a0c` is taken because the image words at `0x800b76f0` and `0x800b76f4` are both `0x20`. `lw` at `0x80088a30` loads `0x1f8010a8` from `0x800b76dc`. `lw` at `0x80088a38` reads that address and stops. The load is not returned as 0.
+
+Entered 61. 739 calls return. `VSync` returned. `FUN_800216e0` had already returned. `sp` is `0x80010b54`. There are 2396 stores. The first is still the saved return address at `0x80010b48`. The last is `0x800b7708`. No store writes the GPU data port `0x1f801810` or the control port `0x1f801814`. The line in `build/recomp-pilot/unresolved.txt` is `0x80088a38 0x1f8010a8 lw`. `0x800854bc 0x1f801814 outside` is absent.
+
+`step image pass entered=61 returned=1 stop=lw why=unimplemented target=0x1f8010a8 pc=0x80088a38 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b54 stores=2396 store=0x80010b48 last=0x800b7708 scratch=1 back=739 bug=0 gpu_data=0 gpu_ctrl=0 timer_reads=2 timer=0x00000001 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 fixture=ram`
+
+The entered addresses are the same 61. The two new returns are `0x8008549c` and `0x80088afc`. `0x800889c0` does not return.
+
+The next gap is that GPU DMA channel control load, `0x1f8010a8`. The following `and` keeps bit 24. Do not map the address as a one-word exception. The data port `0x1f801810` was not stored.
