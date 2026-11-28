@@ -14,11 +14,14 @@ std::uint32_t pack(std::int16_t low, std::int16_t high) {
 }
 
 void step_alpine_forward(AlpineWalkState& state) {
-    if (state.frames == nullptr || state.count < 2 || state.index >= state.count - 1) {
+    if (state.frames == nullptr || state.count < 2 || state.index < 0 || state.index >= state.count) {
         return;
     }
-    const Play80011da0 play =
-        call_80011da0(state.frames, state.count, state.index, state.time, 0x32);
+    if (state.word_at_4 == 0 && state.index >= state.count - 1) {
+        return;
+    }
+    const Play80011da0 play = call_80011da0(state.frames, state.count, state.index, state.time, 0x32,
+                                            state.word_at_4, state.byte_at_e, state.byte_at_f);
     state.index = play.index;
     state.time = play.time;
     const Call8008d44cResult rot = call_8008d44c(0, 0, state.heading);

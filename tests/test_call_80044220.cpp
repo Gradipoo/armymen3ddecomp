@@ -54,6 +54,16 @@ int main() {
     if (left.heading != 0x1c || left.turn != 100) {
         return 6;
     }
+    const std::int32_t later_scale[] = {0x32, 0x32, 0x32, 0x22, 0x21, 0x21};
+    const std::int16_t later_heading[] = {57, 96, 144, 181, 221, 266};
+    const std::int32_t later_turn[] = {150, 200, 250, 284, 317, 350};
+    for (int i = 0; i < 6; ++i) {
+        left.scale = later_scale[i];
+        am3d::exe::call_80044220(left);
+        if (left.heading != later_heading[i] || left.turn != later_turn[i]) {
+            return 18;
+        }
+    }
 
     am3d::exe::Heading80044220 right;
     right.input = 127;

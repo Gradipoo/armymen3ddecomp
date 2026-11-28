@@ -111,27 +111,27 @@ screenshot from a moving actor.
 [PLAN.md](PLAN.md) is the roadmap. [PROGRESS.md](PROGRESS.md) is the
 chain dashboard. This file is the current task.
 
-Branch `agent/decomp`. Chain 1 forward Up and the 12-bit turn are stage 5.
-Down and Cross stay diagnostic. Chain 2 stays at the `3MDL` body-part
-header. The bytes after that header are in
-[research/re/alp1-3mdl-section.md](research/re/alp1-3mdl-section.md).
+Branch `agent/decomp`. Chain 1 forward Up, the 12-bit turn, and the
+walk index copy are stage 5. Down and Cross stay diagnostic. Chain 2
+can decode one 6-byte record. It does not draw the soldier.
 
-Up loads `RIFLE.LCA` through `read_rifle_walk_clip` and plays it with
-`step_alpine_forward`. Left and Right call `call_80044220` after that
-step. Evidence: [research/re/call-80044418.md](research/re/call-80044418.md)
-and [research/re/call-80043df4.md](research/re/call-80043df4.md). Tests:
-`rifle_lca`, `call_80044220`.
+Up loads `RIFLE.LCA`. The cursor bytes `1, 7, 2` make `step_alpine_forward`
+copy the index to 2 when it becomes 8. Left and Right call
+`call_80044220`. Evidence:
+[research/re/call-80011da0-anim4.md](research/re/call-80011da0-anim4.md),
+[research/re/heading-ramp.md](research/re/heading-ramp.md). Tests:
+`rifle_lca`, `call_80011da0`, `call_80044220`, `mdl_body`.
 
 Next:
-1. Clip wrap and idle stay blocked. `beqz` at `0x800120a4` tests the
-   word at animation `+4`. That word is unknown. One end steps the
-   index back by one. It does not store 0. Do not invent wrap.
-2. The `3MDL` expander is `FUN_80058908`. The 6-byte walk is
-   `FUN_800587ac`. The section halfwords are still unmapped.
+1. Counter delta at `0x80023d54`. It is the scale word for both the
+   walk budget and the heading. Native still uses `0x32`. Do not paste
+   the captured `0x22`, `0x21` list into the session.
+2. The function that loads a `3MDL` payload at `+0x18`. `FUN_800587ac`
+   does not.
+3. Down still has no reconstructed step. Cross copies a saved pair at
+   `0x800198b4`. That is not movement.
 
-Blocker: animation `+4` for another walk cycle. The Left samples 221
-then 266 are not the constant input `-128` at scale `0x32`. Do not
-hardcode degrees.
+Blocker: the live counter behind `0x8009f874`. Do not hardcode degrees.
 
 ## Checks
 

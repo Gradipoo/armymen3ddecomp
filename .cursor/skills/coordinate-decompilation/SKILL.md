@@ -33,3 +33,11 @@ Resume a worker only while its context still helps. Start a fresh one when the a
 When usage is visible, aim near 50k to 100k for the coordinator and 25k to 80k for a worker, and hand off around 100k to 150k. If usage is not visible, hand off when the same ground is searched again. Do not invent a token count.
 
 At a checkpoint, `docs/HANDOFF.md` lists branch, commit, chain stage, what plays, the last verified piece, the blocker, the next two or three tasks, worker state, evidence paths, and test status. Do not copy old research into it. A fresh parent session exists only when a tool can start one. That limit is not a stop.
+
+## Priorities
+
+After each integration, staff the dependency that unblocks the most original behavior. Do not keep a stale assignment. Movement, soldier rendering, and camera or collision proceed together when their files are disjoint. A worker implements and tests when the evidence is enough. A report alone is not the outcome when the brief allows code.
+
+Reconstruct a shared piece once: animation playback, model decode, actor state, camera projection, SDK transforms, and resource loading. Do not start a second copy.
+
+When a worker is blocked, reassign it to the next shared dependency. Update `docs/PLAN.md` only when the mission order changes. A starting split is about 40 percent movement, 30 percent soldier rendering, 15 percent camera and collision, 10 percent verification and timing, and 5 percent shared SDK work. Revise that split when a blocker moves. Those weights are not token budgets.

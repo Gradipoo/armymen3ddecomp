@@ -64,37 +64,37 @@ std::size_t clip_span(std::size_t cursor, unsigned count, unsigned byte_d, unsig
 }
 
 bool read_lca_clip(const std::uint8_t* payload, std::size_t size, int ordinal, std::int32_t scale,
-                   std::vector<AnimFrame80011da0>& frames, std::int32_t& count) {
+                   std::vector<AnimFrame80011da0>& frames, std::int32_t& count, LcaCursor* cursor) {
     frames.clear();
     count = 0;
     if (ordinal < 0) {
         return false;
     }
     std::size_t section = 0;
-    std::size_t cursor = 0;
+    std::size_t at = 0;
     std::uint8_t byte_d = 0;
-    if (!clip_origin(payload, size, section, cursor, byte_d)) {
+    if (!clip_origin(payload, size, section, at, byte_d)) {
         return false;
     }
     for (int i = 0; i <= ordinal; ++i) {
         const std::size_t count_at = section + 12u + static_cast<std::size_t>(i);
-        if (count_at >= size || cursor + 4u > size) {
+        if (count_at >= size || at + 4u > size) {
             return false;
         }
         const unsigned clip_count = payload[count_at];
         if (clip_count < 2) {
             return false;
         }
-        const unsigned stride = payload[cursor + 3] == 3 ? 6u : 4u;
-        const std::size_t span = clip_span(cursor, clip_count, byte_d, stride);
+        const unsigned stride = payload[at + 3] == 3 ? 6u : 4u;
+        const std::size_t span = clip_span(at, clip_count, byte_d, stride);
         if (i < ordinal) {
-            if (cursor + span > size) {
+            if (at + span > size) {
                 return false;
             }
-            cursor += span;
+            at += span;
             continue;
         }
-        const std::size_t data = cursor + 4u;
+        const std::size_t data = at + 4u;
         const std::size_t block = (std::size_t(byte_d) + 8u) * stride;
         const std::size_t duration = data + std::size_t(clip_count) * block;
         const std::size_t disp = duration + (std::size_t(clip_count) - 1u) * 2u;
@@ -117,13 +117,19 @@ bool read_lca_clip(const std::uint8_t* payload, std::size_t size, int ordinal, s
             frames.push_back(frame);
         }
         count = static_cast<std::int32_t>(clip_count);
+        if (cursor != nullptr && at + 3u <= size) {
+            cursor->mode = payload[at];
+            cursor->at_e = payload[at + 1u];
+            cursor->at_f = payload[at + 2u];
+        }
         return true;
     }
     return false;
 }
 
 bool read_rifle_walk_clip(const std::uint8_t* mdl, std::size_t size,
-                          std::vector<AnimFrame80011da0>& frames, std::int32_t& count) {
+                          std::vector<AnimFrame80011da0>& frames, std::int32_t& count,
+                          LcaCursor* cursor) {
     std::vector<MdlChunk> chunks;
     if (!read_mdl_directory(mdl, size, chunks)) {
         return false;
@@ -133,7 +139,7 @@ bool read_rifle_walk_clip(const std::uint8_t* mdl, std::size_t size,
             continue;
         }
         const std::uint8_t* payload = mdl + chunk.file_offset + 4u;
-        return read_lca_clip(payload, chunk.payload_size, 1, 0x20, frames, count);
+        return read_lca_clip(payload, chunk.payload_size, 1, 0x20, frames, count, cursor);
     }
     return false;
 }

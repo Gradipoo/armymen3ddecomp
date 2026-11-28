@@ -70,36 +70,38 @@ Retail verification: durations 66, 66, 99 and samples
 `(-43, 40, 0)`, `(-7, 164, 0)`, `(6, 195, 0)`, then `(0, 149, 0)`,
 `(0, 170, 0)`, `(1, 206, 0)` come from the file. See
 `tests/test_rifle_lca.cpp`. The first two Left stores are 9 then
-`0x1c` at scale `0x32` with input `-128`. See
-`tests/test_call_80044220.cpp`. Later samples 221 then 266 are not
-this constant input.
+`0x1c` at scale `0x32` with input `-128`. The same ramp reaches 221
+then 266 when the scale word at `0x8009f874` becomes `0x22`, then
+`0x21`, then `0x21`. See `tests/test_call_80044220.cpp` and
+[research/re/heading-ramp.md](research/re/heading-ramp.md). Native
+play still passes scale `0x32` because that counter delta is not
+integrated.
 Observable behavior: Up moves the native actor by the rotated clip.
 Left and Right change the 12-bit heading and do not add the diagnostic
-5-degree step.
-Remaining dependencies: the word at animation `+4`, which `beqz` at
-`0x800120a4` tests. See
-[research/re/call-80011da0-end.md](research/re/call-80011da0-end.md).
-Ground probe `0x80027010`. The later heading samples 221 and 266.
-Supported native paths: forward Up from `RIFLE.LCA` ordinal 1. Left
-and Right on the undivided heading path, including a walk step at a
-nonzero 12-bit heading. Playback stops at the last frame. It does not
-wrap.
-Unsupported original paths: reverse playback, clip wrap, idle,
-stopping, and Down. The signed byte at pad record `+0xa` is passed as 0.
-Next implementation task: blocked on the word at animation `+4`.
-Do not invent a wrap. Continue the `3MDL` reader at `0x80058908`.
+5-degree step. The walk cursor `1, 7, 2` copies index 2 when the index
+becomes 8. See [research/re/call-80011da0-anim4.md](research/re/call-80011da0-anim4.md).
+Remaining dependencies: the counter delta written at `0x80023d54`.
+Ground probe `0x80027010`.
+Supported native paths: forward Up from `RIFLE.LCA` ordinal 1, including
+the index copy to 2. Left and Right on the undivided heading path at
+scale `0x32`, including a walk step at a nonzero 12-bit heading.
+Unsupported original paths: reverse playback, idle, stopping, and Down.
+The signed byte at pad record `+0xa` is passed as 0. The live scale
+delta is not the native step.
+Next implementation task: the counter difference at `0x80023d54`, shared
+by the walk budget and the heading scale. Do not hardcode the captured
+scale list into the session.
 
 Chain: original assets to player rendering.
 Current stage: 1. The type-5 name is `greensarge`. The model pointer is
 actor `+0x74`.
 Native integration: none. No substitute mesh.
 Retail verification: a screenshot shows a green soldier from behind.
-Remaining dependencies: `FUN_80058908` reads past the six-word header
-and calls `FUN_800587ac` with a 6-byte stride. See
-[research/re/alp1-3mdl-reader.md](research/re/alp1-3mdl-reader.md).
-The section halfwords are not mapped.
-Next implementation task: the 6-byte walk in `FUN_800587ac` after the
-section halfwords are named.
+A 6-byte record is three signed halfwords. `TORSO.PAI` begins
+35, 64, -56. `FUN_800587ac` copies that width from `0x8009f0b4`, not
+from the payload. See [research/re/call-800587ac.md](research/re/call-800587ac.md).
+Remaining dependencies: the function that loads payload `+0x18`.
+Next implementation task: that loader. Do not draw a substitute mesh.
 
 Chain: player position to gameplay camera.
 Current stage: 1. A rotated offset was observed and is not player

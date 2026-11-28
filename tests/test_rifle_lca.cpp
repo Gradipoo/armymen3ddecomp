@@ -119,5 +119,21 @@ int main() {
     if (walk.position.x != 0x3b640 - 43u - 7u + 6u || walk.position.z != 0x1f29f + 40u + 164u + 195u) {
         return 10;
     }
+    am3d::exe::LcaCursor cursor;
+    if (!am3d::exe::read_rifle_walk_clip(file.data(), file.size(), frames, count, &cursor) ||
+        cursor.mode != 1 || cursor.at_e != 7 || cursor.at_f != 2) {
+        return 11;
+    }
+    walk.frames = frames.data();
+    walk.count = count;
+    walk.index = 7;
+    walk.time = 89;
+    walk.word_at_4 = 1;
+    walk.byte_at_e = 7;
+    walk.byte_at_f = 2;
+    am3d::exe::step_alpine_forward(walk);
+    if (walk.index != 2 || walk.time != 40) {
+        return 12;
+    }
     return 0;
 }

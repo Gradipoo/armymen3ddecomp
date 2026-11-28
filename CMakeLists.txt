@@ -240,6 +240,8 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/alpine_walk.cpp
     components/exe/call_80044220.cpp
     components/exe/call_80043df4.cpp
+    components/exe/call_800587ac.cpp
+    components/exe/call_80058908.cpp
     components/exe/alp1_terrain_patch.cpp
     components/exe/alp1_mission_live_movement.cpp
     components/exe/alp1_mission_startup_trigger.cpp
@@ -1620,6 +1622,9 @@ if(BUILD_TESTING)
     add_executable(test_call_80044220 tests/test_call_80044220.cpp)
     target_link_libraries(test_call_80044220 PRIVATE am3d_platform_core)
     add_test(NAME call_80044220 COMMAND test_call_80044220)
+    add_executable(test_mdl_body tests/test_mdl_body.cpp)
+    target_link_libraries(test_mdl_body PRIVATE am3d_exe)
+    add_test(NAME mdl_body COMMAND test_mdl_body)
     add_executable(test_call_8006658c tests/test_call_8006658c.cpp)
     target_link_libraries(test_call_8006658c PRIVATE am3d_exe)
     add_test(NAME call_8006658c COMMAND test_call_8006658c)

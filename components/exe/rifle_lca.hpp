@@ -17,12 +17,23 @@ namespace am3d::exe {
 // frames has count - 1 records. count is the clip byte passed to
 // FUN_80011da0. Byte 3 of a clip header selects stride 6 when it is 3,
 // otherwise stride 4. No other record type is decoded.
+//
+// cursor, when set, receives the three bytes FUN_80048398 stores.
+// Byte 0 selects the word at animation +4 (1 when the byte is not 0).
+// Byte 1 is animation +0xe. Byte 2 is animation +0xf.
+struct LcaCursor {
+    std::uint8_t mode = 0;
+    std::uint8_t at_e = 0;
+    std::uint8_t at_f = 0;
+};
+
 bool read_lca_clip(const std::uint8_t* payload, std::size_t size, int ordinal,
                    std::int32_t scale, std::vector<AnimFrame80011da0>& frames,
-                   std::int32_t& count);
+                   std::int32_t& count, LcaCursor* cursor = nullptr);
 
 // RIFLE.LCA inside an ALP1.MDL image. Ordinal 1, scale 0x20.
 bool read_rifle_walk_clip(const std::uint8_t* mdl, std::size_t size,
-                          std::vector<AnimFrame80011da0>& frames, std::int32_t& count);
+                          std::vector<AnimFrame80011da0>& frames, std::int32_t& count,
+                          LcaCursor* cursor = nullptr);
 
 }

@@ -7,7 +7,9 @@
 namespace am3d::exe {
 
 Play80011da0 call_80011da0(const AnimFrame80011da0* frames, std::int32_t count,
-                           std::int32_t index, std::int32_t time, std::int32_t budget) {
+                           std::int32_t index, std::int32_t time, std::int32_t budget,
+                           std::int32_t word_at_4, std::int32_t byte_at_e,
+                           std::int32_t byte_at_f) {
     Play80011da0 out;
     out.index = index;
     out.time = time;
@@ -24,7 +26,11 @@ Play80011da0 call_80011da0(const AnimFrame80011da0* frames, std::int32_t count,
         if (out.time == frame.duration) {
             out.time = 0;
             out.index += 1;
-            if (out.index == count - 1) {
+            if (word_at_4 != 0) {
+                if (out.index == byte_at_e + 1) {
+                    out.index = byte_at_f;
+                }
+            } else if (out.index == count - 1) {
                 break;
             }
         }

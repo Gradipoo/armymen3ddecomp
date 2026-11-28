@@ -26,12 +26,19 @@ struct AlpineWalkState {
     const AnimFrame80011da0* frames = nullptr;
     std::int32_t count = 0;
     std::int16_t heading = 0;
+    // FUN_80048398 writes these from the clip cursor. Zero keeps the
+    // stop at count - 1. A nonzero word copies byte_at_f when the index
+    // becomes byte_at_e + 1. See call-80011da0-anim4.md.
+    std::int32_t word_at_4 = 0;
+    std::int32_t byte_at_e = 0;
+    std::int32_t byte_at_f = 0;
     Call8004a0d8Result position{};
 };
 
 // One forward tick of FUN_80011da0 with budget 0x32, then RotMatrix_gte,
 // ApplyMatrixSV, and the position add. Heading is the 12-bit third angle.
-// Reverse playback and clip wrap are not included. Turning is
+// Reverse playback is not included. When word_at_4 is not 0, an index
+// that becomes byte_at_e + 1 is replaced by byte_at_f. Turning is
 // call_80044220, which runs after this step.
 void step_alpine_forward(AlpineWalkState& state);
 

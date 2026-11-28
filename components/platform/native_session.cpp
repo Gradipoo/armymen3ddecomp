@@ -143,9 +143,13 @@ void enter_alp1_session(NativeSession& session, const std::filesystem::path& dis
             std::vector<std::uint8_t> mdl((std::istreambuf_iterator<char>(mdl_in)),
                                           std::istreambuf_iterator<char>());
             std::int32_t count = 0;
-            if (exe::read_rifle_walk_clip(mdl.data(), mdl.size(), next.walk_frames, count)) {
+            exe::LcaCursor cursor;
+            if (exe::read_rifle_walk_clip(mdl.data(), mdl.size(), next.walk_frames, count, &cursor)) {
                 next.walk.count = count;
                 next.walk.heading = 0;
+                next.walk.word_at_4 = cursor.mode != 0 ? 1 : 0;
+                next.walk.byte_at_e = cursor.at_e;
+                next.walk.byte_at_f = cursor.at_f;
             }
         }
     }
