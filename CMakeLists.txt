@@ -745,6 +745,7 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/call_8007d234.cpp
     components/exe/call_8007cc18.cpp
     components/exe/call_80070c3c.cpp
+    components/exe/call_8002190c.cpp
     components/exe/call_800453a8.cpp
     components/exe/call_80062434_5.cpp
     components/exe/call_80061f80_5.cpp
@@ -3286,6 +3287,9 @@ if(BUILD_TESTING)
     add_executable(test_soldier_packet tests/test_soldier_packet.cpp)
     target_link_libraries(test_soldier_packet PRIVATE am3d_exe)
     add_test(NAME soldier_packet COMMAND test_soldier_packet)
+    add_executable(test_model_slot tests/test_model_slot.cpp)
+    target_link_libraries(test_model_slot PRIVATE am3d_exe)
+    add_test(NAME model_slot COMMAND test_model_slot)
     add_executable(test_call_800453a8 tests/test_call_800453a8.cpp)
     target_link_libraries(test_call_800453a8 PRIVATE am3d_exe)
     add_test(NAME call_800453a8 COMMAND test_call_800453a8)

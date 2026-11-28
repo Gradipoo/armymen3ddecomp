@@ -40,4 +40,4 @@ After each integration, staff the dependency that unblocks the most original beh
 
 Reconstruct a shared piece once: animation playback, model decode, actor state, camera projection, SDK transforms, and resource loading. Do not start a second copy.
 
-When a worker is blocked, reassign it to the next shared dependency. Update `docs/PLAN.md` only when the mission order changes. The current split is about 30 percent simulation timing, 30 percent soldier rendering, 20 percent movement and animation, 15 percent camera and collision, and 5 percent shared tooling. Revise that split when a blocker moves. Those weights are not token budgets.
+When a worker is blocked, reassign it to the next shared dependency. Update `docs/PLAN.md` only when the mission order changes. The current split is about 35 percent soldier rendering, 25 percent simulation scheduling, 20 percent movement and animation, 15 percent camera and collision, and 5 percent tooling. Revise that split when a blocker moves. Those weights are not token budgets.

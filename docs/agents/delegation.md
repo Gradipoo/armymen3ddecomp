@@ -4,7 +4,10 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
-| 2026-11-27 | decompiler | Who chooses a two-VSync step. | `FUN_8007cbbc` compares the addend sum with `0x800e1974`. Its only writer, `FUN_8007d350`, has no caller. Not implemented. Note `sim-step-dispatch.md`. | Read that word on a live hold. |
+| 2026-11-27 | decompiler | How `0x800e1974` becomes nonzero. | Only `FUN_8007d350` stores it, and nothing calls that function. A 40-VSync watch stayed 0. Two-VSync through `FUN_8007cbbc` does not run. | Extra VSyncs are inside `FUN_80023c18`. |
+| 2026-11-27 | decompiler | How greensarge reaches `FUN_8006f19c`. | `+0x74` is the name. Slot 0 selects `0x8006946c`. Side record selects `0x8006d530`. `call_8002190c` checks both. | Who writes actor `+0x194` and the mode word 3. |
+| 2026-11-27 | decompiler | Does command `0xc000005c` emit a primitive? | Handler `0x80070c0c` stores nothing and returns to the fetch. Note `call-8006d66c.md`. | Command `0x80808000` at `0x8007075c`. |
+| 2026-11-27 | verification | Bound traces and discover Ghidra and Java. | Skill section added. `import.py` finds Homebrew Ghidra and OpenJDK 25 when env vars are unset. Four Python tests passed. | None for this tool. |
 | 2026-11-27 | decompiler | Handler for command `0x01000058`. | `jr` enters `0x80070c3c`. With `a3` 0 it stores nothing. The scratch `+0x40` store is in `call_80070c3c`. Note `call-8006f798.md`. | Command `0xc000005c`. |
 | 2026-11-27 | generalPurpose | Point Ghidra at an installed JDK. | Java 25 at `/opt/homebrew/opt/openjdk@25`. `build/ghidra/8007cc18.c` exists. Note `ghidra-java.md`. | Export `JAVA_HOME` in new shells. |
 | 2026-11-27 | decompiler | Reconstruct the VSync addend at `FUN_8007cc18`. | `0x14` when `0x8007f9ac` is `0x32`, else `0x11` then `0x10`. Test passed. | How many callbacks sit between samples. |

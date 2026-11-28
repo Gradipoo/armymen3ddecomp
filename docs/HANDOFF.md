@@ -123,17 +123,16 @@ copy the index to 2 when it becomes 8. Left and Right call
 `rifle_lca`, `call_80011da0`, `call_80044220`, `mdl_body`.
 
 Next:
-1. A retail read of `0x800e1974` on a hold that switches from three
-   VSyncs to two. `FUN_8007cbbc` compares the addend sum with that
-   target, and nothing in the executable calls its only writer.
-2. The next greensarge command `0xc000005c` at `0x8006d66c`. Command
-   `0x58` stores no packet while `a3` is 0.
+1. Extra VSyncs inside `FUN_80023c18`, ahead of the single timer-3
+   wait. `0x800e1974` stayed 0 for 40 VSyncs. `FUN_8007cbbc` does
+   not choose the two-VSync gap.
+2. Command `0x80808000` at `0x8006d670`, handler `0x8007075c`.
+   `0xc000005c` jumps to `0x80070c0c` and stores no primitive.
 3. The camera caller through `0x80019778`.
 
-Blocker: the step target at `0x800e1974` is unread in a live hold.
-Ghidra headless needs `JAVA_HOME` in
-[research/re/ghidra-java.md](research/re/ghidra-java.md). Do not
-hardcode degrees or a captured scale list.
+Blocker: no handler in the first greensarge commands has stored a
+visible primitive. Slot 0 selects embedded model `0x8006946c`.
+Actor `+0x74` remains the name. Do not hardcode a scale list.
 
 ## Checks
 
