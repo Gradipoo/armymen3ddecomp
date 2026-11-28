@@ -99,12 +99,15 @@ Do not repeat these.
   `0x00808080` at scratch `+0x4c` only. Command `0x80808004` enters
   `0x80070764` and writes `0x00808080` at scratch `+0x50` only.
   Command `0x80808008` enters `0x8007076c` and writes `0x00808080`
-  at scratch `+0x54` only.
+  at scratch `+0x54` only. Command `0x00000720` enters
+  `0x800708fc` and stores halfword `0x0007` at scratch `+0x4`,
+  `+0x18`, and `+0x2c`.
   [research/re/call-8006f798.md](research/re/call-8006f798.md),
   [research/re/call-8006d66c.md](research/re/call-8006d66c.md),
   [research/re/call-8007075c.md](research/re/call-8007075c.md),
   [research/re/call-80070764.md](research/re/call-80070764.md),
-  [research/re/call-8007076c.md](research/re/call-8007076c.md).
+  [research/re/call-8007076c.md](research/re/call-8007076c.md),
+  [research/re/call-800708fc.md](research/re/call-800708fc.md).
 - Idle clip selection is unknown. `andi` at `0x80042584` can call
   `FUN_80018aec` with 1, 6, or 11. None of those is shown to replace
   the walk clip. [research/re/alpine-idle-select.md](research/re/alpine-idle-select.md).
@@ -138,8 +141,9 @@ Do not repeat these.
 
 ### Blockers
 
-1. Command `0x00000720` at `0x8006d67c`, handler `0x800708fc`. The
-   commands through `0x80808008` store scratch color words only.
+1. Command `0x00000024` at `0x8006d680`, handler `0x8007090c`. The
+   commands through `0x00000720` store scratch colors or three
+   halfwords. No primitive yet.
 2. Who writes actor `+0x194` and the mode word 3 at `0x8009f820`.
 3. The picture load of the derived camera pair, and the half at
    object `+0x14` plus the word at `0x8009e940`.
@@ -219,9 +223,12 @@ addresses remain drafts in
 The static recompilation pilot is integrated as a leaf tool. It is not
 the gameplay runtime. `rsin` at `0x8008acac` has no host body.
 
+`call_800708fc` stores halfword `0x0007` at scratch `+0x4`, `+0x18`,
+and `+0x2c`. No primitive is stored.
+
 Workers still running:
 
-- Command `0x00000720`, handler `0x800708fc`.
+- `rsin` at `0x8008acac`.
 
 `call_8008c29c` is still a failed CTest from the previous closeout. Do
 not claim the SDL capture ran.
@@ -343,7 +350,7 @@ copy the index to 2 when it becomes 8. Left and Right call
 The soldier is not drawn.
 
 Next, when reconstruction resumes:
-1. Command `0x00000720` at `0x8006d67c`, handler `0x800708fc`.
+1. Command `0x00000024` at `0x8006d680`, handler `0x8007090c`.
 2. Extra VSyncs inside `FUN_80023c18`. The step target stayed 0.
 3. The picture load of the derived pair.
 
