@@ -47,6 +47,20 @@ class RecompPilotTests(unittest.TestCase):
         self.assertNotIn(0x8007B170, rows)
         self.assertGreater(len(rows), 2)
 
+    def test_load_return_stays_out_of_the_override_table(self):
+        if not EXE.is_file():
+            self.skipTest("EXE absent")
+        translator = PILOT.load_translator()
+        pc, load, size, text = translator.read_exe(EXE)
+        image = translator.Image(pc, load, text)
+        catalog = PILOT.host_catalog()
+        self.assertFalse(PILOT.use_host_override(translator, image, catalog, 0x8007C2A8))
+        self.assertFalse(PILOT.use_host_override(translator, image, catalog, 0x8007E198))
+        self.assertTrue(PILOT.use_host_override(translator, image, catalog, 0x80085820))
+        self.assertTrue(PILOT.use_host_override(translator, image, catalog, 0x8008ACAC))
+        rows = PILOT.override_rows(translator, image, [(0x80021FAC, 0x80021FB0)])
+        self.assertEqual([row.addr for row in rows], [])
+
     def test_submit_capture_window(self):
         words = PILOT.capture_window()
         self.assertEqual(len(words), 64)
@@ -323,25 +337,29 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x80021740 0x8013a10c lw" for line in lines))
         self.assertFalse(any(line == "0x80021718 0x80137eec lw" for line in lines))
         self.assertIn(
-            "step image pass entered=54 returned=0 stop=outside why=outside "
-            "target=0x01010d00 pc=0x80022388 planted=0 init=0 bytes=2097152 "
-            "entry=0x80010b4c sp=0x80010aa4 stores=2384 store=0x80010b48 "
-            "last=0x800e18bc scratch=1 back=735 bug=0 "
+            "step image pass entered=54 returned=1 stop=none why=none "
+            "target=0x00000000 pc=0x80022544 planted=0 init=0 bytes=2097152 "
+            "entry=0x80010b4c sp=0x80010b4c stores=2384 store=0x80010b48 "
+            "last=0x800e18bc scratch=1 back=736 bug=0 "
+            "gpu_data=0 gpu_ctrl=0 reload_seen=1 reload=0x80139f54 "
             "addrs=0x800216e0,0x8008c46c,0x8007abf8,0x8007acb0,0x8008c7bc,0x8008bfcc,"
             "0x8007b128,0x8007e130,0x8008c4dc,0x8007afa0,0x8008b87c,0x8008b98c,"
             "0x8008c43c,0x8006444c,0x8007f3c8,0x8007e198,0x8007e1a8,0x8006f19c,"
             "0x8007c2a8,0x8007c2c4,0x800644d4,0x800644f0,0x80064518,0x8006f784,"
-            "0x8006f358,0x8006f360,0x8006f2a8,0x8006f2b0,0x8006f2b8,0x8006f2e8,"
-            "0x8006f2f0,0x8006f2f8,0x8006f2c8,0x8006f2d0,0x8006f2d8,0x8006f328,"
-            "0x8006f318,0x8006f2c0,0x8006f300,0x8006f2e0,0x8006f340,0x8006f320,"
-            "0x8006f338,0x8006f330,0x8006f308,0x8006f310,0x8006f378,0x800644e4,"
+            "0x8006f598,0x8006f5a0,0x8006f4e8,0x8006f4f0,0x8006f4f8,0x8006f528,"
+            "0x8006f530,0x8006f538,0x8006f508,0x8006f510,0x8006f518,0x8006f568,"
+            "0x8006f558,0x8006f500,0x8006f540,0x8006f520,0x8006f580,0x8006f560,"
+            "0x8006f578,0x8006f570,0x8006f548,0x8006f550,0x8006f5b8,0x800644e4,"
             "0x80064500,0x8007c2b8,0x8007af74,0x8008c2cc,0x8008ac7c,0x8007c35c "
             "fixture=ram",
             text,
         )
         self.assertIn("fixture=ram", text)
         self.assertIn("0x8007f3c8", text)
-        self.assertTrue(any(line == "0x80022388 0x01010d00 outside" for line in lines))
+        self.assertFalse(any(line == "0x80022388 0x01010d00 outside" for line in lines))
+        image = (ROOT / "build" / "recomp-pilot" / "image.cpp").read_text(encoding="utf-8")
+        self.assertIn("case 0x8007c2a8u:", image)
+        self.assertNotIn("ov_8007c2a8", image)
         self.assertFalse(any(line == "0x8006f860 0x4ac8041e cop" for line in lines))
         self.assertFalse(any(line == "0x8007f48c 0x1f800000 scratch" for line in lines))
         self.assertFalse(any(line.endswith(" 0x801fff9a fp") for line in lines))

@@ -239,12 +239,77 @@ def jal_targets(translator, image, start: int, end: int) -> list[int]:
     return targets
 
 
+_RETURNS_PARAM: dict[int, bool] = {}
+
+
+def returns_only_parameter(fn: HostFn) -> bool:
+    """True when the host body is a single return of one of its parameters."""
+    cached = _RETURNS_PARAM.get(fn.addr)
+    if cached is not None:
+        return cached
+    text = strip_comments(fn.cpp.read_text(encoding="utf-8", errors="replace"))
+    match = re.search(
+        rf"call_{fn.addr:08x}\s*\((.*?)\)\s*\{{(.*?)\}}",
+        text,
+        re.S,
+    )
+    result = False
+    if match:
+        params, body = match.group(1), match.group(2)
+        names: list[str] = []
+        raw = " ".join(params.split())
+        if raw not in ("", "void"):
+            for part in raw.split(","):
+                tokens = part.replace("*", " ").split()
+                if tokens:
+                    names.append(tokens[-1])
+        body = " ".join(body.split())
+        returned = re.fullmatch(r"return\s+([A-Za-z_][A-Za-z0-9_]*)\s*;", body)
+        result = returned is not None and returned.group(1) in names
+    _RETURNS_PARAM[fn.addr] = result
+    return result
+
+
+def is_lui_lw_jr(translator, image, addr: int) -> bool:
+    """True when the original is lui, lw into v0, jr ra, nop.
+
+    The lw base is the lui destination. The lead size is 16 bytes.
+    """
+    if lead_size(translator, addr) != 16:
+        return False
+    if not image.in_text(addr) or not image.in_text(addr + 12):
+        return False
+    lui, load, jr, delay = (image.word(addr + 4 * index) for index in range(4))
+    if translator.op_of(lui) != 0x0F or ((lui >> 21) & 0x1F) != 0:
+        return False
+    base = (lui >> 16) & 0x1F
+    if base == 0 or translator.op_of(load) != 0x23:
+        return False
+    if ((load >> 21) & 0x1F) != base or ((load >> 16) & 0x1F) != 2:
+        return False
+    return jr == 0x03E00008 and delay == 0
+
+
+def use_host_override(translator, image, catalog: dict[int, HostFn], addr: int) -> bool:
+    """True when the override table should replace the original at addr.
+
+    A lui, lw, jr ra, nop whose host body only returns its parameter stays
+    out of the table. The translator runs that load against the fixture.
+    """
+    fn = catalog.get(addr)
+    if fn is None:
+        return False
+    if returns_only_parameter(fn) and is_lui_lw_jr(translator, image, addr):
+        return False
+    return True
+
+
 def override_rows(translator, image, spans: list[tuple[int, int]]) -> list[HostFn]:
     catalog = host_catalog()
     chosen = set()
     for start, end in spans:
         for target in jal_targets(translator, image, start, end):
-            if target in catalog:
+            if use_host_override(translator, image, catalog, target):
                 chosen.add(target)
     return [catalog[addr] for addr in sorted(chosen)]
 
@@ -401,7 +466,7 @@ static int record_on;
 static int override_hits;
 static int unresolved_count;
 static int entered_count;
-static uint32_t entered_addrs[64];
+static uint32_t entered_addrs[128];
 static uint32_t stop_caller;
 static uint32_t stop_target;
 static uint32_t snap_pc, snap_ra, snap_a0, snap_a1, snap_a2, snap_a3;
@@ -437,6 +502,10 @@ static int slot_lines;
 static uint32_t slot_clobber_pc;
 static uint32_t slot_clobber_value;
 static uint32_t slot_clobber_width;
+static int gpu_data_stores;
+static int gpu_ctrl_stores;
+static int reload_seen;
+static uint32_t reload_word;
 static void record_unresolved(uint32_t caller, uint32_t target, const char *kind, const char *why);
 static const char *stop_kind = "none";
 static const char *stop_why = "none";
@@ -447,7 +516,7 @@ static void note_enter(uint32_t addr) {
   for (int i = 0; i < entered_count; i++) {
     if (entered_addrs[i] == addr) return;
   }
-  if (entered_count < 64) entered_addrs[entered_count++] = addr;
+  if (entered_count < 128) entered_addrs[entered_count++] = addr;
 }
 
 static void note_return(uint32_t addr) {
@@ -550,6 +619,13 @@ static int hits_byte(uint32_t addr, uint32_t size, uint32_t byte) {
   uint32_t need = byte & 0x1fffffffu;
   if (size == 0u || phys > 0xffffffffu - size) return 0;
   return phys <= need && need < phys + size;
+}
+
+static int covers_port(uint32_t addr, uint32_t size, uint32_t port) {
+  uint32_t phys = addr & 0x1fffffffu;
+  uint32_t need = port & 0x1fffffffu;
+  if (size == 0u || phys > 0xffffffffu - size) return 0;
+  return phys < need + 4u && need < phys + size;
 }
 
 static int deny_missing(CPU *c, uint32_t addr, uint32_t size, const char *op) {
@@ -671,6 +747,8 @@ static uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const
 }
 
 static void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char *op) {
+  if (covers_port(addr, size, 0x1f801810u)) gpu_data_stores++;
+  if (covers_port(addr, size, 0x1f801814u)) gpu_ctrl_stores++;
   if (deny_missing(active_cpu, addr, size, op)) return;
   int pad = scratch_off(addr, size);
   uint8_t *dst = ram;
@@ -1035,6 +1113,11 @@ extern "C" void am3d_step(CPU *c, uint32_t pc) {
   active_cpu = c;
   c->pc = pc;
   steps++;
+  /* Soldier slot at the lw that previously reloaded the clobbered pointer. */
+  if (slot_watch && !reload_seen && pc == 0x80022380u) {
+    reload_seen = 1;
+    reload_word = slot_word();
+  }
   if (steps > 1000000) note_fail("step-limit", pc);
 }
 @@OVERRIDE_FN@@
@@ -2072,7 +2155,7 @@ def seed_targets(path: Path, translator, image, starts, catalog: dict[int, HostF
         if len(parts) != 3 or parts[2] not in ("jal", "jalr"):
             continue
         addr = int(parts[1], 16)
-        if addr in done or addr in catalog or addr in found:
+        if addr in done or addr in found or use_host_override(translator, image, catalog, addr):
             continue
         if function_end(translator, image, starts, addr) is None:
             continue
@@ -2546,7 +2629,7 @@ def run_submit(translator, image, starts, exe: Path, load: int, size: int, out: 
         if kind not in ("jal", "jalr"):
             break
         target = int(final.get("target", "0"), 16)
-        if target in catalog or target in translated:
+        if use_host_override(translator, image, catalog, target) or target in translated:
             break
         if function_end(translator, image, starts, target) is None:
             break
@@ -2615,6 +2698,10 @@ int main(int argc, char **argv) {
   slot_clobber_pc = 0;
   slot_clobber_value = 0;
   slot_clobber_width = 0;
+  gpu_data_stores = 0;
+  gpu_ctrl_stores = 0;
+  reload_seen = 0;
+  reload_word = 0;
   returned_calls = 0;
   memset(scratch_kind, 0, sizeof scratch_kind);
   /* Every byte of the 2MB mirror is captured state. Scratch stays unknown unless a dump is present. HI and LO are not set to 0. */
@@ -2652,13 +2739,15 @@ int main(int argc, char **argv) {
     snap_cpu(&c);
   }
   uint32_t sp_out = stopped ? snap_sp : c.r[29];
-  fprintf(stderr, "slot summary lines=%d had=%d clobber_pc=0x%08x clobber_value=0x%08x clobber_width=%u word=0x%08x\n",
-          slot_lines, slot_had_actor, slot_clobber_pc, slot_clobber_value, slot_clobber_width, slot_word());
-  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x\n",
+  fprintf(stderr, "slot summary lines=%d had=%d clobber_pc=0x%08x clobber_value=0x%08x clobber_width=%u word=0x%08x reload_seen=%d reload=0x%08x\n",
+          slot_lines, slot_had_actor, slot_clobber_pc, slot_clobber_value, slot_clobber_width, slot_word(),
+          reload_seen, reload_word);
+  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x gpu_data=%d gpu_ctrl=%d reload_seen=%d reload=0x%08x\n",
          entered_count, stopped == 0 ? 1 : 0, stop_target, stop_kind, stop_why,
          stopped ? stop_caller : snap_pc, planted, sp_out, (unsigned)AM3D_RAM,
          store_count, store_addr, store_value, last_store_addr, scratch_captured, returned_calls,
-         cop2c[16], cop2c[17], cop2c[18], cop2c[19], cop2c[20]);
+         cop2c[16], cop2c[17], cop2c[18], cop2c[19], cop2c[20],
+         gpu_data_stores, gpu_ctrl_stores, reload_seen, reload_word);
   print_measure("image");
   if (stopped == 0) return failures == 0 ? 0 : 1;
   if (unresolved_count == 1 && failures == 1) return 0;
@@ -2760,7 +2849,7 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
         if kind not in ("jal", "jalr"):
             break
         target = int(final.get("target", "0"), 16)
-        if target in catalog or target in translated:
+        if use_host_override(translator, image, catalog, target) or target in translated:
             break
         if function_end(translator, image, starts, target) is None:
             break
@@ -2796,6 +2885,8 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
         f"sp={final.get('sp', '0x0')} stores={final.get('stores', '0')} "
         f"store={final.get('store', '0x0')} last={final.get('last', '0x0')} "
         f"scratch={final.get('scratch', '0')} back={final.get('back', '0')} bug={bug} "
+        f"gpu_data={final.get('gpu_data', '0')} gpu_ctrl={final.get('gpu_ctrl', '0')} "
+        f"reload_seen={final.get('reload_seen', '0')} reload={final.get('reload', '0x0')} "
         f"addrs={measure.get('entered_addrs', '')} fixture=ram"
     )
     return 0
@@ -3012,7 +3103,7 @@ def main(argv: list[str] | None = None) -> int:
             return finish(1)
         if kind == "cop":
             break
-        if kind in ("jal", "jalr") and target not in catalog:
+        if kind in ("jal", "jalr") and not use_host_override(translator, image, catalog, target):
             if function_end(translator, image, starts, target) is not None:
                 continue
         break

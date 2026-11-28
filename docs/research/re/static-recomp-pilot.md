@@ -241,3 +241,17 @@ Stores whose bytes cover `0x80010b14`, from the actor word until it changes:
 One later store writes the pointer the reload sees. `sw` at `0x800220bc` is `sw v1, 20(s0)`. Width 4. Value `0x01010b00`. `s0` is `0x80010b00`, so the address is the same slot. `v1` is the packet tag: the length byte from the `sb`, then `and` with `s6` at `0x800220b0`, `and` of the ordering-table word with `s4` at `0x800220b4`, and `or` at `0x800220b8`. The low 24 bits are `s0`.
 
 `s0` is the return of `jal` `0x8007c2a8` at `0x80021fac`, copied by `addu s0, v0, zero` at `0x80021fb4`. The pilot calls `call_8007c2a8`, which returns `a0`. The original `lw` at `0x8007c2ac` reads `0x800e18bc`. The image word there is `0x800f1414`. The next gap is that return. Do not patch the slot back to `0x80139f54`.
+
+## FUN_800216e0 after the load return
+
+A host body that only returns its parameter does not replace an original `lui`, `lw` into `v0`, `jr ra`, `nop`. The lead size is 16 bytes. The translator runs that load against the fixture. `0x8007c2a8` is that shape. `call_8007c2a8` still returns its argument. The image word `0x800f1414` is not planted. The same rule covers the other functions of this shape, including `0x8007e198`, `0x8007e1a8`, `0x800644d4`, `0x800644f0`, and `0x80064518`.
+
+The same full image ran again. RAM and scratch were not recaptured. `0x80010b14` was not patched.
+
+`F_8007c2a8` is in the translated switch. It is not an override. `lui` at `0x8007c2a8` sets `v0` to `0x800e0000`. `lw` at `0x8007c2ac` reads `0x800e18bc`. At the later `jal` of `SetDrawTPage` (`0x8008ac7c`), `s0` is `0x800f1414`. `sw` at `0x8002173c` is the only store that covers `0x80010b14`. It writes actor `0x80139f54`. That word is still `0x80139f54` when `lw` at `0x80022380` runs.
+
+Entered 54. 736 calls return. `FUN_800216e0` returns. `jr` at `0x80022540` uses the delay slot at `0x80022544`, which adds `0xa8` to `sp`. `sp` is `0x80010b4c` again. `ra` is `0x80035f68`, the return into `FUN_80035e8c`. There are 2384 stores. The first is the saved return address at `0x80010b48`. The last is `0x800e18bc`. No store writes the GPU data port `0x1f801810` or the control port `0x1f801814`. No GPU primitive packet is stored. The final run does not stop, so it appends no line. `0x80022388 0x01010d00 outside` is absent.
+
+`step image pass entered=54 returned=1 stop=none why=none target=0x00000000 pc=0x80022544 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b4c stores=2384 store=0x80010b48 last=0x800e18bc scratch=1 back=736 bug=0 gpu_data=0 gpu_ctrl=0 reload_seen=1 reload=0x80139f54 fixture=ram`
+
+The next gap is the caller. This run does not enter `0x80035f68`.
