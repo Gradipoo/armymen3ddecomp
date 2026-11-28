@@ -238,6 +238,7 @@ No primitive is stored.
 Workers still running:
 
 - `ApplyMatrixLV` at `0x8008b98c`.
+- Command `0xab2a5518`, handler `0x8007083c`.
 
 `call_8008c29c` is still a failed CTest from the previous closeout. Do
 not claim the SDL capture ran.
