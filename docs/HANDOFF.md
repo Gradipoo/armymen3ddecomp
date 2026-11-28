@@ -238,7 +238,7 @@ writes GTE VXY0 `0xfac0f560` and VZ0 `0x00000a80`. Command
 Command `0xab2a5518` writes cop2 rd 4 `0x0540f560` and rd 5
 `0x00000aa0`. No primitive is stored.
 
-The next greensarge command is `0x00300240` at `0x8006d694`.
+The next greensarge command is `0x00300240` at `0x8006d694`, handler `0x80070970`.
 
 `call_8008c29c` is still a failed CTest from the previous closeout. Do
 not claim the SDL capture ran.
