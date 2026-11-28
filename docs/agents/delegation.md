@@ -4,6 +4,9 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-28 | verification (`composer-2.5`) | Does retail reach `break` `0x8001f6b4` from the submit fixture? | Assigned. | Do not follow the BIOS vector. |
+| 2026-11-28 | sdk (`grok-4.7-high`) | Signed `ADD` overflow, remaining cut-off epilogues, and separate build directories. | Assigned. | `0x80072060` is `ADD`, funct `0x20`. Do not patch `s1`. |
+| 2026-11-28 | decomp-worker (`grok-4.7-low`) | Differential check of the five tier-3 loop functions. | Assigned. | Host or translator agreement is not retail. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | Follow the installed break handler. Resume only if it returns. | The handler leaves EPC at `0x8001f6b4` and jumps to BIOS `0xbfc002f8`. It does not add 4. The run was not continued. Entered 225. GPU data stores 0. Control stores 12. [break handler](18a5f6b6-d702-40d3-b163-63dc7118f0a5). | Do not implement that ROM. The path stops on the break. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | Let `div` and `divu` by zero continue, then rerun. | HI is 0 and LO is `0xffffffff`. `bne` falls through. `break` at `0x8001f6b4` runs with code `0x1c00`. Entered 225. GPU data stores 0. Control stores 12. [division by zero](dcdfc5d5-3b8c-4479-9445-fb4bcb70976e). | That code is in 151 places. The vector at `0x80000080` jumps to `0x80002638`. Do not skip the break. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | Give each counter-3 wait one callback tick, then rerun. | The second wait fell through. Entered 225. Stops on `div a0, a2` at `0x8001f6a8` because `a2` is 0. GPU data stores 0. Control stores 12. [counter-3 tick](487c3b56-025d-425b-b2ff-c5ecca90dd5c). | The next instruction tests `a2` and breaks when it is 0. Division by zero does not trap on the R3000. |

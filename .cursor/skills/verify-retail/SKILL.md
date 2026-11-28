@@ -29,3 +29,11 @@ Use this when PCSX-Redux capture would otherwise run open-ended.
 For a large original function, capture one entry image: main RAM, scratchpad when the API allows it, general-purpose registers, PC, HI/LO, and GTE data and control registers. Keep the image under `build/`. Do not commit it. Do not keep slicing the same object into small windows when that image can be dumped. A narrow watch remains the right tool for one known field.
 
 PCSX names the frame pointer `s8`. The loader must accept that name as `fp`. Check the other architectural names the same way. A missing alias is a capture gap, not an unknown register. Scratchpad `0x1f800000`–`0x1f8003ff` is its own validity map. A store may mark bytes written during the run. A load of a byte that was neither captured nor written stops. Do not fill those bytes with zeros.
+
+## First divergence
+
+When translated execution reaches a break or another exception, ask whether the same retail entry reaches that instruction before studying the handler. Use the same savestate and the same entry. Compare the program counter, registers, stack pointer, HI, LO, and the memory fields that claim needs, at function entry and return. Narrow the first mismatch from a function to the instruction. Do not explain a difference away. Do not follow a BIOS vector until retail shows that the exception is taken.
+
+## Build isolation
+
+Each translator run and each worker test writes to its own output directory. Do not share one `build/recomp-pilot` binary across concurrent runs. Reuse an artifact only when its sources are unchanged. Do not raise a timeout to hide a longer compile.
