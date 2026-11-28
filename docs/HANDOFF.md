@@ -141,7 +141,7 @@ Do not repeat these.
 
 ### Blockers
 
-1. Command `0x0000003a` at `0x8006d698`, handler `0x80070a14`.
+1. `blez` at `0x8006f7f0` after command `0x0000003a`. Cop2 rd 24 after `NCLIP` is unknown.
    Three command words have written GTE vertex registers. No
    primitive yet.
 2. Who writes actor `+0x194` and the mode word 3 at `0x8009f820`.
@@ -238,7 +238,7 @@ writes GTE VXY0 `0xfac0f560` and VZ0 `0x00000a80`. Command
 Command `0xab2a5518` writes cop2 rd 4 `0x0540f560` and rd 5
 `0x00000aa0`. No primitive is stored.
 
-Command `0x00300240` loads two 8-byte records into cop2 registers and scratch flags. No primitive is stored. The next word is `0x0000003a` at `0x8006d698`, handler `0x80070a14`.
+Command `0x00300240` loads two 8-byte records into cop2 registers and scratch flags. No primitive is stored. Command `0x0000003a` loads one record and jumps to `NCLIP`. The fetch is not reached. `blez` at `0x8006f7f0` needs cop2 rd 24.
 
 `call_8008c29c` is still a failed CTest from the previous closeout. Do
 not claim the SDL capture ran.
@@ -360,7 +360,7 @@ copy the index to 2 when it becomes 8. Left and Right call
 The soldier is not drawn.
 
 Next, when reconstruction resumes:
-1. Command `0x0000003a` at `0x8006d698`, handler `0x80070a14`.
+1. `blez` at `0x8006f7f0` after command `0x0000003a`. Cop2 rd 24 after `NCLIP` is unknown.
 2. Extra VSyncs inside `FUN_80023c18`. The step target stayed 0.
 3. The picture load of the derived pair.
 
