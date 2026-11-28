@@ -904,6 +904,72 @@ static void mvmva_run(uint32_t word) {
   flag_finish();
 }
 
+static int32_t sat_rgb(int32_t mac, int bit) {
+  int32_t value = mac >> 4;
+  if (value > 255) { flag_set((uint32_t)bit); return 255; }
+  if (value < 0) { flag_set((uint32_t)bit); return 0; }
+  return value;
+}
+
+static void ncs_mac_ir(int64_t full1, int64_t full2, int64_t full3, int shift, int lm) {
+  cop2[25] = (uint32_t)mac_low(full1, shift, 30, 27);
+  cop2[26] = (uint32_t)mac_low(full2, shift, 29, 26);
+  cop2[27] = (uint32_t)mac_low(full3, shift, 28, 25);
+  cop2[9] = (uint32_t)sat_ir(full1 >> shift, lm, 24);
+  cop2[10] = (uint32_t)sat_ir(full2 >> shift, lm, 23);
+  cop2[11] = (uint32_t)sat_ir(full3 >> shift, lm, 22);
+}
+
+static void ncs_run(uint32_t word) {
+  int sf = (word >> 19) & 1;
+  int lm = (word >> 10) & 1;
+  int shift = sf ? 12 : 0;
+  int32_t l11 = elem_lo(cop2c[8]);
+  int32_t l12 = elem_hi(cop2c[8]);
+  int32_t l13 = elem_lo(cop2c[9]);
+  int32_t l21 = elem_hi(cop2c[9]);
+  int32_t l22 = elem_lo(cop2c[10]);
+  int32_t l23 = elem_hi(cop2c[10]);
+  int32_t l31 = elem_lo(cop2c[11]);
+  int32_t l32 = elem_hi(cop2c[11]);
+  int32_t l33 = (int32_t)cop2c[12];
+  int32_t vx = elem_lo(cop2[0]);
+  int32_t vy = elem_hi(cop2[0]);
+  int32_t vz = elem_lo(cop2[1]);
+  cop2c[31] = 0;
+  ncs_mac_ir((int64_t)l11 * vx + (int64_t)l12 * vy + (int64_t)l13 * vz,
+             (int64_t)l21 * vx + (int64_t)l22 * vy + (int64_t)l23 * vz,
+             (int64_t)l31 * vx + (int64_t)l32 * vy + (int64_t)l33 * vz,
+             shift, lm);
+  int32_t ir1 = (int32_t)cop2[9];
+  int32_t ir2 = (int32_t)cop2[10];
+  int32_t ir3 = (int32_t)cop2[11];
+  int32_t c11 = elem_lo(cop2c[16]);
+  int32_t c12 = elem_hi(cop2c[16]);
+  int32_t c13 = elem_lo(cop2c[17]);
+  int32_t c21 = elem_hi(cop2c[17]);
+  int32_t c22 = elem_lo(cop2c[18]);
+  int32_t c23 = elem_hi(cop2c[18]);
+  int32_t c31 = elem_lo(cop2c[19]);
+  int32_t c32 = elem_hi(cop2c[19]);
+  int32_t c33 = (int32_t)cop2c[20];
+  int64_t rbk = (int32_t)cop2c[13];
+  int64_t gbk = (int32_t)cop2c[14];
+  int64_t bbk = (int32_t)cop2c[15];
+  ncs_mac_ir((rbk << 12) + (int64_t)c11 * ir1 + (int64_t)c12 * ir2 + (int64_t)c13 * ir3,
+             (gbk << 12) + (int64_t)c21 * ir1 + (int64_t)c22 * ir2 + (int64_t)c23 * ir3,
+             (bbk << 12) + (int64_t)c31 * ir1 + (int64_t)c32 * ir2 + (int64_t)c33 * ir3,
+             shift, lm);
+  int32_t red = sat_rgb((int32_t)cop2[25], 21);
+  int32_t green = sat_rgb((int32_t)cop2[26], 20);
+  int32_t blue = sat_rgb((int32_t)cop2[27], 19);
+  uint32_t code = cop2[6] & 0xff000000u;
+  cop2[20] = cop2[21];
+  cop2[21] = cop2[22];
+  cop2[22] = code | ((uint32_t)blue << 16) | ((uint32_t)green << 8) | (uint32_t)red;
+  flag_finish();
+}
+
 static void cop_stop(CPU *c, uint32_t word) {
   snap_cpu(c);
   fprintf(stderr, "diagnostic cop word=0x%08x pc=0x%08x\n", word, c->pc);
@@ -1020,6 +1086,7 @@ extern "C" void am3d_cop(CPU *c, uint32_t word) {
     if (cmd == 0x06u) { nclip_run(); return; }
     if (cmd == 0x01u) { rtps_run(c, word); return; }
     if (cmd == 0x12u) { mvmva_run(word); return; }
+    if (cmd == 0x1eu) { ncs_run(word); return; }
   }
   if (op == 0x12u && ((word >> 25) & 1u) == 0u && rs == 0u) {
     if (rt != 0u) c->r[rt] = cop2[rd];
@@ -1249,7 +1316,106 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(3, 25));
   am3d_cop(&c, cop_mfc2(4, 9));
   if (c.r[3] != 0xffffffffu || c.r[4] != 0u || failures != 0) return 1;
-  printf("gte mfc2=0x%08x nclip=100 swc2=0xffffff9c rtps_sxy2=0x00200011 rtps_sz3=0x00000001 mvmva_mac1=0x00000009\n",
+
+  c.r[8] = 0;
+  for (int rd = 8; rd <= 20; rd++) am3d_cop(&c, cop_ctc2(8, rd));
+  c.r[4] = 0x10u;
+  c.r[5] = 0;
+  am3d_cop(&c, cop_mtc2(4, 0));
+  am3d_cop(&c, cop_mtc2(5, 1));
+  c.r[4] = 0x3a000000u;
+  am3d_cop(&c, cop_mtc2(4, 6));
+  c.r[4] = 0x11111111u;
+  am3d_cop(&c, cop_mtc2(4, 20));
+  c.r[4] = 0x22222222u;
+  am3d_cop(&c, cop_mtc2(4, 21));
+  c.r[4] = 0x33333333u;
+  am3d_cop(&c, cop_mtc2(4, 22));
+  c.r[8] = 0x00002000u;
+  am3d_cop(&c, cop_ctc2(8, 8));
+  c.r[8] = 8u;
+  am3d_cop(&c, cop_ctc2(8, 13));
+  c.r[8] = 0x00000800u;
+  am3d_cop(&c, cop_ctc2(8, 16));
+  am3d_cop(&c, 0x4ac8041eu);
+  am3d_cop(&c, cop_mfc2(3, 25));
+  am3d_cop(&c, cop_mfc2(4, 9));
+  am3d_cop(&c, cop_mfc2(5, 22));
+  am3d_cop(&c, cop_mfc2(6, 20));
+  am3d_cop(&c, cop_mfc2(7, 21));
+  am3d_cop(&c, cop_mfc2(8, 26));
+  am3d_cop(&c, cop_cfc2(9, 31));
+  if (c.r[3] != 0x18u || c.r[4] != 0x18u || c.r[5] != 0x3a000001u ||
+      c.r[6] != 0x22222222u || c.r[7] != 0x33333333u || c.r[8] != 0u ||
+      c.r[9] != 0u || failures != 0) return 1;
+
+  c.r[8] = 0;
+  for (int rd = 8; rd <= 20; rd++) am3d_cop(&c, cop_ctc2(8, rd));
+  c.r[4] = 1u;
+  c.r[5] = 0;
+  am3d_cop(&c, cop_mtc2(4, 0));
+  am3d_cop(&c, cop_mtc2(5, 1));
+  c.r[8] = 0x0000ffffu;
+  am3d_cop(&c, cop_ctc2(8, 8));
+  c.r[8] = 0x20u;
+  am3d_cop(&c, cop_ctc2(8, 13));
+  c.r[8] = 0x00001000u;
+  am3d_cop(&c, cop_ctc2(8, 16));
+  am3d_cop(&c, 0x4ac8041eu);
+  am3d_cop(&c, cop_mfc2(3, 25));
+  am3d_cop(&c, cop_mfc2(4, 9));
+  am3d_cop(&c, cop_cfc2(7, 31));
+  if (c.r[3] != 0x20u || c.r[4] != 0x20u || c.r[7] != 0x81000000u) return 1;
+
+  c.r[8] = 0;
+  for (int rd = 8; rd <= 20; rd++) am3d_cop(&c, cop_ctc2(8, rd));
+  c.r[4] = 1u;
+  am3d_cop(&c, cop_mtc2(4, 0));
+  c.r[8] = 0x00001000u;
+  am3d_cop(&c, cop_ctc2(8, 8));
+  c.r[8] = 0x0000ffffu;
+  am3d_cop(&c, cop_ctc2(8, 16));
+  am3d_cop(&c, 0x4ac8041eu);
+  am3d_cop(&c, cop_mfc2(3, 25));
+  am3d_cop(&c, cop_mfc2(4, 9));
+  am3d_cop(&c, cop_mfc2(5, 22));
+  am3d_cop(&c, cop_cfc2(7, 31));
+  if (c.r[3] != 0xffffffffu || c.r[4] != 0u || (c.r[5] & 0xffu) != 0u ||
+      c.r[7] != 0x81200000u) return 1;
+  am3d_cop(&c, 0x4ac8001eu);
+  am3d_cop(&c, cop_mfc2(3, 25));
+  am3d_cop(&c, cop_mfc2(4, 9));
+  am3d_cop(&c, cop_cfc2(7, 31));
+  if (c.r[3] != 0xffffffffu || c.r[4] != 0xffffffffu || c.r[7] != 0x00200000u) return 1;
+
+  c.r[8] = 0;
+  for (int rd = 8; rd <= 20; rd++) am3d_cop(&c, cop_ctc2(8, rd));
+  c.r[4] = 0;
+  am3d_cop(&c, cop_mtc2(4, 0));
+  am3d_cop(&c, cop_mtc2(4, 6));
+  c.r[8] = 0x1000u;
+  am3d_cop(&c, cop_ctc2(8, 13));
+  am3d_cop(&c, 0x4ac8041eu);
+  am3d_cop(&c, cop_mfc2(3, 25));
+  am3d_cop(&c, cop_mfc2(4, 9));
+  am3d_cop(&c, cop_mfc2(5, 22));
+  am3d_cop(&c, cop_cfc2(7, 31));
+  if (c.r[3] != 0x1000u || c.r[4] != 0x1000u || c.r[5] != 0x000000ffu ||
+      c.r[7] != 0x00200000u) return 1;
+
+  c.r[8] = 0;
+  for (int rd = 8; rd <= 20; rd++) am3d_cop(&c, cop_ctc2(8, rd));
+  c.r[4] = 1u;
+  am3d_cop(&c, cop_mtc2(4, 0));
+  c.r[8] = 0x00001000u;
+  am3d_cop(&c, cop_ctc2(8, 8));
+  am3d_cop(&c, cop_ctc2(8, 16));
+  am3d_cop(&c, 0x4ac0041eu);
+  am3d_cop(&c, cop_mfc2(3, 25));
+  am3d_cop(&c, cop_mfc2(4, 9));
+  if (c.r[3] != 0x01000000u || c.r[4] != 0x7fffu || failures != 0) return 1;
+
+  printf("gte mfc2=0x%08x nclip=100 swc2=0xffffff9c rtps_sxy2=0x00200011 rtps_sz3=0x00000001 mvmva_mac1=0x00000009 ncs_mac1=0x00000018 ncs_ir1=0x00000018 ncs_rgb2=0x3a000001 ncs_clamp_mac=0xffffffff ncs_clamp_ir=0x00000000 ncs_open_ir=0xffffffff ncs_sat_rgb=0x000000ff ncs_sf0_mac=0x01000000\n",
          roundtrip);
   return 0;
 }
@@ -2670,7 +2836,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"step3 execute pass host={host} compiler=c++")
     print("step4 compare pass stores=a1,a2,a3")
     print("step5 native pass call_80030dac match=yes swap=direct-compare")
-    print("step gte pass nclip=opcode-0x06 moves=mfc2,mtc2,cfc2,ctc2,lwc2,swc2 rtps=opcode-0x01 mvmva=opcode-0x12")
+    print("step gte pass nclip=opcode-0x06 moves=mfc2,mtc2,cfc2,ctc2,lwc2,swc2 rtps=opcode-0x01 mvmva=opcode-0x12 ncs=opcode-0x1e")
 
     if args.synthetic:
         print("step6 caller skip synthetic=1")

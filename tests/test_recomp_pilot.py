@@ -191,6 +191,15 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("leaf compare pass", text)
         self.assertIn("gte pass", text)
         self.assertIn("mvmva_mac1=0x00000009", text)
+        self.assertIn("ncs=opcode-0x1e", text)
+        self.assertIn("ncs_mac1=0x00000018", text)
+        self.assertIn("ncs_ir1=0x00000018", text)
+        self.assertIn("ncs_rgb2=0x3a000001", text)
+        self.assertIn("ncs_clamp_mac=0xffffffff", text)
+        self.assertIn("ncs_clamp_ir=0x00000000", text)
+        self.assertIn("ncs_open_ir=0xffffffff", text)
+        self.assertIn("ncs_sat_rgb=0x000000ff", text)
+        self.assertIn("ncs_sf0_mac=0x01000000", text)
         self.assertIn("z=0x00000003", text)
 
     def test_missing_exe_fails(self):
@@ -231,6 +240,12 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("stop_kind=none", text)
         self.assertIn("mvmva_mac1=0x00000009", text)
         self.assertIn("mvmva=opcode-0x12", text)
+        self.assertIn("ncs=opcode-0x1e", text)
+        self.assertIn("ncs_mac1=0x00000018", text)
+        self.assertIn("ncs_rgb2=0x3a000001", text)
+        self.assertIn("ncs_clamp_ir=0x00000000", text)
+        self.assertIn("ncs_open_ir=0xffffffff", text)
+        self.assertIn("ncs_sat_rgb=0x000000ff", text)
         self.assertIn("rtps_sxy2=0x00200011", text)
         self.assertIn("step screen pass", text)
         self.assertIn(
@@ -308,10 +323,10 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x80021740 0x8013a10c lw" for line in lines))
         self.assertFalse(any(line == "0x80021718 0x80137eec lw" for line in lines))
         self.assertIn(
-            "step image pass entered=43 returned=0 stop=cop why=unsupported-cop "
-            "target=0x4ac8041e pc=0x8006f860 planted=0 init=0 bytes=2097152 "
-            "entry=0x80010b4c sp=0x80010a6c stores=287 store=0x80010b48 "
-            "last=0x1f8003ff scratch=1 back=22 bug=0 "
+            "step image pass entered=54 returned=0 stop=outside why=outside "
+            "target=0x01010d00 pc=0x80022388 planted=0 init=0 bytes=2097152 "
+            "entry=0x80010b4c sp=0x80010aa4 stores=2384 store=0x80010b48 "
+            "last=0x800e18bc scratch=1 back=735 bug=0 "
             "addrs=0x800216e0,0x8008c46c,0x8007abf8,0x8007acb0,0x8008c7bc,0x8008bfcc,"
             "0x8007b128,0x8007e130,0x8008c4dc,0x8007afa0,0x8008b87c,0x8008b98c,"
             "0x8008c43c,0x8006444c,0x8007f3c8,0x8007e198,0x8007e1a8,0x8006f19c,"
@@ -319,11 +334,14 @@ class RecompPilotTests(unittest.TestCase):
             "0x8006f358,0x8006f360,0x8006f2a8,0x8006f2b0,0x8006f2b8,0x8006f2e8,"
             "0x8006f2f0,0x8006f2f8,0x8006f2c8,0x8006f2d0,0x8006f2d8,0x8006f328,"
             "0x8006f318,0x8006f2c0,0x8006f300,0x8006f2e0,0x8006f340,0x8006f320,"
-            "0x8006f338 fixture=ram",
+            "0x8006f338,0x8006f330,0x8006f308,0x8006f310,0x8006f378,0x800644e4,"
+            "0x80064500,0x8007c2b8,0x8007af74,0x8008c2cc,0x8008ac7c,0x8007c35c "
+            "fixture=ram",
             text,
         )
         self.assertIn("fixture=ram", text)
         self.assertIn("0x8007f3c8", text)
-        self.assertTrue(any(line == "0x8006f860 0x4ac8041e cop" for line in lines))
+        self.assertTrue(any(line == "0x80022388 0x01010d00 outside" for line in lines))
+        self.assertFalse(any(line == "0x8006f860 0x4ac8041e cop" for line in lines))
         self.assertFalse(any(line == "0x8007f48c 0x1f800000 scratch" for line in lines))
         self.assertFalse(any(line.endswith(" 0x801fff9a fp") for line in lines))
