@@ -1,15 +1,19 @@
--- Stop at 0x8007f3c8 after an Alpine savestate load. Log a0-a3, CP2C 24-26, and eight words at a0.
+-- Stop at PCSX_PC after an Alpine savestate load. Log a0-a3, CP2C 24-26, and words at a0 or an actor.
 -- PCSX-Redux Lua. Output stays under build/. Do not commit it.
 --
---   PCSX_STATE   savestate (required)
---   PCSX_FRAMES  quit after this many VSyncs without a hit (default 240)
---   PCSX_PC      execution address (default 0x8007f3c8)
---   PCSX_OUT     JSONL report path
+--   PCSX_STATE       savestate (required)
+--   PCSX_FRAMES      quit after this many VSyncs without a hit (default 240)
+--   PCSX_PC          execution address (default 0x8007f3c8)
+--   PCSX_LW_PC       optional second stop; loads actor from a0 and dumps PCSX_ACTOR_WORDS there
+--   PCSX_ACTOR_WORDS word dump count at the lw load (default 8; a0 dump when PCSX_LW_PC unset)
+--   PCSX_OUT         JSONL report path
 
 local TARGET_PC = tonumber(os.getenv("PCSX_PC") or "0x8007f3c8")
+local LW_PC = tonumber(os.getenv("PCSX_LW_PC") or "")
 local STATE = os.getenv("PCSX_STATE")
 local FRAMES = tonumber(os.getenv("PCSX_FRAMES") or "240")
 local OUT = os.getenv("PCSX_OUT") or "build/research/behavior/render-entry-capture.jsonl"
+local ACTOR_WORDS = tonumber(os.getenv("PCSX_ACTOR_WORDS") or "8")
 
 local function hex32(value)
     return string.format("0x%08x", tonumber(value) % 4294967296)
@@ -58,6 +62,8 @@ local frame = 0
 local loaded = false
 local armed = false
 local captured = false
+local entry_a0 = nil
+local lw_armed = false
 
 local function flush_status(kind, detail)
     local parts = {
@@ -71,28 +77,25 @@ local function flush_status(kind, detail)
     append_json("{" .. table.concat(parts, ",") .. "}")
 end
 
-local function on_target_hit()
-    if captured then
-        return true
-    end
-    captured = true
-    local regs = PCSX.getRegisters()
-    local gpr = regs.GPR.n
-    local mem = PCSX.getMemoryAsFile()
-    local a0 = tonumber(gpr.a0)
+local function dump_words(mem, base, count)
     local word_parts = {}
-  local a0_ok = ram_readable(a0)
-    if a0_ok then
-        for i = 0, 7 do
-            local ok, value = pcall(read_word, mem, a0 + i * 4)
+    local ok_all = ram_readable(base)
+    if ok_all then
+        for i = 0, count - 1 do
+            local ok, value = pcall(read_word, mem, base + i * 4)
             if not ok then
-                a0_ok = false
+                ok_all = false
                 break
             end
             word_parts[#word_parts + 1] =
                 '"w' .. tostring(i) .. '":"' .. hex32(value) .. '"'
         end
     end
+    return ok_all, word_parts
+end
+
+local function finish_capture(regs, gpr, mem, a0, actor_ptr, actor_words_ok, actor_word_parts)
+    captured = true
     local parts = {
         '"event":"hit"',
         '"hit":1',
@@ -106,14 +109,90 @@ local function on_target_hit()
         '"cp2c_ofx":"' .. hex32(regs.CP2C.r[24]) .. '"',
         '"cp2c_ofy":"' .. hex32(regs.CP2C.r[25]) .. '"',
         '"cp2c_h":"' .. hex32(regs.CP2C.r[26]) .. '"',
-        '"a0_readable":' .. (a0_ok and "true" or "false"),
     }
-    if #word_parts > 0 then
-        parts[#parts + 1] = '"a0_words":{' .. table.concat(word_parts, ",") .. "}"
+    if entry_a0 then
+        parts[#parts + 1] = '"entry_a0":"' .. hex32(entry_a0) .. '"'
+    end
+    if actor_ptr then
+        parts[#parts + 1] = '"lw_actor":"' .. hex32(actor_ptr) .. '"'
+        parts[#parts + 1] =
+            '"actor_readable":' .. (actor_words_ok and "true" or "false")
+        if #actor_word_parts > 0 then
+            parts[#parts + 1] =
+                '"actor_words":{' .. table.concat(actor_word_parts, ",") .. "}"
+        end
+    else
+        local a0_ok, word_parts = dump_words(mem, a0, ACTOR_WORDS)
+        parts[#parts + 1] = '"a0_readable":' .. (a0_ok and "true" or "false")
+        if #word_parts > 0 then
+            parts[#parts + 1] = '"a0_words":{' .. table.concat(word_parts, ",") .. "}"
+        end
     end
     append_json("{" .. table.concat(parts, ",") .. "}")
     PCSX.quit(0)
     return false
+end
+
+local function on_lw_hit()
+    if captured then
+        return true
+    end
+    local regs = PCSX.getRegisters()
+    local gpr = regs.GPR.n
+    local mem = PCSX.getMemoryAsFile()
+    local a0 = tonumber(gpr.a0)
+    local actor_ptr = nil
+    local actor_words_ok = false
+    local actor_word_parts = {}
+    if ram_readable(a0) then
+        local ok, value = pcall(read_word, mem, a0)
+        if ok then
+            actor_ptr = value
+            actor_words_ok, actor_word_parts =
+                dump_words(mem, actor_ptr, ACTOR_WORDS)
+        end
+    end
+    return finish_capture(regs, gpr, mem, a0, actor_ptr, actor_words_ok, actor_word_parts)
+end
+
+local function arm_lw()
+    if lw_armed or not LW_PC then
+        return
+    end
+    lw_armed = true
+    PCSX.addBreakpoint(LW_PC, "Exec", 4, "am3d lw actor", function()
+        local ok, err = pcall(on_lw_hit)
+        if not ok then
+            flush_status("error", tostring(err))
+            PCSX.quit(2)
+            return false
+        end
+        return err
+    end)
+end
+
+local function on_target_hit()
+    if captured then
+        return true
+    end
+    local regs = PCSX.getRegisters()
+    local gpr = regs.GPR.n
+    local mem = PCSX.getMemoryAsFile()
+    local a0 = tonumber(gpr.a0)
+    if LW_PC then
+        entry_a0 = a0
+        append_json(
+            "{"
+                .. '"event":"entry"'
+                .. ',"frame":' .. tostring(frame)
+                .. ',"pc":"' .. hex32(regs.pc) .. '"'
+                .. ',"a0":"' .. hex32(a0) .. '"'
+                .. "}"
+        )
+        arm_lw()
+        return true
+    end
+    return finish_capture(regs, gpr, mem, a0, nil, false, {})
 end
 
 local function arm()

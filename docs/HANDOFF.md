@@ -411,11 +411,11 @@ returns after 9 entered functions. `FUN_8007f3c8` has been run on
 seeded inputs. A retail capture at the first `0x8007f3c8` confirms `H` `0x200`.
 `OFX` is `0x01000000` and `OFY` is `0x00780000`. `ra` is
 `0x8007b160` in `FUN_8007b150`, so this hit is not the greensarge
-submit. The seeded model run is a different call. `FUN_800216e0` was not executed. Its entry needs the live pointer
-`0x80139078`, which is not in the executable. A straight-line batch
-from that seed accepted nothing. The next step is one retail capture
-at that entry, not another register. The command at `0x8006d698`
-stays unread.
+submit. The seeded model run is a different call. `FUN_800216e0` was not executed from the executable image. A retail
+capture at that entry has `a0` `0x80139078` and loads `0x8013a48c`.
+The actor `0x80139f54` is the word at `+0x1c` of that load. The next
+execution uses that captured window and stops at the first read the
+capture does not cover. The command at `0x8006d698` stays unread.
 
 Other open items, unchanged by this stop:
 

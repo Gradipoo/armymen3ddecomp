@@ -1,0 +1,83 @@
+# Retail capture at first `FUN_800216e0` after Alpine Cross
+
+Fixture: `build/research/behavior/alpine-control/after-cross.sstate` (objective text already dismissed). PCSX-Redux interpreter, OpenBIOS, USA cue. Script: `tools/pcsx/capture_render_entry.lua` with `PCSX_PC=0x800216e0`, `PCSX_LW_PC=0x80021728`, `PCSX_ACTOR_WORDS=64`. One run, VSync cap 240. Report: `build/research/behavior/submit-entry-capture.jsonl`.
+
+## First entry (`0x800216e0`, frame 2)
+
+| Field | Value |
+| --- | --- |
+| `a0` | `0x80139078` |
+| `ra` | (next hit) `0x80035f68` (`jal` delay slot in `FUN_80035e8c`) |
+
+## `lw` at `0x80021728` (same invocation, frame 2)
+
+`a0` is still `0x80139078`. The loaded word is `0x8013a48c`. Sixty-four words at that address are readable main RAM.
+
+| Offset | Word |
+| --- | --- |
+| `+0x00` | `0x00000000` |
+| `+0x04` | `0x00000000` |
+| `+0x08` | `0x8013a280` |
+| `+0x0c` | `0x00000006` |
+| `+0x10` | `0x8013a234` |
+| `+0x14` | `0x00000001` |
+| `+0x18` | `0x800c018c` |
+| `+0x1c` | `0x80139f54` |
+| `+0x20` | `0xeec999ce` |
+| `+0x24` | `0xd7bdd429` |
+| `+0x28` | `0x77aeeeee` |
+| `+0x2c` | `0xeeeeeee7` |
+| `+0x30` | `0x00000000` |
+| `+0x34` | `0xdb9d0000` |
+| `+0x38` | `0x00000000` |
+| `+0x3c` | `0x00000002` |
+| `+0x40` | `0x05780001` |
+| `+0x44` | `0x0c000000` |
+| `+0x48` | `0x33331000` |
+| `+0x4c` | `0x00000000` |
+| `+0x50` | `0x0003b640` |
+| `+0x54` | `0x0001f29f` |
+| `+0x58` | `0xc3331131` |
+| `+0x5c` | `0xfc00013c` |
+| `+0x60` | `0x000efeee` |
+| `+0x64` | `0x0000b5e0` |
+| `+0x68` | `0x00000000` |
+| `+0x6c` | `0x00000000` |
+| `+0x70` | `0x0003b640` |
+| `+0x74` | `0x0001e69f` |
+| `+0x78` | `0x00000ecb` |
+| `+0x7c` | `0x00000000` |
+| `+0x80` | `0x0003b640` |
+| `+0x84` | `0x0001e69f` |
+| `+0x88` | `0x00000ecb` |
+| `+0x8c` | `0x0003b640` |
+| `+0x90` | `0x0002029f` |
+| `+0x94` | `0x000007a6` |
+| `+0x98` | `0x0003b640` |
+| `+0x9c` | `0x0002029f` |
+| `+0xa0` | `0x000007ad` |
+| `+0xa4` | `0x00000000` |
+| `+0xa8` | `0x0003b640` |
+| `+0xac` | `0x0002029f` |
+| `+0xb0` | `0x000007ad` |
+| `+0xb4` | `0x0003b640` |
+| `+0xb8` | `0x0001e69f` |
+| `+0xbc` | `0x00000ecb` |
+| `+0xc0` | `0x0003b640` |
+| `+0xc4` | `0x0002029f` |
+| `+0xc8` | `0x000007ad` |
+| `+0xcc` | `0x00000000` |
+| `+0xd0` | `0x80139f54` |
+| `+0xd4` | `0x00001000` |
+| `+0xd8` | `0x00000000` |
+| `+0xdc` | `0x0f80fc10` |
+| `+0xe0` | `0xf0800000` |
+| `+0xe4` | `0x0000fc10` |
+| `+0xe8` | `0x0003b640` |
+| `+0xec` | `0x0001e69f` |
+| `+0xf0` | `0x00000ecb` |
+| `+0xf4` | `0x80137e2c` |
+| `+0xf8` | `0xbbbb0000` |
+| `+0xfc` | `0x00000de9` |
+
+Word at `+0x1c` inside the lw load is `0x80139f54`. That matches the Alpine soldier actor used in prior behavioral fixtures. The lw target itself is `0x8013a48c`, not the actor base.
