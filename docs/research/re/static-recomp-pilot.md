@@ -255,3 +255,21 @@ Entered 54. 736 calls return. `FUN_800216e0` returns. `jr` at `0x80022540` uses 
 `step image pass entered=54 returned=1 stop=none why=none target=0x00000000 pc=0x80022544 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b4c stores=2384 store=0x80010b48 last=0x800e18bc scratch=1 back=736 bug=0 gpu_data=0 gpu_ctrl=0 reload_seen=1 reload=0x80139f54 fixture=ram`
 
 The next gap is the caller. This run does not enter `0x80035f68`.
+
+## FUN_800216e0 continued at the caller
+
+After `FUN_800216e0` returns, the same CPU and the same RAM continue at `ra`. The caller is not started again at `0x80035e8c`. RAM and scratch were not recaptured. `0x80024984` was not written into a stack slot.
+
+`jr` at `0x80022540` still uses the delay slot at `0x80022544`. `sp` is `0x80010b4c` and `ra` is `0x80035f68`. The translated tail of `FUN_80035e8c` then runs:
+
+`lw` at `0x80035f68` loads `ra` from `76(sp)`. `lw` at `0x80035f6c` loads `s2` from `72(sp)`. `lw` at `0x80035f70` loads `s1` from `68(sp)`. `lw` at `0x80035f74` loads `s0` from `64(sp)`. `jr` at `0x80035f78` uses the delay slot at `0x80035f7c`, which adds 80 to `sp`. `sp` is `0x80010b9c`. The live word at `76(sp)` is `0x80024984`. That is the image word. The run did not change it.
+
+Execution enters `0x80024984`, inside `FUN_80023c18`. `jal` at `0x80024a50` enters `0x8007c17c`. `jal` at `0x8007c184` enters `DrawSync` (`0x800865c8`). `jalr` at `0x80086618` enters `0x800889c0`. `jal` at `0x800889d0` enters `0x80088afc`. `jal` at `0x80088b04` enters `VSync` (`0x8008549c`).
+
+Entered 61. 737 calls return. `VSync` does not return. `lui` at `0x8008549c` and `lw` at `0x800854a0` load `v0` from `0x800b63f0`. The image word there is `0x1f801814`, the GPU control port. `lw` at `0x800854bc` reads `0(v0)` and stops outside the 2MB mirror. `sp` is `0x80010b14`. There are 2393 stores. The first is the saved return address at `0x80010b48`. The last is `0x80010b2c`. No store writes the GPU data port `0x1f801810` or the control port `0x1f801814`. No GPU primitive packet is stored. The line in `build/recomp-pilot/unresolved.txt` is `0x800854bc 0x1f801814 outside`.
+
+`step image pass entered=61 returned=1 stop=outside why=outside target=0x1f801814 pc=0x800854bc planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b14 stores=2393 store=0x80010b48 last=0x80010b2c scratch=1 back=737 bug=0 gpu_data=0 gpu_ctrl=0 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 fixture=ram`
+
+The entered addresses add `0x80035f68`, `0x80024984`, `0x8007c17c`, `0x800865c8`, `0x800889c0`, `0x80088afc`, and `0x8008549c` after the previous 54. `0x80035e8c` is not one of them.
+
+The next gap is that GPU control port load. Do not map `0x1f801814` as a one-word exception. The data port `0x1f801810` was not read or stored.

@@ -47,6 +47,32 @@ class RecompPilotTests(unittest.TestCase):
         self.assertNotIn(0x8007B170, rows)
         self.assertGreater(len(rows), 2)
 
+    def test_resume_enters_the_caller_tail(self):
+        translator = PILOT.load_translator()
+        caller = PILOT.enclosing_lead(translator, 0x80035F68)
+        self.assertEqual(caller, (0x80035E8C, 0x80035F80))
+        outer = PILOT.enclosing_lead(translator, 0x80024984)
+        self.assertIsNotNone(outer)
+        self.assertEqual(outer[0], 0x80023C18)
+        self.assertLess(0x80024984, outer[1])
+        body = (
+            "void F_80035e8c(CPU *c) {\n"
+            "  c->pc = 0x80035e8cu;\n"
+            "  uint32_t dest;\n"
+            "  uint32_t taken;\n"
+            "L_80035e8c:\n"
+            "  am3d_step(c, 0x80035e8cu);\n"
+            "  am3d_step(c, 0x80035f68u);\n"
+            "  c->r[31] = (uint32_t)(am3d_lw(c, (c->r[29] + 76)));\n"
+            "}\n"
+        )
+        out = PILOT.inject_resume(body, [0x80035F68])
+        self.assertIn("if (c->resume == 0x80035f68u)", out)
+        self.assertIn("goto L_80035f68;", out)
+        self.assertEqual(out.count("L_80035f68:"), 1)
+        self.assertLess(out.index("goto L_80035f68;"), out.index("am3d_step(c, 0x80035e8cu);"))
+        self.assertNotIn("0x80024984", out)
+
     def test_load_return_stays_out_of_the_override_table(self):
         if not EXE.is_file():
             self.skipTest("EXE absent")
@@ -153,6 +179,9 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("0x80010b4cu", main)
         self.assertIn("map_image", main)
         self.assertIn("gpr_known[30]", main)
+        self.assertIn("resume_call", main)
+        self.assertIn("0x80035f68u", main)
+        self.assertNotIn("0x80024984", main)
         self.assertNotIn("0x801fff48", main)
         self.assertNotIn("window[64]", main)
         self.assertNotIn("capture-obj", main)
@@ -337,11 +366,12 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x80021740 0x8013a10c lw" for line in lines))
         self.assertFalse(any(line == "0x80021718 0x80137eec lw" for line in lines))
         self.assertIn(
-            "step image pass entered=54 returned=1 stop=none why=none "
-            "target=0x00000000 pc=0x80022544 planted=0 init=0 bytes=2097152 "
-            "entry=0x80010b4c sp=0x80010b4c stores=2384 store=0x80010b48 "
-            "last=0x800e18bc scratch=1 back=736 bug=0 "
+            "step image pass entered=61 returned=1 stop=outside why=outside "
+            "target=0x1f801814 pc=0x800854bc planted=0 init=0 bytes=2097152 "
+            "entry=0x80010b4c sp=0x80010b14 stores=2393 store=0x80010b48 "
+            "last=0x80010b2c scratch=1 back=737 bug=0 "
             "gpu_data=0 gpu_ctrl=0 reload_seen=1 reload=0x80139f54 "
+            "after=0x80024984 reached=1 "
             "addrs=0x800216e0,0x8008c46c,0x8007abf8,0x8007acb0,0x8008c7bc,0x8008bfcc,"
             "0x8007b128,0x8007e130,0x8008c4dc,0x8007afa0,0x8008b87c,0x8008b98c,"
             "0x8008c43c,0x8006444c,0x8007f3c8,0x8007e198,0x8007e1a8,0x8006f19c,"
@@ -350,16 +380,22 @@ class RecompPilotTests(unittest.TestCase):
             "0x8006f530,0x8006f538,0x8006f508,0x8006f510,0x8006f518,0x8006f568,"
             "0x8006f558,0x8006f500,0x8006f540,0x8006f520,0x8006f580,0x8006f560,"
             "0x8006f578,0x8006f570,0x8006f548,0x8006f550,0x8006f5b8,0x800644e4,"
-            "0x80064500,0x8007c2b8,0x8007af74,0x8008c2cc,0x8008ac7c,0x8007c35c "
-            "fixture=ram",
+            "0x80064500,0x8007c2b8,0x8007af74,0x8008c2cc,0x8008ac7c,0x8007c35c,"
+            "0x80035f68,0x80024984,0x8007c17c,0x800865c8,0x800889c0,0x80088afc,"
+            "0x8008549c fixture=ram",
             text,
         )
         self.assertIn("fixture=ram", text)
         self.assertIn("0x8007f3c8", text)
         self.assertFalse(any(line == "0x80022388 0x01010d00 outside" for line in lines))
+        self.assertTrue(any(line == "0x800854bc 0x1f801814 outside" for line in lines))
         image = (ROOT / "build" / "recomp-pilot" / "image.cpp").read_text(encoding="utf-8")
         self.assertIn("case 0x8007c2a8u:", image)
+        self.assertIn("case 0x80035f68u:", image)
         self.assertNotIn("ov_8007c2a8", image)
+        caller = (ROOT / "build" / "recomp-pilot" / "F_80035e8c.cpp").read_text(encoding="utf-8")
+        self.assertIn("goto L_80035f68;", caller)
+        self.assertIn("am3d_step(c, 0x80035e8cu);", caller)
         self.assertFalse(any(line == "0x8006f860 0x4ac8041e cop" for line in lines))
         self.assertFalse(any(line == "0x8007f48c 0x1f800000 scratch" for line in lines))
         self.assertFalse(any(line.endswith(" 0x801fff9a fp") for line in lines))

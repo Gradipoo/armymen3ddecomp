@@ -47,6 +47,11 @@ MATRIX_FUNCS = (
     MATRIX_CALL, MATRIX_ROT, MATRIX_MUL, MATRIX_SCALE_WRAP, MATRIX_SCALE,
 )
 SUBMIT = 0x800216E0
+# jal in FUN_80035e8c returns here. Continuation enters this address.
+SUBMIT_RETURN = 0x80035F68
+SUBMIT_CALLER = 0x80035E8C
+# Image word at 76(sp) before the run. Compared after the epilogue. Not planted.
+OBSERVED_CALLER_RA = 0x80024984
 SUBMIT_A0 = 0x80139078
 SUBMIT_GLOBAL = 0x800A8468
 SUBMIT_SLOT = 0x8013A48C
@@ -336,6 +341,7 @@ typedef struct CPU {
   uint32_t hi;
   uint32_t lo;
   uint32_t pc;
+  uint32_t resume;
 } CPU;
 void am3d_step(CPU *c, uint32_t pc);
 void am3d_dispatch(CPU *c, uint32_t addr);
@@ -466,7 +472,7 @@ static int record_on;
 static int override_hits;
 static int unresolved_count;
 static int entered_count;
-static uint32_t entered_addrs[128];
+static uint32_t entered_addrs[1024];
 static uint32_t stop_caller;
 static uint32_t stop_target;
 static uint32_t snap_pc, snap_ra, snap_a0, snap_a1, snap_a2, snap_a3;
@@ -483,6 +489,9 @@ static uint8_t scratch[0x400];
 static uint8_t scratch_kind[0x400];
 static int scratch_captured;
 static int returned_calls;
+static int entry_returned;
+static uint32_t after_epilogue;
+static int reached_24984;
 static uint32_t last_store_addr;
 static int cover_on;
 static uint8_t covered[AM3D_RAM];
@@ -516,7 +525,7 @@ static void note_enter(uint32_t addr) {
   for (int i = 0; i < entered_count; i++) {
     if (entered_addrs[i] == addr) return;
   }
-  if (entered_count < 128) entered_addrs[entered_count++] = addr;
+  if (entered_count < 1024) entered_addrs[entered_count++] = addr;
 }
 
 static void note_return(uint32_t addr) {
@@ -1118,6 +1127,7 @@ extern "C" void am3d_step(CPU *c, uint32_t pc) {
     reload_seen = 1;
     reload_word = slot_word();
   }
+  if (pc == 0x80024984u) reached_24984 = 1;
   if (steps > 1000000) note_fail("step-limit", pc);
 }
 @@OVERRIDE_FN@@
@@ -2663,9 +2673,90 @@ def run_submit(translator, image, starts, exe: Path, load: int, size: int, out: 
     return 0
 
 
-def submit_full_main(state: dict) -> str:
-    """One call of FUN_800216e0 on the captured RAM image. No planted windows."""
+def enclosing_lead(translator, addr: int) -> tuple[int, int] | None:
+    """Tightest lead-table body that contains addr. None when the table does not."""
+    best = None
+    for start, size in translator.read_lead_sizes(translator.TSV):
+        if size <= 0 or addr < start or addr >= start + size:
+            continue
+        if best is None or size < best[1]:
+            best = (start, size)
+    if best is None:
+        return None
+    return best[0], best[0] + best[1]
+
+
+def enclosing_range(translator, image, starts: list[int], addr: int) -> tuple[int, int] | None:
+    """Function body that contains addr. The lead table wins over a discovered split."""
+    lead = enclosing_lead(translator, addr)
+    if lead is not None:
+        return lead
+    prior = [item for item in starts if item <= addr]
+    if not prior or not image.in_text(addr):
+        return None
+    start = prior[-1]
+    end = function_end(translator, image, starts, start)
+    if end is None or addr >= end:
+        return None
+    return start, end
+
+
+def inject_resume(body: str, addrs: list[int]) -> str:
+    """Enter the translated body at addr. The prologue stays in the function."""
+    if not addrs:
+        return body
+    lines = body.splitlines()
+    for addr in addrs:
+        step = f"am3d_step(c, 0x{addr:08x}u);"
+        label = f"L_{addr:08x}:"
+        if any(line.strip() == label for line in lines):
+            continue
+        slot = next((index for index, line in enumerate(lines) if step in line), None)
+        if slot is None:
+            raise ValueError(f"resume 0x{addr:08x} is not in the translated body")
+        lines.insert(slot, label)
+    checks = [
+        f"  if (c->resume == 0x{addr:08x}u) {{ c->resume = 0; goto L_{addr:08x}; }}"
+        for addr in addrs
+    ]
+    slot = next(index for index, line in enumerate(lines) if "uint32_t taken;" in line)
+    lines[slot + 1:slot + 1] = checks
+    text = "\n".join(lines)
+    if body.endswith("\n"):
+        text += "\n"
+    return text
+
+
+def resume_switch(resume: dict[int, int]) -> str:
+    """Call the owning function with resume set, so the prologue is skipped."""
+    cases = []
+    for addr, owner in sorted(resume.items()):
+        cases.append(
+            f"  case 0x{addr:08x}u: note_enter(0x{addr:08x}u); "
+            f"c->resume = 0x{addr:08x}u; F_{owner:08x}(c); "
+            f"c->resume = 0; note_return(0x{addr:08x}u); return 1;"
+        )
+    body = "\n".join(cases)
+    return f"""static int resume_call(CPU *c, uint32_t addr) {{
+  switch (addr) {{
+{body}
+  default:
+    (void)c;
+    return 0;
+  }}
+}}
+"""
+
+
+def submit_full_main(state: dict, resume: dict[int, int] | None = None) -> str:
+    """One call of FUN_800216e0 on the captured RAM image. No planted windows.
+
+    After that call returns, execution continues at ra on the same CPU.
+    """
+    if resume is None:
+        resume = {SUBMIT_RETURN: SUBMIT_CALLER}
     text = r"""
+@@RESUME@@
 int main(int argc, char **argv) {
   if (argc != 2) return 2;
   static const uint32_t gpr_value[32] = {
@@ -2733,21 +2824,52 @@ int main(int argc, char **argv) {
   note_enter(0x@@FN@@u);
   have_jump = 1;
   active_cpu = &c;
+  entry_returned = 0;
+  after_epilogue = 0;
+  reached_24984 = 0;
   int stopped = setjmp(stop_jump);
   if (stopped == 0) {
     F_@@FN@@(&c);
+    entry_returned = 1;
+    /* Same CPU and the same RAM. The next address is the live ra. */
+    int hops = 0;
+    while (hops < 64) {
+      uint32_t next = c.r[31];
+      if (next == 0u) break;
+      if (!resume_call(&c, next)) {
+        snap_cpu(&c);
+        record_unresolved(c.pc, next, "resume", "no-body");
+        failures++;
+        longjmp(stop_jump, 1);
+      }
+      hops++;
+      if (hops == 1) after_epilogue = c.r[31];
+      if (c.r[31] == next) {
+        snap_cpu(&c);
+        record_unresolved(c.pc, next, "resume", "same-ra");
+        failures++;
+        longjmp(stop_jump, 1);
+      }
+    }
+    if (hops == 64) {
+      snap_cpu(&c);
+      record_unresolved(c.pc, c.r[31], "resume", "hop-limit");
+      failures++;
+      longjmp(stop_jump, 1);
+    }
     snap_cpu(&c);
   }
   uint32_t sp_out = stopped ? snap_sp : c.r[29];
   fprintf(stderr, "slot summary lines=%d had=%d clobber_pc=0x%08x clobber_value=0x%08x clobber_width=%u word=0x%08x reload_seen=%d reload=0x%08x\n",
           slot_lines, slot_had_actor, slot_clobber_pc, slot_clobber_value, slot_clobber_width, slot_word(),
           reload_seen, reload_word);
-  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x gpu_data=%d gpu_ctrl=%d reload_seen=%d reload=0x%08x\n",
-         entered_count, stopped == 0 ? 1 : 0, stop_target, stop_kind, stop_why,
+  printf("image entered=%d returned=%d target=0x%08x kind=%s why=%s pc=0x%08x planted=%d entry=0x80010b4c sp=0x%08x bytes=%u stores=%d store=0x%08x value=0x%08x last=0x%08x scratch=%d back=%d init=0 c16=0x%08x c17=0x%08x c18=0x%08x c19=0x%08x c20=0x%08x gpu_data=%d gpu_ctrl=%d reload_seen=%d reload=0x%08x after=0x%08x reached=%d\n",
+         entered_count, entry_returned, stop_target, stop_kind, stop_why,
          stopped ? stop_caller : snap_pc, planted, sp_out, (unsigned)AM3D_RAM,
          store_count, store_addr, store_value, last_store_addr, scratch_captured, returned_calls,
          cop2c[16], cop2c[17], cop2c[18], cop2c[19], cop2c[20],
-         gpu_data_stores, gpu_ctrl_stores, reload_seen, reload_word);
+         gpu_data_stores, gpu_ctrl_stores, reload_seen, reload_word,
+         after_epilogue, reached_24984);
   print_measure("image");
   if (stopped == 0) return failures == 0 ? 0 : 1;
   if (unresolved_count == 1 && failures == 1) return 0;
@@ -2779,11 +2901,14 @@ int main(int argc, char **argv) {
         .replace("@@LIVE@@", f"{state['live']:08x}")
         .replace("@@FN@@", f"{SUBMIT:08x}")
         .replace("@@SCRATCH@@", planted)
+        .replace("@@RESUME@@", resume_switch(resume))
     )
 
 
 def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> int:
     """Run FUN_800216e0 once on the retail RAM image."""
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "cpu.h").write_text(cpu_header(), encoding="utf-8")
     try:
         state = full_state()
     except ValueError as exc:
@@ -2813,22 +2938,29 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
         ends[addr] = end
         return True
 
-    translated = [SUBMIT]
+    resume = {SUBMIT_RETURN: SUBMIT_CALLER}
+    translated = [SUBMIT, SUBMIT_CALLER]
     final: dict[str, str] = {}
     final_run = None
     rows: list[HostFn] = []
-    for _ in range(160):
+    for _ in range(400):
         for addr in translated:
             if not ensure(addr):
                 print(f"step image fail missing 0x{addr:08x}", file=sys.stderr)
                 return 1
-            write_fn(out, addr, bodies[addr])
+            points = [pc for pc, owner in resume.items() if owner == addr]
+            try:
+                body = inject_resume(bodies[addr], points)
+            except ValueError as exc:
+                print(f"step image fail {exc}", file=sys.stderr)
+                return 1
+            write_fn(out, addr, body)
         rows = override_rows(translator, image, [(addr, ends[addr]) for addr in translated])
         binary = compile_driver(
             out,
             "image",
             render_runtime(rows, translated, str(unresolved.resolve())),
-            submit_full_main(state),
+            submit_full_main(state, resume),
             [out / f"F_{addr:08x}.cpp" for addr in translated],
             [row.cpp for row in rows],
         )
@@ -2843,18 +2975,31 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
         if final_run.returncode != 0 or not final:
             print("step image fail", file=sys.stderr)
             return 1
-        if final.get("returned") == "1":
-            break
-        kind = final.get("kind", "")
-        if kind not in ("jal", "jalr"):
-            break
+        kind = final.get("kind", "") or ""
         target = int(final.get("target", "0"), 16)
-        if use_host_override(translator, image, catalog, target) or target in translated:
-            break
-        if function_end(translator, image, starts, target) is None:
-            break
-        translated.append(target)
-        print(f"seed 0x{target:08x}")
+        if kind == "resume" and final.get("why") == "no-body":
+            if target in resume:
+                break
+            found = enclosing_range(translator, image, starts, target)
+            if found is None:
+                break
+            owner, _end = found
+            if owner not in translated and function_end(translator, image, starts, owner) is None:
+                break
+            resume[target] = owner
+            if owner not in translated:
+                translated.append(owner)
+            print(f"resume 0x{target:08x} owner 0x{owner:08x}")
+            continue
+        if kind in ("jal", "jalr"):
+            if use_host_override(translator, image, catalog, target) or target in translated:
+                break
+            if function_end(translator, image, starts, target) is None:
+                break
+            translated.append(target)
+            print(f"seed 0x{target:08x}")
+            continue
+        break
     else:
         print("step image fail seed-limit", file=sys.stderr)
         return 1
@@ -2865,12 +3010,12 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
         print("step image fail image", file=sys.stderr)
         return 1
     returned = final.get("returned", "0")
-    kind = final.get("kind", "none") if returned != "1" else "none"
-    why = final.get("why", "none") if returned != "1" else "none"
+    kind = final.get("kind", "none") or "none"
+    why = final.get("why", "none") or "none"
     target = final.get("target", "0x00000000")
     pc = final.get("pc", "0x00000000")
     bug = "1" if why == "translator-bug" or int(target, 16) == OLD_STACK_BYTE else "0"
-    if returned != "1":
+    if returned != "1" or kind != "none":
         line = f"{pc} {target} {kind}"
         have = unresolved.read_text(encoding="utf-8").splitlines() if unresolved.is_file() else []
         if line not in have:
@@ -2887,6 +3032,7 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
         f"scratch={final.get('scratch', '0')} back={final.get('back', '0')} bug={bug} "
         f"gpu_data={final.get('gpu_data', '0')} gpu_ctrl={final.get('gpu_ctrl', '0')} "
         f"reload_seen={final.get('reload_seen', '0')} reload={final.get('reload', '0x0')} "
+        f"after={final.get('after', '0x0')} reached={final.get('reached', '0')} "
         f"addrs={measure.get('entered_addrs', '')} fixture=ram"
     )
     return 0
