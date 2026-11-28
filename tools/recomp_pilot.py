@@ -530,7 +530,13 @@ static int gpu_ctrl_stores;
    is ready and that bit is set. A word store to 0x1f801814 is counted and does
    not change this word. It is not decoded as a command. The VSync bne does not
    test this word. Timer 1 is a host stand-in: two loads share one count, then
-   the count advances. The ninth load stops.    DMA2 CHCR bit 24 is the published
+   the count advances. Eight loads in one wait succeed. The ninth stops.
+   A VSync return after bne at 0x800854d8 falls through clears that count.
+   The next wait starts at zero. A wait that never matches still stops on
+   the ninth load. The same direct caller of VSync, called again while its
+   own caller is still in the frame, stops when that direct caller has
+   returned four times. The cap stays 8.
+   DMA2 CHCR bit 24 is the published
    start/busy flag (1 = start/busy). No store has started a transfer, so a read
    is 0. Bits 9-10 are the sync mode. Mode 2 is linked list. A store that sets
    bit 24 in that mode, when MADR points at one word inside the 2MB image,
@@ -572,9 +578,20 @@ static const uint32_t DMA2_CHCR_SYNC_MASK = 0x00000600u;
 static const uint32_t DMA2_CHCR_SYNC_LIST = 0x00000400u;
 static const int TIMER1_READ_CAP = 8;
 static const int DMA2_CHCR_READ_CAP = 8;
+static const uint32_t VSYNC_BODY = 0x8008549cu;
+static const uint32_t VSYNC_FALL = 0x800854e0u;
+static const int VSYNC_CALLER_CAP = 4;
 static uint32_t timer1_count;
 static int timer1_pair;
 static int timer1_reads;
+static int timer1_matched;
+static uint32_t call_stack[128];
+static int call_depth;
+static int vsync_armed;
+static uint32_t vsync_parent;
+static uint32_t vsync_grand;
+static int vsync_grand_index = -1;
+static int vsync_loop_returns;
 static uint32_t dma2_chcr;
 static int dma2_chcr_busy_reads;
 static uint32_t dma2_madr;
@@ -606,21 +623,65 @@ static int vsync_ticked;
 static int same_hits;
 static uint32_t vsync_cb_word;
 static void record_unresolved(uint32_t caller, uint32_t target, const char *kind, const char *why);
+static void snap_cpu(CPU *c);
 static const char *stop_kind = "none";
 static const char *stop_why = "none";
 static jmp_buf stop_jump;
 static const char unresolved_path[] = @@UNRESOLVED@@;
 
+static uint32_t stack_at(int index) {
+  if (index < 0 || index >= call_depth || index >= 128) return 0;
+  return call_stack[index];
+}
+
+static void vsync_loop_stop(CPU *c) {
+  if (c) snap_cpu(c);
+  fprintf(stderr, "diagnostic vsync-loop caller=0x%08x\n", vsync_parent);
+  record_unresolved(c ? c->pc : 0u, vsync_parent, "return", "vsync-loop");
+  failures++;
+  if (have_jump) longjmp(stop_jump, 1);
+}
+
 static void note_enter(uint32_t addr) {
+  if (call_depth < 128) call_stack[call_depth] = addr;
+  call_depth++;
   for (int i = 0; i < entered_count; i++) {
     if (entered_addrs[i] == addr) return;
   }
   if (entered_count < 1024) entered_addrs[entered_count++] = addr;
 }
 
+/* A matched VSync wait clears the timer budget on return. The same direct
+   caller, still under one frame, stops after a few of its own returns. */
 static void note_return(uint32_t addr) {
-  (void)addr;
   returned_calls++;
+  if (addr == VSYNC_BODY && timer1_matched) {
+    timer1_reads = 0;
+    timer1_matched = 0;
+    uint32_t parent = stack_at(call_depth - 2);
+    uint32_t grand = stack_at(call_depth - 3);
+    int grand_index = call_depth >= 3 ? call_depth - 3 : -1;
+    if (parent != vsync_parent || grand != vsync_grand || grand_index != vsync_grand_index) {
+      vsync_parent = parent;
+      vsync_grand = grand;
+      vsync_grand_index = grand_index;
+      vsync_loop_returns = 0;
+    }
+    vsync_armed = parent != 0u;
+  }
+  if (vsync_armed && addr == vsync_parent) {
+    vsync_armed = 0;
+    vsync_loop_returns++;
+    if (vsync_loop_returns >= VSYNC_CALLER_CAP) vsync_loop_stop(active_cpu);
+  }
+  if (vsync_grand_index >= 0 && addr == vsync_grand && call_depth - 1 == vsync_grand_index) {
+    vsync_loop_returns = 0;
+    vsync_armed = 0;
+    vsync_parent = 0;
+    vsync_grand = 0;
+    vsync_grand_index = -1;
+  }
+  if (call_depth > 0) call_depth--;
 }
 
 static void snap_cpu(CPU *c) {
@@ -1398,6 +1459,7 @@ extern "C" void am3d_step(CPU *c, uint32_t pc) {
     reload_word = slot_word();
   }
   if (pc == 0x80024984u) reached_24984 = 1;
+  if (pc == VSYNC_FALL) timer1_matched = 1;
   if (pc == 0x8007d45cu) counter3_between(c);
   if (steps > 1000000) note_fail("step-limit", pc);
 }
@@ -2296,6 +2358,13 @@ static void reset_timer(void) {
   timer1_count = 0;
   timer1_pair = 0;
   timer1_reads = 0;
+  timer1_matched = 0;
+  call_depth = 0;
+  vsync_armed = 0;
+  vsync_parent = 0;
+  vsync_grand = 0;
+  vsync_grand_index = -1;
+  vsync_loop_returns = 0;
   dma2_chcr = 0;
   dma2_chcr_busy_reads = 0;
   dma2_madr = 0;
@@ -2816,6 +2885,54 @@ int main(void) {
   if (strcmp(stop_kind, "lw") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
       stop_target != 0x1f8010ecu) return 1;
   if (dma6_chcr != 0x10000002u || dma6_ram_writes != 0 || gpu_data_stores != 1) return 1;
+  reset_timer();
+  arm_io(&c);
+  note_enter(0x80087a80u);
+  note_enter(0x80088afcu);
+  note_enter(0x8008549cu);
+  uint32_t r0 = load_bytes(&c, 0x1f801110u, 4, 0, "lw");
+  uint32_t r1 = load_bytes(&c, 0x1f801110u, 4, 0, "lw");
+  am3d_step(&c, 0x800854e0u);
+  note_return(0x8008549cu);
+  uint32_t r2 = load_bytes(&c, 0x1f801110u, 4, 0, "lw");
+  uint32_t r3 = load_bytes(&c, 0x1f801110u, 4, 0, "lw");
+  note_return(0x80088afcu);
+  printf("io vsync reset pair=%u,%u next=%u,%u reads=%d returns=%d\n",
+         r0, r1, r2, r3, timer1_reads, vsync_loop_returns);
+  if (r0 != 0u || r1 != 0u || r2 != 1u || r3 != 1u || timer1_reads != 2 ||
+      vsync_loop_returns != 1) return 1;
+  for (int i = 0; i < 6; i++) load_bytes(&c, 0x1f801110u, 4, 0, "lw");
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    load_bytes(&c, 0x1f801110u, 4, 0, "lw");
+    printf("io vsync cap continued\n");
+    return 1;
+  }
+  printf("io vsync cap kind=%s why=%s target=0x%08x reads=%d\n",
+         stop_kind, stop_why, stop_target, timer1_reads);
+  if (strcmp(stop_kind, "lw") != 0 || strcmp(stop_why, "timer-cap") != 0 ||
+      stop_target != 0x1f801110u || timer1_reads != 8) return 1;
+  reset_timer();
+  arm_io(&c);
+  note_enter(0x800889c0u);
+  stopped = setjmp(stop_jump);
+  if (stopped == 0) {
+    for (int i = 0; i < 4; i++) {
+      note_enter(0x80088b30u);
+      note_enter(0x8008549cu);
+      load_bytes(&c, 0x1f801110u, 4, 0, "lw");
+      load_bytes(&c, 0x1f801110u, 4, 0, "lw");
+      am3d_step(&c, 0x800854e0u);
+      note_return(0x8008549cu);
+      note_return(0x80088b30u);
+    }
+    printf("io vsync loop continued\n");
+    return 1;
+  }
+  printf("io vsync loop kind=%s why=%s target=0x%08x returns=%d\n",
+         stop_kind, stop_why, stop_target, vsync_loop_returns);
+  if (strcmp(stop_kind, "return") != 0 || strcmp(stop_why, "vsync-loop") != 0 ||
+      stop_target != 0x80088b30u || vsync_loop_returns != 4) return 1;
   printf("io probe pass\n");
   return 0;
 }
@@ -3638,6 +3755,13 @@ int main(int argc, char **argv) {
   timer1_count = 0;
   timer1_pair = 0;
   timer1_reads = 0;
+  timer1_matched = 0;
+  call_depth = 0;
+  vsync_armed = 0;
+  vsync_parent = 0;
+  vsync_grand = 0;
+  vsync_grand_index = -1;
+  vsync_loop_returns = 0;
   dma2_chcr = 0;
   dma2_chcr_busy_reads = 0;
   dma2_madr = 0;

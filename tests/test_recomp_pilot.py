@@ -337,6 +337,18 @@ class RecompPilotTests(unittest.TestCase):
             out,
         )
         self.assertIn("io otc other kind=lw why=unimplemented target=0x1f8010ec", out)
+        self.assertIn(
+            "io vsync reset pair=0,0 next=1,1 reads=2 returns=1",
+            out,
+        )
+        self.assertIn(
+            "io vsync cap kind=lw why=timer-cap target=0x1f801110 reads=8",
+            out,
+        )
+        self.assertIn(
+            "io vsync loop kind=return why=vsync-loop target=0x80088b30 returns=4",
+            out,
+        )
         self.assertIn("io probe pass", out)
         self.assertNotIn("io cap continued", out)
         self.assertNotIn("io dma continued", out)
@@ -369,6 +381,8 @@ class RecompPilotTests(unittest.TestCase):
         self.assertNotIn("io otc bcr half continued", out)
         self.assertNotIn("io otc bcr byte store continued", out)
         self.assertNotIn("io otc other continued", out)
+        self.assertNotIn("io vsync cap continued", out)
+        self.assertNotIn("io vsync loop continued", out)
 
     def test_synthetic_leaf_matches_native(self):
         stdout = io.StringIO()
@@ -519,11 +533,11 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("header=0x06ffffff", text)
         self.assertIn("chcr=0x00000401 madr=0x800e160c", text)
         self.assertIn(
-            "step image pass entered=100 returned=1 stop=lw why=timer-cap "
-            "target=0x1f801110 pc=0x800854c0 planted=0 init=0 bytes=2097152 "
-            "entry=0x80010b4c sp=0x80010b04 stores=2708 store=0x80010b48 "
-            "last=0x80010b1c scratch=1 back=802 bug=0 "
-            "gpu_data=0 gpu_ctrl=6 timer_reads=8 timer=0x00000004 "
+            "step image pass entered=113 returned=1 stop=cop why=unsupported-cop "
+            "target=0x4b98003d pc=0x8006eaf0 planted=0 init=0 bytes=2097152 "
+            "entry=0x80010b4c sp=0x80010aec stores=2830 store=0x80010b48 "
+            "last=0x80010afc scratch=1 back=821 bug=0 "
+            "gpu_data=0 gpu_ctrl=6 timer_reads=0 timer=0x00000005 "
             "chcr=0x00000401 madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 "
             "dicr=0x08000000 "
             "otc_madr=0x800ca914 otc_bcr=0x00000900 otc_chcr=0x10000002 "
@@ -550,7 +564,9 @@ class RecompPilotTests(unittest.TestCase):
             "0x80086c2c,0x8008760c,0x8008789c,0x80087934,0x800879cc,0x8008787c,"
             "0x800879e8,0x80088360,0x80085848,0x800882c4,0x8007c19c,0x8007c11c,"
             "0x800864d0,0x80086bbc,0x8008572c,0x80086148,0x80088610,0x8007c00c,"
-            "0x80022dc0,0x8007c03c,0x80086ab4,0x80087a80 "
+            "0x80022dc0,0x8007c03c,0x80086ab4,0x80087a80,0x8007c25c,0x800644a8,"
+            "0x80064d6c,0x80094fe0,0x80097c04,0x8006471c,0x800645a8,0x80057794,"
+            "0x8003291c,0x80034050,0x8004232c,0x80012318,0x8006eaac "
             "fixture=ram",
             text,
         )
@@ -559,7 +575,8 @@ class RecompPilotTests(unittest.TestCase):
         self.assertFalse(any(line == "0x80022388 0x01010d00 outside" for line in lines))
         self.assertFalse(any(line == "0x800854bc 0x1f801814 outside" for line in lines))
         self.assertFalse(any(line == "0x80088a38 0x1f8010a8 lw" for line in lines))
-        self.assertTrue(any(line == "0x800854c0 0x1f801110 lw" for line in lines))
+        self.assertFalse(any(line == "0x800854c0 0x1f801110 lw" for line in lines))
+        self.assertTrue(any(line == "0x8006eaf0 0x4b98003d cop" for line in lines))
         self.assertFalse(any(line == "0x80087ab8 0x1f8010e8 sw" for line in lines))
         self.assertFalse(any(line == "0x80087a9c 0x1f8010f0 lw" for line in lines))
         self.assertFalse(any(line == "0x8007d460 0x8007d460 step-limit" for line in lines))
@@ -576,6 +593,7 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn("case 0x8007c11cu:", image)
         self.assertIn("case 0x80086bbcu:", image)
         self.assertIn("case 0x80087a80u:", image)
+        self.assertIn("case 0x8006eaacu:", image)
         self.assertNotIn("case 0x80088b30u:", image)
         self.assertNotIn("ov_8007c2a8", image)
         self.assertNotIn("ov_8007d234", image)

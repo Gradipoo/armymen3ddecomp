@@ -18,7 +18,11 @@ This load has to return before the timer sample. `bne` at `0x800854d8` compares 
 
 `lw` at `0x800854c0` reads the count. `sw` at `0x800854c8` stores that word at `16(sp)`. `lw` at `0x800854cc` reloads it into `v1`. `lw` at `0x800854d0` reads the count again into `v0`. `bne` at `0x800854d8` is `bne v1, v0, 0x800854c0`. The branch goes back to the first read while the two values differ. It falls through when they match.
 
-The count is a host stand-in, not a retail trace. There is no captured timer value in the fixture. Two loads return the same low 16 bits. After the second load the count increases by 1 and wraps at `0x10000`. The first pair is 0 and 0, so this `bne` leaves once. The stand-in then holds 1. A ninth load stops with `timer-cap` and does not spin the translator.
+The count is a host stand-in, not a retail trace. There is no captured timer value in the fixture. Two loads return the same low 16 bits. After the second load the count increases by 1 and wraps at `0x10000`. The first pair is 0 and 0, so this `bne` leaves once. The stand-in then holds 1. Eight loads in one wait succeed. The ninth stops with `timer-cap` and does not spin the translator.
+
+The read count belongs to one wait. `bne` at `0x800854d8` falls through at `0x800854e0` when the two samples match. When `VSync` then returns, the count goes back to 0. The next `VSync` does not spend the reads from the wait that already returned. A wait whose two samples never match does not return, and the ninth load of that wait still stops. The cap stays 8.
+
+The direct caller of `VSync` is the frame that contains the `jal`. `0x80088afc` and `0x80088b30` each call it once and return. A loop in the caller of those functions enters the same direct caller again. After four returns of that direct caller, while the outer frame has not returned, the run stops with `vsync-loop`. A later call from a different frame starts the count again.
 
 ## This continuation
 
@@ -147,3 +151,27 @@ Entered 100. 802 calls return. `FUN_800216e0` had already returned. `DrawSync` h
 The entered addresses stay as they were. `0x80087a80` stays entered. `0x80088b30` stays out.
 
 The next gap is that timer read. The OTC start is recorded and bit 24 is clear, and `VSync` inside `0x80088afc` stops before the call returns. The data port `0x1f801810` was not stored.
+
+## Timer budget after a returned wait
+
+The read count is no longer one budget for the whole run. `bne` at `0x800854d8` falls through at `0x800854e0` when the two samples match. When `VSync` returns after that, the count goes back to 0. The next `VSync` does not spend those reads. A wait whose two samples never match does not return, and the ninth load of that one sequence still stops. The cap stays 8.
+
+`0x80088afc` and `0x80088b30` each call `VSync` once and return. If the same one of those callers is entered again while its caller is still in the frame, the run stops after four of those returns, with `why=vsync-loop`. That is the bound for a busy loop. It is not a higher timer cap.
+
+## This continuation
+
+RAM and scratch were not recaptured. `jal` at `0x80087af0` calls `0x80088afc`. `jal` at `0x80088b04` calls `VSync` with `a0` -1. The two timer reads match, `bne` at `0x800854d8` falls through, and `VSync` returns. The count is then 0. The stand-in holds `0x00000005`, one step past the previous four completed waits. `0x80088afc` returns.
+
+`lw` at `0x80087b04` reads DMA6 CHCR. The word is `0x10000002`. Bit 24 is clear, so `beq` at `0x80087b10` goes to the epilogue. `0x80088b30` is not entered. `0x80087a80` returns. `ClearOTagR` returns.
+
+`jal` at `0x80023e24` enters `0x8007c25c`. `jal` at `0x80023e2c` enters `0x800644a8`. `jal` at `0x80023e44` enters `0x80064d6c`. `bne` at `0x80023e54` is taken. `0x8001be8c` is not entered. `jal` at `0x80023ea8` enters `0x80057794`. `0x80012318` calls `0x8006eaac`.
+
+The cop2 word at `0x8006eaf0` is `0x4b98003d`. The low 6 bits are `0x3d`, the published GPF command. `sf` is set. The runtime handles command `0x01`, `0x06`, `0x12`, and `0x1e`. This command stops. `mtc2` at `0x8006ead8` through `0x8006eae4` already wrote `t7`, `t0`, `t1`, and `t2` to cop2 registers 8 through 11.
+
+Entered 113. 821 calls return. `FUN_800216e0` had already returned. `DrawSync` had already returned. `0x80088afc` returned. `sp` is `0x80010aec`. There are 2830 stores. The first is still the saved return address at `0x80010b48`. The last is `0x80010afc`. No store writes the GPU data port `0x1f801810`. Six stores write the control port `0x1f801814`. DMA2 CHCR is `0x00000401`. DMA2 MADR is `0x800ccd14`. DMA2 BCR is 0. The recorded header is `0x000e7e28`. The DMA control word is `0x08000000`. DMA6 CHCR is `0x10000002`. `busy_reads` stays 0. `timer_reads=0` and `timer=0x00000005`. `mask_reads=6` and `mask_stores=6`. `mask` stays 0. The line in `build/recomp-pilot/unresolved.txt` is `0x8006eaf0 0x4b98003d cop`. `0x800854c0 0x1f801110 lw` is absent.
+
+`step image pass entered=113 returned=1 stop=cop why=unsupported-cop target=0x4b98003d pc=0x8006eaf0 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010aec stores=2830 store=0x80010b48 last=0x80010afc scratch=1 back=821 bug=0 gpu_data=0 gpu_ctrl=6 timer_reads=0 timer=0x00000005 chcr=0x00000401 madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 dicr=0x08000000 otc_madr=0x800ca914 otc_bcr=0x00000900 otc_chcr=0x10000002 otc_start=0x11000002 otc_cleared=1 otc_ram=0 busy_reads=0 mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 mask_reads=6 mask_stores=6 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 cb_slot=0x800b7518 cb=0x8007cc18`
+
+The entered addresses add `0x8007c25c`, `0x800644a8`, `0x80064d6c`, `0x80094fe0`, `0x80097c04`, `0x8006471c`, `0x800645a8`, `0x80057794`, `0x8003291c`, `0x80034050`, `0x8004232c`, `0x80012318`, and `0x8006eaac` after the previous 100. `0x80088b30` stays out.
+
+The next gap is that GPF command. The data port `0x1f801810` was not stored.

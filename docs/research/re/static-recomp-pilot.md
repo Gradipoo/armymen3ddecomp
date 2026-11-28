@@ -443,3 +443,19 @@ Entered 100. 802 calls return. `FUN_800216e0` had already returned. `DrawSync` h
 The entered addresses stay as they were. `0x80087a80` stays entered. `0x80088b30` stays out.
 
 The next gap is that timer read. The OTC start is recorded and bit 24 is clear, and `VSync` inside `0x80088afc` stops before the call returns. The data port `0x1f801810` was not stored.
+
+## VSync budget per returned wait
+
+[vsync-ports.md](vsync-ports.md) records the timer budget. A `VSync` return after `bne` at `0x800854d8` falls through clears the read count. The next `VSync` starts at 0. A wait whose two samples never match still stops on the ninth load. The cap stays 8. If one direct caller of `VSync` returns four times while its own caller is still in the frame, the run stops with `vsync-loop`.
+
+RAM and scratch were not recaptured. The fifth `VSync(-1)`, from `0x80088afc`, matches and returns. `0x80088afc` returns. `lw` at `0x80087b04` reads `0x10000002`. Bit 24 is clear, so `0x80087a80` returns without entering `0x80088b30`. `timer_reads=0` and `timer=0x00000005`.
+
+`jal` at `0x80023e24` enters `0x8007c25c`. `jal` at `0x80023e2c` enters `0x800644a8`. `jal` at `0x80023e44` enters `0x80064d6c`. `bne` at `0x80023e54` is taken. `jal` at `0x80023ea8` enters `0x80057794`. `0x80012318` calls `0x8006eaac`. The cop2 command at `0x8006eaf0` is `0x4b98003d`. The low 6 bits are `0x3d` (GPF). `sf` is set. It stops. `mtc2` at `0x8006ead8` through `0x8006eae4` already ran.
+
+Entered 113. 821 calls return. `FUN_800216e0` had already returned. `DrawSync` had already returned. `0x80088afc` returned. `sp` is `0x80010aec`. There are 2830 stores. The first is still the saved return address at `0x80010b48`. The last is `0x80010afc`. No store writes the GPU data port `0x1f801810`. Six stores write the control port `0x1f801814`. `gpu_data` stays 0. `gpu_ctrl` stays 6. The line in `build/recomp-pilot/unresolved.txt` is `0x8006eaf0 0x4b98003d cop`. `0x800854c0 0x1f801110 lw` is absent.
+
+`step image pass entered=113 returned=1 stop=cop why=unsupported-cop target=0x4b98003d pc=0x8006eaf0 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010aec stores=2830 store=0x80010b48 last=0x80010afc scratch=1 back=821 bug=0 gpu_data=0 gpu_ctrl=6 timer_reads=0 timer=0x00000005 chcr=0x00000401 madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 dicr=0x08000000 otc_madr=0x800ca914 otc_bcr=0x00000900 otc_chcr=0x10000002 otc_start=0x11000002 otc_cleared=1 otc_ram=0 busy_reads=0 mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 mask_reads=6 mask_stores=6 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 cb_slot=0x800b7518 cb=0x8007cc18`
+
+The entered addresses add `0x8007c25c`, `0x800644a8`, `0x80064d6c`, `0x80094fe0`, `0x80097c04`, `0x8006471c`, `0x800645a8`, `0x80057794`, `0x8003291c`, `0x80034050`, `0x8004232c`, `0x80012318`, and `0x8006eaac` after the previous 100. `0x80088b30` stays out.
+
+The next gap is that GPF command. The data port `0x1f801810` was not stored.
