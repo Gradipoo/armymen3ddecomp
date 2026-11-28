@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-27 | sdk (`grok-4.7-high`) | Rerun `FUN_8007f3c8` with `H` `0x200` and the known offsets. | Assigned. [H 0x200 RTPS](6f7bb5d6-9d95-4146-9d3b-b2a317bce620). | This seed is not a retail frame. |
 | 2026-11-27 | decompiler (`grok-4.7-high`) | Name `a0` at each caller of `FUN_8007e150`. | One `jal`, at `0x800253f4` in `FUN_800251f8`. The delay writes `a0` with `0x200`. That is the only `H`. Note `nclip-h-value.md`. [H value](031dad6d-f9e2-4331-8edf-64f1211a153c). | Rerun `RTPS` with `H` `0x200` and the known offsets. |
 | 2026-11-27 | decompiler (`grok-4.7-high`) | List callers of `SetGeomScreen` and any constant `H`. | One `jal`, at `0x8007e15c` in `FUN_8007e150`. That function does not write `a0`, so `H` is the arriving argument. No constant. Note `nclip-h-callers.md`. [H callers](009657ed-f118-4895-b824-4e0748e2a495). | Name `a0` at the callers of `FUN_8007e150`. Do not rerun `RTPS`. |
 | 2026-11-27 | decompiler (`grok-4.7-high`) | Name `H`, `OFX`, and `OFY` on the path before `FUN_8007f3c8`. | `SetGeomScreen` is not reached. `H` is not written. Before the first call, `OFX` is `0x00800000` and `OFY` is `0x00d20000`. Before the second, `OFX` is `0x00c80000` and `OFY` is `0x00db0000`. Note `nclip-screen-regs.md`. [screen regs](8d673f83-8aa8-44a3-81b2-534d6fe24a62). | List the callers of `SetGeomScreen`. Do not rerun `RTPS` while `H` is 0. |
