@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-28 | sdk (`grok-4.7-high`) | Accept the GPU DMA address and block words, then rerun. | Assigned. | Record the address. Do not copy the block. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | Read and store the interrupt mask halfword, then rerun. | `SetIntrMask` returned. The read and the store were both 0 because `a0` was 0. Entered 88. Stops on `sw` of DMA2 MADR `0x1f8010a0`. GPU control stores 5. No data-port store. [interrupt mask](4920dfc3-4c16-49ac-9265-2f67105e7775). | The next words are BCR 0 and CHCR `0x01000401`. Do not copy memory. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | Return COP0 register 14 from `mfc0`, then rerun the callback. | EPC is 0. `FUN_8006ed3c` returns and the counter-3 wait falls through. Entered 87. Stops in `SetIntrMask` on `lhu` of `0x1f801074`. Four GPU control stores. No data-port store. [COP0 EPC](0eabebeb-20a9-49f4-a77c-763fd6bf3d7e). | The interrupt mask has no captured value. The delay slot stores the new mask. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | Let counter 3 change through its VSync callback, or cap the identical samples. | Slot `0x800b7518` holds `0x8007cc18`. One call added 1. The callback then entered `FUN_8006ed3c` and stopped on `mfc0` of COP0 register 14. Entered 66. The wait did not fall through. No GPU port store. [counter 3 callback](d3d27a2c-8ba5-4570-9f72-5ceecbb51204). | Register 14 is EPC. This run took no exception. |
