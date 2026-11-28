@@ -4,7 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
-| 2026-11-27 | decompiler | Does `0x80808000` emit a primitive? | No. `0x8007075c` writes `0x00808080` at scratch `+0x4c`. Test passed, now `soldier_prim`. | Command `0x80808004`. |
+| 2026-11-27 | coordinator | Close the session. No new reconstruction. | Tree was clean at `cdb4ef6a`. Gates are in `docs/HANDOFF.md`. `call_8008c29c` failed. SDL capture was not run. | Fresh coordinator. Do not implement the strategic note from this closeout until assigned. |
 | 2026-11-27 | decompiler | What the camera stores at `0x80019814` write. | One quarter of the way from the current derived pair toward the goal. `call_800197fc`. | Who reads that pair for the picture. |
 | 2026-11-27 | gameplay | Idle clip after Up is released. | Unknown. `0x80042584` can call `FUN_80018aec` with 1, 6, or 11. None is shown to replace the walk clip. Note `alpine-idle-select.md`. | Watch `+0x28c` while the pad word is 0. |
 | 2026-11-27 | decompiler | How greensarge reaches `FUN_8006f19c`. | `+0x74` is the name. Slot 0 selects `0x8006946c`. Side record selects `0x8006d530`. `call_8002190c` checks both. | Who writes actor `+0x194` and the mode word 3. |

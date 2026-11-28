@@ -3,6 +3,191 @@
 Read this, [PLAN.md](PLAN.md), and [AGENTS.md](../AGENTS.md). Then continue.
 Do not stop after one commit. A checkpoint is not the end of the session.
 
+Session closeout recorded at `cdb4ef6a` plus the handoff commit on
+`agent/decomp`. No reconstruction was started for this closeout.
+The working tree was clean before this handoff edit. No subagent was
+left running. Findings from the last workers are already in the commits
+below.
+
+## Closeout
+
+Latest gameplay commit: `cdb4ef6a` (`cdb4ef6a3bdf3a0d04a2d52555d8f00295a4eb34`),
+"Step the camera pair by a quarter and record the color command."
+The handoff commit follows it. Do not rewrite [PLAN.md](PLAN.md) for
+the note at the end of this file. That note is for the next coordinator.
+It is not a roadmap change.
+
+### Chains
+
+Stages are in [PROGRESS.md](PROGRESS.md).
+
+| Chain | Stage | What is integrated |
+| --- | --- | --- |
+| Player input to movement | 5 for Up, heading, and clip continuation | Not 6. Down, Cross, idle, and stopping are diagnostic or unknown. |
+| Assets to the player | 2 | Slot selection only. Nothing is drawn. |
+| Camera | 3 for the quarter-step only | The window camera stays diagnostic. |
+| Collision | 1 | No blocked step in the native mover. |
+| Combat | 0 | Square and R1 did not identify fire. |
+| Enemy AI | 0 | No update. |
+| Mission victory | 1 | Cross dismisses the objective text in retail captures. Not native. |
+
+### Integrated original behavior
+
+- `RIFLE.LCA` ordinal 1 loads through `read_rifle_walk_clip` and
+  `read_lca_clip`. Cursor bytes `1, 7, 2` set animation `+4` to 1,
+  `+0xe` to 7, and `+0xf` to 2. When the index becomes 8,
+  `call_80011da0` copies it to 2. It does not reset to 0.
+  [research/re/call-80011da0-anim4.md](research/re/call-80011da0-anim4.md).
+- Up plays that clip through `RotMatrix_gte`, `ApplyMatrixSV`, and
+  `call_8004a0d8`. Samples include `(-43, 40, 0)` and the later file
+  halves in `tests/test_rifle_lca.cpp`.
+- Left is pad bit `0x80` and stores input `-128`. Right is bit `0x20`
+  and stores `127`. `call_80044220` writes one 12-bit heading to
+  `+0x144` and `+0x146`. The first pair at scale `0x32` is 9 then
+  `0x1c`. Later retail samples 221 then 266 need scales `0x22`, `0x21`,
+  `0x21` after the `0x32` prefix. Do not treat one captured heading
+  list as every run. An aborted Left trace from `alpine-idle.sstate`
+  still stored 9, 28, 57, and 96 while actor `+0x28c` was `0x10000004`,
+  then stored `0x7f` when the gap fell to two VSyncs. It did not reach
+  221. [research/re/heading-ramp.md](research/re/heading-ramp.md).
+- `FUN_8007cc18` adds `0x14` when `0x8007f9ac` is `0x32`. Otherwise it
+  adds `0x11`, `0x11`, then `0x10`. `vsync_sample(3)` is `0x32`.
+  `vsync_sample(2)` is `0x22`, then `0x21`, then `0x21`. The native
+  gate still runs every third host frame and consumes three addends.
+  That is not frame-rate independence.
+  [research/re/call-8007cc18.md](research/re/call-8007cc18.md).
+- `call_8002190c` selects embedded model `0x8006946c` from slot 0 at
+  `0x8009f170`. `call_80021d48` selects side record `0x8006d530`.
+  Actor `+0x74` is the name `greensarge` at `0x80135918`. It is not the
+  stream `FUN_8006f19c` submits.
+  [research/re/alpine-model-slot.md](research/re/alpine-model-slot.md).
+- `call_800197fc` moves the derived pair one arithmetic quarter of the
+  way toward its goal. Stores are `0x80019814` and `0x80019830`.
+  [research/re/alpine-camera-caller.md](research/re/alpine-camera-caller.md).
+
+### Diagnostic behavior that remains
+
+Down, Cross, and the 5-degree turn still live in
+`step_alp1_live_buttons` for buttons the original path does not own.
+When the walk clip is loaded, Up, Left, and Right are removed from
+that mask. The window camera, terrain follow, and the absence of a
+soldier mesh are diagnostic. The signed byte at pad record `+0xa` is
+passed as 0.
+
+### Negative findings
+
+Do not repeat these.
+
+- `FUN_8007cbbc` does not choose two VSyncs versus three. Its target
+  at `0x800e1974` stayed 0 for 40 VSyncs from `after-cross.sstate`.
+  The only store is `FUN_8007d350`, and nothing calls it. Extra VSyncs
+  sit inside `FUN_80023c18`, ahead of one `FUN_8007d40c(3)`.
+  [research/re/sim-step-dispatch.md](research/re/sim-step-dispatch.md).
+- Do not re-derive the `FUN_8007cc18` addends, the `RIFLE.LCA` cursor,
+  the heading multiply, the clip copy to index 2, or the Java 25
+  Ghidra setup.
+- `FUN_800587ac` does not read `TORSO.PAI`. `FUN_8006ebbc` reads a
+  different embedded model (`0, 144, 0`).
+  [research/re/call-800587ac.md](research/re/call-800587ac.md),
+  [research/re/alp1-3mdl-payload.md](research/re/alp1-3mdl-payload.md).
+- Command `0x01000058` enters `0x80070c3c` and stores nothing while
+  `a3` is 0. Command `0xc000005c` enters `0x80070c0c` and stores no
+  primitive. Command `0x80808000` enters `0x8007075c` and writes
+  `0x00808080` at scratch `+0x4c` only.
+  [research/re/call-8006f798.md](research/re/call-8006f798.md),
+  [research/re/call-8006d66c.md](research/re/call-8006d66c.md),
+  [research/re/call-8007075c.md](research/re/call-8007075c.md).
+- Idle clip selection is unknown. `andi` at `0x80042584` can call
+  `FUN_80018aec` with 1, 6, or 11. None of those is shown to replace
+  the walk clip. [research/re/alpine-idle-select.md](research/re/alpine-idle-select.md).
+- PAD 50, 1252 is the ambush marker, not the player spawn. Do not draw
+  a substitute mesh and call it greensarge. Do not arm the VSync frame
+  credit before CD-DA play.
+
+### Tools
+
+- Ghidra 12.2 needs Java 25. `tools/ghidra/import.py` uses
+  `GHIDRA_INSTALL_DIR` and `JAVA_HOME` when set, otherwise Homebrew
+  Ghidra and `openjdk@25`, then the Linux and Windows paths already in
+  that script. A bad `JAVA_HOME` is not replaced. See
+  [research/re/ghidra-java.md](research/re/ghidra-java.md). Decompiled
+  C stays under `build/ghidra/`.
+- Static translation: `tools/recomp_translate.py` emits one host C
+  function per discovered function under `build/recomp/`. It does not
+  import OpenTM2. `m2c` has been used from `build/analysis/venv/bin/m2c`.
+  `python3 tools/splat_check.py` checks the splat image hash.
+- PCSX-Redux on this machine is
+  `/Applications/PCSX-Redux.app/Contents/MacOS/PCSX-Redux`. It is not
+  on `PATH`. Fixture: `build/research/behavior/alpine-control/after-cross.sstate`.
+  Also `alpine-idle.sstate`, `alpine-moving.sstate`, and
+  `alpine-after-movement.sstate`. Scripts under `tools/pcsx/` flush
+  `PCSX_OUT` every sample and mark an unfinished run `incomplete`.
+  Bounded-trace rules are in `.cursor/skills/verify-retail/SKILL.md`.
+- A partial soldier-slot trace is
+  `build/research/behavior/alpine-control/soldier-slot-trace.txt`.
+  It confirms `+0x74` as `0x80135918` and slot reads at `0x80021730`
+  and `0x80035ec4`. The process was aborted. The file is local.
+
+### Blockers
+
+1. Command `0x80808004` at `0x8006d674`, handler `0x80070764`. No
+   visible soldier primitive has been stored by the commands already
+   read.
+2. Who writes actor `+0x194` and the mode word 3 at `0x8009f820`.
+3. The picture load of the derived camera pair, and the half at
+   object `+0x14` plus the word at `0x8009e940`.
+4. Idle and stopping. Watch actor `+0x28c` while pad word `0x800dd74c`
+   is 0. Do not invent a wrap to index 0.
+5. The host sim gate is still every third rendered frame. Variable
+   gaps are not dispatched. Do not hardcode a captured scale list.
+6. Ground probe `0x80027010` is not in the native step. Down and Cross
+   are not original movement.
+
+### Verification at closeout
+
+Passed:
+
+- `python3 tools/pr_guard.py`
+- `python3 tools/lib_boundary_check.py` (`lib boundary ok`)
+- `python3 tools/splat_check.py` (match, 745472 bytes)
+- `python3 -m unittest discover -s tests`: 140 tests, 139 passed, 1
+  skipped, 0 failed. Skip:
+  `test_prepare_function.PrepareTests.test_real_tools_name_sdk_call_without_entering_callee`
+  because `AM3D_ANALYSIS_PYTHON` is unset.
+- `ctest --test-dir build`: 817 passed.
+
+Failed:
+
+- CTest `call_8008c29c` (`tests/test_call_8008c29c.cpp`) exit 2.
+  `call_8008c29c(dest, src)` did not leave `dest[0] == 1` and
+  `dest[2] == 3` for `src` `{1, 2, 3}`. Not investigated in this
+  closeout.
+
+Unexecuted:
+
+- The SDL `--mission ALP1 --hidden --frames 1 --capture` command. No
+  display run was started for this closeout.
+
+### Workers
+
+Accounted for and idle. Their results are in
+[agents/delegation.md](agents/delegation.md) and the commits through
+`cdb4ef6a`. None were still running when this closeout started. The
+tree had no uncommitted source.
+
+### Next coordinator
+
+The next session receives a revised strategic direction. Do not
+implement it from this paragraph, and do not rewrite the roadmap in
+anticipation. The direction emphasizes static recompilation as an
+acceleration mechanism, continuous readable source reconstruction,
+existing PS1 SDK compatibility libraries, automated batch
+decompilation, original multiplayer restoration, future online
+multiplayer and campaign co-op, community modding, and native macOS,
+Linux, and Windows support. [PLAN.md](PLAN.md) remains the roadmap
+until that coordinator is told to change it. Parked branches stay
+parked. Existing safeguards stay.
+
 ## Objectives
 
 Long-term: native decompilation of Army Men 3D, USA SLUS-00491, on macOS,
@@ -111,23 +296,18 @@ screenshot from a moving actor.
 [PLAN.md](PLAN.md) is the roadmap. [PROGRESS.md](PROGRESS.md) is the
 chain dashboard. This file is the current task.
 
-Branch `agent/decomp`. Chain 1 forward Up, the 12-bit turn, and the
-walk index copy are stage 5. Down and Cross stay diagnostic. Chain 2
-can decode one 6-byte record. It does not draw the soldier.
+Branch `agent/decomp` at the closeout above. Chain details are in
+that section and in [PROGRESS.md](PROGRESS.md).
 
 Up loads `RIFLE.LCA`. The cursor bytes `1, 7, 2` make `step_alpine_forward`
 copy the index to 2 when it becomes 8. Left and Right call
-`call_80044220`. Evidence:
-[research/re/call-80011da0-anim4.md](research/re/call-80011da0-anim4.md),
-[research/re/heading-ramp.md](research/re/heading-ramp.md). Tests:
-`rifle_lca`, `call_80011da0`, `call_80044220`, `mdl_body`.
+`call_80044220`. The derived camera pair uses `call_800197fc`.
+The soldier is not drawn.
 
-Next:
+Next, when reconstruction resumes:
 1. Command `0x80808004` at `0x8006d674`, handler `0x80070764`.
-   `0x80808000` only writes scratch `+0x4c` and stores no primitive.
 2. Extra VSyncs inside `FUN_80023c18`. The step target stayed 0.
-3. The picture load of the derived pair. `call_800197fc` moves that
-   pair one quarter of the way toward its goal.
+3. The picture load of the derived pair.
 
 Blocker: the first greensarge commands do not emit a primitive.
 Idle clip selection is still unknown. Do not hardcode a scale list.

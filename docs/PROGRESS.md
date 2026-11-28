@@ -76,9 +76,9 @@ Retail verification: durations 66, 66, 99 and samples
 `0x1c` at scale `0x32` with input `-128`. The same ramp reaches 221
 then 266 when the scale word at `0x8009f874` becomes `0x22`, then
 `0x21`, then `0x21`. See `tests/test_call_80044220.cpp` and
-[research/re/heading-ramp.md](research/re/heading-ramp.md). Native
-play still passes scale `0x32` because that counter delta is not
-integrated.
+[research/re/heading-ramp.md](research/re/heading-ramp.md). The native
+step still runs every third host frame. Each of those steps consumes
+three addends, which stay `0x32` while the gap stays three VSyncs.
 Observable behavior: Up moves the native actor by the rotated clip.
 Left and Right change the 12-bit heading and do not add the diagnostic
 5-degree step. The walk cursor `1, 7, 2` copies index 2 when the index
@@ -96,9 +96,10 @@ Next implementation task: the extra VSyncs inside `FUN_80023c18`.
 [research/re/sim-step-dispatch.md](research/re/sim-step-dispatch.md).
 
 Chain: original assets to player rendering.
-Current stage: 1. The type-5 name is `greensarge`. The model pointer is
-actor `+0x74`.
-Native integration: none. No substitute mesh.
+Current stage: 2. The submitted stream is selected. The body is not drawn.
+Native integration: `call_8002190c` selects slot 0, `0x8006946c`, and
+`call_80021d48` selects the side record `0x8006d530`. No substitute mesh.
+The window does not draw either stream.
 Retail verification: a screenshot shows a green soldier from behind.
 A 6-byte record is three signed halfwords. `TORSO.PAI` begins
 35, 64, -56. `FUN_800587ac` copies that width from `0x8009f0b4`, not
@@ -110,9 +111,10 @@ Next implementation task: command `0x80808004` at `0x8006d674`.
 `0x80808000` writes scratch `+0x4c` and stores no primitive.
 
 Chain: player position to gameplay camera.
-Current stage: 1. A rotated offset was observed and is not player
-translation.
-Native integration: diagnostic camera only.
+Current stage: 3 for the derived-pair step only. The picture is not
+that step.
+Native integration: `call_800197fc` is implemented and tested. The
+Alpine window still uses the diagnostic camera.
 Retail verification: none for the camera functions.
 Remaining dependencies: the camera update and its player reference.
 Next implementation task: the instruction that reads the derived
