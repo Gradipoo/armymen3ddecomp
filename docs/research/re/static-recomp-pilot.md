@@ -33,7 +33,7 @@ Load delay is not modeled. A load assigns the register in that C statement, so t
 
 `jalr`, and `jr` through a register other than `ra`, go through a switch on the guest address, then `am3d_dispatch`. Direct `jal` also goes through `am3d_dispatch`. The pilot's dispatch prints the address and stops. The stock stub in `tools/recomp_translate.py` ignores a failed lookup. This pilot does not use that stub.
 
-GTE ops are not executed. An unrecognized coprocessor word becomes `am3d_cop`, and the pilot treats that as a diagnostic failure. `0x80030dac` and `0x80018c28` contain no COP1, COP2, LWC, or SWC words. The text image elsewhere has opcode `0x12` 798 times, `0x32` 118 times, and `0x3a` 363 times, plus smaller COP1 counts. Those words are not this pilot.
+The translator emits `am3d_cop` for every coprocessor word. The pilot runtime executes the cop2 moves, NCLIP, RTPS, and MVMVA. Any other cop word is a diagnostic failure. `0x80030dac` and `0x80018c28` contain no COP1, COP2, LWC, or SWC words. The text image elsewhere has opcode `0x12` 798 times, `0x32` 118 times, and `0x3a` 363 times, plus smaller COP1 counts. Those words are not this pilot.
 
 Guest memory is a 2MB byte array. The index is `addr & 0x1fffffff`. Stores and loads are little-endian byte loops. A guest address is never cast to a host pointer. `0x80000000` and `0xa0000000` therefore share one index. The leaf object was `0x80100000`.
 
@@ -59,19 +59,29 @@ The first blocker is the call at `0x80018d38` to `rsin` (`0x8008acac`). A zeroed
 
 The pilot runtime looks up a native override in a table. Each row is a guest address and an existing scalar function in `components/exe`. Pointer arguments and a `// gap:` body stay out of the table. The catalog is every such function, not one address. On this path the linked rows are `rsin` (`0x8008acac`, `call_8008acac`) and `rcos` (`0x8008ad7c`, `call_8008ad7c`). The lookup walks that table. Guest addresses stay indexes into the byte array.
 
-`am3d_cop` executes `mfc2`, `mtc2`, `cfc2`, `ctc2`, `lwc2`, `swc2`, NCLIP (cop2 opcode `0x06`, including word `0x4b400006`), and RTPS (cop2 opcode `0x01`, including word `0x4a180001`). `ctc2` and `cfc2` move any cop2 control register. A 16-bit control register is sign-extended on write. RTPS uses the rotation matrix, translation, vector 0, and the screen registers. Any other cop word stops the driver and names the word and the pc. The leaf driver checks a data-register round trip, an NCLIP result of 100, an `lwc2`/`swc2` result of -100, a control-register round trip (including sign extension of H), and an RTPS result of `SXY2` `0x00200011` with `SZ3` 1.
+`am3d_cop` executes `mfc2`, `mtc2`, `cfc2`, `ctc2`, `lwc2`, `swc2`, NCLIP (cop2 opcode `0x06`, including word `0x4b400006`), RTPS (cop2 opcode `0x01`, including word `0x4a180001`), and MVMVA (cop2 opcode `0x12`). `ctc2` and `cfc2` move any cop2 control register. A 16-bit control register is sign-extended on write. RTPS uses the rotation matrix, translation, vector 0, and the screen registers. MVMVA multiplies the matrix selected by `mx` (rotation, light, color, or the garbage matrix) by the vector selected by `v` (V0, V1, V2, or IR) and adds the translation selected by `cv` (TR, BK, or none). `sf` shifts that sum right by 12 when set. `lm` clamps IR1, IR2, and IR3 to 0..0x7fff when set, and to -0x8000..0x7fff when clear. MAC1, MAC2, and MAC3 keep the low 32 bits of the shifted sum. `cv=2` stores only the last two products of each row. The 43-bit flag bits still use the full sum, including the far color and the first product. `mx=3` uses the matrix `-R*0x10, R*0x10, IR0, RT13, RT13, RT13, RT22, RT22, RT22`. R is the low byte of RGBC. Any other cop word stops the driver and names the word and the pc. The leaf driver checks a data-register round trip, an NCLIP result of 100, an `lwc2`/`swc2` result of -100, a control-register round trip (including sign extension of H), an RTPS result of `SXY2` `0x00200011` with `SZ3` 1, and an MVMVA result of MAC1 9, MAC2 3, and MAC3 4 for word `0x4a080012`. Word `0x4a41e012` (`sf=0`, `v=3`, `cv=3`) on the same matrix and IR vector `(2, 3, 4)` leaves MAC1 `0x8000`, MAC2 `0x3000`, and MAC3 `0x4000`. Word `0x4a006412` (`lm=1`) leaves MAC1 `-1` and IR1 0.
 
 The same after-driver prints generated `F_8008acac` and `call_8008acac` for six angles. They match, including `0x100` to `0x61f`.
 
-`FUN_80018c28` runs with the halfword at `0x800dd7c8` set to `0x1000` and the word at object `+0x38` set to `0x1000`, so the first `jal` is reached. Before the table and the seed file, the driver enters 1 discovered function and leaves 1 unresolved target (the `jal` at `0x80018d38` to `0x8008acac`). After the table and the seeds, it enters 8 and leaves 1. The file is `build/recomp-pilot/unresolved.txt`. Each line is the caller address, the target, and the kind (`jal`, `jalr`, or `cop`). The next build translates a `jal` or `jalr` target when that target lies in the executable and is not already a host row. It does not interpret the line.
+`FUN_80018c28` runs with the halfword at `0x800dd7c8` set to `0x1000` and the word at object `+0x38` set to `0x1000`, so the first `jal` is reached. Before the table and the seed file, the driver enters 1 discovered function and leaves 1 unresolved target (the `jal` at `0x80018d38` to `0x8008acac`). After the table and the seeds, it enters 9 and leaves 0. The caller returns at `0x8001a2c4`. There is no remaining stop word. The file is `build/recomp-pilot/unresolved.txt`. Each line is the caller address, the target, and the kind (`jal`, `jalr`, or `cop`). The next build translates a `jal` or `jalr` target when that target lies in the executable and is not already a host row. It does not interpret the line. The final run appends nothing.
 
-Entered addresses: `0x80018c28`, `0x8008acac`, `0x8008ad7c`, `0x8007ab9c`, `0x8008ccdc`, `0x8007b118`, `0x8001a364`, `0x8008b98c`.
+Entered addresses: `0x80018c28`, `0x8008acac`, `0x8008ad7c`, `0x8007ab9c`, `0x8008ccdc`, `0x8007b118`, `0x8001a364`, `0x8008b98c`, `0x800272a4`.
 
-The remaining stop is the cop word `0x4a41e012` at `0x8008ba48`, inside the translated body of `0x8008b98c`. `pc` is `0x8008ba48`. `ra` is `0x80018f34`. `a0` is `0x801000a0`. `a1` is `0x801ffe30`. `a2` is `0x801ffe40`. `s1` is `0x80100000`. `sp` is `0x801ffe20`. Counts before the table: entered 1, unresolved 1. Counts after the table and the seeds: entered 8, unresolved 1.
+`pc` at the return is `0x8001a2c4`. `ra` is `0x80000000`. `a0` is 0. `a1` is `0xffffff9f`. `a2` is `0x000000ec`. `v0` is `0xffffff9f`. `v1` is `0x000000ec`. `sp` is `0x801fff00`. Counts before the table: entered 1, unresolved 1. Counts after the table and the seeds: entered 9, unresolved 0. The lines written while seeding are:
+
+```
+0x80018d38 0x8008acac jal
+0x80018eec 0x8007ab9c jal
+0x8007abd4 0x8008ccdc jal
+0x80018f00 0x8007b118 jal
+0x80018f0c 0x8001a364 jal
+0x80018f2c 0x8008b98c jal
+0x80018f58 0x800272a4 jal
+```
 
 ## FUN_8007f3c8
 
-The same guest memory runs translated `0x8007f3c8` with `0x8007e198` and `0x8007e1a8`. `a0` is `0x80100000`, `a1` is `0x80100100`, `a2` is `0x80100200`, `a3` is 1, and `sp` is `0x801fff00`. Those buffers are zero. The words at `a1` and `a1+4` are 0. The first `RTPS`, at `0x8007f47c`, reads `VXY0` 0 and `VZ0` 0 and leaves `SXY2` 0. The stored word at `a2` is 0. The function returns. That run does not append an unresolved line.
+The same guest memory runs translated `0x8007f3c8` with `0x8007e198` and `0x8007e1a8`. `a0` is `0x80100000`, `a1` is `0x80100100`, `a2` is `0x80100200`, `a3` is 1, and `sp` is `0x801fff00`. Those buffers are zero. The words at `a1` and `a1+4` are 0. The first `RTPS`, at `0x8007f47c`, reads `VXY0` 0 and `VZ0` 0 and leaves `SXY2` 0. The stored word at `a2` is 0. The function returns. It does not reach the `MVMVA` at `0x8007f4cc`. That run does not append an unresolved line.
 
 Host is Darwin arm64. Compiler is `c++ -std=c++17`. Linux and Windows were not run. No BIOS, interpreter, or JIT. The rejections of psxrecomp `72b67fa9` and psx-recomp `56ba6bf` above still stand.
 
