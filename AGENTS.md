@@ -39,6 +39,8 @@ Verification stays mandatory. Run `python tools/pr_guard.py` and the tests the c
 
 Compiler identification supports research. It does not block portable prototype code. A source review, installed tool, successful build, or address citation does not prove a backend works or a game function is complete. Record proposed, tried, passed, and adopted work separately. Keep function status in the progress ledger.
 
+Static translation may execute an unresolved original function until readable C replaces it. Generated output stays under `build/`. It is not a reconstructed function and it is not a byte match. The gameplay target does not use a MIPS interpreter, a JIT, a PlayStation BIOS, or an external emulator. One simulation owns actor state. Do not keep a second gameplay system.
+
 ## Working together
 
 The coordinator reads `docs/PLAN.md` and `docs/HANDOFF.md`, then staffs independent work. Cursor sessions also load `.cursor/rules/coordinator.mdc` and `.cursor/skills/coordinate-decompilation/SKILL.md`. Specialist definitions are `.cursor/agents/decompiler.md`, `gameplay.md`, `assets.md`, `sdk.md`, and `verification.md`. Procedures for reconstruction, retail checks, and chain integration are the other skills in `.cursor/skills/`. Record each real run in [docs/agents/delegation.md](docs/agents/delegation.md).

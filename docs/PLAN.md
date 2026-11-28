@@ -15,6 +15,53 @@ Game files, extracted assets, the executable, the Ghidra project, generated
 assembly, and raw decompiled C stay local. This project is not affiliated
 with 3DO. Follow [LEGAL.md](../LEGAL.md) and [AGENTS.md](../AGENTS.md).
 
+## Strategy
+
+Adopted November 27, 2026. The original game is the authority. Original
+behavior stays the default.
+
+The runtime is recompilation-first, with continuous readable decompilation.
+Static translation may execute an original function that does not yet have
+readable C. A verified native function replaces that generated body when
+it exists. Readable reconstruction keeps running beside that. Generated
+code stays under `build/`. It is not a reconstructed function, and a
+behavioral test is not a byte match.
+
+There is one authoritative simulation. Do not keep a second gameplay
+system. Static translation is temporary acceleration. The finished game
+does not depend on a MIPS interpreter, a JIT, a PlayStation BIOS, or an
+external emulator. An incompatible runtime is not adopted silently. A
+BIOS or interpreter requirement goes through the existing decision
+process.
+
+The execution architecture stays the current native path until the Stage
+A gate records a pass. Reference projects and the techniques worth
+copying are listed in [REUSE.md](REUSE.md). Do not repeat broad
+comparisons of those repositories.
+
+Stages are priorities, not rigid barriers. Readable decompilation
+continues through all of them. The immediate gameplay milestone is still
+one playable native Alpine mission.
+
+| Stage | Outcome |
+| --- | --- |
+| A | Prove static translation, a native override, SDK compatibility, and one automated function batch. Then keep one execution architecture. |
+| B | Playable Alpine: original init, environment, soldier, camera, movement, collision, weapons, AI, objectives, failure, and victory. |
+| C | Original two-player mode, including Capture the Flag where this revision has it, then native local play and the deployment editor. |
+| D | The rest of the original campaign, menus, audiovisual systems, and save/load, checked on macOS, Linux, and Windows. |
+| E | Online original multiplayer, campaign co-op, asset overrides, and custom scenarios. |
+| F | Extra modes, scripting, and optional presentation. Presentation changes do not alter the simulation. |
+
+Original multiplayer is recovered before any new multiplayer engine.
+Online play and campaign co-op come after a deterministic local
+two-player fixture. Modding follows recovered formats: one resource
+boundary and loose-file overrides first, then tools, scenarios, data,
+scripting, and multiplayer compatibility. Do not build production
+networking or a mod SDK during Stage A.
+
+Hosts remain macOS ARM64, Linux x86-64, and Windows x86-64. Guest
+pointers stay 32-bit values. Do not cast them to host pointers.
+
 ## Functional chains
 
 A functional chain is a connected sequence of original functions, assets,
@@ -135,9 +182,9 @@ counter-3 file wait are recorded and are not the next task.
 Work stays on the path from startup to one Alpine completion. Full MDEC
 playback, soundtrack parity, other missions, the save system, peripheral
 emulation, and presentation upgrades wait until that mission is playable.
-Hybrid execution is a research tool. Reconstructed native functions and
-portable SDK equivalents are the runtime. Development shortcuts stay
-opt-in and reversible.
+The native runtime and any statically translated original function share
+one simulation. A MIPS interpreter remains research-only. It is not the
+gameplay target. Development shortcuts stay opt-in and reversible.
 
 | Area | Where it stands |
 | --- | --- |
@@ -302,10 +349,10 @@ retail MEMCARD path is a separate lane with a nonzero backup count. Use
 that evidence to choose runtime work. Do not manufacture state to make
 the parked lane continue.
 
-PS1Recomp is a separate, bounded local feasibility trial if generated
-execution would help expose missing behavior. It is not an adopted backend
-or proof of a completed decomp. All generated game source stays in build/.
-Do not make a native screen wait for that trial.
+Stage A tries static translation on this executable. psxrecomp is the
+primary external candidate. It is not an adopted backend until the gate
+in the strategy section passes. All generated game source stays in
+`build/`. Do not make the Alpine screen wait on that trial.
 
 Keep each implementation change to one gap or one stand-in. Favor gaps
 that connect an observed dependency of the selected screen. Keep the
@@ -357,7 +404,7 @@ Evaluate shared tools and platform code before writing replacements:
 | [splat](https://github.com/ethteck/splat) | Local code/data splitting and symbol maps. |
 | [PsyCross](https://github.com/OpenDriver2/PsyCross) | A possible PS1 platform backend. Test the required interfaces and its dependencies first. |
 | [PsyZ](https://github.com/Xeeynamo/psyz) | Locally tried graphics candidate. Preserve recorded host packet, SDL3, raw-command and mixed-license limits before any adoption. |
-| [PS1Recomp](https://github.com/PS1Recomp/ps1-recomp) | A bounded local execution experiment or a separately tested GPU component. Army Men support is unproven. |
+| [psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp) | Primary static-recompilation candidate for Stage A. Pin a revision. Do not adopt an interpreter or BIOS requirement. |
 | [ghidra_psx_ldr](https://github.com/lab313ru/ghidra_psx_ldr) | PS1 and GTE analysis support. |
 | [PCSX-Redux](https://github.com/pcsx-redux/pcsx-redux) | Local retail debugging and behavior observations. |
 
@@ -398,10 +445,10 @@ its required movement, camera, collision, and game rules one gap at a time.
 Define the sequence before broadening it. Record retail comparisons for
 observable behavior and tests for the reconstructed calculations.
 
-Keyboard play, a server browser, and mods stay later milestones. They are
-intentional differences from the PlayStation game. They do not block the
-first scene or the first controller-driven play sequence. See
-[deviations.md](research/re/deviations.md).
+Online multiplayer, campaign co-op, and modding are Stages C through E.
+They reuse original systems and do not block the Alpine mission. See
+[deviations.md](research/re/deviations.md) and
+[multiplayer-entry.md](research/re/multiplayer-entry.md).
 
 ## How a gap is closed
 

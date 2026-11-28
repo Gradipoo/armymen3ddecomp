@@ -40,4 +40,8 @@ After each integration, staff the dependency that unblocks the most original beh
 
 Reconstruct a shared piece once: animation playback, model decode, actor state, camera projection, SDK transforms, and resource loading. Do not start a second copy.
 
-When a worker is blocked, reassign it to the next shared dependency. Update `docs/PLAN.md` only when the mission order changes. The current split is about 35 percent soldier rendering, 25 percent simulation scheduling, 20 percent movement and animation, 15 percent camera and collision, and 5 percent tooling. Revise that split when a blocker moves. Those weights are not token budgets.
+When a worker is blocked, reassign it to the next shared dependency. Update `docs/PLAN.md` only when the mission order changes.
+
+Static translation may run an unresolved original function. Readable reconstruction continues beside it and replaces the generated body. One simulation. Generated C stays in `build/`. Do not add an interpreter, a JIT, a BIOS, or an emulator to the gameplay target. The native path stays the execution architecture until `docs/PLAN.md` records a Stage A pass.
+
+The November 27 split is the Stage A pilot: static recompilation, the next original soldier command, and one function batch. Alpine movement, camera, and collision stay the gameplay milestone. Revise that split when a blocker moves. Those weights are not token budgets.

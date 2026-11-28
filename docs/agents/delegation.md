@@ -4,6 +4,10 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-27 | sdk (`grok-4.7-medium`) | Stage A static-recompilation pilot on the verified EXE. | Assigned. Running as [static recomp pilot](ee740dd7-7d56-466a-ae97-be1f755cfc72). Owns `tools/recomp_pilot.py`, `tests/test_recomp_pilot.py`, and `docs/research/re/static-recomp-pilot.md`. | Integrate on return. Do not treat this row as a pass. |
+| 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0x80808004`, handler `0x80070764`. | Assigned. Running as [soldier command](e88c7a51-bfe4-49c9-88fa-d45716f9ea7a). Owns `docs/research/re/call-80070764.md` and `call_80070764` only if reconstructed. | Integrate on return. |
+| 2026-11-27 | decompiler (`grok-4.7-low`) | Batch of 10 to 20 gameplay-path functions. | Assigned. Running as [function batch](d6eeb627-ad88-45a0-b3c3-80733c4c2b75). Owns `tools/function_batch.py`, `tests/test_function_batch.py`, and `docs/research/re/function-batch.md`. | Integrate on return. |
+| 2026-11-27 | coordinator | Adopt the Stage A strategy and identify two-player keys. | Disc track 1 and `SLUS_004.91` match the recorded hashes. Plan, reuse list, and `multiplayer-entry.md` updated. No execution architecture change. | Review the three workers. Alpine remains the milestone. |
 | 2026-11-27 | coordinator | Close the session. No new reconstruction. | Tree was clean at `cdb4ef6a`. Gates are in `docs/HANDOFF.md`. `call_8008c29c` failed. SDL capture was not run. | Fresh coordinator. Do not implement the strategic note from this closeout until assigned. |
 | 2026-11-27 | decompiler | What the camera stores at `0x80019814` write. | One quarter of the way from the current derived pair toward the goal. `call_800197fc`. | Who reads that pair for the picture. |
 | 2026-11-27 | gameplay | Idle clip after Up is released. | Unknown. `0x80042584` can call `FUN_80018aec` with 1, 6, or 11. None is shown to replace the walk clip. Note `alpine-idle-select.md`. | Watch `+0x28c` while the pad word is 0. |

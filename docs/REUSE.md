@@ -31,6 +31,31 @@ Use these as local tools first. We do not need another game's gameplay,
 AI, collision, or structures unless Army Men evidence supports the same
 behavior or layout.
 
+## Recompilation and later-stage references
+
+These inform Stage A and the later multiplayer and modding stages in
+[PLAN.md](PLAN.md). Pin a revision before a trial. Do not inherit an
+interpreter, a JIT, or a BIOS requirement. Do not copy another game's
+logic. Audit licenses per file. The Stage A pilot records the pins it
+actually builds.
+
+| Project | Read this | Use it for |
+| --- | --- | --- |
+| [psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp) | Game configs, overlays, callbacks | Primary static-recompilation candidate. |
+| [psx-recomp](https://github.com/nicoSWD/psx-recomp) | Compact C runtime | Second candidate if the first blocks on Apple Silicon. |
+| [OpenTM2](https://github.com/Tokatta007/OpenTM2) | `docs/RUNTIME.md`, `docs/HYBRID.md` | Address overrides, shared guest memory, input tapes, A/B checks. Rollback is not the default. |
+| [openpete](https://github.com/tyscorp/openpete) | `docs/src/developer/` | Simulation separated from presentation, overlay identity, generated docs. |
+| [Apocalypse PC native port](https://github.com/MustafaSamer93/Apocalypse-PC-Native-Port) | `TECHNICAL.md` | Runtime-discovered entries, scripted input, asset replacement. |
+| [bfm-decomp](https://github.com/QuarkyUp/bfm-decomp), [TM2-Decomp](https://github.com/Tokatta007/TM2-Decomp), [SOTN](https://github.com/Xeeynamo/sotn-decomp) | Acceptance and function batches | Validate bounds, duplicates, SDK names, then compile. |
+| [MegaMan X4 Recomp](https://github.com/mstan/MegaManX4Recomp) | Co-op actor split | Later campaign co-op: independent actors, shared objectives. |
+| [PsyDoom](https://github.com/BodbDearg/PsyDoom) | Replays and map overrides | Input tapes, custom maps, data overrides. |
+| [CTR-ModSDK](https://github.com/CTR-tools/CTR-ModSDK), [ctr-rs](https://github.com/elipp/ctr-rs) | Docs generated with the decomp | Modding beside recovered formats. Simulation stays reference-checked. |
+
+Existing local tools come first: `tools/recomp_translate.py`, Ghidra,
+m2c, splat, and `tools/sdk_names.txt`. `ghidra_psx_ldr`, decomp-kit, and
+ps1toolkit are candidates only where the installed Ghidra lacks the same
+check.
+
 ## Game projects worth studying
 
 [SOTN](https://github.com/Xeeynamo/sotn-decomp) provides a useful function

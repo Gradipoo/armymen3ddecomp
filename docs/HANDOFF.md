@@ -175,18 +175,35 @@ Accounted for and idle. Their results are in
 `cdb4ef6a`. None were still running when this closeout started. The
 tree had no uncommitted source.
 
-### Next coordinator
+### This session
 
-The next session receives a revised strategic direction. Do not
-implement it from this paragraph, and do not rewrite the roadmap in
-anticipation. The direction emphasizes static recompilation as an
-acceleration mechanism, continuous readable source reconstruction,
-existing PS1 SDK compatibility libraries, automated batch
-decompilation, original multiplayer restoration, future online
-multiplayer and campaign co-op, community modding, and native macOS,
-Linux, and Windows support. [PLAN.md](PLAN.md) remains the roadmap
-until that coordinator is told to change it. Parked branches stay
-parked. Existing safeguards stay.
+The strategic direction is assigned. [PLAN.md](PLAN.md) now records
+recompilation-first execution, continuous readable decompilation, and
+stages A through F. The native path remains the execution architecture
+until a Stage A pilot passes. `wip/primary-local-edits` stays parked.
+
+Verified this session:
+
+- Track 1 SHA-256 matches `config/usa_track1.sha256`
+  (`50ee4fb811e2bd1e6fe363833d38e777edd0547fb50c1d24837259d454736d7f`,
+  78196944 bytes).
+- `build/disc/SLUS_004.91` SHA-256 is
+  `21a82128237e0da39a7ecbdb2ac85623ca535f94e4f825456699c83dd1ba46a4`,
+  745472 bytes, PC `0x8007f9f8`, load `0x80010000`.
+
+Two-player keys are in
+[research/re/multiplayer-entry.md](research/re/multiplayer-entry.md).
+`FUN_80022f1c` loads map, facing, and flag keys. The executable has no
+`Capture` string. That is not a networking implementation.
+
+Workers running, not yet integrated:
+
+- Static recompilation pilot.
+- Handler `0x80070764`.
+- Function batch.
+
+`call_8008c29c` is still a failed CTest from the previous closeout. Do
+not claim the SDL capture ran.
 
 ## Objectives
 
