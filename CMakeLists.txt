@@ -814,7 +814,12 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/prototype_task_7_menu.cpp
     components/exe/menu_task7_checkpoint.cpp
     components/exe/prototype_task_8_mission.cpp
-    components/exe/mission_task8_checkpoint.cpp)
+    components/exe/mission_task8_checkpoint.cpp
+    components/exe/call_80033954.cpp
+    components/exe/call_80033968.cpp
+    components/exe/call_80064470.cpp
+    components/exe/call_80018b4c.cpp
+    components/exe/call_8007c35c.cpp)
 target_include_directories(am3d_exe PUBLIC components/exe)
 target_link_libraries(am3d_exe PUBLIC am3d_disc_data)
 
@@ -3299,6 +3304,9 @@ if(BUILD_TESTING)
     add_executable(test_call_80070764 tests/test_call_80070764.cpp)
     target_link_libraries(test_call_80070764 PRIVATE am3d_exe)
     add_test(NAME call_80070764 COMMAND test_call_80070764)
+    add_executable(test_call_batch_leaves tests/test_call_batch_leaves.cpp)
+    target_link_libraries(test_call_batch_leaves PRIVATE am3d_exe)
+    add_test(NAME call_batch_leaves COMMAND test_call_batch_leaves)
     add_executable(test_call_800197fc tests/test_call_800197fc.cpp)
     target_link_libraries(test_call_800197fc PRIVATE am3d_exe)
     add_test(NAME call_800197fc COMMAND test_call_800197fc)

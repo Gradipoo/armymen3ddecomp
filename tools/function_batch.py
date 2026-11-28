@@ -1,0 +1,285 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Select a bounded batch of short functions on active gameplay paths.
+
+Reads the function inventory and, when the local PS-X EXE is present, keeps
+straight-line leaves reachable from the movement, camera, and VSync seeds.
+The report is a TSV under build/function-batch/. It records addresses and
+classifications. It does not record instruction bytes.
+
+    python3 tools/function_batch.py
+    python3 tools/function_batch.py --exe path/to/SLUS
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TEXT_OFF = 0x800
+INVENTORY = ROOT / "docs" / "research" / "re" / "game-functions.tsv"
+NAMES = ROOT / "tools" / "sdk_names.txt"
+EXE_DIR = ROOT / "components" / "exe"
+DEFAULT_EXE = ROOT / "build" / "disc" / "SLUS_004.91"
+REPORT = ROOT / "build" / "function-batch" / "candidates.tsv"
+
+# Other workers own these, or they are already closed.
+EXCLUDED = {
+    0x80070764,
+    0x8006F19C,
+    0x8006F798,
+    0x8006D66C,
+    0x8007075C,
+    0x80030DAC,
+    0x80030BA4,
+    0x80011DA0,
+    0x80044220,
+    0x8007CC18,
+    0x800197FC,
+    0x80043D18,
+    0x80048398,
+}
+
+# Camera update, frame/VSync dispatcher, and the movement entry.
+SEEDS = (0x80018C28, 0x80023C18, 0x80011DA0, 0x8007CC18)
+
+MAX_BYTES = 64 * 4
+MAX_HOPS = 2
+MAX_ACCEPTED = 20
+
+BRANCH_OPS = {1, 2, 4, 5, 6, 7, 20, 21, 22, 23}
+
+
+def load_inventory(path: Path) -> list[tuple[int, int, str]]:
+    rows = []
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for line in lines[1:]:
+        if not line.strip():
+            continue
+        address, size, name = line.split("\t")
+        rows.append((int(address, 16), int(size), name))
+    return rows
+
+
+def load_names(path: Path) -> dict[int, str]:
+    found: dict[int, str] = {}
+    if not path.is_file():
+        return found
+    for line in path.read_text(encoding="utf-8").splitlines():
+        row = line.split("#", 1)[0].strip()
+        if not row:
+            continue
+        address, name = row.split(None, 1)
+        found[int(address, 16)] = name.split()[0]
+    return found
+
+
+def implemented_addresses(exe_dir: Path) -> set[int]:
+    found: set[int] = set()
+    if not exe_dir.is_dir():
+        return found
+    for path in exe_dir.glob("call_*.cpp"):
+        piece = path.stem.split("_", 1)[1]
+        try:
+            found.add(int(piece, 16))
+        except ValueError:
+            continue
+    return found
+
+
+def jal_targets(body: bytes, start: int) -> list[int]:
+    found = []
+    for offset in range(0, len(body) - 3, 4):
+        word = int.from_bytes(body[offset:offset + 4], "little")
+        if word >> 26 == 3:
+            pc = start + offset
+            found.append(((pc + 4) & 0xF0000000) | ((word & 0x03FFFFFF) << 2))
+    return found
+
+
+def _jr_ra(word: int) -> bool:
+    return word >> 26 == 0 and (word & 63) == 8 and ((word >> 21) & 31) == 31
+
+
+def boundary_and_flow(body: bytes, start: int = 0) -> tuple[str, list[int]]:
+    """Return a skip reason, or ('ok', jal targets).
+
+    A branch, jump, jalr, or coprocessor op is a skip. The side of a branch
+    is not guessed.
+    """
+    if len(body) < 8 or len(body) % 4 != 0:
+        return "invalid-boundary", []
+    if len(body) > MAX_BYTES:
+        return "too-long", []
+    words = [
+        int.from_bytes(body[i:i + 4], "little")
+        for i in range(0, len(body), 4)
+    ]
+    if not _jr_ra(words[-2]):
+        return "invalid-boundary", []
+    jals: list[int] = []
+    for index, word in enumerate(words):
+        op = word >> 26
+        funct = word & 63
+        if op in BRANCH_OPS or op in (16, 17, 18):
+            return "unknown-branch", []
+        if op == 0 and funct in (9, 12, 13):
+            return "indirect-or-trap", []
+        if op == 0 and funct == 8 and not _jr_ra(word):
+            return "unknown-branch", []
+        if op == 3:
+            pc = start + index * 4
+            jals.append(((pc + 4) & 0xF0000000) | ((word & 0x03FFFFFF) << 2))
+    return "ok", jals
+
+
+def reachable_from(seeds: tuple[int, ...], callees: dict[int, list[int]], hops: int) -> dict[int, int]:
+    distance = {seed: 0 for seed in seeds}
+    front = list(seeds)
+    for _ in range(hops):
+        nxt = []
+        for node in front:
+            for target in callees.get(node, []):
+                if target not in distance:
+                    distance[target] = distance[node] + 1
+                    nxt.append(target)
+        front = nxt
+    return distance
+
+
+def select_rows(
+    rows: list[tuple[int, int, str]],
+    bodies: dict[int, bytes],
+    callees: dict[int, list[int]],
+    implemented: set[int],
+    excluded: set[int],
+    names: dict[int, str],
+    seeds: tuple[int, ...] = SEEDS,
+) -> list[dict[str, str]]:
+    """Classify inventory rows. Accepted rows are readable-candidate."""
+    distance = reachable_from(seeds, callees, MAX_HOPS)
+    seen_body: dict[bytes, int] = {}
+    accepted: list[dict[str, str]] = []
+    skipped: list[dict[str, str]] = []
+    pending: list[tuple[int, int, int, str, bytes]] = []
+
+    for address, size, name in rows:
+        if address in excluded:
+            skipped.append(_row(address, size, name, "skipped", "excluded"))
+            continue
+        if address in implemented:
+            skipped.append(_row(address, size, name, "skipped", "implemented"))
+            continue
+        if address not in distance:
+            skipped.append(_row(address, size, name, "skipped", "off-path"))
+            continue
+        body = bodies.get(address)
+        if body is None:
+            skipped.append(_row(address, size, name, "skipped", "no-body"))
+            continue
+        reason, jals = boundary_and_flow(body, address)
+        if reason != "ok":
+            skipped.append(_row(address, size, name, "skipped", reason))
+            continue
+        unnamed = [target for target in jals if target not in names]
+        if unnamed:
+            skipped.append(_row(address, size, name, "skipped", "unnamed-call"))
+            continue
+        pending.append((distance[address], size, address, name, body))
+
+    pending.sort()
+    for _hops, size, address, name, body in pending:
+        prior = seen_body.get(body)
+        if prior is not None:
+            skipped.append(_row(address, size, name, "skipped", f"duplicate-of-{prior:08x}"))
+            continue
+        seen_body[body] = address
+        if len(accepted) >= MAX_ACCEPTED:
+            skipped.append(_row(address, size, name, "skipped", "over-cap"))
+            continue
+        accepted.append(_row(address, size, name, "readable-candidate", "straight-line"))
+
+    accepted.sort(key=lambda item: int(item["address"], 16))
+    skipped.sort(key=lambda item: int(item["address"], 16))
+    return accepted + skipped
+
+
+def _row(address: int, size: int, name: str, classification: str, reason: str) -> dict[str, str]:
+    return {
+        "address": f"0x{address:08x}",
+        "size": str(size),
+        "name": name,
+        "classification": classification,
+        "reason": reason,
+    }
+
+
+def text_bodies(exe: bytes, rows: list[tuple[int, int, str]]) -> tuple[dict[int, bytes], dict[int, list[int]]]:
+    if exe[:8] != b"PS-X EXE":
+        raise SystemExit("error: not a PS-X EXE")
+    load = int.from_bytes(exe[0x18:0x1C], "little")
+    text = exe[TEXT_OFF:]
+    bodies: dict[int, bytes] = {}
+    callees: dict[int, list[int]] = {}
+    known = {address for address, _size, _name in rows}
+    for address, size, _name in rows:
+        off = address - load
+        if off < 0 or off + size > len(text):
+            continue
+        body = text[off:off + size]
+        bodies[address] = body
+        callees[address] = [target for target in jal_targets(body, address) if target in known]
+    return bodies, callees
+
+
+def write_report(path: Path, rows: list[dict[str, str]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = ["address\tsize\tname\tclassification\treason"]
+    for row in rows:
+        lines.append("\t".join((
+            row["address"], row["size"], row["name"], row["classification"], row["reason"],
+        )))
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def counts(rows: list[dict[str, str]]) -> dict[str, int]:
+    accepted = sum(1 for row in rows if row["classification"] == "readable-candidate")
+    return {"considered": len(rows), "accepted": accepted, "skipped": len(rows) - accepted}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Select short gameplay functions.")
+    parser.add_argument("--exe", type=Path, default=DEFAULT_EXE)
+    parser.add_argument("--inventory", type=Path, default=INVENTORY)
+    parser.add_argument("--names", type=Path, default=NAMES)
+    parser.add_argument("--exe-dir", type=Path, default=EXE_DIR)
+    parser.add_argument("--report", type=Path, default=REPORT)
+    args = parser.parse_args(argv)
+    if not args.exe.is_file():
+        print(f"error: PS-X EXE not found: {args.exe}", file=sys.stderr)
+        return 1
+    if not args.inventory.is_file():
+        print(f"error: inventory not found: {args.inventory}", file=sys.stderr)
+        return 1
+    rows = load_inventory(args.inventory)
+    bodies, callees = text_bodies(args.exe.read_bytes(), rows)
+    selected = select_rows(
+        rows,
+        bodies,
+        callees,
+        implemented_addresses(args.exe_dir),
+        EXCLUDED,
+        load_names(args.names),
+    )
+    write_report(args.report, selected)
+    tally = counts(selected)
+    print(
+        f"considered {tally['considered']} accepted {tally['accepted']} "
+        f"skipped {tally['skipped']} report {args.report}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

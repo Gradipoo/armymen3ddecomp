@@ -203,10 +203,15 @@ Two-player keys are in
 `call_80070764` stores the shifted command at scratch `+0x50`. The
 test `call_80070764` passed. No primitive is stored.
 
+`tools/function_batch.py` accepted 17 short functions on the camera,
+dispatcher, movement, and VSync seeds. Five are compiled host leaves.
+`call_batch_leaves` passed. That is not a retail differential. Twelve
+addresses remain drafts in
+[research/re/function-batch.md](research/re/function-batch.md).
+
 Workers still running:
 
 - Static recompilation pilot.
-- Function batch.
 
 `call_8008c29c` is still a failed CTest from the previous closeout. Do
 not claim the SDL capture ran.
