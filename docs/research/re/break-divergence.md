@@ -73,3 +73,11 @@ Fixture: `build/research/behavior/alpine-control/after-cross.sstate`. USA cue `A
 Submit was seen on VSync 2 at `0x800216e0` with `a0` `0x80139078`, `sp` `0x80010b4c`, `ra` `0x80035f68`, matching the submit sections above.
 
 The `0x8007b128` call from `jal` at `0x80021868` was hit on the same VSync 2. Retail at entry: `pc` `0x8007b128`, `a0` `0x80010ac4`, `a1` `0x00000000`, `a2` `0x00000000`, `a3` `0x00000200`, `sp` `0x80010aa4`, `ra` `0x80021870`. `a0` is `sp+0x20`. `addu` at `0x80021860` writes `a1` 0. `addu` at `0x80021864` copies that into `a2`. The delay slot `addiu` at `0x8002186c` writes `a3` `0x200`. All four arguments match. The next call is `jal` `0x8007e130` at `0x8002188c`.
+
+## First `0x8007e130` from `jal` at `0x8002188c` on the same submit fixture
+
+Fixture: `build/research/behavior/alpine-control/after-cross.sstate`. USA cue `Army Men 3D (USA)/Army Men 3D (USA).cue`. PCSX-Redux interpreter, OpenBIOS, no memory card argument on the command line. Script: `tools/pcsx/capture_geom_call.lua`. One run, VSync cap 30. Report: `build/research/behavior/geom-call/report.jsonl`. Break on the first execution of `0x800216e0`, then the next execution of `0x8007e130` with `ra` `0x80021894`. The script does not follow the BIOS vector.
+
+Submit was seen on VSync 2 at `0x800216e0` with `a0` `0x80139078`, `sp` `0x80010b4c`, `ra` `0x80035f68`, matching the submit sections above.
+
+The `0x8007e130` call from `jal` at `0x8002188c` was hit on the same VSync 2. Retail at entry: `pc` `0x8007e130`, `a0` `0x00000080`, `a1` `0x000000d2`, `a2` `0x00000000`, `a3` `0x00000200`, `sp` `0x80010aa4`, `ra` `0x80021894`. `addiu` at `0x80021858` writes `s2` `0xd2`. `lw` at `0x80021874` loads `0x8009f820`. The image word there is 3. `bne` at `0x8002187c` compares it with 4, so the branch is taken and `addiu` at `0x80021884` does not replace `s2` with `0x5a`. `addiu` at `0x80021888` writes `a0` `0x80`. The delay slot copies `s2` into `a1`. `a2` and `a3` stay 0 and `0x200`. All four arguments match. The next call is `jal` `0x8007afa0` at `0x800218c4`.
