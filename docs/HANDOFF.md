@@ -1,24 +1,63 @@
 # Handoff
 
-Read this, [PLAN.md](PLAN.md), and [AGENTS.md](../AGENTS.md). Then continue.
-Do not stop after one commit. A checkpoint is not the end of the session.
+Read this, [PLAN.md](PLAN.md), and [AGENTS.md](../AGENTS.md). The manual
+greensarge command walk is stopped. Do not reconstruct the next
+rendering command by hand. [PLAN.md](PLAN.md) stays the roadmap. The
+native runtime remains the execution architecture until a later gate
+changes it. `wip/primary-local-edits` stays parked.
 
-Session closeout recorded at `cdb4ef6a` plus the handoff commit on
-`agent/decomp`. No reconstruction was started for this closeout.
-The working tree was clean before this handoff edit. No subagent was
-left running. Findings from the last workers are already in the commits
-below.
+Session closeout is the commit that follows `8c19b6e8` on
+`agent/decomp`. The working tree was clean before this handoff edit.
+No subagent was left running. [ApplyMatrixLV](75aa77f2-ee2d-4c66-b806-8212b70d86b2)
+is already in `e2b109c5`. Its test `call_8008b98c` passed again at
+this closeout. No incomplete source was left untracked.
+
+## Stop
+
+Do not continue the fetch past `0x8006d698`. The next coordinator
+uses static recompilation, existing SDK bodies, and automated
+reconstruction. The functions and notes already in the tree stay as
+differential checks and as later native replacements. Generated game
+C stays under `build/`. Do not adopt a MIPS interpreter, a JIT, a
+PlayStation BIOS, or an external emulator.
+
+### Command stream
+
+The greensarge fetch is `0x8006f784`. `s6` is scratch `0x1f800380`.
+No GPU primitive has been stored.
+
+| Commit | Word | Address | What is stored |
+| --- | --- | --- | --- |
+| `8ce2ef5f` | `0xab2a5518` | `0x8006d690` | Cop2 rd 4 `0x0540f560` and rd 5 `0x00000aa0`. Handler `0x8007083c`. |
+| `b3247ee2` | `0x00300240` | `0x8006d694` | Records 3 and 2 into cop2 rd 12, 17, 13, and 18, plus scratch flags. Handler `0x80070970`. |
+| `8c19b6e8` | `0x0000003a` | `0x8006d698` | One record at `a1` into cop2 rd 14 and rd 19, then `NCLIP`. Handler `0x80070a14`. |
+
+Earlier in the same stream, `0xabd65410` wrote VXY0 `0xfac0f560` and
+VZ0 `0x00000a80`, and `0x99432114` wrote cop2 rd 2 `0x0860f320` and
+rd 3 `0x00000420`. Notes are
+[call-8007083c.md](research/re/call-8007083c.md),
+[call-80070970.md](research/re/call-80070970.md), and
+[call-80070a14.md](research/re/call-80070a14.md).
+
+`0x0000003a` does not return to the fetch. `t9 & 3` is 2, so the three
+zero checks fall through. `mfc2` at `0x8006f7e4` reads cop2 rd 24.
+`blez` at `0x8006f7f0` tests that value after `NCLIP` at `0x8006f7bc`.
+The register is unknown. Neither side was taken. The word after
+`0x8006d698` was not read.
+
+### ApplyMatrixLV
+
+`call_8008b98c` is `ApplyMatrixLV` at `0x8008b98c`, committed in
+`e2b109c5`. A 15-bit component matches `ApplyMatrix`. A wider
+component adds the high product after a left shift of 3. The host
+test passed. It is not a byte match. The camera caller then reaches
+`0x800272a4`, which still stops on the unknown `bltz`.
 
 ## Closeout
 
-Latest gameplay commit before this handler: `cdb4ef6a`
-(`cdb4ef6a3bdf3a0d04a2d52555d8f00295a4eb34`),
-"Step the camera pair by a quarter and record the color command."
-`call_80070764` is the next gameplay commit. It stores a scratch
-color and does not draw a primitive.
-The handoff commit follows it. Do not rewrite [PLAN.md](PLAN.md) for
-the note at the end of this file. That note is for the next coordinator.
-It is not a roadmap change.
+Latest gameplay commit before this handoff: `8c19b6e8`. Do not rewrite
+[PLAN.md](PLAN.md) for the note at the end of this file. That note is
+historical. It is not a roadmap change.
 
 ### Chains
 
@@ -181,10 +220,12 @@ Unexecuted:
 
 ### Workers
 
-Accounted for and idle. Their results are in
-[agents/delegation.md](agents/delegation.md) and the commits through
-`cdb4ef6a`. None were still running when this closeout started. The
-tree had no uncommitted source.
+Accounted for and idle. [ApplyMatrixLV](75aa77f2-ee2d-4c66-b806-8212b70d86b2)
+is in `e2b109c5`. [Command 0xab2a5518](a3da25ce-0f21-43a4-a59f-c293af229b9a),
+[command 0x240](6cdf995c-c8d8-4deb-a8f2-8fc8e8849570), and
+[command 0x3a](82360f04-923e-4da8-8cc7-a72d63cbde15) are in `8ce2ef5f`,
+`b3247ee2`, and `8c19b6e8`. None were still running at this closeout.
+The tree had no uncommitted source. Do not assign the next fetch word.
 
 ### This session
 
@@ -359,13 +400,18 @@ copy the index to 2 when it becomes 8. Left and Right call
 `call_80044220`. The derived camera pair uses `call_800197fc`.
 The soldier is not drawn.
 
-Next, when reconstruction resumes:
-1. `blez` at `0x8006f7f0` after command `0x0000003a`. Cop2 rd 24 after `NCLIP` is unknown.
-2. Extra VSyncs inside `FUN_80023c18`. The step target stayed 0.
-3. The picture load of the derived pair.
+Do not resume the greensarge fetch by hand. The open stop is cop2
+rd 24 after `NCLIP`, tested by `blez` at `0x8006f7f0`. The stream
+position is command `0x0000003a` at `0x8006d698`.
 
-Blocker: the first greensarge commands do not emit a primitive.
-Idle clip selection is still unknown. Do not hardcode a scale list.
+Other open items, unchanged by this stop:
+
+1. Extra VSyncs inside `FUN_80023c18`. The step target stayed 0.
+2. The picture load of the derived pair.
+3. Idle clip selection is still unknown. Do not hardcode a scale list.
+4. CTest at this closeout: 830 passed, 1 failed. The failure is
+   `call_8008c29c`, the same failure as the earlier closeout. The
+   SDL capture was not run.
 
 ## Checks
 

@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-27 | coordinator | Stop the manual greensarge command walk. | `ApplyMatrixLV` was already in `e2b109c5`. `pr_guard`, `lib_boundary_check`, and `splat_check` passed. CTest 830 passed, 1 failed: `call_8008c29c`. No worker was still running. | New coordinator. Do not hand-follow the next fetch word. |
 | 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0x0000003a`, handler `0x80070a14`. | No primitive on the path that runs. One record goes to cop2 rd 14 and rd 19. `blez` at `0x8006f7f0` needs cop2 rd 24 after `NCLIP`. Note `call-80070a14.md`. No host function. [command 0x3a](82360f04-923e-4da8-8cc7-a72d63cbde15). | Do not guess the branch. |
 | 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0x00300240`, handler `0x80070970`. | No primitive. Loads record indexes 3 and 2 into cop2 rd 12, 17, 13, and 18, and writes scratch flags. Note `call-80070970.md`. Test `call_80070970` passed. [command 0x240](6cdf995c-c8d8-4deb-a8f2-8fc8e8849570). | Command `0x0000003a`, handler `0x80070a14`. |
 | 2026-11-27 | decompiler (`grok-4.7-medium`) | Command `0xab2a5518`, handler `0x8007083c`. | No primitive. Cop2 rd 4 is `0x0540f560` and rd 5 is `0x00000aa0`. Note `call-8007083c.md`. Test `call_8007083c` passed. [command 0xab2a5518](a3da25ce-0f21-43a4-a59f-c293af229b9a). | Command `0x00300240`, handler `0x80070970`. |
