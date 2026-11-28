@@ -45,6 +45,29 @@ not the gameplay runtime. The evidence is
 projects are listed in [REUSE.md](REUSE.md). Do not repeat that
 comparison.
 
+The Stage A acceptance gate is still open. The leaf comparison above
+is not the whole gate. The next pilot must execute a native override
+of one existing verified function, execute one GTE operation that the
+current `am3d_cop` stub skips, and run one larger gameplay or
+rendering function until an explicit unknown target. Unknown targets
+stay diagnostics. The gameplay target still has no MIPS interpreter,
+JIT, BIOS, or external emulator. Linux and Windows remain unrun for
+this pilot.
+
+Original multiplayer is recovered from this revision before any new
+mode. The two-player keys are in
+[multiplayer-entry.md](research/re/multiplayer-entry.md). Online
+Capture the Flag and campaign co-op wait until a deterministic local
+two-player fixture exists. Production networking is not Stage A.
+
+Modding follows recovered formats. The first boundary is one resource
+loader with optional loose-file overrides. A mod SDK, scripting, and
+multiplayer mod negotiation are later. Do not build them during Stage A.
+
+The greensarge command walk stays stopped at `0x8006d698`. The next
+rendering step executes the original chain and a real `NCLIP`. It does
+not reconstruct the next command word by hand.
+
 Stages are priorities, not rigid barriers. Readable decompilation
 continues through all of them. The immediate gameplay milestone is still
 one playable native Alpine mission.

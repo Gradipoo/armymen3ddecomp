@@ -208,10 +208,12 @@ Passed:
 
 Failed:
 
-- CTest `call_8008c29c` (`tests/test_call_8008c29c.cpp`) exit 2.
-  `call_8008c29c(dest, src)` did not leave `dest[0] == 1` and
-  `dest[2] == 3` for `src` `{1, 2, 3}`. Not investigated in this
-  closeout.
+- CTest `call_8008c29c` (`tests/test_call_8008c29c.cpp`) exit 2
+  at closeout. The test checked `dest[0]` and `dest[2]` in a
+3-word buffer. `TransMatrix` writes words 5, 6, and 7. The test
+now uses an 8-word matrix and those three words. Linked against
+the existing `libam3d_exe`, that test exited 0. A full CTest rerun
+was not started while the function batch owns `build/`.
 
 Unexecuted:
 
@@ -220,7 +222,9 @@ Unexecuted:
 
 ### Workers
 
-Accounted for and idle. [ApplyMatrixLV](75aa77f2-ee2d-4c66-b806-8212b70d86b2)
+The V2 session assigned three workers. They were not finished when this note was written. [static recomp](0bb403f4-9118-47a9-b3bf-00f28c36ea8f) owns the translator pilot. [NCLIP path](ff2e3849-2691-4d1a-a974-aa2aa1a10a71) owns the MAC0 check. [function batch 2](bcd7c343-fe22-4e10-8d3d-a93083dee4d9) owns the next short-function batch. Do not hand-follow the next fetch word.
+
+Earlier workers are accounted for. [ApplyMatrixLV](75aa77f2-ee2d-4c66-b806-8212b70d86b2)
 is in `e2b109c5`. [Command 0xab2a5518](a3da25ce-0f21-43a4-a59f-c293af229b9a),
 [command 0x240](6cdf995c-c8d8-4deb-a8f2-8fc8e8849570), and
 [command 0x3a](82360f04-923e-4da8-8cc7-a72d63cbde15) are in `8ce2ef5f`,
@@ -281,8 +285,9 @@ Command `0xab2a5518` writes cop2 rd 4 `0x0540f560` and rd 5
 
 Command `0x00300240` loads two 8-byte records into cop2 registers and scratch flags. No primitive is stored. Command `0x0000003a` loads one record and jumps to `NCLIP`. The fetch is not reached. `blez` at `0x8006f7f0` needs cop2 rd 24.
 
-`call_8008c29c` is still a failed CTest from the previous closeout. Do
-not claim the SDL capture ran.
+`call_8008c29c` failed at closeout because the test checked the wrong
+words. The body writes the translation at offsets 20, 24, and 28.
+The SDL capture was not run.
 
 ## Objectives
 
@@ -409,9 +414,9 @@ Other open items, unchanged by this stop:
 1. Extra VSyncs inside `FUN_80023c18`. The step target stayed 0.
 2. The picture load of the derived pair.
 3. Idle clip selection is still unknown. Do not hardcode a scale list.
-4. CTest at this closeout: 830 passed, 1 failed. The failure is
-   `call_8008c29c`, the same failure as the earlier closeout. The
-   SDL capture was not run.
+4. CTest at the previous closeout: 830 passed, 1 failed
+   (`call_8008c29c`, wrong destination words). The test expectation
+   is corrected. The SDL capture was not run.
 
 ## Checks
 

@@ -41,8 +41,8 @@ actually builds.
 
 | Project | Read this | Use it for |
 | --- | --- | --- |
-| [psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp) | Game configs, overlays, callbacks | Primary static-recompilation candidate. |
-| [psx-recomp](https://github.com/nicoSWD/psx-recomp) | Compact C runtime | Second candidate if the first blocks on Apple Silicon. |
+| [psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp) | Game configs, overlays, callbacks | Not adopted. Pin `72b67fa9` needs a BIOS and an interpreter. |
+| [psx-recomp](https://github.com/nicoSWD/psx-recomp) | Compact C runtime | Not adopted. Pin `56ba6bf` interprets unknown addresses. |
 | [OpenTM2](https://github.com/Tokatta007/OpenTM2) | `docs/RUNTIME.md`, `docs/HYBRID.md` | Address overrides, shared guest memory, input tapes, A/B checks. Rollback is not the default. |
 | [openpete](https://github.com/tyscorp/openpete) | `docs/src/developer/` | Simulation separated from presentation, overlay identity, generated docs. |
 | [Apocalypse PC native port](https://github.com/MustafaSamer93/Apocalypse-PC-Native-Port) | `TECHNICAL.md` | Runtime-discovered entries, scripted input, asset replacement. |
