@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-11-28 | sdk (`grok-4.7-high`) | Read GPU status and the timer `VSync` polls, then rerun. | Assigned. | Do not map one address. Do not spin the wait forever. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | Continue the returned soldier submit at `0x80035f68`. | The caller epilogue reaches `0x80024984`. Entered 61. 737 calls return. Stops in `VSync` on `lw` of `0x1f801814`. No GPU primitive. [post-return continuation](490e86a1-625a-470b-b794-2da1c62b083a). | The next load is the GPU status port. The wait loop polls timer `0x1f801110`. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | Do not override a load leaf with a function that returns its argument. Rerun `FUN_800216e0`. | `0x8007c2a8` was translated. The actor word survived. `FUN_800216e0` returns at `0x80022544`. Entered 54. 736 calls return. No GPU primitive. [load-leaf override](544dfe30-40f0-4df3-8ecc-adfa522572bb). | Continue at `0x80035f68` with the returned CPU and RAM. |
 | 2026-11-28 | sdk (`grok-4.7-high`) | Name the store that replaces actor `0x80139f54` at `0x80010b14`. | `sb` at `0x8008ac80` writes the length byte. `sw` at `0x800220bc` then stores tag `0x01010b00`. `s0` is the return of `0x8007c2a8`, and the override returns `a0` instead of the word at `0x800e18bc`. No shared store rule changed. [clobbered actor pointer](74da32d8-986e-4347-8a83-e8c3f456838a). | Execute the original load. Do not hardcode the image word. |
