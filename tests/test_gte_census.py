@@ -69,6 +69,7 @@ class GteCommandTest(unittest.TestCase):
         self.assertIsNone(independent_command(0x480A9800))
         self.assertEqual(CENSUS.classify(0x480A9800), ("mfc2", 19))
 
+    @unittest.skipUnless(EXE.is_file(), "owner EXE absent")
     def test_rottranspers_has_commands(self):
         exe = EXE.read_bytes()
         raw = text_word(exe, RTPS_AT)
@@ -86,6 +87,7 @@ class GteCommandTest(unittest.TestCase):
         self.assertEqual(sorted(census_cmds), sorted(found))
         self.assertGreater(len(census_cmds), 0)
 
+    @unittest.skipUnless(EXE.is_file() and CENSUS.TEXT.is_file(), "owner EXE or splat text absent")
     def test_reachable_command_count(self):
         exe = EXE.read_bytes()
         ranges = CENSUS.spans()

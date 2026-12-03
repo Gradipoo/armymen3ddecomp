@@ -2,6 +2,7 @@
 """Translator differential for the tier-2 function batch."""
 
 import importlib.util
+import sys
 import unittest
 from pathlib import Path
 
@@ -10,6 +11,7 @@ EXE = ROOT / "build" / "disc" / "SLUS_004.91"
 
 SPEC = importlib.util.spec_from_file_location("am3d_batch_diff", ROOT / "tools" / "batch_diff.py")
 BATCH = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = BATCH
 SPEC.loader.exec_module(BATCH)
 
 

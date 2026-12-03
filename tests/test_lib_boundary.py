@@ -52,6 +52,7 @@ class AddressClassTest(unittest.TestCase):
         self.assertEqual(CHECK.address_class(0x80000200), "kernel_table")
         self.assertIsNone(CHECK.address_class(0x80010000))
 
+    @unittest.skipUnless("capstone" in sys.modules, "Capstone absent")
     def test_effective_address_classes(self):
         # lui a0, 0x1f80; sw v0, 0x10(a0)
         scratch = scan([0x3C041F80, 0xAC820010])

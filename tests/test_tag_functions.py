@@ -27,6 +27,10 @@ def load(name):
 
 
 TAGS = load("tag_functions.py")
+needs_owner_split = unittest.skipUnless(
+    TAGS.EXE.is_file() and TAGS.TEXT.is_file(), "owner EXE or splat text absent"
+)
+needs_capstone = unittest.skipUnless("capstone" in sys.modules, "Capstone absent")
 
 
 class TagFunctionTest(unittest.TestCase):
@@ -46,6 +50,8 @@ class TagFunctionTest(unittest.TestCase):
         self.assertEqual(TAGS.library_for("ChangeClearRCnt"), "libapi")
         self.assertEqual(TAGS.library_for("ChangeClearPAD"), "libetc")
 
+    @needs_owner_split
+    @needs_capstone
     def test_diskerror_string_tags_libcd(self):
         exe = (ROOT / "build" / "files" / "SLUS_004.91").read_bytes()
         # Independent of address_forms. The addiu sits in the jal delay slot.
@@ -88,12 +94,16 @@ class TagFunctionTest(unittest.TestCase):
             "sdk", "bios_stub", "address_class", "string_xref",
         ])
 
+    @needs_owner_split
+    @needs_capstone
     def test_sdk_name_keeps_its_library(self):
         found = {int(row["address"], 16): row for row in TAGS.rows()}
         write = found[0x80080C5C]
         self.assertEqual(write["library"], "libc")
         self.assertTrue(write["evidence"].startswith("rule 1"))
 
+    @needs_owner_split
+    @needs_capstone
     def test_every_bios_stub_is_library(self):
         root = Path(__file__).resolve().parents[1]
         exe = (root / "build" / "files" / "SLUS_004.91").read_bytes()
@@ -111,6 +121,8 @@ class TagFunctionTest(unittest.TestCase):
             self.assertEqual(found[addr]["tag"], "LIBRARY", hex(addr))
         self.assertGreaterEqual(seen, 9)
 
+    @needs_owner_split
+    @needs_capstone
     def test_call_graph_does_not_default_game(self):
         found = {int(row["address"], 16): row for row in TAGS.rows()}
         root = found[0x800251F8]
@@ -133,6 +145,8 @@ class TagFunctionTest(unittest.TestCase):
         self.assertGreater(len(unknown), 100)
         self.assertTrue(all(row["evidence"].strip() for row in unknown))
 
+    @needs_owner_split
+    @needs_capstone
     def test_pointer_and_game_callees_are_game(self):
         found = {int(row["address"], 16): row for row in TAGS.rows()}
         # Formed in the game root, loaded from a pointer table, or called
@@ -167,6 +181,7 @@ class TagFunctionTest(unittest.TestCase):
 
 
 class PlatformApiTest(unittest.TestCase):
+    @needs_owner_split
     def test_cd_related_count(self):
         root = Path(__file__).resolve().parents[1]
         exe = (root / "build" / "files" / "SLUS_004.91").read_bytes()
