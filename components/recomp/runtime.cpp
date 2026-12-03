@@ -419,17 +419,15 @@ static void dma2_chcr_store(uint32_t value) {
   dma2_chcr = value & ~DMA2_CHCR_BUSY;
 }
 
-static void dma6_chcr_store(uint32_t value) {
-  dma6_chcr = value;
-  if ((value & DMA6_MANUAL_START) != DMA6_MANUAL_START || (dicr_word & DMA6_ENABLE) == 0u) return;
-  dma6_start = value;
-  dma6_cleared = 0;
-  uint32_t last = dma6_madr & 0x1fffffffu;
-  uint32_t words = dma6_bcr & 0xffffu;
-  if (words == 0u) words = 0x10000u;
-  if ((last & 3u) != 0u || last > AM3D_RAM - 4u || words > last / 4u + 1u) return;
+static uint32_t dma6_word_count(uint32_t count) {
+  const uint32_t words = count & 0xffffu;
+  return words == 0u ? 0x10000u : words;
+}
 
-  uint32_t first = last - (words - 1u) * 4u;
+static bool clear_reverse_ordering_table(uint32_t address, uint32_t words) {
+  const uint32_t last = address & 0x1fffffffu;
+  if ((last & 3u) != 0u || last > AM3D_RAM - 4u || words > last / 4u + 1u) return false;
+  const uint32_t first = last - (words - 1u) * 4u;
   for (uint32_t i = 0; i < words; ++i) {
     uint32_t addr = last - i * 4u;
     uint32_t link = addr == first ? am3d::platform::ordering_table_end : addr - 4u;
@@ -438,6 +436,16 @@ static void dma6_chcr_store(uint32_t value) {
     }
   }
   mark_covered(first, words * 4u);
+  return true;
+}
+
+static void dma6_chcr_store(uint32_t value) {
+  dma6_chcr = value;
+  if ((value & DMA6_MANUAL_START) != DMA6_MANUAL_START || (dicr_word & DMA6_ENABLE) == 0u) return;
+  dma6_start = value;
+  dma6_cleared = 0;
+  const uint32_t words = dma6_word_count(dma6_bcr);
+  if (!clear_reverse_ordering_table(dma6_madr, words)) return;
   dma6_ram_writes += (int)words;
   dma6_chcr &= ~DMA2_CHCR_BUSY;
   dma6_cleared = 1;
@@ -1229,6 +1237,18 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
     if (config.overrides[i].address == addr) {
       note_enter(addr);
       config.overrides[i].function(c);
+      note_return(addr);
+      override_hits++;
+      return;
+    }
+  }
+  // The USA ClearOTagR wrapper delegates the reverse-chain write here.
+  if (config.native_libgpu && addr == 0x80087a80u) {
+    const uint32_t count = c->r[5];
+    const uint32_t last = c->r[4] + count * 4u - 4u;
+    if (clear_reverse_ordering_table(last, dma6_word_count(count))) {
+      note_enter(addr);
+      c->r[2] = count;
       note_return(addr);
       override_hits++;
       return;

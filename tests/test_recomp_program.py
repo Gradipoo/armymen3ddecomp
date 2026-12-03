@@ -44,6 +44,7 @@ class RecompProgramTest(unittest.TestCase):
         source = (self.work / "gen" / "dispatch.cpp").read_text(encoding="utf-8")
         self.assertIn("case 0x80010000u: return F_80010000;", source)
         self.assertIn("case 0x80010010u: return F_80010010;", source)
+        self.assertIn("config.native_libgpu = false;", source)
 
     def test_generation_reports_untranslated_direct_target(self):
         result = self.generate((0x0C004400, 0, 0x03E00008, 0))

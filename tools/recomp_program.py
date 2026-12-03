@@ -111,7 +111,7 @@ def validate_direct_targets(translator, image, ranges, starts: set[int],
                 raise ValueError(f"unresolved direct target 0x{target:08x} at 0x{site:08x}")
 
 
-def dispatch_source(starts: list[int]) -> str:
+def dispatch_source(starts: list[int], usa_release: bool) -> str:
     cases = "\n".join(f"    case 0x{addr:08x}u: return F_{addr:08x};" for addr in starts)
     return f"""#include "program.hpp"
 
@@ -124,6 +124,14 @@ CompiledFunction program_lookup(uint32_t address) {{
 {cases}
     default: return nullptr;
   }}
+}}
+
+RuntimeConfig program_runtime_config() {{
+  RuntimeConfig config{{}};
+  config.lookup = program_lookup;
+  config.stop_on_unresolved = true;
+  config.native_libgpu = {str(usa_release).lower()};
+  return config;
 }}
 
 }} // namespace am3d::recomp
@@ -140,7 +148,8 @@ def generate(exe: Path, catalog: Path, out: Path, shard_count: int) -> None:
     tagged = read_catalog(catalog, image)
     seeds = set(tagged)
     leads = []
-    if sha256(exe) == USA_SHA256:
+    usa_release = sha256(exe) == USA_SHA256
+    if usa_release:
         leads = translator.read_lead_sizes(translator.TSV)
         seeds.update(start for start, _ in leads)
         seeds.update(translator.usa_startup_callbacks(image))
@@ -166,7 +175,7 @@ def generate(exe: Path, catalog: Path, out: Path, shard_count: int) -> None:
         shards[index % shard_count].append(body)
     for index, shard in enumerate(shards):
         write_if_changed(out / f"functions_{index}.cpp", "\n".join(shard) + "}\n")
-    write_if_changed(out / "dispatch.cpp", dispatch_source(starts))
+    write_if_changed(out / "dispatch.cpp", dispatch_source(starts, usa_release))
     print(f"translated {len(starts)} entries ({len(tagged)} catalog, "
           f"{len(starts) - len(tagged)} from other seeds and discovery)")
     for sites in tables.values():

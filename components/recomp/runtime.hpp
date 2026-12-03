@@ -22,6 +22,7 @@ struct RuntimeConfig {
   bool (*boundary_watch)(uint32_t) = nullptr;
   const char *unresolved_path = "";
   bool stop_on_unresolved = false;
+  bool native_libgpu = false;
 };
 
 // The pilot runs one guest per process. The tables and path outlive the guest.

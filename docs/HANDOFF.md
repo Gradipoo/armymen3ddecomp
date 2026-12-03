@@ -19,9 +19,12 @@ step limit. The first three DMA submissions match retail. The fourth
 differs at word 378, as in the focused replay. See
 [recomp-program.md](research/re/recomp-program.md).
 
-Start native PsyQ work at the early libgpu calls. Keep the GPU list
-comparison as a fixture when replacing hardware work. Do not resume the
-parked boot lane at `0x80061fe4` or extend the diagnostic Alpine mover.
+The first native libgpu body is the reverse-table driver called by
+`ClearOTagR`. Its six DMA payloads match the preceding whole-program
+replay. See [native-libgpu-ordering-table.md](research/re/native-libgpu-ordering-table.md).
+Continue with the early `ResetGraph` path and its callback and GPU
+command dependencies. Do not resume the parked boot lane at
+`0x80061fe4` or extend the diagnostic Alpine mover.
 
 December 3, 2026 owner decisions:
 
@@ -144,8 +147,9 @@ Do not repeat these.
 
 ## Blockers
 
-1. PsyQ libraries still execute against I/O stand-ins. The current
-   captured-image comparison stops at a step limit on `0x8002b67c`.
+1. Most PsyQ paths still use I/O stand-ins. The current captured-image
+   comparison with the native clear stops at a step limit on
+   `0x8002b678`.
 2. Original initialization from `0x8007f9f8` is not the launch path.
 3. The native Alpine window still uses a diagnostic mover and camera.
 
