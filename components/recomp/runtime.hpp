@@ -26,6 +26,7 @@ struct RuntimeConfig {
   int instruction_limit = 1000000;
   int dispatch_limit = 0;
   bool retail_startup = false;
+  bool native_interrupts = false;
 };
 
 // The pilot runs one guest per process. The tables and path outlive the guest.

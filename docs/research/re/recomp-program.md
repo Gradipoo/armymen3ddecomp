@@ -43,7 +43,9 @@ and rejects a different image before launch.
 The USA EXE reaches `0x8007f9f8` from fresh memory and finishes its
 fills. [Native retail startup selection](native-retail-startup.md)
 passes the three development-unit checks without loading BIOS ROM.
-The probe reaches `ResetGraph` and stops in interrupt setup.
+The probe reaches `ResetGraph`, passes the I_STAT acknowledge, and
+stops at `HookEntryInt`. See
+[the native interrupt controller](native-interrupt-controller.md).
 
 The inline-table scan finds the masked eight-byte indices at
 `0x8006f75c` and `0x8006f798`. Each site can reach both 64-slot

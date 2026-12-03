@@ -115,6 +115,49 @@ bool selects_retail_startup(CPU *cpu) {
     return cpu->r[2] == 0x1234;
 }
 
+bool latches_dma_interrupt(CPU *cpu) {
+    constexpr uint32_t status = 0x1f801070;
+    constexpr uint32_t mask = 0x1f801074;
+    constexpr uint32_t dma_priority = 0x1f8010f0;
+    constexpr uint32_t dma_interrupt = 0x1f8010f4;
+    constexpr uint32_t channel_enable = 1u << 22;
+    constexpr uint32_t master_enable = 1u << 23;
+    constexpr uint32_t channel_flag = 1u << 30;
+    constexpr uint32_t master_flag = 1u << 31;
+    constexpr uint32_t dma_line = 1u << 3;
+
+    am3d_sh(cpu, mask, 0xffff);
+    if (am3d_lhu(cpu, mask) != 0x07ff) return false;
+    am3d_sh(cpu, mask, 0);
+    am3d_sw(cpu, dma_priority, 0x08000000);
+    am3d_sw(cpu, 0x1f8010e0, 0x80000500);
+    am3d_sw(cpu, 0x1f8010e4, 1);
+
+    am3d_sw(cpu, dma_interrupt, master_enable);
+    am3d_sw(cpu, 0x1f8010e8, 0x11000002);
+    if (am3d_lw(cpu, dma_interrupt) != master_enable || am3d_lhu(cpu, status) != 0) return false;
+
+    am3d_sw(cpu, dma_interrupt, channel_enable);
+    am3d_sw(cpu, 0x1f8010e8, 0x11000002);
+    if (am3d_lw(cpu, dma_interrupt) != (channel_enable | channel_flag) ||
+        am3d_lhu(cpu, status) != 0) return false;
+
+    am3d_sw(cpu, dma_interrupt, channel_enable | master_enable);
+    if (am3d_lw(cpu, dma_interrupt) != (channel_enable | master_enable | channel_flag | master_flag) ||
+        am3d_lhu(cpu, status) != dma_line || am3d_mfc0(cpu, 13) != 0) return false;
+
+    am3d_sh(cpu, mask, dma_line);
+    if (am3d_mfc0(cpu, 13) != (1u << 10)) return false;
+    am3d_sh(cpu, status, 0);
+    am3d_sw(cpu, dma_interrupt, channel_enable | master_enable);
+    if (am3d_lhu(cpu, status) != 0 || am3d_mfc0(cpu, 13) != 0) return false;
+
+    am3d_sw(cpu, dma_interrupt, channel_enable | master_enable | channel_flag);
+    if (am3d_lw(cpu, dma_interrupt) != (channel_enable | master_enable)) return false;
+    am3d_sw(cpu, 0x1f8010e8, 0x11000002);
+    return am3d_lhu(cpu, status) == dma_line && am3d_mfc0(cpu, 13) == (1u << 10);
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -141,5 +184,9 @@ int main(int argc, char **argv) {
     am3d::recomp::configure_runtime(config);
     if (!native_clear_matches_dma(&cpu)) return 3;
     if (!writes_guest_console(&cpu)) return 4;
-    return selects_retail_startup(&cpu) ? 0 : 5;
+    if (!selects_retail_startup(&cpu)) return 5;
+
+    config.native_interrupts = true;
+    am3d::recomp::configure_runtime(config);
+    return latches_dma_interrupt(&cpu) ? 0 : 6;
 }

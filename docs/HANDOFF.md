@@ -24,11 +24,13 @@ The first native libgpu body is the reverse-table driver called by
 replay. See [native-libgpu-ordering-table.md](research/re/native-libgpu-ordering-table.md).
 Use the [cold-entry probe](research/re/recomp-program.md#cold-entry-probe)
 to select startup work. The USA EXE finishes its fills and passes the
-[retail startup checks](research/re/native-retail-startup.md). Fresh
-startup and the isolated `ResetGraph` probe both reach the I_STAT
-acknowledge at `0x800858a4` under `ResetCallback`. Continue with
-interrupt and callback setup as a group. Do not resume the parked
-boot lane at `0x80061fe4` or extend the diagnostic Alpine mover.
+[retail startup checks](research/re/native-retail-startup.md). The
+[native interrupt controller](research/re/native-interrupt-controller.md)
+gets fresh startup past the I_STAT acknowledge under `ResetCallback`.
+The next stop is `HookEntryInt`, BIOS B(19h), at `0x80085dd4`.
+Continue with exception and callback setup as a group. Do not resume
+the parked boot lane at `0x80061fe4` or extend the diagnostic Alpine
+mover.
 
 December 3, 2026 owner decisions:
 

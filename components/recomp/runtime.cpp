@@ -96,13 +96,8 @@ int gpu_ctrl_stores;
    not read or copy the bytes at the stored address. Byte and halfword
    accesses of these two addresses still stop. The check is the address
    and the width, not pc 0x800882e4.
-   I_MASK at 0x1f801074 is a host stand-in, not a retail capture. No mask
-   was captured. A halfword load returns the low 16 bits. The first read
-   is 0. That 0 is not a retail mask. A halfword store replaces those bits.
-   A later halfword read returns the stored halfword. Word and byte accesses
-   still stop. No other I/O address is filled with 0. The check is the
-   address and the width, not pc 0x80085854. The counts are separate from
-   the GPU ports.
+   The original I_MASK fixture stores and reads a full halfword. The
+   native interrupt controller uses the 11 physical interrupt lines.
    0x1f8010f0 is the DMA control register. Published bit 27 (0x08000000)
    is the DMA6 OTC master enable. No value was captured. A word load
    returns the stored word. The first read is 0. A word store replaces
@@ -122,6 +117,12 @@ static const uint32_t DMA2_CHCR_SYNC_MASK = 0x00000600u;
 static const uint32_t DMA2_CHCR_SYNC_LIST = 0x00000400u;
 static const uint32_t DMA6_MANUAL_START = 0x11000000u;
 static const uint32_t DMA6_ENABLE = 0x08000000u;
+static const uint32_t IRQ_LINES = 0x07ffu;
+static const uint32_t IRQ_DMA = 1u << 3;
+static const uint32_t DMA_IRQ_FORCE = 1u << 15;
+static const uint32_t DMA_IRQ_MASTER_ENABLE = 1u << 23;
+static const uint32_t DMA_IRQ_FLAGS = 0x7f000000u;
+static const uint32_t DMA_IRQ_MASTER_FLAG = 1u << 31;
 static const int TIMER1_READ_CAP = 8;
 static const int DMA2_CHCR_READ_CAP = 8;
 static const uint32_t VSYNC_BODY = 0x8008549cu;
@@ -149,6 +150,8 @@ int imask_stores;
 uint32_t imask_read_value;
 uint32_t imask_write_value;
 uint32_t dicr_word;
+static uint32_t irq_status;
+static uint32_t dma_interrupt;
 uint32_t dma6_madr;
 uint32_t dma6_bcr;
 uint32_t dma6_chcr;
@@ -390,6 +393,31 @@ int gpu_data_count() {
   return static_cast<int>(gpu_data_words.size());
 }
 
+static void update_dma_irq() {
+  const bool previous = (dma_interrupt & DMA_IRQ_MASTER_FLAG) != 0;
+  const bool pending = (dma_interrupt & DMA_IRQ_FORCE) != 0 ||
+      ((dma_interrupt & DMA_IRQ_MASTER_ENABLE) != 0 && (dma_interrupt & DMA_IRQ_FLAGS) != 0);
+  dma_interrupt &= ~DMA_IRQ_MASTER_FLAG;
+  if (pending) {
+    dma_interrupt |= DMA_IRQ_MASTER_FLAG;
+    if (!previous) irq_status |= IRQ_DMA;
+  }
+}
+
+static void write_dma_interrupt(uint32_t value) {
+  const uint32_t flags = dma_interrupt & DMA_IRQ_FLAGS & ~value;
+  const uint32_t controls = value & 0x00ff8000u;
+  dma_interrupt = (dma_interrupt & DMA_IRQ_MASTER_FLAG) | flags | controls;
+  update_dma_irq();
+}
+
+static void finish_dma_irq(unsigned channel) {
+  if (config.native_interrupts && (dma_interrupt & (1u << (16u + channel))) != 0) {
+    dma_interrupt |= 1u << (24u + channel);
+    update_dma_irq();
+  }
+}
+
 /* Channel 2 sends RAM-to-GPU linked-list payloads to the GP0 stream.
    Clear busy only once the whole list has been accepted. */
 static void dma2_chcr_store(uint32_t value) {
@@ -410,6 +438,7 @@ static void dma2_chcr_store(uint32_t value) {
   if (!am3d::platform::read_ordering_table(phys, AM3D_RAM / 4u, read_word, payload)) return;
   gpu_data_words.insert(gpu_data_words.end(), payload.begin(), payload.end());
   dma2_chcr = value & ~DMA2_CHCR_BUSY;
+  finish_dma_irq(2);
 }
 
 static uint32_t dma6_word_count(uint32_t count) {
@@ -442,6 +471,7 @@ static void dma6_chcr_store(uint32_t value) {
   dma6_ram_writes += (int)words;
   dma6_chcr &= ~DMA2_CHCR_BUSY;
   dma6_cleared = 1;
+  finish_dma_irq(6);
 }
 
 static int deny_missing(CPU *c, uint32_t addr, uint32_t size, const char *op) {
@@ -543,11 +573,15 @@ uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const char *
       value = dma2_madr;
     } else if (size == 4u && iophys == 0x1f8010a4u) {
       value = dma2_bcr;
+    } else if (config.native_interrupts && size == 2u && iophys == 0x1f801070u) {
+      value = irq_status;
     } else if (size == 2u && iophys == 0x1f801074u) {
       value = imask_half & 0xffffu;
       if (imask_reads == 0) imask_read_value = value;
       imask_reads++;
       if (sign && (value & 0x8000u)) value |= 0xffff0000u;
+    } else if (config.native_interrupts && size == 4u && iophys == 0x1f8010f4u) {
+      value = dma_interrupt;
     } else if (size == 4u && iophys == 0x1f8010f0u) {
       value = dicr_word;
     } else if (size == 4u && iophys == 0x1f8010e0u) {
@@ -621,11 +655,21 @@ void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char *op) {
       note_store(addr, value);
       return;
     }
+    if (config.native_interrupts && size == 2u && iophys == 0x1f801070u) {
+      irq_status &= value;
+      note_store(addr, (uint16_t)value);
+      return;
+    }
     if (size == 2u && iophys == 0x1f801074u) {
-      imask_half = value & 0xffffu;
+      imask_half = value & (config.native_interrupts ? IRQ_LINES : 0xffffu);
       if (imask_stores == 0) imask_write_value = imask_half;
       imask_stores++;
       note_store(addr, imask_half);
+      return;
+    }
+    if (config.native_interrupts && size == 4u && iophys == 0x1f8010f4u) {
+      write_dma_interrupt(value);
+      note_store(addr, value);
       return;
     }
     if (size == 4u && iophys == 0x1f8010f0u) {
@@ -1265,6 +1309,7 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
     const uint32_t last = c->r[4] + count * 4u - 4u;
     if (clear_reverse_ordering_table(last, dma6_word_count(count))) {
       note_enter(addr);
+      finish_dma_irq(6);
       c->r[2] = count;
       note_return(addr);
       override_hits++;
@@ -1542,6 +1587,7 @@ extern "C" void am3d_swr(CPU *c, int rt, uint32_t addr) {
 }
 extern "C" uint32_t am3d_mfc0(CPU *c, int rd) {
   (void)c;
+  if (config.native_interrupts && rd == 13) return (irq_status & imask_half) != 0 ? 1u << 10 : 0;
   /* Register 14 is EPC. No exception was taken, so the read is 0. */
   if (rd == 14) return 0;
   note_fail("mfc0", (uint32_t)rd);
