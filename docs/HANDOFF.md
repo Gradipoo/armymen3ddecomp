@@ -31,8 +31,12 @@ is earlier, at the twentieth watched entry. Retail calls
 `SetColorMatrix` with `ra` `0x80027ae0`. Translation returns from
 `0x800278ec` after the branch at `0x80027a70`, then enters
 `0x8007abf8` for the next object. Compare the projected center and
-extent at `0x80027a6c` before changing the culling path. See
-[boundary-compare.md](research/re/boundary-compare.md#render-culling-after-rtpt).
+extent at `0x80027a6c` before changing the culling path. The retained
+retail projection entry has depth `0x386b` where the replay has
+`0x34b9`. The replay's composition agrees with an independent
+calculation from its inputs. Compare both input matrices at
+`CompMatrixLV` with `ra` `0x80027924` to locate the upstream difference.
+See [boundary-compare.md](research/re/boundary-compare.md#depth-before-the-first-projection).
 
 The first accepted DMA list starts with GP0 `0xe3`. The soldier packet
 at `0x800f18cc` starts with GP0 `0x3c` and carries 12 words. Use these

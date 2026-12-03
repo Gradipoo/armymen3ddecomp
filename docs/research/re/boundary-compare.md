@@ -92,3 +92,28 @@ the projected center x is 583 and the extent is 69. The left bound
 trace has the retail call and its arguments. The retail culling
 operands remain unknown. Keep the later break as a diagnostic while
 checking that projection and the object state.
+
+## Depth before the first projection
+
+The retained `retail-interval.txt` and translated entry-image replay
+agree on both `0x8007f3c8` calls before the first observed cull, with
+`ra` `0x8007b160`. Their arguments, stack pointer and incoming `v0`
+values `0x0731` and `0x09ad` agree. Those values come from the object
+record at `+8` and `+4` before the respective calls.
+
+The separate [retail entry capture](render-entry-capture.md) records
+the first call with `a0` `0x80010a3c` and `a1` `0x80010a64`. The replay
+agrees on `OFX`, `OFY`, `H`, and the first seven words at `a0`. The
+word at `a0+0x1c` is `0x386b` in the retail capture and `0x34b9` in
+the replay. `0x8007f458` loads this word to GTE `TRZ` before the
+projection. The caller copies it at `0x80027944` from the matrix
+written by `CompMatrixLV` at `0x8008bd7c`.
+
+To check the composition, log the two eight-word matrices at
+`0x8008bd7c` with `ra` `0x80027924`, then read the three output
+translation words at `0x80027924`. An independent signed fixed-point
+matrix product using the replay inputs returns the same translations
+as the replay for the first two objects, including `0x34b9` for the
+first depth word. A retail sample of both input matrices at that
+call would show whether the depth difference already exists at entry.
+The retained captures lack those matrices and the culling operands.
