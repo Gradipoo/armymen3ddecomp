@@ -30,10 +30,12 @@ The allocator at `0x80073df8` now executes its full function range.
 The first 12 group and node pairs agree with retail, including the
 previously skipped group `0x800a7da8`. All 200 retained watched entries
 match. The replay records 249 entries and reaches the step limit at
-`0x8002b67c`. Compare GP0 submission and frame output from the same
-entry image against retail. Keep the step limit as a diagnostic until
-that comparison locates the next difference.
-See [boundary-compare.md](research/re/boundary-compare.md#object-group-traversal).
+`0x8002b67c`. A packet comparison from the same submit entry shows
+that the first three DMA payloads match. The fourth list diverges at
+payload word 378. Compare the ordering-table nodes and packet writers
+that contribute that word. Presentation through the native session
+and a retail image comparison remain open.
+See [boundary-compare.md](research/re/boundary-compare.md#dma-payload-after-the-second-submit).
 
 The first accepted DMA list starts with GP0 `0xe3`. The soldier packet
 at `0x800f18cc` starts with GP0 `0x3c` and carries 12 words. Use these

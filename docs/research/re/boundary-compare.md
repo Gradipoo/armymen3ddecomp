@@ -203,3 +203,26 @@ The packet stream and presented image still need a retail comparison.
 
 Local reports and capture scripts are under
 `build/research/behavior/alpine-render-traversal/`.
+
+## DMA payload after the second submit
+
+The PCSX-Redux fixture starts at the matching `0x800216e0` entry.
+An execution watch reads the linked-list header and payload words
+before the DMA2 MADR store at `0x800882e4`. The translated probe reads
+the payload passed to the GP0 stream after validating the list. Both
+probes compare the same physical base and order. The retail trace
+reaches its eight-VSync cap after four lists.
+
+| List | Physical base | Retail words | Replay words | Matching prefix |
+| --- | --- | ---: | ---: | ---: |
+| 1 | `0x000e160c` | 6 | 6 | 6 |
+| 2 | `0x000ccd14` | 8958 | 8958 | 8958 |
+| 3 | `0x000e160c` | 6 | 6 | 6 |
+| 4 | `0x000ca914` | 9003 | 5483 | 377 |
+
+List 4 has `0x34000000` in retail and `0x3c1f1f1f` in the replay
+at payload word 378, numbered from one. Locate the node contributing
+that word on each side and trace the packet writer before changing
+the native renderer. The probe does not compare direct GP0 writes,
+GP1 control, or the displayed image. Capture scripts and raw local
+reports are under `build/research/behavior/alpine-dma-compare/`.
