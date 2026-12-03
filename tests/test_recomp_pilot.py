@@ -45,6 +45,7 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn(0x8008AD7C, rows)
         self.assertNotIn(0x8007AB9C, rows)
         self.assertNotIn(0x8007B170, rows)
+        self.assertNotIn(0x8007C2C4, rows)
         self.assertGreater(len(rows), 2)
 
     def test_resume_enters_the_caller_tail(self):
@@ -828,10 +829,10 @@ int main() {
         self.assertIn("header=0x06ffffff", text)
         self.assertIn("chcr=0x00000401 madr=0x800e160c", text)
         self.assertIn(
-            "step image pass entered=194 returned=1 stop=add why=fail "
-            "target=0x80072060 pc=0x80072060 planted=0 init=0 bytes=2097152 "
-            "entry=0x80010b4c sp=0x800109dc stores=5329 store=0x80010b48 "
-            "last=0x800109fc scratch=1 back=1268 bug=0 "
+            "step image pass entered=194 returned=1 stop=cop why=unsupported-cop "
+            "target=0x4a280030 pc=0x80072884 planted=0 init=0 bytes=2097152 "
+            "entry=0x80010b4c sp=0x80010a04 stores=5432 store=0x80010b48 "
+            "last=0x8010600c scratch=1 back=1269 bug=0 "
             "gpu_data=8964 gpu_ctrl=6 timer_reads=0 timer=0x00000005 "
             "chcr=0x00000401 madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 "
             "dicr=0x08000000 "
@@ -892,7 +893,8 @@ int main() {
         self.assertFalse(any(line == "0x80042204 0x8013a0f3 lwl" for line in lines))
         self.assertFalse(any(line == "0x8004f3ec 0x7ffafdb0 outside" for line in lines))
         self.assertFalse(any(line == "0x8007d45c 0x8007d45c same-sample" for line in lines))
-        self.assertTrue(any(line == "0x80072060 0x80072060 add" for line in lines))
+        self.assertNotIn("0x80072060 0x80072060 add", lines)
+        self.assertIn("0x80072884 0x4a280030 cop", lines)
         self.assertFalse(any(line == "0x8001f6b4 0x00001c00 break" for line in lines))
         self.assertFalse(any(line == "0x8001f6a8 0x8001f6a8 div" for line in lines))
         self.assertFalse(any(line == "0x80087ab8 0x1f8010e8 sw" for line in lines))
@@ -903,6 +905,7 @@ int main() {
         self.assertFalse(any(line == "0x800882e4 0x1f8010a0 sw" for line in lines))
         image = newest("image-*/image.cpp").read_text(encoding="utf-8")
         self.assertIn("case 0x8007c2a8u:", image)
+        self.assertIn("case 0x8007c2c4u:", image)
         self.assertIn("case 0x80035f68u:", image)
         self.assertIn("case 0x8007d234u:", image)
         self.assertIn("case 0x8007cc18u:", image)
@@ -934,6 +937,7 @@ int main() {
         self.assertNotIn("case 0x8007fdccu:", image)
         self.assertNotIn("case 0x80088b30u:", image)
         self.assertNotIn("ov_8007c2a8", image)
+        self.assertNotIn("ov_8007c2c4", image)
         self.assertNotIn("ov_8007d234", image)
         self.assertNotIn("ov_8007cc18", image)
         added = newest("image-*/F_80072000.cpp").read_text(encoding="utf-8")

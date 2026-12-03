@@ -20,16 +20,22 @@ same next command boundary as the retained retail tail. Linked-list DMA
 then collects two lists into the GP0 stream. The replay collects 8964
 words, including that soldier packet. See
 [vsync-ports.md](research/re/vsync-ports.md#linked-list-payload-delivery).
-The image still stops later at `0x80072060`. Presentation of that
-stream through the native session and retail packet parity remain open.
+Presentation of that stream through the native session and retail
+packet parity remain open.
+
+The replay now runs original `0x8007c2c4`, which reads the packet
+buffer state and returns the difference `0x0001e1bc`. That matches the
+retained retail difference. The replay has a different buffer base
+and now passes the signed add at `0x80072060`. The first unsupported
+instruction is RTPT at `0x80072884`. See
+[call-8007c2c4.md](research/re/call-8007c2c4.md).
 
 The missing `0x8007e130` report came from the unfiltered 500-entry
 trace limit. A filtered probe matches the retained 14-entry prefix
-through `0x8007e130` with `ra` `0x80024224`. The packet contents and
-the later signed overflow remain open. Fresh PCSX-Redux captures
+through `0x8007e130` with `ra` `0x80024224`. Fresh PCSX-Redux captures
 timed out before emitting a sample under `-no-ui` and `-cli`. Use the
-retained fixtures for the next differential and keep the overflow as
-an explicit stop. See [boundary-compare.md](research/re/boundary-compare.md).
+retained fixtures for the next differential. See
+[boundary-compare.md](research/re/boundary-compare.md).
 
 ### Earlier GTE check
 
