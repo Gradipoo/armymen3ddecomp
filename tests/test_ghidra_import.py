@@ -33,7 +33,8 @@ class GhidraImportDiscoveryTests(unittest.TestCase):
                 / "Home"
             )
             (home / "bin").mkdir(parents=True)
-            (home / "bin" / "java").write_text("", encoding="utf-8")
+            java = "java.exe" if sys.platform == "win32" else "java"
+            (home / "bin" / java).write_text("", encoding="utf-8")
             prefix = Path(tmp)
             with patch.object(IMPORT, "_homebrew_prefixes", return_value=[prefix]):
                 with patch.dict(
