@@ -26,6 +26,6 @@ into the library. Native PsyQ and kernel services remain later phases.
   same step limit on `0x8002b67c`.
 - The full macOS rebuild passed all 837 CTest checks. The library
   boundary and splat checks passed.
-- The default CMake build and CTest matrix include the library and the
-  link test on macOS, Linux and Windows. Linux and Windows runs are
-  pending.
+- The default CMake and SDL2 matrices passed on macOS, Linux and Windows
+  at `a3c26beb`. The Windows synthetic pilot used MSVC. See the
+  [Phase 1 CI run](https://github.com/Gradipoo/armymen3ddecomp/actions/runs/47207096236).

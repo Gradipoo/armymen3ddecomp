@@ -40,7 +40,7 @@ class RecompProgramTest(unittest.TestCase):
         result = self.generate((0x0C004004, 0, 0x03E00008, 0,
                                 0x2402002A, 0x03E00008, 0))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("2 entries (1 catalog, 1 discovered)", result.stdout)
+        self.assertIn("2 entries (1 catalog, 1 from other seeds and discovery)", result.stdout)
         source = (self.work / "gen" / "dispatch.cpp").read_text(encoding="utf-8")
         self.assertIn("case 0x80010000u: return F_80010000;", source)
         self.assertIn("case 0x80010010u: return F_80010010;", source)

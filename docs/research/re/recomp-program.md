@@ -17,7 +17,9 @@ to `configure_runtime`. Its lookup stops on an unknown target
 and prints the address.
 
 On macOS ARM64, the owner executable compiled and linked with all
-2,117 catalog addresses and 30 additional discovered entries.
+2,117 catalog addresses and 126 entries from the inventory, startup
+descriptors and discovery. The additional inventory and descriptor
+seeds apply to the hash-checked USA executable.
 The existing control-flow walk found zero unresolved direct targets.
 A disc-free image ran a generated direct call through the same
 library and returned the synthetic callee's value.
@@ -45,3 +47,11 @@ GP0 words and stops at the indirect call at `0x80088838` to
 `0x8007c00c`. The latter is in the inventory. See
 [call-8007c00c.md](call-8007c00c.md). It was absent from the
 compiled catalog dispatch.
+
+After adding the inventory and startup seeds, the same driver
+passes this callback. All 249 watched entries match the retained
+translated replay in address, arguments, stack pointer and return
+address. Both runs reach the step limit at `0x8002b67c`. The
+whole-program replay emits 19,927 GP0 words. The focused replay
+emits 19,945. Compare the lists by submission before claiming GPU
+agreement. The replay starts from a capture.

@@ -6,7 +6,7 @@ import csv
 import sys
 from pathlib import Path
 
-from recomp_pilot import ROOT, decl_source, load_translator, write_if_changed
+from recomp_pilot import ROOT, USA_SHA256, decl_source, load_translator, sha256, write_if_changed
 
 
 def read_catalog(path: Path, image) -> list[int]:
@@ -138,8 +138,13 @@ def generate(exe: Path, catalog: Path, out: Path, shard_count: int) -> None:
         raise ValueError(str(exc)) from exc
     image = translator.Image(pc, load, text)
     tagged = read_catalog(catalog, image)
-    leads = translator.read_lead_sizes(translator.TSV)
-    starts = translator.discover(image, tagged, translator.tsv_bodies(image, leads))
+    seeds = set(tagged)
+    leads = []
+    if sha256(exe) == USA_SHA256:
+        leads = translator.read_lead_sizes(translator.TSV)
+        seeds.update(start for start, _ in leads)
+        seeds.update(translator.usa_startup_callbacks(image))
+    starts = translator.discover(image, sorted(seeds), translator.tsv_bodies(image, leads))
     ranges = translator.ranges_for(image, starts)
     entries = {start for start, _ in ranges}
     if set(starts) != entries:
@@ -163,7 +168,7 @@ def generate(exe: Path, catalog: Path, out: Path, shard_count: int) -> None:
         write_if_changed(out / f"functions_{index}.cpp", "\n".join(shard) + "}\n")
     write_if_changed(out / "dispatch.cpp", dispatch_source(starts))
     print(f"translated {len(starts)} entries ({len(tagged)} catalog, "
-          f"{len(starts) - len(tagged)} discovered)")
+          f"{len(starts) - len(tagged)} from other seeds and discovery)")
     for sites in tables.values():
         for site, slots in sites.items():
             print(f"inline jump at 0x{site:08x}: {len(slots)} slots")
