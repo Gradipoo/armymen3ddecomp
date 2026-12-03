@@ -88,7 +88,7 @@ it has a retail fixture or removes a dependency from the active route.
 | 4 | Boot from the entry | A fresh launch starts at `0x8007f9f8` and reaches original initialization for `--mission ALP1` without a RAM capture. Native kernel calls cover the BIOS functions the route reaches. The host frame loop drives VSync and timer callbacks. |
 | 5 | First retail frame | Our software rasterizer presents the GPU commands needed for a retail Alpine frame through SDL2. Compare it through `compare_vram.py`. Broaden sound, movies and presentation after the first-frame gate. |
 | 6 | Playable Alpine, then the campaign | Original init, environment, soldier, camera, movement, collision, weapons, AI, objectives, failure, and victory run from owner files. Replay the same route on all three hosts and compare gameplay checkpoints. Then add missions that exercise a new shared service. |
-| 7 | Mods and online play | Recover one original two-player map. Run one complete local match. Then one private online match using lockstep input on that same simulation. Prove one loose-file gameplay data override. Peers compare a hash of the resolved gameplay data before the match starts. |
+| 7 | Mods and online play | Recover one original two-player map and run a complete local match. Verify one loose-file gameplay data override and hash the resolved gameplay data. Use that same simulation for one private online match with lockstep input. Peers compare the gameplay-data hash before starting. |
 | 8 | Readable decompilation | Replace generated bodies with readable C. Check a replacement by running the old and new body from the same RAM in the same runtime. Start with actor update, camera, split screen, and mission scripts. Byte matching stays optional research. |
 
 ## Product stages
@@ -100,7 +100,7 @@ Stages are priorities, not rigid barriers.
 | A | Build and exercise native dispatch and a headless input replay on macOS ARM64, Linux x86-64, and Windows x86-64. Verify a complete translated frame against retail locally. | Phases 1 through 5 |
 | B | Playable Alpine from owner files on all three hosts. | Phase 6 |
 | C | Recover one original two-player map and its rules. Run one complete local match and compare its state during two-player input replay. | First half of phase 7 |
-| D | Run one private online match with that map. Prove one loose-file gameplay data override via the shared resolver. Verify that peers resolve matching gameplay data before starting the match. | Second half of phase 7 |
+| D | Prove one loose-file gameplay data override via the shared resolver. Run one private online match with that map. Verify that peers resolve matching gameplay data before starting the match. | Second half of phase 7 |
 | E | Expand the original campaign, menus, audiovisual systems, and save/load on all three hosts. Broaden multiplayer maps, campaign co-op, the deployment editor, and custom scenarios from the proven interfaces. | Phase 6 leftovers, then phase 7 widening |
 | F | Extra modes, scripting, and optional presentation. Presentation changes do not alter the simulation. | After stage E |
 
@@ -143,9 +143,9 @@ gameplay target. Do not extend its hand-written mover.
 5. **Phase 6.** Play Alpine from original init through victory on all
    three hosts. Then widen the campaign.
 6. **Phase 7.** Compare a fixed input tape and gameplay checkpoints in
-   a complete local two-player match. Use the same simulation for one
-   private online match. Verify one loose-file override and the peers'
-   resolved gameplay-data hash.
+   a complete local two-player match. Verify one loose-file override
+   on that fixture. Use the same simulation for one private online
+   match with matching hashes of the resolved gameplay data.
 7. **Phase 8.** Readable replacements, checked against the generated
    body they replace.
 
