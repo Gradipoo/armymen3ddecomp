@@ -583,7 +583,7 @@ class RecompPilotTests(unittest.TestCase):
         stdout = io.StringIO()
         stderr = io.StringIO()
         with redirect_stdout(stdout), redirect_stderr(stderr):
-            rc = PILOT.main(["--exe", str(EXE)])
+            rc = PILOT.main(["--exe", str(EXE), "--output-dir", "build/recomp-pilot"])
         self.assertEqual(rc, 0, stderr.getvalue())
         text = stdout.getvalue()
         self.assertIn("hash=ok", text)

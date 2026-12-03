@@ -2,7 +2,7 @@
 
 One retail run and one translated run. `tools/boundary_compare.py` aligns `enter` lines by function address and first occurrence, then reports the first differing argument, stack pointer, or link register. A later break is not the first mismatch when an earlier watched call differs.
 
-`tools/pcsx/capture_boundaries.lua` logs the watched entries in one PCSX session after `0x800216e0`. It does not quit on the first call and does not follow the BIOS vector. The translator writes the same line shape to `build/recomp-pilot/boundaries.txt` for the first 500 entries.
+`tools/pcsx/capture_boundaries.lua` logs the watched entries in one PCSX session after `0x800216e0`. It does not quit on the first call and does not follow the BIOS vector. The translator writes the first 500 entries to `boundaries.txt` in its `--output-dir`. The default is `build/recomp-pilot/`. Use a separate output directory for a new comparison.
 
 Retail does not execute `0x8001f6b4` within 240 VSyncs from `after-cross.sstate`. That result is in `break-divergence.md`. The translated run does reach that break. The compare treats a retail trace that matches the earlier calls and then lacks the break as `retail-missing 0x8001f6b4` only when no earlier watched field differs.
 

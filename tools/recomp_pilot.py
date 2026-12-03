@@ -4919,7 +4919,7 @@ def submit_full_main(state: dict, resume: dict[int, int] | None = None) -> str:
 @@RESUME@@
 int main(int argc, char **argv) {
   resume_hook = resume_call;
-  if (argc != 2) return 2;
+  if (argc != 3) return 2;
   static const uint32_t gpr_value[32] = {
 @@GPR@@
   };
@@ -5012,8 +5012,11 @@ int main(int argc, char **argv) {
   failures = 0;
   steps = 0;
   boundary_lines = 0;
-  if (boundary_fp) fclose(boundary_fp);
-  boundary_fp = fopen("build/recomp-pilot/boundaries.txt", "w");
+  boundary_fp = fopen(argv[2], "w");
+  if (!boundary_fp) {
+    perror(argv[2]);
+    return 1;
+  }
   record_on = 1;
   stop_kind = "none";
   stop_why = "none";
@@ -5121,6 +5124,7 @@ int main(int argc, char **argv) {
 
 def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> int:
     """Run FUN_800216e0 once on the retail RAM image."""
+    boundaries = out / "boundaries.txt"
     out = prepare_dir("image", out)
     try:
         state = full_state()
@@ -5184,7 +5188,7 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
         if binary is None:
             print("step image fail", file=sys.stderr)
             return 1
-        final_run = run_bin(binary, [str(FULL_RAM)])
+        final_run = run_bin(binary, [str(FULL_RAM), str(boundaries)])
         sys.stdout.write(final_run.stdout)
         if final_run.stderr:
             sys.stderr.write(final_run.stderr)
@@ -5295,7 +5299,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--synthetic", action="store_true")
     parser.add_argument("--output-dir", type=Path, default=OUT)
     args = parser.parse_args(argv)
-    out = args.output_dir
+    out = args.output_dir.resolve()
     if args.synthetic:
         out = out / "synthetic"
     if ROOT / "build" not in out.resolve().parents and out.resolve() != (ROOT / "build"):
