@@ -963,10 +963,14 @@ def write_if_changed(path: Path, text: str) -> None:
 
 
 def host_compiler() -> Path:
-    command = os.environ.get("CXX") or ("clang++" if sys.platform == "win32" else "c++")
+    command = os.environ.get("CXX")
+    if not command:
+        command = "c++"
+        if sys.platform == "win32":
+            command = "cl" if shutil.which("cl") else "clang++"
     executable = shutil.which(command)
     if executable is None:
-        raise FileNotFoundError(f"C++ compiler {command!r} not found. Set CXX to a Clang or GCC driver.")
+        raise FileNotFoundError(f"C++ compiler {command!r} not found. Set CXX to a host C++ compiler.")
     return Path(executable).absolute()
 
 
@@ -1010,18 +1014,24 @@ def cc_obj(src: Path, obj: Path, include: Path) -> int:
             shutil.copyfile(cached, obj)
         return 0
     tmp = cache / f"{cached.stem}.{os.getpid()}.o"
-    cmd = [
-        str(host_compiler()), "-std=c++17", "-Wall", "-Wextra",
-        "-Wno-unused-variable", "-Wno-unused-label",
-        "-Wno-unused-but-set-variable", "-Wno-unused-function",
-        "-Wno-unused-parameter",
-        "-I", str(include), "-I", str(EXE_INC), "-I", str(PLATFORM_INC),
-        "-I", str(RUNTIME_INC), "-I", str(ROOT / "tests"),
-        "-c", str(src), "-o", str(tmp),
-    ]
+    compiler = host_compiler()
+    include_dirs = [include, EXE_INC, PLATFORM_INC, RUNTIME_INC, ROOT / "tests"]
+    if compiler.stem.lower() == "cl":
+        cmd = [
+            str(compiler), "/nologo", "/std:c++17", "/EHsc", "/MT",
+            *[f"/I{path}" for path in include_dirs], "/c", str(src), f"/Fo{tmp}",
+        ]
+    else:
+        cmd = [
+            str(compiler), "-std=c++17", "-Wall", "-Wextra",
+            "-Wno-unused-variable", "-Wno-unused-label",
+            "-Wno-unused-but-set-variable", "-Wno-unused-function",
+            "-Wno-unused-parameter", *[f"-I{path}" for path in include_dirs],
+            "-c", str(src), "-o", str(tmp),
+        ]
     built = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     if built.returncode != 0:
-        sys.stderr.write(built.stderr)
+        sys.stderr.write(built.stdout + built.stderr)
         tmp.unlink(missing_ok=True)
         return built.returncode
     os.replace(tmp, cached)
@@ -1061,7 +1071,7 @@ def runtime_library(compiler: Path) -> Path:
     if not os.environ.get("CMAKE_GENERATOR") and shutil.which("ninja"):
         configure.extend(["-G", "Ninja"])
     if sys.platform == "win32":
-        # Match the release CRT selected by the standalone clang++ drivers.
+        # Match the static release CRT selected by the standalone drivers.
         configure.append("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded")
     build = [cmake, "--build", str(directory), "--config", "Release",
              "--target", "am3d_recomp_runtime"]
@@ -1083,13 +1093,16 @@ def link_bin(objs: list[Path], binary: Path) -> int:
     except (OSError, RuntimeError) as error:
         print(f"runtime build failed: {error}", file=sys.stderr)
         return 1
-    cmd = [
-        str(compiler), "-std=c++17", "-o", str(executable_path(binary)),
-        *[str(obj) for obj in objs], str(runtime),
-    ]
+    output = executable_path(binary)
+    objects = [str(obj) for obj in objs]
+    if compiler.stem.lower() == "cl":
+        cmd = [str(compiler.with_name("link.exe")), "/nologo", f"/OUT:{output}",
+               *objects, str(runtime)]
+    else:
+        cmd = [str(compiler), "-std=c++17", "-o", str(output), *objects, str(runtime)]
     built = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     if built.returncode != 0:
-        sys.stderr.write(built.stderr)
+        sys.stderr.write(built.stdout + built.stderr)
     return built.returncode
 
 
