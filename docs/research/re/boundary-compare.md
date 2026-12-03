@@ -114,6 +114,29 @@ To check the composition, log the two eight-word matrices at
 translation words at `0x80027924`. An independent signed fixed-point
 matrix product using the replay inputs returns the same translations
 as the replay for the first two objects, including `0x34b9` for the
-first depth word. A retail sample of both input matrices at that
-call would show whether the depth difference already exists at entry.
-The retained captures lack those matrices and the culling operands.
+first depth word.
+
+## Camera transform before composition
+
+Two bounded PCSX-Redux captures used the visible window, interpreter,
+debugger, and `after-cross.sstate`. Both matched the replay entry at
+`0x800216e0` on frame 2 and reached the first `CompMatrixLV` with
+`ra` `0x80027924` on frame 4. The right input matrix for the first
+object matches across all eight words. The left camera matrix differs.
+The independent fixed-point calculation gives both observed output
+depths from their respective inputs. The difference is already in
+the camera matrix before composition.
+
+The replay writes this camera matrix at `0x8009f49c` from the earlier
+`CompMatrixLV` with `ra` `0x800579a4`. Retail writes the same destination.
+The left scale matrix at that call agrees. The right matrix differs.
+The difference is present before that call, in the matrix returned by
+the 32-byte camera copy at `0x80018b7c`. The copy reads from the camera
+object at `0x8013a4c0` plus `0xa0`. The replay writes those source words
+at `0x8001a124` through `0x8001a29c` inside `0x80018c28`. Compare the
+camera update entering `0x80018c28` and its matrix stores before
+investigating the downstream culling branch again.
+
+Local capture scripts and reports are under
+`build/research/behavior/camera-render-compare/`. The culling operands
+still need a direct retail check after the camera state agrees.

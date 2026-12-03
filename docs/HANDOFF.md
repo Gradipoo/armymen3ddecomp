@@ -33,10 +33,12 @@ is earlier, at the twentieth watched entry. Retail calls
 `0x8007abf8` for the next object. Compare the projected center and
 extent at `0x80027a6c` before changing the culling path. The retained
 retail projection entry has depth `0x386b` where the replay has
-`0x34b9`. The replay's composition agrees with an independent
-calculation from its inputs. Compare both input matrices at
-`CompMatrixLV` with `ra` `0x80027924` to locate the upstream difference.
-See [boundary-compare.md](research/re/boundary-compare.md#depth-before-the-first-projection).
+`0x34b9`. Both runs agree with the composition calculation for their
+inputs. The object matrix matches and the camera matrix already differs.
+The camera copy at `0x80018b7c` reads the differing matrix from the
+camera object at `0x8013a4c0` plus `0xa0`. Trace the camera update in
+`0x80018c28` that writes those source words.
+See [boundary-compare.md](research/re/boundary-compare.md#camera-transform-before-composition).
 
 The first accepted DMA list starts with GP0 `0xe3`. The soldier packet
 at `0x800f18cc` starts with GP0 `0x3c` and carries 12 words. Use these
@@ -44,10 +46,10 @@ observations to choose the next native rendering services.
 
 The missing `0x8007e130` report came from the unfiltered 500-entry
 trace limit. A filtered probe matches the retained 14-entry prefix
-through `0x8007e130` with `ra` `0x80024224`. Fresh PCSX-Redux captures
-timed out before emitting a sample under `-no-ui` and `-cli`. The
-retained traces locate the next differential at the render-culling
-branch. They do not include the retail operands at that point.
+through `0x8007e130` with `ra` `0x80024224`. PCSX-Redux captures timed
+out under `-no-ui` and `-cli`. The visible window captured the camera
+and object matrices from the same submit entry as the replay. The
+retail culling operands remain open.
 
 ### Earlier GTE check
 
