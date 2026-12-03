@@ -39,19 +39,52 @@ jobs:
       - name: C++ behavior tests
         run: ctest --test-dir build -C Release --output-on-failure
 
-  platform-linux:
-    name: SDL2 platform on Linux
-    runs-on: ubuntu-latest
+  platform:
+    name: SDL2 platform on ${{ matrix.host }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            host: Linux
+          - os: macos-latest
+            host: macOS
+          - os: windows-latest
+            host: Windows
     steps:
       - uses: actions/checkout@v4
 
-      - name: SDL2 development files
+      - name: SDL2 development files on Linux
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libsdl2-dev
 
-      - name: Configure
+      - name: SDL2 development files on macOS
+        if: runner.os == 'macOS'
+        run: brew install sdl2-compat
+
+      - name: SDL2 development files on Windows
+        if: runner.os == 'Windows'
+        run: vcpkg install sdl2:x64-windows
+
+      - name: Configure on Linux
+        if: runner.os == 'Linux'
         run: cmake -S . -B build/host-sdl -DAM3D_WITH_SDL2=ON -DCMAKE_BUILD_TYPE=Release
+
+      - name: Configure on macOS
+        if: runner.os == 'macOS'
+        run: >-
+          cmake -S . -B build/host-sdl -DAM3D_WITH_SDL2=ON -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_PREFIX_PATH="$(brew --prefix sdl2-compat)"
+
+      - name: Configure on Windows
+        if: runner.os == 'Windows'
+        run: >-
+          cmake -S . -B build/host-sdl -A x64 -DAM3D_WITH_SDL2=ON
+          "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+          -DVCPKG_TARGET_TRIPLET=x64-windows
 
       - name: Build
         run: cmake --build build/host-sdl --config Release --parallel 2
