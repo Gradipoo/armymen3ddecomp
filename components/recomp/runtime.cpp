@@ -1277,7 +1277,37 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   if (have_jump) longjmp(stop_jump, 1);
   if (config.stop_on_unresolved) std::exit(EXIT_FAILURE);
 }
-extern "C" void am3d_bios(CPU *c, uint32_t table) { (void)c; note_fail("bios", table); }
+static void write_console(CPU *c) {
+  const uint32_t address = c->r[5];
+  const uint32_t count = c->r[6];
+  const uint32_t phys = address & 0x1fffffffu;
+  if (count == 0u) {
+    c->r[2] = 0;
+    return;
+  }
+  if (phys > AM3D_RAM || count > AM3D_RAM - phys) {
+    c->r[2] = 0xffffffffu;
+    return;
+  }
+  if (cover_on && std::memchr(covered + phys, 0, count)) {
+    uncovered_load(c, first_uncovered(address, count), "write");
+    return;
+  }
+  const auto written = std::fwrite(ram + phys, 1, count, stdout);
+  c->r[2] = written == 0 && std::ferror(stdout) ? 0xffffffffu : (uint32_t)written;
+}
+
+extern "C" void am3d_bios(CPU *c, uint32_t table) {
+  const uint32_t selector = c->r[9] & 0xffu;
+  if ((table == 0xa0u && selector == 0x03u) ||
+      (table == 0xb0u && selector == 0x35u)) {
+    if (c->r[4] == 1u) {
+      write_console(c);
+      return;
+    }
+  }
+  note_fail("bios", table);
+}
 extern "C" void am3d_mult(CPU *c, uint32_t rs, uint32_t rt) {
   int64_t prod = (int64_t)(int32_t)rs * (int64_t)(int32_t)rt;
   c->lo = (uint32_t)prod;

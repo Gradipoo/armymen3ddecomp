@@ -69,6 +69,26 @@ bool native_clear_matches_dma(CPU *cpu) {
     return cpu->r[2] == 0x1234;
 }
 
+bool writes_guest_console(CPU *cpu) {
+    constexpr uint32_t buffer = 0x80000301;
+    constexpr char message[] = "console write probe\n";
+    for (std::size_t i = 0; i < sizeof(message) - 1; ++i) {
+        am3d_sb(cpu, buffer + static_cast<uint32_t>(i), message[i]);
+    }
+    cpu->r[4] = 1;
+    cpu->r[5] = buffer;
+    cpu->r[6] = sizeof(message) - 1;
+    cpu->r[9] = 0x35;
+    am3d_bios(cpu, 0xb0);
+    if (cpu->r[2] != sizeof(message) - 1) return false;
+
+    cpu->r[5] = 0x801fffff;
+    cpu->r[6] = 2;
+    cpu->r[9] = 0x03;
+    am3d_bios(cpu, 0xa0);
+    return cpu->r[2] == 0xffffffffu;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -92,5 +112,6 @@ int main(int argc, char **argv) {
 
     config.native_libgpu = true;
     am3d::recomp::configure_runtime(config);
-    return native_clear_matches_dma(&cpu) ? 0 : 3;
+    if (!native_clear_matches_dma(&cpu)) return 3;
+    return writes_guest_console(&cpu) ? 0 : 4;
 }
