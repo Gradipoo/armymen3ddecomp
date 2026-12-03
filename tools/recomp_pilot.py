@@ -859,17 +859,17 @@ static int gpu_ctrl_stores;
    not pc 0x80087a9c.
    DMA6 MADR at 0x1f8010e0, BCR at 0x1f8010e4, and CHCR at 0x1f8010e8
    each remember one word. A word load returns that word. The first
-   read is 0. A word store of 0 leaves CHCR at 0. A CHCR store that
-   sets bit 24 records that word, then clears the bit. The clear does
-   not write ordering-table links and does not change main RAM. It is
-   a host completion, not a retail transfer. The six command words of
-   an earlier GPU list stay unsent. Byte and halfword accesses of
+   read is 0. A word store of 0 leaves CHCR at 0. A manual start
+   clears the ordering table backwards through the programmed word count
+   before clearing busy. Byte and halfword accesses of
    these three addresses still stop. The check is the address and the
    width, not pc 0x80087ab8. */
 static const uint32_t GPUSTAT_WORD = 0x84000000u;
 static const uint32_t DMA2_CHCR_BUSY = 0x01000000u;
 static const uint32_t DMA2_CHCR_SYNC_MASK = 0x00000600u;
 static const uint32_t DMA2_CHCR_SYNC_LIST = 0x00000400u;
+static const uint32_t DMA6_MANUAL_START = 0x11000000u;
+static const uint32_t DMA6_ENABLE = 0x08000000u;
 static const int TIMER1_READ_CAP = 8;
 static const int DMA2_CHCR_READ_CAP = 8;
 static const uint32_t VSYNC_BODY = 0x8008549cu;
@@ -1169,15 +1169,28 @@ static void dma2_chcr_store(uint32_t value) {
   dma2_chcr = value & ~DMA2_CHCR_BUSY;
 }
 
-/* OTC start records the word and clears bit 24. No links are written. */
 static void dma6_chcr_store(uint32_t value) {
-  if ((value & DMA2_CHCR_BUSY) != 0u) {
-    dma6_start = value;
-    dma6_chcr = value & ~DMA2_CHCR_BUSY;
-    dma6_cleared = 1;
-    return;
-  }
   dma6_chcr = value;
+  if ((value & DMA6_MANUAL_START) != DMA6_MANUAL_START || (dicr_word & DMA6_ENABLE) == 0u) return;
+  dma6_start = value;
+  dma6_cleared = 0;
+  uint32_t last = dma6_madr & 0x1fffffffu;
+  uint32_t words = dma6_bcr & 0xffffu;
+  if (words == 0u) words = 0x10000u;
+  if ((last & 3u) != 0u || last > AM3D_RAM - 4u || words > last / 4u + 1u) return;
+
+  uint32_t first = last - (words - 1u) * 4u;
+  for (uint32_t i = 0; i < words; ++i) {
+    uint32_t addr = last - i * 4u;
+    uint32_t link = addr == first ? am3d::platform::ordering_table_end : addr - 4u;
+    for (unsigned byte = 0; byte < 4; ++byte) {
+      ram[addr + byte] = (uint8_t)(link >> (byte * 8u));
+    }
+  }
+  mark_covered(first, words * 4u);
+  dma6_ram_writes += (int)words;
+  dma6_chcr &= ~DMA2_CHCR_BUSY;
+  dma6_cleared = 1;
 }
 
 static int deny_missing(CPU *c, uint32_t addr, uint32_t size, const char *op) {
@@ -3944,35 +3957,38 @@ int main(void) {
   store_bytes(0xbf8010e4u, 4, 0x00000010u, "sw");
   uint32_t otc_madr1 = load_bytes(&c, 0xbf8010e0u, 4, 0, "lw");
   uint32_t otc_bcr1 = load_bytes(&c, 0x1f8010e4u, 4, 0, "lw");
-  for (int i = 0; i < 64; i++) ram[0x000c8518u + i] = (uint8_t)(0x10 + i);
-  uint32_t sum_otc = ram_sum();
+  constexpr uint32_t otc_last = 0x800c8518u;
+  constexpr uint32_t otc_first = otc_last - 15u * 4u;
+  store_bytes(otc_first - 4u, 4, 0x12345678u, "sw");
+  store_bytes(otc_last + 4u, 4, 0x87654321u, "sw");
   int gpu_otc = gpu_data_count();
   int stores_otc = store_count;
   uint8_t list_byte = ram[0x000e160c];
   store_bytes(0xbf8010e8u, 4, 0x11000002u, "sw");
   uint32_t otc_after = load_bytes(&c, 0x1f8010e8u, 4, 0, "lw");
   uint32_t otc_after_kseg = load_bytes(&c, 0xbf8010e8u, 4, 0, "lw");
-  int otc_same = 1;
-  for (int i = 0; i < 64; i++) {
-    if (ram[0x000c8518u + i] != (uint8_t)(0x10 + i)) otc_same = 0;
+  for (uint32_t addr = otc_last; addr > otc_first; addr -= 4u) {
+    if (load_bytes(&c, addr, 4, 0, "lw") != ((addr - 4u) & 0xffffffu)) return 1;
   }
-  int otc_copied = (!otc_same || ram_sum() != sum_otc || gpu_data_count() != gpu_otc ||
-                    dma6_ram_writes != 0 || store_count != stores_otc + 1 ||
-                    ram[0x000e160c] != list_byte) ? 1 : 0;
+  if (load_bytes(&c, otc_first, 4, 0, "lw") != am3d::platform::ordering_table_end ||
+      load_bytes(&c, otc_first - 4u, 4, 0, "lw") != 0x12345678u ||
+      load_bytes(&c, otc_last + 4u, 4, 0, "lw") != 0x87654321u ||
+      gpu_data_count() != gpu_otc || store_count != stores_otc + 1 ||
+      ram[0x000e160c] != list_byte) return 1;
   printf("io otc first_madr=0x%08x first_bcr=0x%08x first_chcr=0x%08x kseg=0x%08x zero=0x%08x madr=0x%08x bcr=0x%08x start=0x%08x chcr=0x%08x mirror=0x%08x cleared=%d ram=%d gpu_data=%d\n",
          otc_madr0, otc_bcr0, otc_chcr0, otc_kseg, otc_zero, otc_madr1, otc_bcr1,
-         dma6_start, otc_after, otc_after_kseg, dma6_cleared, otc_copied, gpu_data_count());
+         dma6_start, otc_after, otc_after_kseg, dma6_cleared, dma6_ram_writes, gpu_data_count());
   if (otc_madr0 != 0u || otc_bcr0 != 0u || otc_chcr0 != 0u || otc_kseg != 0u || otc_zero != 0u) return 1;
   if (otc_madr1 != 0x800c8518u || otc_bcr1 != 0x00000010u) return 1;
   if (dma6_start != 0x11000002u || otc_after != 0x10000002u || otc_after_kseg != 0x10000002u) return 1;
-  if (dma6_cleared != 1 || otc_copied != 0 || gpu_data_count() != 1 || gpu_ctrl_stores != 1) return 1;
+  if (dma6_cleared != 1 || dma6_ram_writes != 16 || gpu_data_count() != 1 || gpu_ctrl_stores != 1) return 1;
   if (dma2_chcr != 0x01000401u || dicr_word != 0xffffffffu) return 1;
   store_bytes(0x1f8010e8u, 4, 0u, "sw");
   uint32_t otc_cleared_zero = load_bytes(&c, 0x1f8010e8u, 4, 0, "lw");
   printf("io otc zero=0x%08x start=0x%08x cleared=%d ram_writes=%d\n",
          otc_cleared_zero, dma6_start, dma6_cleared, dma6_ram_writes);
   if (otc_cleared_zero != 0u || dma6_start != 0x11000002u || dma6_cleared != 1 ||
-      dma6_ram_writes != 0) return 1;
+      dma6_ram_writes != 16) return 1;
   store_bytes(0x1f8010e8u, 4, 0x10000002u, "sw");
   uint32_t otc_idle = load_bytes(&c, 0xbf8010e8u, 4, 0, "lw");
   if (otc_idle != 0x10000002u || dma6_start != 0x11000002u || dma6_cleared != 1) return 1;
@@ -4074,7 +4090,7 @@ int main(void) {
   printf("io otc other kind=%s why=%s target=0x%08x\n", stop_kind, stop_why, stop_target);
   if (strcmp(stop_kind, "lw") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
       stop_target != 0x1f8010ecu) return 1;
-  if (dma6_chcr != 0x10000002u || dma6_ram_writes != 0 || gpu_data_count() != 1) return 1;
+  if (dma6_chcr != 0x10000002u || dma6_ram_writes != 16 || gpu_data_count() != 1) return 1;
   reset_timer();
   arm_io(&c);
   note_enter(0x80087a80u);

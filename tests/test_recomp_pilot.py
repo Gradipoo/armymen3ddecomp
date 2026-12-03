@@ -491,11 +491,11 @@ int main() {
         self.assertIn(
             "io otc first_madr=0x00000000 first_bcr=0x00000000 first_chcr=0x00000000 "
             "kseg=0x00000000 zero=0x00000000 madr=0x800c8518 bcr=0x00000010 "
-            "start=0x11000002 chcr=0x10000002 mirror=0x10000002 cleared=1 ram=0 gpu_data=1",
+            "start=0x11000002 chcr=0x10000002 mirror=0x10000002 cleared=1 ram=16 gpu_data=1",
             out,
         )
         self.assertIn(
-            "io otc zero=0x00000000 start=0x11000002 cleared=1 ram_writes=0",
+            "io otc zero=0x00000000 start=0x11000002 cleared=1 ram_writes=16",
             out,
         )
         self.assertIn("io otc chcr byte kind=lbu why=unimplemented target=0x1f8010e8", out)
@@ -832,11 +832,11 @@ int main() {
         self.assertIn(
             "step image pass entered=221 returned=1 stop=break why=fail target=0x00001c00 "
             "pc=0x8001f6b4 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010aa4 "
-            "stores=25341 store=0x80010b48 last=0x800c54c4 scratch=1 back=4121 bug=0 "
-            "gpu_data=8970 gpu_ctrl=12 timer_reads=0 timer=0x0000000a chcr=0x01000401 "
+            "stores=25349 store=0x80010b48 last=0x800c54c4 scratch=1 back=4124 bug=0 "
+            "gpu_data=13285 gpu_ctrl=12 timer_reads=0 timer=0x0000000a chcr=0x00000401 "
             "madr=0x800ca914 bcr=0x00000000 header=0x00105ff4 dicr=0x08000000 "
             "otc_madr=0x800ccd14 otc_bcr=0x00000900 otc_chcr=0x10000002 otc_start=0x11000002 "
-            "otc_cleared=1 otc_ram=0 busy_reads=1 mask_read=0x00000000 mask_write=0x00000000 "
+            "otc_cleared=1 otc_ram=4608 busy_reads=0 mask_read=0x00000000 mask_write=0x00000000 "
             "mask=0x00000000 mask_reads=12 mask_stores=12 reload_seen=1 reload=0x80139f54 "
             "after=0x80024984 reached=1 cb_slot=0x800b7518 cb=0x8007cc18 "
             "addrs=0x800216e0,0x8008c46c,0x8007abf8,0x8007acb0,0x8008c7bc,0x8008bfcc,"

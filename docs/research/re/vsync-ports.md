@@ -193,3 +193,25 @@ compares each delivered word and verifies that a cycle leaves the
 stream unchanged and CHCR busy. The native menu submission reuses
 the reader and its existing display checks. Alpine's packet bytes
 still need a retail differential and presentation through the host.
+
+## Ordering-table clear on reuse
+
+The observed start word `0x11000002` at `0x80087af4` clears backward
+from the programmed MADR. Each word links to the preceding physical
+address. The final word is `0x00ffffff`. The bounded host service uses
+the DMA6 enable and the low half of BCR. It makes the cleared table
+readable from guest RAM before returning. The register shadow still
+uses the pilot's existing control-bit timing.
+[PSX-SPX DMA channels](https://psx-spx.consoledev.net/dmachannels/)
+
+Before the clear, the later GPU submission at `0x800ca914` visited two
+tags and looped at `0x00105ff4`. The replay now clears two tables of
+2304 entries each. The later GPU submission completes and the replay
+collects 13285 GP0 words. The first divergence in the retained retail
+call sequence remains the culling decision in `0x800278ec`.
+[Render culling after RTPT](boundary-compare.md#render-culling-after-rtpt)
+
+The host test checks all 16 words of a synthetic reverse table,
+its terminator, and sentinel words on both sides. It also checks the
+mirrored channel registers and the unchanged GP0 word count during
+the clear.
