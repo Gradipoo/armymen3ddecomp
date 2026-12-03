@@ -681,7 +681,11 @@ int main() {
         stdout = io.StringIO()
         stderr = io.StringIO()
         with redirect_stdout(stdout), redirect_stderr(stderr):
-            rc = PILOT.main(["--exe", str(EXE), "--output-dir", "build/recomp-pilot"])
+            rc = PILOT.main([
+                "--exe", str(EXE),
+                "--output-dir", "build/recomp-pilot",
+                "--boundary-watch", "tools/pcsx/boundary_watch.txt",
+            ])
         self.assertEqual(rc, 0, stderr.getvalue())
         text = stdout.getvalue()
         self.assertIn("hash=ok", text)
@@ -830,14 +834,14 @@ int main() {
         self.assertIn("header=0x06ffffff", text)
         self.assertIn("chcr=0x00000401 madr=0x800e160c", text)
         self.assertIn(
-            "step image pass entered=221 returned=1 stop=break why=fail target=0x00001c00 "
-            "pc=0x8001f6b4 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010aa4 "
-            "stores=25349 store=0x80010b48 last=0x800c54c4 scratch=1 back=4124 bug=0 "
-            "gpu_data=13285 gpu_ctrl=12 timer_reads=0 timer=0x0000000a chcr=0x00000401 "
+            "step image pass entered=222 returned=1 stop=step-limit why=fail target=0x8007218c "
+            "pc=0x8007218c planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010a04 "
+            "stores=76320 store=0x80010b48 last=0x800ea1a0 scratch=1 back=11222 bug=0 "
+            "gpu_data=22143 gpu_ctrl=24 timer_reads=0 timer=0x00000014 chcr=0x00000401 "
             "madr=0x800ca914 bcr=0x00000000 header=0x00105ff4 dicr=0x08000000 "
             "otc_madr=0x800ccd14 otc_bcr=0x00000900 otc_chcr=0x10000002 otc_start=0x11000002 "
-            "otc_cleared=1 otc_ram=4608 busy_reads=0 mask_read=0x00000000 mask_write=0x00000000 "
-            "mask=0x00000000 mask_reads=12 mask_stores=12 reload_seen=1 reload=0x80139f54 "
+            "otc_cleared=1 otc_ram=9216 busy_reads=0 mask_read=0x00000000 mask_write=0x00000000 "
+            "mask=0x00000000 mask_reads=24 mask_stores=24 reload_seen=1 reload=0x80139f54 "
             "after=0x80024984 reached=1 cb_slot=0x800b7518 cb=0x8007cc18 "
             "addrs=0x800216e0,0x8008c46c,0x8007abf8,0x8007acb0,0x8008c7bc,0x8008bfcc,"
             "0x8007b128,0x8007e130,0x8008c4dc,0x8007afa0,0x8008b87c,0x8008b98c,0x8008c43c,"
@@ -856,8 +860,8 @@ int main() {
             "0x80086ab4,0x80087a80,0x8007c25c,0x800644a8,0x80064d6c,0x80094fe0,0x80097c04,"
             "0x8006471c,0x800645a8,0x80057794,0x8003291c,0x80034050,0x8004232c,0x80012318,"
             "0x8006eaac,0x800163d8,0x8008c1ec,0x8008ae1c,0x8008aeec,0x8001f5c4,0x8007a3fc,"
-            "0x80079124,0x80043d18,0x8008d85c,0x8008b53c,0x80043cdc,0x80043574,0x80011da0,"
-            "0x80011cd4,0x8004a1b8,0x8008d44c,0x8008c23c,0x80044220,0x80030fc8,0x8007f920,"
+            "0x80079124,0x80043d18,0x8008d85c,0x8008b53c,0x8008b5b8,0x80043cdc,0x80043574,"
+            "0x80011da0,0x80011cd4,0x8004a1b8,0x8008d44c,0x8008c23c,0x80044220,0x80030fc8,0x8007f920,"
             "0x8008b78c,0x8008b6cc,0x8004391c,0x80044608,0x80018aec,0x80030680,0x800421ac,"
             "0x8002f008,0x80027010,0x8008c650,0x8008b66c,0x8004a06c,0x8003107c,0x800272a4,"
             "0x80031354,0x800304fc,0x8001312c,0x80018c28,0x80031fd8,0x8007fdcc,0x8001f42c,"
@@ -874,6 +878,12 @@ int main() {
             text,
         )
         self.assertIn("fixture=ram", text)
+        boundaries = (ROOT / "build" / "recomp-pilot" / "boundaries.txt").read_text(encoding="utf-8")
+        self.assertIn(
+            "enter addr=0x8008c46c depth=5 n=20 a0=0x80010b0c a1=0x00000250 "
+            "a2=0x00000250 a3=0x00000136 sp=0x80010a0c ra=0x80027ae0",
+            boundaries.splitlines(),
+        )
         self.assertIn("0x8007f3c8", text)
         self.assertFalse(any(line == "0x80022388 0x01010d00 outside" for line in lines))
         self.assertFalse(any(line == "0x800854bc 0x1f801814 outside" for line in lines))
@@ -888,7 +898,7 @@ int main() {
         self.assertFalse(any(line == "0x8007d45c 0x8007d45c same-sample" for line in lines))
         self.assertNotIn("0x80072060 0x80072060 add", lines)
         self.assertNotIn("0x80072884 0x4a280030 cop", lines)
-        self.assertIn("0x8001f6b4 0x00001c00 break", lines)
+        self.assertIn("0x8007218c 0x8007218c step-limit", lines)
         self.assertFalse(any(line == "0x8001f6a8 0x8001f6a8 div" for line in lines))
         self.assertFalse(any(line == "0x80087ab8 0x1f8010e8 sw" for line in lines))
         self.assertFalse(any(line == "0x80087a9c 0x1f8010f0 lw" for line in lines))

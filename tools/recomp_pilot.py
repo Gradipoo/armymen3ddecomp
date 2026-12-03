@@ -1464,6 +1464,30 @@ static void cop2_ctc2(uint32_t rd, uint32_t value) {
   cop2c[rd] = value;
 }
 
+/* A result count is always at least one. Zero marks an empty stage. */
+static uint32_t lzcr_pipeline[3];
+
+static void lzcr_tick(void) {
+  if (lzcr_pipeline[2] != 0u) cop2[31] = lzcr_pipeline[2];
+  lzcr_pipeline[2] = lzcr_pipeline[1];
+  lzcr_pipeline[1] = lzcr_pipeline[0];
+  lzcr_pipeline[0] = 0u;
+}
+
+static void cop2_write_data(uint32_t rd, uint32_t value) {
+  if (rd == 31u) return; /* LZCR is read-only. */
+  cop2[rd] = value;
+  if (rd == 30u) {
+    uint32_t bits = (value & 0x80000000u) != 0u ? ~value : value;
+    uint32_t count = 0;
+    for (uint32_t mask = 0x80000000u; mask != 0u && (bits & mask) == 0u; mask >>= 1) {
+      ++count;
+    }
+    /* Cached code can read the new result after two intervening instructions. */
+    lzcr_pipeline[0] = count;
+  }
+}
+
 static void flag_set(uint32_t bit) { cop2c[31] |= 1u << bit; }
 
 static void flag_finish(void) {
@@ -1932,6 +1956,7 @@ static void cop_move_issue(int rt, uint32_t value) {
 
 extern "C" void am3d_step(CPU *c, uint32_t pc) {
   cop_move_tick(c);
+  lzcr_tick();
   active_cpu = c;
   c->pc = pc;
   steps++;
@@ -2096,7 +2121,7 @@ extern "C" void am3d_cop(CPU *c, uint32_t word) {
     return;
   }
   if (op == 0x12u && ((word >> 25) & 1u) == 0u && rs == 4u) {
-    cop2[rd] = gpr(c, rt);
+    cop2_write_data(rd, gpr(c, rt));
     return;
   }
   if (op == 0x12u && ((word >> 25) & 1u) == 0u && rs == 6u) {
@@ -2106,7 +2131,7 @@ extern "C" void am3d_cop(CPU *c, uint32_t word) {
   if (op == 0x32u || op == 0x3au) {
     int32_t imm = (int16_t)(word & 0xffffu);
     uint32_t addr = gpr(c, rs) + (uint32_t)imm;
-    if (op == 0x32u) cop2[rt] = load_bytes(c, addr, 4, 0, "lwc2");
+    if (op == 0x32u) cop2_write_data(rt, load_bytes(c, addr, 4, 0, "lwc2"));
     else store_bytes(addr, 4, cop2[rt], "swc2");
     return;
   }
@@ -2311,6 +2336,37 @@ static int gte_check(void) {
   am3d_cop(&c, cop_swc2(8, 24, 12));
   cop_gpr_settle(&c);
   if (c.r[3] != 0xffffff9cu || read32(0x8012000cu) != 0xffffff9cu || failures != 0) return 1;
+
+  const uint32_t leading_cases[][2] = {
+      {0u, 32u}, {0x01000000u, 7u}, {0xffffffffu, 32u},
+      {0xffff7fffu, 16u}, {0x80000000u, 1u},
+  };
+  uint32_t previous_count = 0u;
+  for (const auto &test : leading_cases) {
+    c.r[4] = test[0];
+    am3d_step(&c, 0x60u);
+    am3d_cop(&c, cop_mtc2(4, 30));
+    am3d_step(&c, 0x64u);
+    am3d_cop(&c, cop_mfc2(9, 31));
+    am3d_step(&c, 0x68u);
+    am3d_cop(&c, cop_mfc2(10, 31));
+    am3d_step(&c, 0x6cu);
+    am3d_cop(&c, cop_mfc2(11, 31));
+    cop_gpr_settle(&c);
+    if (c.r[9] != previous_count || c.r[10] != previous_count || c.r[11] != test[1]) return 1;
+    previous_count = test[1];
+  }
+  c.r[8] = 0x80120000u;
+  store_bytes(c.r[8], 4, 0x00f00000u, "gte");
+  am3d_step(&c, 0x70u);
+  am3d_cop(&c, cop_lwc2(8, 30, 0));
+  am3d_step(&c, 0x74u);
+  am3d_cop(&c, cop_mtc2(0, 31));
+  am3d_step(&c, 0x78u);
+  am3d_cop(&c, cop_lwc2(8, 31, 0));
+  am3d_step(&c, 0x7cu);
+  am3d_cop(&c, cop_swc2(8, 31, 12));
+  if (read32(0x8012000cu) != 8u || failures != 0) return 1;
 
   c.r[8] = 0xa5a55a5au;
   am3d_cop(&c, cop_ctc2(8, 0));

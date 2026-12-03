@@ -17,28 +17,23 @@ The translator now handles direct entry into the delay slot at
 `0x8006fb70`. The fixed replay reaches the soldier packet link at
 `0x8006f738`. It links `0x800f18cc` into `0x800ca938` and reaches the
 same next command boundary as the retained retail tail. The DMA6 clear
-rebuilds the ordering table before its next submission. The current
-replay collects 13285 GP0 words, including the soldier packet. See
+rebuilds the ordering table before its next submission. That earlier
+replay collected 13285 GP0 words, including the soldier packet. See
 [vsync-ports.md](research/re/vsync-ports.md#ordering-table-clear-on-reuse).
 Presentation of that stream through the native session and retail
 packet parity remain open.
 
-The replay passes the signed add at `0x80072060` with the original
-packet-buffer calculation. It also passes RTPT at `0x80072884`, enters
-221 distinct addresses, and stops at `0x8001f6b4`. The retained retail
-trace has no hit at that address. The first observed difference
-is earlier, at the twentieth watched entry. Retail calls
-`SetColorMatrix` with `ra` `0x80027ae0`. Translation returns from
-`0x800278ec` after the branch at `0x80027a70`, then enters
-`0x8007abf8` for the next object. Compare the projected center and
-extent at `0x80027a6c` before changing the culling path. The retained
-retail projection entry has depth `0x386b` where the replay has
-`0x34b9`. Both runs agree with the composition calculation for their
-inputs. The object matrix matches and the camera matrix already differs.
-The camera copy at `0x80018b7c` reads the differing matrix from the
-camera object at `0x8013a4c0` plus `0xa0`. Trace the camera update in
-`0x80018c28` that writes those source words.
-See [boundary-compare.md](research/re/boundary-compare.md#camera-transform-before-composition).
+The GTE leading-bit result now drives the original `MatrixNormal`.
+The replay matches the normalized actor matrix and the camera matrix
+feeding the first projection. Depth is `0x386b` on both sides. The
+first 44 watched entries match the retained retail trace. Entry 45
+is the current difference. Retail calls `0x8007abf8` with
+`ra` `0x8002793c` for another object. The replay calls `0x800216e0`
+with `ra` `0x80035f68` for its next submit. Compare the object traversal
+between those entries. The new replay enters 222 distinct addresses,
+collects 22143 GP0 words and reaches the step cap at `0x8007218c`.
+Use the first differing entry to choose the next check.
+See [boundary-compare.md](research/re/boundary-compare.md#actor-matrix-normalization-and-the-leading-bit-count).
 
 The first accepted DMA list starts with GP0 `0xe3`. The soldier packet
 at `0x800f18cc` starts with GP0 `0x3c` and carries 12 words. Use these
@@ -47,9 +42,8 @@ observations to choose the next native rendering services.
 The missing `0x8007e130` report came from the unfiltered 500-entry
 trace limit. A filtered probe matches the retained 14-entry prefix
 through `0x8007e130` with `ra` `0x80024224`. PCSX-Redux captures timed
-out under `-no-ui` and `-cli`. The visible window captured the camera
-and object matrices from the same submit entry as the replay. The
-retail culling operands remain open.
+out under `-no-ui` and `-cli`. The visible window captured the camera,
+object and normalization values from the same submit entry as the replay.
 
 ### Earlier GTE check
 

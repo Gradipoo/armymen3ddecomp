@@ -140,3 +140,36 @@ investigating the downstream culling branch again.
 Local capture scripts and reports are under
 `build/research/behavior/camera-render-compare/`. The culling operands
 still need a direct retail check after the camera state agrees.
+
+## Actor matrix normalization and the leading-bit count
+
+The camera object matches at `0x80018c28`. The tracked actor matrix it
+receives through `0x80031fd8` differs. The replay had cleared all nine
+rotation components at `0x80031048`. That store loop copies the
+temporary output of `MatrixNormal`, called at `0x8003101c`.
+
+The visible PCSX-Redux run from `after-cross.sstate` records an identity
+rotation entering and leaving `MatrixNormal` for the tracked actor.
+The routine writes `0x01000000` to GTE data register 30 at `0x8008b6f4`,
+then reads 7 from register 31 at `0x8008b700`, after two instructions.
+The replay previously stored the source and left the result unchanged.
+The runtime now counts the leading bits equal to the sign bit and
+posts the count after two guest instructions for cached code. The
+disc-free test covers both signs, uniform words, early reads, and
+read-only behavior on both register write paths. Uncached and stall
+timing are outside this replay's timing model.
+
+[Register results on SCPH-5501](https://psx.wiki/tests/gte-results/)
+and [LZCS timing measurements on SCPH-5501](https://psx.wiki/tests/gte-latency-lzcs/)
+record the register behavior and measured timing.
+
+The corrected replay matches the retail leading-bit count, normalized
+rotation, copied actor matrix and all eight words in each input to the
+first projection composition. The depth returned to the projection
+matches at `0x386b`. The first 44 watched entries now agree, including
+the prior mismatch at `SetColorMatrix`. At entry 45, retail enters
+`0x8007abf8` with `ra` `0x8002793c` for another object. The replay enters
+`0x800216e0` with `ra` `0x80035f68` for its next submit. It later reaches
+the step cap at `0x8007218c`. The full displayed frame still needs a
+retail comparison. Captures and boundary logs for this check are under
+`build/research/behavior/camera-lzcr-compare/`.
