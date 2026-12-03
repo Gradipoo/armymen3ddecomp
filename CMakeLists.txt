@@ -23,7 +23,8 @@ if(AM3D_RECOMP_EXE)
     foreach(shard RANGE ${recomp_last_shard})
         list(APPEND recomp_sources "${recomp_dir}/functions_${shard}.cpp")
     endforeach()
-    add_custom_command(OUTPUT ${recomp_sources}
+    set(recomp_image_hash "${recomp_dir}/image.sha256")
+    add_custom_command(OUTPUT ${recomp_sources} "${recomp_image_hash}"
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/recomp_program.py"
             "${AM3D_RECOMP_EXE}" "${AM3D_RECOMP_CATALOG}" "${recomp_dir}" ${recomp_shards}
         DEPENDS "${AM3D_RECOMP_EXE}" "${AM3D_RECOMP_CATALOG}"
@@ -33,6 +34,13 @@ if(AM3D_RECOMP_EXE)
         VERBATIM)
     add_library(am3d_recomp_program STATIC ${recomp_sources})
     target_link_libraries(am3d_recomp_program PUBLIC am3d_recomp_runtime)
+    add_executable(am3d_recomp_boot_probe components/recomp/boot_probe.cpp)
+    target_link_libraries(am3d_recomp_boot_probe PRIVATE am3d_recomp_program)
+    add_custom_target(am3d_run_recomp_boot_probe
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/recomp_boot_probe.py"
+            "${AM3D_RECOMP_EXE}" "${recomp_image_hash}" "$<TARGET_FILE:am3d_recomp_boot_probe>"
+        DEPENDS am3d_recomp_boot_probe "${recomp_image_hash}"
+        USES_TERMINAL VERBATIM)
 endif()
 
 add_library(am3d_disc_data STATIC

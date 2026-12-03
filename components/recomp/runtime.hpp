@@ -23,6 +23,8 @@ struct RuntimeConfig {
   const char *unresolved_path = "";
   bool stop_on_unresolved = false;
   bool native_libgpu = false;
+  int instruction_limit = 1000000;
+  int dispatch_limit = 0;
 };
 
 // The pilot runs one guest per process. The tables and path outlive the guest.

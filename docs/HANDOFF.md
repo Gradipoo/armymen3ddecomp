@@ -22,12 +22,13 @@ differs at word 378, as in the focused replay. See
 The first native libgpu body is the reverse-table driver called by
 `ClearOTagR`. Its six DMA payloads match the preceding whole-program
 replay. See [native-libgpu-ordering-table.md](research/re/native-libgpu-ordering-table.md).
-The early `ResetGraph` probe now passes the native console write.
-It next stops at the I_STAT store at `0x800858a4` under
+Use the [cold-entry probe](research/re/recomp-program.md#cold-entry-probe)
+to select startup work. The USA EXE finishes its fills and stops at
+the development-unit check at `0x8007fb20`. The isolated `ResetGraph`
+probe still reaches the I_STAT store at `0x800858a4` under
 `ResetCallback`. See [native-bios-console.md](research/re/native-bios-console.md).
-Continue with the callback and interrupt setup, including the VSync
-and DMA hooks. Do not resume the parked boot lane at `0x80061fe4`
-or extend the diagnostic Alpine mover.
+Keep that result as an independent fixture. Do not resume the parked
+boot lane at `0x80061fe4` or extend the diagnostic Alpine mover.
 
 December 3, 2026 owner decisions:
 

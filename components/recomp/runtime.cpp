@@ -342,13 +342,6 @@ static int hits_scratch(uint32_t addr, uint32_t size) {
   return phys < 0x1f800400u && phys + size > 0x1f800000u;
 }
 
-static int hits_byte(uint32_t addr, uint32_t size, uint32_t byte) {
-  uint32_t phys = addr & 0x1fffffffu;
-  uint32_t need = byte & 0x1fffffffu;
-  if (size == 0u || phys > 0xffffffffu - size) return 0;
-  return phys <= need && need < phys + size;
-}
-
 /* 1: the access sits inside the hardware page. -1: it touches that page
    and is not a clean register access. 0: not I/O. */
 static int io_phys(uint32_t addr, uint32_t size, uint32_t *phys_out) {
@@ -459,10 +452,6 @@ static int deny_missing(CPU *c, uint32_t addr, uint32_t size, const char *op) {
       return 1;
     }
     return 0;
-  }
-  if (hits_byte(addr, size, 0x801fff9au)) {
-    missing_stop(c, 0x801fff9au, op, "translator-bug");
-    return 1;
   }
   uint32_t phys = addr & 0x1fffffffu;
   if (size == 0u || size > (uint32_t)AM3D_RAM || phys > (uint32_t)AM3D_RAM - size) {
@@ -1230,9 +1219,13 @@ extern "C" void am3d_step(CPU *c, uint32_t pc) {
   if (pc == 0x80024984u) reached_24984 = 1;
   if (pc == VSYNC_FALL) timer1_matched = 1;
   if (pc == 0x8007d45cu) counter3_between(c);
-  if (steps > 1000000) note_fail("step-limit", pc);
+  if (steps > config.instruction_limit) note_fail("step-limit", pc);
 }
 extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
+  if (config.dispatch_limit > 0 && call_depth >= config.dispatch_limit) {
+    note_fail("dispatch-limit", addr);
+    return;
+  }
   for (size_t i = 0; i < config.override_count; ++i) {
     if (config.overrides[i].address == addr) {
       note_enter(addr);

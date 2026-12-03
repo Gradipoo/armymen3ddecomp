@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "program.hpp"
+#include "runtime_internal.hpp"
+
+#include <cinttypes>
+#include <cstdio>
+#include <cstring>
+
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
+namespace {
+
+uint32_t read_word(const uint8_t *bytes) {
+    return uint32_t(bytes[0]) | uint32_t(bytes[1]) << 8u |
+           uint32_t(bytes[2]) << 16u | uint32_t(bytes[3]) << 24u;
+}
+
+bool load_image(CPU &cpu) {
+    using namespace am3d::recomp::detail;
+    uint8_t header[0x800];
+    if (std::fread(header, 1, sizeof header, stdin) != sizeof header ||
+        std::memcmp(header, "PS-X EXE", 8) != 0) {
+        return false;
+    }
+
+    const uint32_t entry = read_word(header + 0x10);
+    const uint32_t load = read_word(header + 0x18);
+    const uint32_t size = read_word(header + 0x1c);
+    const uint32_t physical = load & 0x1fffffffu;
+    if (((entry | load | size) & 3u) != 0 || physical >= AM3D_RAM ||
+        size > AM3D_RAM - physical || entry < load || entry - load >= size ||
+        std::fread(ram + physical, 1, size, stdin) != size) {
+        return false;
+    }
+
+    const uint32_t stack_base = read_word(header + 0x30);
+    cpu.pc = entry;
+    cpu.r[28] = read_word(header + 0x14);
+    if (stack_base != 0u) cpu.r[29] = cpu.r[30] = stack_base + read_word(header + 0x34);
+    return true;
+}
+
+} // namespace
+
+int main() {
+    using namespace am3d::recomp;
+    using namespace am3d::recomp::detail;
+
+#ifdef _WIN32
+    if (_setmode(_fileno(stdin), _O_BINARY) == -1) {
+        std::perror("binary stdin");
+        return 2;
+    }
+#endif
+    static CPU cpu{};
+    if (!load_image(cpu)) {
+        std::fputs("could not load PS-X EXE from stdin\n", stderr);
+        return 2;
+    }
+
+    auto config = program_runtime_config();
+    // Startup writes the scratchpad and a large part of guest RAM.
+    config.instruction_limit = 5000000;
+    config.dispatch_limit = 256;
+    configure_runtime(config);
+    active_cpu = &cpu;
+    strict_missing = 1;
+    scratch_on = 1;
+    have_jump = 1;
+    std::printf("boot entry=0x%08" PRIx32 "\n", cpu.pc);
+    std::fflush(stdout);
+    if (setjmp(stop_jump) == 0) {
+        am3d_dispatch(&cpu, cpu.pc);
+        std::printf("boot entry returned steps=%d v0=0x%08" PRIx32 "\n", steps, cpu.r[2]);
+        return 0;
+    }
+    std::fprintf(stderr, "boot stopped steps=%d pc=0x%08" PRIx32
+                 " target=0x%08" PRIx32 " kind=%s why=%s\n",
+                 steps, stop_caller, stop_target, stop_kind, stop_why);
+    return 1;
+}

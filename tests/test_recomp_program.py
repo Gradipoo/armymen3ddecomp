@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import shutil
 import struct
 import subprocess
 import sys
@@ -12,17 +13,22 @@ BASE = 0x80010000
 
 
 class RecompProgramTest(unittest.TestCase):
-    def generate(self, words: tuple[int, ...],
-                 starts: tuple[int, ...] = (BASE,)) -> subprocess.CompletedProcess[str]:
+    def write_image(self, words, starts, *, entry=BASE, gp=0, stack=0, offset=0):
         payload = struct.pack(f"<{len(words)}I", *words)
         header = bytearray(0x800)
         header[:8] = b"PS-X EXE"
-        struct.pack_into("<4I", header, 0x10, BASE, 0, BASE, len(payload))
+        struct.pack_into("<4I", header, 0x10, entry, gp, BASE, len(payload))
+        struct.pack_into("<2I", header, 0x30, stack, offset)
         exe = self.work / "synthetic.exe"
         exe.write_bytes(header + payload)
         catalog = self.work / "catalog.csv"
         catalog.write_text("address\n" + "".join(f"0x{addr:08x}\n" for addr in starts),
                            encoding="utf-8")
+        return exe, catalog
+
+    def generate(self, words: tuple[int, ...],
+                 starts: tuple[int, ...] = (BASE,)) -> subprocess.CompletedProcess[str]:
+        exe, catalog = self.write_image(words, starts)
         return subprocess.run(
             [sys.executable, str(ROOT / "tools" / "recomp_program.py"),
              str(exe), str(catalog), str(self.work / "gen"), "2"],
@@ -32,7 +38,9 @@ class RecompProgramTest(unittest.TestCase):
     def setUp(self):
         build = ROOT / "build"
         build.mkdir(exist_ok=True)
-        work = tempfile.TemporaryDirectory(prefix="recomp-program-test-", dir=build)
+        # Workspace providers can write sidecar files while cleaning build trees.
+        work = tempfile.TemporaryDirectory(prefix="recomp-program-test-", dir=build,
+                                           ignore_cleanup_errors=True)
         self.addCleanup(work.cleanup)
         self.work = Path(work.name)
 
@@ -76,3 +84,38 @@ class RecompProgramTest(unittest.TestCase):
         source = (self.work / "gen" / "functions_0.cpp").read_text(encoding="utf-8")
         self.assertIn("case 0x8001001cu: goto L_8001001c;", source)
         self.assertIn("case 0x80010024u: goto L_80010024;", source)
+
+    def test_cold_probe_uses_header_entry_and_registers(self):
+        gp, stack, offset = 0x01234567, 0x801fff00, 0x98
+        # The entry adds gp and sp, stores at sp, and reads it back in the
+        # return delay slot. The load address itself has a break.
+        exe, catalog = self.write_image(
+            (0x0000000D, 0, 0x039D2021, 0xAFA40000, 0x03E00008, 0x8FA20000),
+            (BASE, BASE + 8),
+            entry=BASE + 8, gp=gp, stack=stack, offset=offset,
+        )
+        build = self.work / "build"
+        configure = ["cmake", "-S", str(ROOT), "-B", str(build),
+                     f"-DAM3D_RECOMP_EXE={exe}", f"-DAM3D_RECOMP_CATALOG={catalog}",
+                     f"-DPython3_EXECUTABLE={sys.executable}"]
+        if shutil.which("ninja"):
+            configure.extend(["-G", "Ninja"])
+        result = subprocess.run(configure, cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        result = subprocess.run(
+            ["cmake", "--build", str(build), "--config", "Release", "--parallel", "2",
+             "--target", "am3d_run_recomp_boot_probe"],
+            cwd=ROOT, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("boot entry=0x80010008", result.stdout)
+        self.assertIn(f"boot entry returned steps=4 v0=0x{gp + stack + offset:08x}", result.stdout)
+
+        exe.write_bytes(exe.read_bytes() + b"changed")
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "recomp_boot_probe.py"), str(exe),
+             str(build / "recomp-program" / "image.sha256"), str(build / "unused-probe")],
+            cwd=ROOT, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("the executable differs from the image used for translation", result.stderr)

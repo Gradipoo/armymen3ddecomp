@@ -26,6 +26,25 @@ unresolved direct targets in the catalog and recovered table paths.
 A disc-free image ran a generated direct call through the same
 library and returned the synthetic callee's value.
 
+## Cold-entry probe
+
+```sh
+cmake -S . -B build/program -DAM3D_RECOMP_EXE=build/disc/SLUS_004.91
+cmake --build build/program --config Release --target am3d_run_recomp_boot_probe
+```
+
+The launcher verifies the image digest used for generation and sends
+the verified bytes to the probe. The probe loads the EXE, sets the
+initial registers from its header, and runs the translated entry with
+instruction and dispatch-depth limits. A reported stop returns a
+nonzero status. The disc-free round trip checks initial PC, GP and SP
+and rejects a different image before launch.
+
+The USA EXE reaches `0x8007f9f8` from fresh memory and finishes its
+fills. The first unsupported access is the development-unit check
+at `0x8007fb20`. See [entry-bios-call.md](entry-bios-call.md) and
+[the retail comparison results](entry-compare-result.md).
+
 The inline-table scan finds the masked eight-byte indices at
 `0x8006f75c` and `0x8006f798`. Each site can reach both 64-slot
 tables. The table bases come from LUI and ADDIU pairs in the

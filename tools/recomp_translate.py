@@ -38,7 +38,10 @@ class ToolError(Exception):
 def read_exe(path: Path) -> tuple[int, int, int, bytes]:
     if not path.is_file():
         raise ToolError(f"file not found: {path}")
-    data = path.read_bytes()
+    return parse_exe(path.read_bytes())
+
+
+def parse_exe(data: bytes) -> tuple[int, int, int, bytes]:
     if len(data) < 0x800 or data[:8] != b"PS-X EXE":
         raise ToolError("not a PS-X EXE (bad magic)")
     pc, _gp, load, size = struct.unpack_from("<IIII", data, 0x10)

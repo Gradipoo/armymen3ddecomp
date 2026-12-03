@@ -3,10 +3,11 @@
 
 import argparse
 import csv
+import hashlib
 import sys
 from pathlib import Path
 
-from recomp_pilot import ROOT, USA_SHA256, decl_source, load_translator, sha256, write_if_changed
+from recomp_pilot import ROOT, USA_SHA256, decl_source, load_translator, write_if_changed
 
 
 def read_catalog(path: Path, image) -> list[int]:
@@ -140,15 +141,17 @@ RuntimeConfig program_runtime_config() {{
 
 def generate(exe: Path, catalog: Path, out: Path, shard_count: int) -> None:
     translator = load_translator()
+    executable = exe.read_bytes()
     try:
-        pc, load, _, text = translator.read_exe(exe)
+        pc, load, _, text = translator.parse_exe(executable)
     except translator.ToolError as exc:
         raise ValueError(str(exc)) from exc
     image = translator.Image(pc, load, text)
     tagged = read_catalog(catalog, image)
     seeds = set(tagged)
     leads = []
-    usa_release = sha256(exe) == USA_SHA256
+    image_hash = hashlib.sha256(executable).hexdigest()
+    usa_release = image_hash == USA_SHA256
     if usa_release:
         leads = translator.read_lead_sizes(translator.TSV)
         seeds.update(start for start, _ in leads)
@@ -176,6 +179,7 @@ def generate(exe: Path, catalog: Path, out: Path, shard_count: int) -> None:
     for index, shard in enumerate(shards):
         write_if_changed(out / f"functions_{index}.cpp", "\n".join(shard) + "}\n")
     write_if_changed(out / "dispatch.cpp", dispatch_source(starts, usa_release))
+    write_if_changed(out / "image.sha256", image_hash + "\n")
     print(f"translated {len(starts)} entries ({len(tagged)} catalog, "
           f"{len(starts) - len(tagged)} from other seeds and discovery)")
     for sites in tables.values():
