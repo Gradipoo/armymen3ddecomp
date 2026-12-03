@@ -7,6 +7,7 @@
 #include <limits>
 #include <cstring>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace {
