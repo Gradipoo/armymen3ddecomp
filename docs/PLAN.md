@@ -8,7 +8,9 @@ progress ledger. Boot handoffs belong in AGENTS.md and the research notes.
 
 A public decomp of Army Men 3D, PlayStation USA release, serial SLUS-00491,
 on Linux, macOS, and Windows. The goal is a portable program that reads a
-disc the user owns and reproduces the supported retail behavior.
+disc the user owns and reproduces the supported retail behavior. The same
+build must later support mods and online multiplayer without a second
+simulation.
 
 The repo ships our code and research facts. The user supplies the disc.
 Game files, extracted assets, the executable, the Ghidra project, generated
@@ -17,83 +19,150 @@ with 3DO. Follow [LEGAL.md](../LEGAL.md) and [AGENTS.md](../AGENTS.md).
 
 ## Strategy
 
-Adopted November 27, 2026. The original game is the authority. Original
-behavior stays the default.
+Adopted December 3, 2026. It replaces the November 27, 2026 Stage A
+pilot as the execution plan. The original game is still the authority.
+Original behavior stays the default.
 
-The runtime is recompilation-first, with continuous readable decompilation.
-Static translation may execute an original function that does not yet have
-readable C. A verified native function replaces that generated body when
-it exists. Readable reconstruction keeps running beside that. Generated
-code stays under `build/`. It is not a reconstructed function, and a
-behavioral test is not a byte match.
+Translate the whole executable to host C. Run that generated code in one
+native runtime. Replace Sony PsyQ library functions with native host
+bodies so the game does not need PlayStation hardware registers. Boot
+from the executable entry instead of from captured RAM. Write our own
+GPU rasterizer from public hardware docs. Replace generated bodies with
+readable C over time. Generated code stays under `build/`. It is not a
+reconstructed function, and a behavioral test is not a byte match.
 
-There is one authoritative simulation. Do not keep a second gameplay
-system. Static translation is temporary acceleration. The finished game
-does not depend on a MIPS interpreter, a JIT, a PlayStation BIOS, or an
-external emulator. An incompatible runtime is not adopted silently. A
-BIOS or interpreter requirement goes through the existing decision
-process.
+There is one authoritative simulation: guest RAM, guest registers, and
+the native services that the game already called. Do not keep a second
+gameplay system. Do not keep the diagnostic Alpine mover once original
+initialization reaches free control. Static translation is acceleration
+until readable C replaces it.
 
-The Stage A gate kept the native runtime. `tools/recomp_pilot.py`
-compiled the 16-byte leaf at `0x80030dac` and matched `call_80030dac`,
-then stopped the caller at `0x80018c28` on `rsin` (`0x8008acac`).
+The gameplay target does not use a MIPS interpreter, a JIT, a PlayStation
+BIOS image, BIOS ROM, or an external emulator. Native C for the BIOS
+kernel calls the game actually makes is allowed. That is host code. It
+is not a BIOS file and it is not ROM from `0xbfc00000`. An incompatible
+runtime is not adopted silently.
+
 psxrecomp at `72b67fa9` needs a BIOS and a MIPS interpreter.
 psx-recomp at `56ba6bf` still interprets unknown addresses. Neither is
-adopted. The local translator executes unresolved original functions
-under `build/` until readable C replaces them. It is not a second
-simulation, and it is not limited to leaves. The evidence is
-[static-recomp-pilot.md](research/re/static-recomp-pilot.md). Reference
-projects are listed in [REUSE.md](REUSE.md). Do not repeat that
-comparison.
+adopted. The local translator in `tools/recomp_translate.py` stays.
+Reference projects are listed in [REUSE.md](REUSE.md). Do not repeat
+that comparison.
 
-The December 3, 2026 reassessment keeps this architecture. The pilot
-already compiles a larger caller, exercises scalar overrides, and runs
-GTE commands. A separate driver loads a captured retail entry image
-and runs the original soldier submit. The pilot's runtime and the
-playable target still need to meet at the native host boundary.
-Promotion requires a repeatable retail comparison, an observed call
-through a verified native override in the translated path, and an
-explicit stop for unknown targets. Linux and Windows remain unrun for
-this pilot. See [the pilot results](research/re/static-recomp-pilot.md).
+The greensarge command walk stays stopped at `0x8006d698`. Do not
+resume it, and do not unblock hardware one register at a time. When
+translated execution stops, replace the library or kernel service that
+owns that register. Do not add another one-word I/O stand-in.
 
 Original multiplayer is recovered from this revision before any new
 mode. The two-player keys are in
 [multiplayer-entry.md](research/re/multiplayer-entry.md). Online
 Capture the Flag and campaign co-op wait until a deterministic local
-two-player fixture exists. Production networking is not Stage A.
+two-player fixture exists.
 
-Modding follows recovered formats. The first boundary is one resource
-loader with optional loose-file overrides. A mod SDK, scripting, and
-multiplayer mod negotiation are later. Do not build them during Stage A.
-
-The greensarge command walk stays stopped at `0x8006d698`. Do not
-resume it, and do not unblock it one register at a time. The next
-rendering execution is the original function group that submits the
-soldier, after initialization or a retail fixture supplies its state.
-`H` `0x200` is the only distance this executable stores. A retail
-capture still has to confirm it. That capture does not become the
-permanent initialization.
-
-Stages are priorities, not rigid barriers. Readable decompilation
-continues through all of them. The immediate gameplay milestone is still
-one playable native Alpine mission.
-
-| Stage | Outcome |
-| --- | --- |
-| A | Build and exercise native dispatch and a headless input replay on macOS ARM64, Linux x86-64, and Windows x86-64. Verify a complete translated frame against retail locally. |
-| B | Playable Alpine from owner files on all three hosts. Use one native session with original init, environment, soldier, camera, movement, collision, weapons, AI, objectives, failure, and victory. Replay the same route across hosts and compare gameplay checkpoints. |
-| C | Recover one original two-player map and its rules. Run one complete local match and compare its state during two-player input replay. |
-| D | Run one private online match with that map. Prove one loose-file gameplay data override via the shared resolver. Verify that peers resolve matching gameplay data before starting the match. |
-| E | Expand the original campaign, menus, audiovisual systems, and save/load on all three hosts. Broaden multiplayer maps, campaign co-op, the deployment editor, and custom scenarios from the proven interfaces. |
-| F | Extra modes, scripting, and optional presentation. Presentation changes do not alter the simulation. |
-
-Move beyond Alpine by reusing mission loading and the verified frame
-loop. Add a mission when it exercises a new shared dependency or game
-rule. Use those failures to choose the next translated functions,
-native services, and readable replacements.
+Modding follows recovered formats. The first boundary is the existing
+resource resolver with optional loose-file overrides. The override table
+in the translator is the later function-level mod API. A scripting SDK
+and multiplayer mod negotiation wait until that resolver and a local
+two-player match exist.
 
 Hosts remain macOS ARM64, Linux x86-64, and Windows x86-64. Guest
 pointers stay 32-bit values. Do not cast them to host pointers.
+
+## Implementation phases
+
+These phases are the work order. Product stages A through F below are
+the user-visible gates. Readable decompilation (phase 8) runs beside
+phases 3 through 7. Do not start a later phase's product work while
+the current phase's gate is open, except for that readable replacement
+work.
+
+| Phase | Outcome | Done when |
+| --- | --- | --- |
+| 1 | Runtime as a library | CPU state, guest memory, GTE, dispatch, and the override table live in CMake-built C++. The translator emits only game function bodies. The synthetic and retail pilot runs use that library. CI compiles it on all three hosts. |
+| 2 | Whole-program translation | All tagged functions in `config/function_tags.csv` compile into one dispatch. Jump tables and indirect calls go through that switch. An unknown target is a hard error that names its address. |
+| 3 | Native PsyQ layer | Library functions the Alpine path reaches are native host bodies. libgpu, libetc, libcd, libcard, libapi, and libc come first. libgte may stay translated. libspu and libsnd may start silent. The boot path no longer needs those libraries' hardware registers. |
+| 4 | Boot from the entry | A fresh launch starts at `0x8007f9f8`. Native kernel calls cover the BIOS A, B, and C functions the game reaches. The host frame loop drives VSync and timer callbacks. No RAM capture is required to reach the front end or `--mission ALP1`. |
+| 5 | Picture and sound | Our software rasterizer consumes GPU command lists into 1024 by 512 video memory and presents through SDL2. Then SPU ADPCM, then XA and CD audio, then movies. One Alpine frame matches a retail frame through `compare_vram.py`. |
+| 6 | Playable Alpine, then the campaign | Original init, environment, soldier, camera, movement, collision, weapons, AI, objectives, failure, and victory run from owner files. Replay the same route on all three hosts and compare gameplay checkpoints. Then add missions that exercise a new shared service. |
+| 7 | Mods and online play | Recover one original two-player map. Run one complete local match. Then one private online match using lockstep input on that same simulation. Prove one loose-file gameplay data override. Peers compare a hash of the resolved gameplay data before the match starts. |
+| 8 | Readable decompilation | Replace generated bodies with readable C. Check a replacement by running the old and new body from the same RAM in the same runtime. Start with actor update, camera, split screen, and mission scripts. Byte matching stays optional research. |
+
+## Product stages
+
+Stages are priorities, not rigid barriers.
+
+| Stage | Outcome | Reached by |
+| --- | --- | --- |
+| A | Build and exercise native dispatch and a headless input replay on macOS ARM64, Linux x86-64, and Windows x86-64. Verify a complete translated frame against retail locally. | Phases 1 through 5 |
+| B | Playable Alpine from owner files on all three hosts. | Phase 6 |
+| C | Recover one original two-player map and its rules. Run one complete local match and compare its state during two-player input replay. | First half of phase 7 |
+| D | Run one private online match with that map. Prove one loose-file gameplay data override via the shared resolver. Verify that peers resolve matching gameplay data before starting the match. | Second half of phase 7 |
+| E | Expand the original campaign, menus, audiovisual systems, and save/load on all three hosts. Broaden multiplayer maps, campaign co-op, the deployment editor, and custom scenarios from the proven interfaces. | Phase 6 leftovers, then phase 7 widening |
+| F | Extra modes, scripting, and optional presentation. Presentation changes do not alter the simulation. | After stage E |
+
+## Current position
+
+Reviewed December 3, 2026, from `agent/decomp`. Use [HANDOFF.md](HANDOFF.md)
+for the next edit. The older prototype rows, boot notes, and parked
+branches retain their existing evidence.
+
+| Area | Local evidence | Remaining gate |
+| --- | --- | --- |
+| Native host | Disc reader, SDL2 window and input, and direct `--mission ALP1` session | Link the translated runtime into that session. |
+| Alpine movement | Owner-data forward clip and 12-bit heading in the diagnostic session | Original update over several frames, including release and ground contact. |
+| Soldier and camera | Original model slots identified. A captured-image run reaches soldier submit. The native camera is still diagnostic. | Match packet submission and camera on a real frame started from original init. |
+| Static translation | The pilot links the CMake-built runtime on macOS ARM64. The retained replay is unchanged by the split. The first three DMA payloads match retail. The fourth list diverges at payload word 378. | Phase 1: verify the split in the host matrix. |
+| Cross-platform checks | CI is configured for disc-free C++ and SDL2 on all three hosts. | Run the runtime split through that matrix. |
+
+The diagnostic Alpine session is a retained fixture. It is not the
+gameplay target. Do not extend its hand-written mover.
+
+## Critical path
+
+1. **Phase 1.** Extract the runtime from the Python string in
+   `tools/recomp_pilot.py` into a CMake library. Keep the existing
+   synthetic and retail drivers working. Pass when CI builds that
+   library on all three hosts and `python3 tools/recomp_pilot.py
+   --synthetic` uses it.
+2. **Phase 2.** Translate every tagged function in one build step.
+   Detect jump tables. Unknown targets fail with an address. Pass when
+   the dispatch compiles and no static call target is left untranslated.
+3. **Phase 3.** Replace PsyQ libraries natively in the order the boot
+   path reaches them. One library (or one coherent subset with tests)
+   is one change. Pass when Alpine boot no longer reads that library's
+   hardware registers. `lib_boundary_check.py` already flags those
+   accesses.
+4. **Phase 4.** Start at `0x8007f9f8`. Implement only the BIOS kernel
+   calls the game reaches. Fire VSync and CD callbacks from the host
+   frame loop. Pass when a fresh launch reaches the front end and
+   `--mission ALP1` without a RAM capture.
+5. **Phase 5.** Rasterize GPU lists with our own software renderer.
+   Present through SDL2. Compare one Alpine frame with retail. Then
+   sound and movies.
+6. **Phase 6.** Play Alpine from original init through victory on all
+   three hosts. Then widen the campaign.
+7. **Phase 7.** Local two-player, then private online lockstep, then
+   one data override.
+8. **Phase 8.** Readable replacements, checked against the generated
+   body they replace.
+
+Retail captures remain differential fixtures. They do not replace
+original initialization after phase 4.
+
+## Progress measures
+
+Report these instead of a function-count percentage:
+
+- Tagged functions that compile in the dispatch.
+- Library functions replaced by native bodies.
+- Furthest boot point from `0x8007f9f8`.
+- Frames presented.
+- Retail frame comparisons that passed.
+
+The ledger in [PROGRESS.md](PROGRESS.md) still tracks readable
+reconstruction. Functional chains still track observable behavior in
+the native session.
 
 ## Functional chains
 
@@ -139,10 +208,11 @@ specialist roles are in [AGENTS.md](../AGENTS.md) and, for Cursor, under
 The seven chains, in priority order:
 
 1. Player input to movement. Forward walking and heading already run
-   from owner data in the native diagnostic session. Advance to the
-   original frame update and use the existing subset as a check.
+   from owner data in the native diagnostic session. After phase 4 they
+   come from translated original update. Keep the diagnostic subset as
+   a check until then.
 2. Original assets to the visible player. Parallel with chain 1. No
-   substitute mesh.
+   substitute mesh. Phase 5 presents the original submit.
 3. Player position to the gameplay camera. A development camera may be
    used for tests and stays diagnostic.
 4. Movement to collision and ground contact.
@@ -155,76 +225,13 @@ serves movement, the player mesh, enemies, and combat. `RotMatrix_gte`,
 `ApplyMatrixSV`, `ApplyMatrix`, and `TransMatrix` serve movement,
 rendering, camera, collision, and projectiles. Do not reconstruct
 `RotMatrixZYX` only because it sits next to those functions. Do not
-reconstruct the whole SDK before gameplay.
+reconstruct the whole SDK as readable C before gameplay. Native PsyQ
+bodies in phase 3 are runtime services, not that reconstruction.
 
-When one chain is blocked, continue its shared dependency or another
-independent chain. After each coherent change: verify, commit, update
-the function ledger, update the chain dashboard, integrate what is
-ready, and continue.
-
-## Current position
-
-Reviewed December 3, 2026, from `agent/decomp` at `664b55ba`. Use
-[HANDOFF.md](HANDOFF.md) for current results. The older prototype rows,
-boot notes, and parked branches retain their existing evidence.
-
-| Area | Local evidence | Remaining gate |
-| --- | --- | --- |
-| Native host | Disc reader, SDL2 window and input, and direct `--mission ALP1` session | Run the same original frame update and presentation on all three hosts. |
-| Alpine movement | Owner-data forward clip and 12-bit heading in the diagnostic session | Match the original update over several frames, including release and ground contact. |
-| Soldier and camera | Original model slots identified. The translated image reaches the soldier submit. The native camera is still diagnostic. | Match packet submission and camera on a real frame. |
-| Static translation | Larger caller, host overrides, GTE commands, and a full entry-state replay on macOS ARM64 | Finish the submit comparison, connect the native host, and prove portable builds. |
-| Cross-platform checks | CI config covers disc-free C++ on three hosts and SDL2 on Linux. | Exercise the translator and SDL2 host on each target and run the owner-disc route. |
-
-## Critical path
-
-1. **Close the translated soldier submit.** Rerun the bounded retail
-   boundary comparison after the GTE move-delay fix. Compare the first
-   divergent call or branch from one entry image. Fix the shared
-   instruction semantic, SDK mapping, or host service that explains it.
-   Pass when the submit returns to its caller with matching ordering-table
-   writes or packet output. Use retained retail observations first.
-2. **Connect one frame to the native SDL2 session.** Move the generated
-   entry and verified host overrides behind the existing native entry.
-   Use one actor state and the same input, timing, disc, and presentation
-   interfaces for original execution and readable replacements. Pass when
-   a bounded run displays the original soldier in the mission and the
-   same input sequence agrees with retail at named checkpoints.
-3. **Start that frame from original initialization.** Add the original
-   init and update functions from their observed dependencies. Supply the
-   mission from the owner disc through the existing resolver. Entry-state
-   captures remain differential fixtures. Pass when a fresh launch reaches
-   free control without loading a capture, then completes the fixed
-   Alpine route through collision, combat, objectives, failure, and victory.
-4. **Carry the same build and run path across hosts.** Start this work
-   during the frame comparison. Compile and run the disc-free translator
-   fixture through the host build toolchain and exercise SDL2 on macOS,
-   Linux, and Windows. Then run the same owner-disc acceptance route on
-   each host. Record which builds, fixtures, and playthroughs actually ran.
-5. **Recover one original local two-player match.** Verify two controller
-   inputs, two actors, and the retail map rules. Replay the match from the
-   same starting state and compare gameplay checkpoints across supported hosts.
-6. **Prove private online play and one data override.** Use the existing
-   simulation for both participants. Verify agreement under latency and
-   packet loss. Load one loose file through the shared resource resolver,
-   keep the owner disc as the default source, and check matching gameplay
-   data when joining an online match.
-7. **Widen coverage through the original campaign.** Reuse working
-   services. Add original functions in batches chosen from the reachable
-   path and unresolved-target reports. Replace generated bodies with
-   readable code by comparing the same call boundaries and frame outcomes.
-   Keep menus, audio, movies, and save/load tied to the campaign routes
-   that need them. Broaden multiplayer and mod support as recovered
-   scenarios exercise those interfaces.
-
-Each implementation change addresses one gap. Select work by the
-observed path it unblocks. At the next stop, prefer a shared runtime
-fix or existing SDK body, then original initialization, then one
-differential fixture and the next batch of discovered targets. Keep
-the earlier manual greensarge walk parked. Reuse SDL2 and the local
-translator through this milestone; the earlier backend trials are in
-[REUSE.md](REUSE.md). Compiler calibration and the parked boot lane
-retain their separate evidence and stop rules.
+When one chain is blocked, continue the current implementation phase or
+another independent chain. After each coherent change: verify, commit,
+update the function ledger when a readable body landed, update the
+chain dashboard, integrate what is ready, and continue.
 
 ## Milestones
 
@@ -233,8 +240,9 @@ retain their separate evidence and stop rules.
 | Scaffold and local checks | Complete locally | Disc checks, Python tests, guard, CMake build, and host behavior tests pass. CI covers the three host systems. |
 | First inventory and progress tracking | Complete as a baseline | Address/size/name export exists. A separate evidence ledger distinguishes research, implementation, and verification. Missing evidence does not advance status. |
 | Local comparison loop | Complete for a synthetic case | Explicit local tools compile our fixture. Its expected bytes match. Commands, flags, and hashes are recorded locally. |
-| Retail compiler calibration | Deferred from prototype critical path | Reviewed functions provide reproducible evidence for a useful compiler configuration. Mismatches and limits are documented. |
-| PS1 platform layer | Partial foundation | The SDL2 host supplies display and input. Connect the graphics, disc, and timing services needed by the first original frame. |
+| Retail compiler calibration | Deferred from the critical path | Reviewed functions provide reproducible evidence for a useful compiler configuration. Mismatches and limits are documented. |
+| Static translation pilot | Complete as a research runtime | The leaf, larger caller, GTE commands, and a captured-image soldier submit ran on macOS ARM64. The runtime is not yet a CMake library. |
+| PS1 platform layer | Partial foundation | The SDL2 host supplies display and input. Phase 1 through 5 connect graphics, disc, timing, and kernel services. |
 | First running scene | In progress, acceptance open | A clean build reads the owner's disc, reaches the main loop, and displays one identified scene with documented retail comparisons. |
 | First playable slice | Diagnostic scaffolding only | One defined play sequence supports movement and its required game behavior, with reproducible checks. |
 
@@ -245,15 +253,15 @@ has a tested macOS ARM64 setup. Other host toolchains need their own checks.
 ## Prototype priorities
 
 The Alpine mission above is the critical path. The rows below are retained
-diagnostic fixtures. Do not start the next row while the startup play loop
-or the mission path is the blocker. Compiler identification is
+diagnostic fixtures. Do not start the next row while the current
+implementation phase is the blocker. Compiler identification is
 useful research, but it is not a prerequisite for a portable prototype.
 Use [PROTOTYPE.md](PROTOTYPE.md) for the source review, ordered work, and
-acceptance checks behind this priority change.
+acceptance checks behind those rows.
 
 The persistent native session and diagnostic terrain already exist.
-Keep these rows as regression fixtures while the original frame and
-playable sequence advance through the critical path.
+Keep these rows as regression fixtures while original init and the
+translated frame advance.
 
 | Order | Runnable outcome | Acceptance check |
 | --- | --- | --- |
@@ -264,11 +272,12 @@ playable sequence advance through the critical path.
 | 5 | Make the declared movement sequence visible in that world. | Live input moves a placeholder player, release stops movement, and the camera keeps the player visible. Replace movement and ground/collision stand-ins one at a time using cited game logic. A fixed input sequence reproduces positions and contact outcomes at named checkpoints. Host-designed movement alone does not establish retail agreement. |
 | 6 | Complete one playable mission slice, then connect normal entry. | From a fresh native start, enter the chosen mission, traverse the declared route and perform one defined mission interaction with repeatable results. Compare the required behavior against retail. Then connect the menu's actual mission selection and load path. Keep art, enemy, sound and movie work limited to what this slice needs. |
 
-The next implementation change follows the Alpine critical path above.
-Each row may need several changes; keep each implementation change to one
-gap or stand-in. The development loop and diagnostic stand-ins are interim
-engineering milestones. They do not lower the first running scene or
-playable slice criteria below.
+The next implementation change follows the phase table above.
+Each phase may need several changes. One runtime subsystem, with its
+tests, is one change. One reconstructed function is still one change.
+The development loop and diagnostic stand-ins are interim engineering
+milestones. They do not lower the first running scene or playable
+slice criteria.
 
 ### When to record retail again
 
@@ -297,20 +306,14 @@ retail MEMCARD path is a separate lane with a nonzero backup count. Use
 that evidence to choose runtime work. Do not manufacture state to make
 the parked lane continue.
 
-Stage A uses `tools/recomp_pilot.py` and the existing native host. All
-generated game source stays in `build/`.
-
-Keep each implementation change to one gap or one stand-in. Favor gaps
-that connect an observed dependency of the selected screen. Keep the
-existing note limits and named-call rules. Count working interfaces and
-retail checks alongside function status, rather than treating citations
-or source-file counts as runtime completion.
+Keep generated game source in `build/`.
 
 ## Compiler calibration
 
 Keep the current synthetic test as a basic toolchain check. It does not
 identify the retail toolchain. Continue with our own C for researched game
-functions, following the boot path and note limits in AGENTS.md.
+functions. Byte matching is optional research. It does not block portable
+host code.
 
 For each experiment:
 
@@ -350,7 +353,7 @@ Evaluate shared tools and platform code before writing replacements:
 | [splat](https://github.com/ethteck/splat) | Local code/data splitting and symbol maps. |
 | [PsyCross](https://github.com/OpenDriver2/PsyCross) | A possible PS1 platform backend. Test the required interfaces and its dependencies first. |
 | [PsyZ](https://github.com/Xeeynamo/psyz) | Locally tried graphics candidate. Preserve recorded host packet, SDL3, raw-command and mixed-license limits before any adoption. |
-| [psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp) | Primary static-recompilation candidate for Stage A. Pin a revision. Do not adopt an interpreter or BIOS requirement. |
+| [psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp) | Inspected and not adopted. Interpreter and BIOS requirements remain. |
 | [ghidra_psx_ldr](https://github.com/lab313ru/ghidra_psx_ldr) | PS1 and GTE analysis support. |
 | [PCSX-Redux](https://github.com/pcsx-redux/pcsx-redux) | Local retail debugging and behavior observations. |
 
@@ -361,19 +364,20 @@ Keep our GPL-3.0-or-later terms and upstream notices explicit. Do not import
 another game's reconstructed logic as Army Men behavior. Keep SDK signature
 leads separate from confirmed names and implementations.
 
-Choose the platform backend in a separate focused change. Document any
-runtime dependencies and update the build instructions with that choice.
-First prove a small display and input example on the supported host systems.
-Check sound and movie needs against the actual disc before expanding scope.
+The GPU rasterizer is our code, written from public hardware docs. Do not
+import another project's renderer for that job.
+
+Do not fetch a proprietary SDK. Marshal fixed 32-bit retail words into
+host types. Keep host pointers separate from retail packet links. Preserve
+the default disc-free build and the existing SDL2 test.
 
 ## First running scene
 
-Start from the direct Alpine entry and recover the original initialization
-it requires. Reuse the named-call rule for SDK bodies. Grow shared types and prototypes from cited evidence.
-Look for duplicates before implementing another function. Consider a local
-one-command task preparation tool only when it removes repeated setup.
+Start from the executable entry, or from `--mission ALP1` once original
+init supplies that state. Reuse the named-call rule for SDK bodies. Grow
+shared types and prototypes from cited evidence. Look for duplicates
+before implementing another function.
 
-Use the direct mission development entry to integrate incrementally.
 Connect the required startup state, display packet submission, disc reads,
 timing, and controller interfaces. Choose one identified scene as the
 milestone. Its assets must come from the owner's disc. Do not assume its
@@ -386,10 +390,12 @@ captures and traces out of the public tree when they contain game data.
 
 ## First playable slice
 
-After the first scene works, choose one bounded play sequence. Implement
-its required movement, camera, collision, and game rules one gap at a time.
-Define the sequence before broadening it. Record retail comparisons for
-observable behavior and tests for the reconstructed calculations.
+After the first scene works, choose one bounded play sequence. The
+translated game already contains the movement, camera, collision, and
+rules. Native services and readable replacements fill the gaps that
+sequence hits. Define the sequence before broadening it. Record retail
+comparisons for observable behavior and tests for reconstructed
+calculations.
 
 Stage C proves a local two-player match. Stage D uses that match for
 private online play and an initial data override. Campaign co-op and
@@ -397,20 +403,26 @@ broader mod support follow in Stage E. See
 [deviations.md](research/re/deviations.md) and
 [multiplayer-entry.md](research/re/multiplayer-entry.md).
 
-## How a gap is closed
+## How a change is closed
 
 1. Run `python tools/gaps.py` and `python tools/progress.py`.
-2. Pick one code gap or an uncited function from the exported inventory.
-   Follow AGENTS.md for the current boot path and note boundaries.
-3. Read the local executable. Generated C stays under `build/ghidra/`.
-4. Write our code and a research note that cites the address.
-5. Add suitable checks. Update the ledger with the evidence for its actual
-   status. A citation is not an implementation. A partial block note does
-   not establish a whole function.
+2. Pick the next unblocked piece of the current implementation phase.
+   A runtime subsystem (one library, one kernel group, the rasterizer
+   core, the CMake runtime split) is one change. A reconstructed game
+   function is one change. A `// gap:` in our code is one change.
+3. Read the local executable. Generated C stays under `build/ghidra/`
+   or `build/recomp/`.
+4. Write our code. A runtime subsystem needs tests and a short note
+   that names the library or kernel calls and the hardware it removes.
+   A reconstructed function still needs a research note that cites the
+   address. Leave the raw Ghidra C under `build/ghidra/`.
+5. Add suitable checks. Update the ledger with the evidence for its
+   actual status. A citation is not an implementation. A partial block
+   note does not establish a whole function.
 6. Run the relevant checks and `python tools/pr_guard.py`.
 
 Preserve existing block notes. For a named SDK or BIOS call, record the
-name, arguments, and return address without entering its body. For an
+name, arguments, and return address without entering that body. For an
 unnamed call, the next note follows the callee. The exact rules stay in
 AGENTS.md. Ask before any GitHub issue, pull request, or push.
 
