@@ -1684,9 +1684,9 @@ static void mvmva_run(uint32_t word) {
     tz = (int32_t)cop2c[23];
   }
   cop2c[31] = 0;
-  int64_t full1 = (tx << 12) + (int64_t)m11 * vx + (int64_t)m12 * vy + (int64_t)m13 * vz;
-  int64_t full2 = (ty << 12) + (int64_t)m21 * vx + (int64_t)m22 * vy + (int64_t)m23 * vz;
-  int64_t full3 = (tz << 12) + (int64_t)m31 * vx + (int64_t)m32 * vy + (int64_t)m33 * vz;
+  int64_t full1 = tx * 4096 + (int64_t)m11 * vx + (int64_t)m12 * vy + (int64_t)m13 * vz;
+  int64_t full2 = ty * 4096 + (int64_t)m21 * vx + (int64_t)m22 * vy + (int64_t)m23 * vz;
+  int64_t full3 = tz * 4096 + (int64_t)m31 * vx + (int64_t)m32 * vy + (int64_t)m33 * vz;
   int64_t use1 = full1;
   int64_t use2 = full2;
   int64_t use3 = full3;
@@ -2382,6 +2382,19 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mfc2(5, 27));
   cop_gpr_settle(&c);
   if (c.r[3] != 9u || c.r[4] != 3u || c.r[5] != 4u || failures != 0) return 1;
+
+  c.r[8] = (uint32_t)-10;
+  am3d_cop(&c, cop_ctc2(8, 5));
+  am3d_cop(&c, cop_ctc2(8, 6));
+  am3d_cop(&c, cop_ctc2(8, 7));
+  am3d_cop(&c, 0x4a080012u);
+  am3d_cop(&c, cop_mfc2(3, 25));
+  am3d_cop(&c, cop_mfc2(4, 26));
+  am3d_cop(&c, cop_mfc2(5, 27));
+  cop_gpr_settle(&c);
+  if (c.r[3] != (uint32_t)-2 || c.r[4] != (uint32_t)-7 || c.r[5] != (uint32_t)-6 ||
+      failures != 0) return 1;
+
   c.r[4] = 2u;
   c.r[5] = 3u;
   c.r[6] = 4u;
