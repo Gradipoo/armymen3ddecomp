@@ -132,6 +132,7 @@ RuntimeConfig program_runtime_config() {{
   config.lookup = program_lookup;
   config.stop_on_unresolved = true;
   config.native_libgpu = {str(usa_release).lower()};
+  config.retail_startup = {str(usa_release).lower()};
   return config;
 }}
 

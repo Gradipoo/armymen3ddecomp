@@ -9,6 +9,7 @@ constexpr uint32_t translated_entry = 0x80010000;
 constexpr uint32_t overridden_entry = 0x80010004;
 constexpr uint32_t guest_address = 0x80000100;
 constexpr uint32_t clear_otag_r_dma = 0x80087a80;
+constexpr uint32_t startup_byte_compare = 0x8007fb1c;
 
 void read_guest_word(CPU *cpu) {
     cpu->r[2] = am3d_lw(cpu, guest_address);
@@ -24,6 +25,7 @@ am3d::recomp::CompiledFunction lookup(uint32_t address) {
     case overridden_entry:
         return read_guest_word;
     case clear_otag_r_dma:
+    case startup_byte_compare:
         return read_guest_halfword;
     default:
         return nullptr;
@@ -89,6 +91,30 @@ bool writes_guest_console(CPU *cpu) {
     return cpu->r[2] == 0xffffffffu;
 }
 
+bool selects_retail_startup(CPU *cpu) {
+    constexpr uint32_t queries[][3] = {
+        {0x8007fa9c, 0x8007f9d8, 0x1fc00129},
+        {0x8007fab8, 0x8007f9e2, 0x1fc0012c},
+        {0x8007fad4, 0x8007f9ec, 0x1fc0012c},
+    };
+    for (const auto &query : queries) {
+        cpu->r[31] = query[0];
+        cpu->r[4] = query[1];
+        cpu->r[5] = query[2];
+        cpu->r[2] = 1;
+        am3d_dispatch(cpu, startup_byte_compare);
+        if (cpu->r[2] != 0 || cpu->r[4] != query[1] + 1 || cpu->r[5] != query[2] + 1) {
+            return false;
+        }
+    }
+
+    // A different source pointer still uses the translated lookup.
+    cpu->r[4] = queries[2][1] + 4;
+    cpu->r[5] = queries[2][2];
+    am3d_dispatch(cpu, startup_byte_compare);
+    return cpu->r[2] == 0x1234;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -111,7 +137,9 @@ int main(int argc, char **argv) {
     if (cpu.r[2] != 0x1234) return 2;
 
     config.native_libgpu = true;
+    config.retail_startup = true;
     am3d::recomp::configure_runtime(config);
     if (!native_clear_matches_dma(&cpu)) return 3;
-    return writes_guest_console(&cpu) ? 0 : 4;
+    if (!writes_guest_console(&cpu)) return 4;
+    return selects_retail_startup(&cpu) ? 0 : 5;
 }

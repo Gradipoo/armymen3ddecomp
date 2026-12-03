@@ -1221,6 +1221,20 @@ extern "C" void am3d_step(CPU *c, uint32_t pc) {
   if (pc == 0x8007d45cu) counter3_between(c);
   if (steps > config.instruction_limit) note_fail("step-limit", pc);
 }
+
+static bool is_development_unit_query(const CPU &cpu) {
+  switch (cpu.r[31]) {
+  case 0x8007fa9cu:
+    return cpu.r[4] == 0x8007f9d8u && cpu.r[5] == 0x1fc00129u;
+  case 0x8007fab8u:
+    return cpu.r[4] == 0x8007f9e2u && cpu.r[5] == 0x1fc0012cu;
+  case 0x8007fad4u:
+    return cpu.r[4] == 0x8007f9ecu && cpu.r[5] == 0x1fc0012cu;
+  default:
+    return false;
+  }
+}
+
 extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   if (config.dispatch_limit > 0 && call_depth >= config.dispatch_limit) {
     note_fail("dispatch-limit", addr);
@@ -1234,6 +1248,16 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
       override_hits++;
       return;
     }
+  }
+  if (config.retail_startup && addr == 0x8007fb1cu && is_development_unit_query(*c)) {
+    // The three checks fail on retail hardware. See entry-compare-result.md.
+    note_enter(addr);
+    c->r[2] = 0;
+    c->r[4]++;
+    c->r[5]++;
+    note_return(addr);
+    override_hits++;
+    return;
   }
   // The USA ClearOTagR wrapper delegates the reverse-chain write here.
   if (config.native_libgpu && addr == 0x80087a80u) {
