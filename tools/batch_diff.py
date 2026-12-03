@@ -491,53 +491,35 @@ static uint8_t batch_load_byte(uint32_t address);
 
 
 def override_block(addr: int) -> str:
-    rows = [forward_decls()]
+    rows = []
+    entries = []
     if addr == 0x8007D2F0:
-        rows.append(f"""
+        rows.append(forward_decls() + f"""
 static void ov_{NATIVE_RESETRCNT:08x}(CPU *c) {{
   c->r[2] = am3d::exe::call_{NATIVE_RESETRCNT:08x}(c->r[4], batch_load_word, batch_store_half);
 }}
 """)
-    for stub in SDK_STUBS:
-        rows.append(
-            f"""
-static void ov_{stub:08x}(CPU *c) {{
-  (void)c;
-  note_enter(0x{stub:08x}u);
-}}
-"""
-        )
-    entries = []
-    if addr == 0x8007D2F0:
         entries.append(f"  {{0x{NATIVE_RESETRCNT:08x}u, ov_{NATIVE_RESETRCNT:08x}}},")
     if addr == 0x80076164:
         for stub in SDK_STUBS:
+            rows.append(f"static void ov_{stub:08x}(CPU *) {{}}\n")
             entries.append(f"  {{0x{stub:08x}u, ov_{stub:08x}}},")
-    body = "".join(rows)
     if not entries:
-        return """
-static int override_call(CPU *c, uint32_t addr) {
-  (void)c;
-  (void)addr;
-  return 0;
-}
-"""
-    table = "\n".join(dict.fromkeys(entries))
+        return ""
+    body = "".join(rows)
+    table = "\n".join(entries)
     return f"""{body}
-struct BatchOverride {{ uint32_t addr; void (*fn)(CPU *); }};
-static const BatchOverride kBatchOverrides[] = {{
+static const Override kOverrides[] = {{
 {table}
 }};
-static int override_call(CPU *c, uint32_t addr) {{
-  for (unsigned i = 0; i < sizeof kBatchOverrides / sizeof kBatchOverrides[0]; i++) {{
-    if (kBatchOverrides[i].addr == addr) {{
-      kBatchOverrides[i].fn(c);
-      return 1;
-    }}
-  }}
-  return 0;
-}}
 """
+
+
+def driver_bindings(addr: int) -> str:
+    headers = f'#include "call_{addr:08x}.hpp"\n'
+    if addr == 0x8007D2F0:
+        headers += '#include "call_8007fd94.hpp"\n'
+    return headers + PILOT.render_bindings([addr], override_block(addr), "")
 
 
 def native_invoke(addr: int) -> str:
@@ -693,7 +675,6 @@ def render_main(addr: int, cases: list[Case]) -> str:
 def mem_support() -> str:
     return r"""
 #include <map>
-extern uint8_t ram[];
 static std::map<uint32_t, uint32_t> snap_words;
 static std::map<uint32_t, uint16_t> snap_halfs;
 static std::map<uint32_t, uint8_t> snap_bytes;
@@ -755,15 +736,6 @@ def build_driver(addr: int, body: str, out_dir: Path) -> Path | None:
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "cpu.h").write_text(PILOT.cpu_header(), encoding="utf-8")
     fn_path = PILOT.write_fn(out_dir, addr, body)
-    headers = f'#include "call_{addr:08x}.hpp"'
-    if addr == 0x8007D2F0:
-        headers += '\n#include "call_8007fd94.hpp"'
-    runtime = PILOT.RUNTIME.replace("@@RAM@@", str(PILOT.RAM_BYTES))
-    runtime = runtime.replace("@@HOST_HEADERS@@", headers)
-    runtime = runtime.replace("@@ENTER_DECLS@@", PILOT.decl_source([addr]))
-    runtime = runtime.replace("@@UNRESOLVED@@", '""')
-    runtime = runtime.replace("@@OVERRIDE_FN@@", override_block(addr))
-    runtime = runtime.replace("@@SWITCH@@", PILOT.switch_source([addr]))
     main_src = (
         mem_support()
         + f"""
@@ -784,7 +756,7 @@ int main(void) {{
     host_cpps = [cpp]
     if addr == 0x8007D2F0:
         host_cpps.append(EXE_INC / "call_8007fd94.cpp")
-    binary = PILOT.compile_driver(out_dir, f"diff_{addr:08x}", runtime, main_src, [fn_path], host_cpps)
+    binary = PILOT.compile_driver(out_dir, f"diff_{addr:08x}", driver_bindings(addr), main_src, [fn_path], host_cpps)
     return binary
 
 

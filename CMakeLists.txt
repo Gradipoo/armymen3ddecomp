@@ -6,6 +6,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+add_library(am3d_recomp_runtime STATIC components/recomp/runtime.cpp)
+target_include_directories(am3d_recomp_runtime PUBLIC components/recomp PRIVATE components/platform)
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/recomp-runtime-$<CONFIG>.txt"
+    CONTENT "$<TARGET_FILE:am3d_recomp_runtime>\n")
+
 add_library(am3d_disc_data STATIC
     components/platform/disc_data_file_read.cpp
     components/platform/disc_front_tim_load.cpp)
@@ -926,6 +931,10 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(test_recomp_runtime tests/test_recomp_runtime.cpp)
+    target_link_libraries(test_recomp_runtime PRIVATE am3d_recomp_runtime)
+    add_test(NAME recomp_runtime COMMAND test_recomp_runtime)
+
     add_executable(test_display_fill tests/test_display_fill.cpp)
     target_link_libraries(test_display_fill PRIVATE am3d_exe)
     add_test(NAME display_fill COMMAND test_display_fill)

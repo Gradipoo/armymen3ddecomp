@@ -62,13 +62,6 @@ class BatchDiffTests(unittest.TestCase):
         out.mkdir(parents=True, exist_ok=True)
         (out / "cpu.h").write_text(BATCH.PILOT.cpu_header(), encoding="utf-8")
         fn_path = BATCH.PILOT.write_fn(out, addr, body)
-        headers = f'#include "call_{addr:08x}.hpp"'
-        runtime = BATCH.PILOT.RUNTIME.replace("@@RAM@@", str(BATCH.PILOT.RAM_BYTES))
-        runtime = runtime.replace("@@HOST_HEADERS@@", headers)
-        runtime = runtime.replace("@@ENTER_DECLS@@", BATCH.PILOT.decl_source([addr]))
-        runtime = runtime.replace("@@UNRESOLVED@@", '""')
-        runtime = runtime.replace("@@OVERRIDE_FN@@", BATCH.override_block(addr))
-        runtime = runtime.replace("@@SWITCH@@", BATCH.PILOT.switch_source([addr]))
         main_src = (
             BATCH.mem_support()
             + f"""
@@ -89,7 +82,7 @@ int main(void) {{
 """
         )
         cpp = ROOT / "components" / "exe" / f"call_{addr:08x}.cpp"
-        binary = BATCH.PILOT.compile_driver(out, "diff_negative", runtime, main_src, [fn_path], [cpp])
+        binary = BATCH.PILOT.compile_driver(out, "diff_negative", BATCH.driver_bindings(addr), main_src, [fn_path], [cpp])
         self.assertIsNotNone(binary)
         ran = BATCH.PILOT.run_bin(binary, [])
         self.assertEqual(ran.returncode, 1, "wrong expectation must not match translator")
