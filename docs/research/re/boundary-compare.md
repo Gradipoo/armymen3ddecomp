@@ -63,3 +63,32 @@ found the matching `0x8007e130` call with `ra` `0x80024224` in both
 translator versions. All 14 watched entries in the retained retail
 prefix match. The filtered translation logs four further entries.
 The earlier `translated-missing` report was a trace limit.
+
+## Render culling after RTPT
+
+`0x80072884` uses `0x4a280030`. The pilot projects V0, V1, and V2
+through the existing perspective code. The command accumulates flags
+across the three vertices and updates the depth cue on V2. The
+disc-free check covers the XY and Z FIFOs, the final MAC and IR
+values, and a divide flag raised by V0.
+[PSX-SPX GTE coordinate commands](https://psx-spx.consoledev.net/geometrytransformationenginegte/#gte-coordinate-calculation-commands)
+and [DuckStation's GTE implementation](https://github.com/stenzek/duckstation/blob/master/src/core/gte.cpp)
+describe these command semantics.
+
+The translated image enters 221 distinct addresses. It reaches
+`0x8001f6b4` and stops there. It collects 8970 GP0 words. The later DMA
+list stays busy after the walker rejects it. This is a bounded replay
+from the captured entry image. The packet contents and displayed
+frame still need retail agreement.
+
+The longer retained `retail.txt` matches the first 19 watched entries
+in `build/recomp-pilot/alpine-rtpt/boundaries.txt`. Entry 20 is
+`SetColorMatrix` at `0x8008c46c` with `ra` `0x80027ae0` in retail.
+The replay instead calls `0x8007abf8` with `ra` `0x8002793c` for the
+next object. On the first translated `0x800278ec` call in this interval,
+the projected center x is 583 and the extent is 69. The left bound
+514 makes `slt` at `0x80027a6c` false against 513. The branch at
+`0x80027a70` returns before the color-matrix call. The retained long
+trace has the retail call and its arguments. The retail culling
+operands remain unknown. Keep the later break as a diagnostic while
+checking that projection and the object state.

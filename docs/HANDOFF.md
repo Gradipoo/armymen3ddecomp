@@ -23,19 +23,27 @@ words, including that soldier packet. See
 Presentation of that stream through the native session and retail
 packet parity remain open.
 
-The replay now runs original `0x8007c2c4`, which reads the packet
-buffer state and returns the difference `0x0001e1bc`. That matches the
-retained retail difference. The replay has a different buffer base
-and now passes the signed add at `0x80072060`. The first unsupported
-instruction is RTPT at `0x80072884`. See
-[call-8007c2c4.md](research/re/call-8007c2c4.md).
+The replay passes the signed add at `0x80072060` with the original
+packet-buffer calculation. It also passes RTPT at `0x80072884`, enters
+221 distinct addresses, and stops at `0x8001f6b4`. The retained retail
+trace has no hit at that address. The first observed difference
+is earlier, at the twentieth watched entry. Retail calls
+`SetColorMatrix` with `ra` `0x80027ae0`. Translation returns from
+`0x800278ec` after the branch at `0x80027a70`, then enters
+`0x8007abf8` for the next object. Compare the projected center and
+extent at `0x80027a6c` before changing the culling path. See
+[boundary-compare.md](research/re/boundary-compare.md#render-culling-after-rtpt).
+
+The first accepted DMA list starts with GP0 `0xe3`. The soldier packet
+at `0x800f18cc` starts with GP0 `0x3c` and carries 12 words. Use these
+observations to choose the next native rendering services.
 
 The missing `0x8007e130` report came from the unfiltered 500-entry
 trace limit. A filtered probe matches the retained 14-entry prefix
 through `0x8007e130` with `ra` `0x80024224`. Fresh PCSX-Redux captures
-timed out before emitting a sample under `-no-ui` and `-cli`. Use the
-retained fixtures for the next differential. See
-[boundary-compare.md](research/re/boundary-compare.md).
+timed out before emitting a sample under `-no-ui` and `-cli`. The
+retained traces locate the next differential at the render-culling
+branch. They do not include the retail operands at that point.
 
 ### Earlier GTE check
 

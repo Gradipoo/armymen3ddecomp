@@ -119,8 +119,9 @@ from the payload. See [research/re/call-800587ac.md](research/re/call-800587ac.m
 Remaining dependencies: slot 0 at `0x8009f170` selects `0x8006946c`.
 The side record selects `0x8006d530`. Actor `+0x74` is the name, not
 the stream. See [research/re/alpine-model-slot.md](research/re/alpine-model-slot.md).
-Next implementation task: rerun the translated submit against the
-retail boundary trace. See [HANDOFF.md](HANDOFF.md#continuation).
+Next implementation task: compare the render culling inputs at
+`0x80027a6c` and connect the accepted packet stream to the native
+renderer. See [HANDOFF.md](HANDOFF.md#continuation).
 
 Chain: player position to gameplay camera.
 Current stage: 3 for the derived-pair step only. The picture is not

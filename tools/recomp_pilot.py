@@ -1507,15 +1507,13 @@ static int32_t sat_box(int32_t value, int32_t lo, int32_t hi, int bit) {
 static int32_t elem_lo(uint32_t word) { return (int16_t)word; }
 static int32_t elem_hi(uint32_t word) { return (int16_t)(word >> 16); }
 
-static void rtps_run(CPU *c, uint32_t word) {
+static uint32_t project_vertex(uint32_t word, unsigned xy_register) {
   int sf = (word >> 19) & 1;
   int lm = (word >> 10) & 1;
   int shift = sf ? 12 : 0;
-  int32_t vx = elem_lo(cop2[0]);
-  int32_t vy = elem_hi(cop2[0]);
-  int32_t vz = elem_lo(cop2[1]);
-  uint32_t in_xy = cop2[0];
-  uint32_t in_z = cop2[1];
+  int32_t vx = elem_lo(cop2[xy_register]);
+  int32_t vy = elem_hi(cop2[xy_register]);
+  int32_t vz = elem_lo(cop2[xy_register + 1]);
   int32_t rt11 = elem_lo(cop2c[0]);
   int32_t rt12 = elem_hi(cop2c[0]);
   int32_t rt13 = elem_lo(cop2c[1]);
@@ -1528,10 +1526,9 @@ static void rtps_run(CPU *c, uint32_t word) {
   int64_t trx = (int32_t)cop2c[5];
   int64_t try_ = (int32_t)cop2c[6];
   int64_t trz = (int32_t)cop2c[7];
-  cop2c[31] = 0;
-  int64_t sum1 = (trx << 12) + (int64_t)rt11 * vx + (int64_t)rt12 * vy + (int64_t)rt13 * vz;
-  int64_t sum2 = (try_ << 12) + (int64_t)rt21 * vx + (int64_t)rt22 * vy + (int64_t)rt23 * vz;
-  int64_t sum3 = (trz << 12) + (int64_t)rt31 * vx + (int64_t)rt32 * vy + (int64_t)rt33 * vz;
+  int64_t sum1 = trx * 4096 + (int64_t)rt11 * vx + (int64_t)rt12 * vy + (int64_t)rt13 * vz;
+  int64_t sum2 = try_ * 4096 + (int64_t)rt21 * vx + (int64_t)rt22 * vy + (int64_t)rt23 * vz;
+  int64_t sum3 = trz * 4096 + (int64_t)rt31 * vx + (int64_t)rt32 * vy + (int64_t)rt33 * vz;
   int32_t mac1 = mac_low(sum1, shift, 30, 27);
   int32_t mac2 = mac_low(sum2, shift, 29, 26);
   int32_t mac3 = mac_low(sum3, shift, 28, 25);
@@ -1541,13 +1538,13 @@ static void rtps_run(CPU *c, uint32_t word) {
   int32_t ir1 = sat_ir(sum1 >> shift, lm, 24);
   int32_t ir2 = sat_ir(sum2 >> shift, lm, 23);
   int64_t ir3_full = sum3 >> shift;
-  if (ir3_full > 32767 || ir3_full < -32768) flag_set(22);
+  int64_t sz_src = sum3 >> 12;
+  if (sz_src > 32767 || sz_src < -32768) flag_set(22);
   int32_t ir3_lo = lm ? 0 : -32768;
   int32_t ir3 = ir3_full > 32767 ? 32767 : (ir3_full < ir3_lo ? ir3_lo : (int32_t)ir3_full);
   cop2[9] = (uint32_t)ir1;
   cop2[10] = (uint32_t)ir2;
   cop2[11] = (uint32_t)ir3;
-  int64_t sz_src = sum3 >> 12;
   uint32_t sz3;
   if (sz_src < 0) { sz3 = 0; flag_set(18); }
   else if (sz_src > 65535) { sz3 = 65535u; flag_set(18); }
@@ -1571,16 +1568,25 @@ static void rtps_run(CPU *c, uint32_t word) {
   cop2[13] = cop2[14];
   cop2[14] = ((uint32_t)sy << 16) | ((uint32_t)sx & 0xffffu);
   cop2[15] = cop2[14];
-  mac0 = (int64_t)quot * (int32_t)(int16_t)cop2c[27] + (int32_t)cop2c[28];
+  return quot;
+}
+
+static void project_depth(uint32_t quot) {
+  int64_t mac0 = (int64_t)quot * (int32_t)(int16_t)cop2c[27] + (int32_t)cop2c[28];
   if (mac0 > 2147483647LL) flag_set(16);
   if (mac0 < -2147483648LL) flag_set(15);
   cop2[24] = (uint32_t)(int32_t)mac0;
   cop2[8] = (uint32_t)sat_box((int32_t)cop2[24] >> 12, 0, 0x1000, 12);
+}
+
+static void rtps_run(CPU *c, uint32_t word) {
+  cop2c[31] = 0;
+  project_depth(project_vertex(word, 0));
   flag_finish();
   if (rtps_seen < 4) rtps_pass_sxy[rtps_seen] = cop2[14];
   if (rtps_seen == 0) {
-    rtps_vxy0 = in_xy;
-    rtps_vz0 = in_z;
+    rtps_vxy0 = cop2[0];
+    rtps_vz0 = cop2[1];
     rtps_sxy2 = cop2[14];
     rtps_pc = c->pc;
     rtps_rot0 = (cop2c[0] | cop2c[1] | cop2c[2] | cop2c[3] | cop2c[4]) == 0u;
@@ -1594,6 +1600,14 @@ static void rtps_run(CPU *c, uint32_t word) {
     rtps_c7 = cop2c[7];
   }
   rtps_seen++;
+}
+
+static void rtpt_run(uint32_t word) {
+  cop2c[31] = 0;
+  project_vertex(word, 0);
+  project_vertex(word, 2);
+  project_depth(project_vertex(word, 4));
+  flag_finish();
 }
 
 static void mvmva_run(uint32_t word) {
@@ -2052,6 +2066,7 @@ extern "C" void am3d_cop(CPU *c, uint32_t word) {
     uint32_t cmd = word & 0x3fu;
     if (cmd == 0x06u) { nclip_run(); return; }
     if (cmd == 0x01u) { rtps_run(c, word); return; }
+    if (cmd == 0x30u) { rtpt_run(word); return; }
     if (cmd == 0x12u) { mvmva_run(word); return; }
     if (cmd == 0x1eu) { ncs_run(word); return; }
     if (cmd == 0x3du) { gpf_run(word); return; }
@@ -2805,6 +2820,28 @@ static int gte_check(void) {
 
   printf("gte mfc2=0x%08x nclip=100 swc2=0xffffff9c rtps_sxy2=0x00200011 rtps_sz3=0x00000001 mvmva_mac1=0x00000009 ncs_mac1=0x00000018 ncs_ir1=0x00000018 ncs_rgb2=0x3a000001 ncs_clamp_mac=0xffffffff ncs_clamp_ir=0x00000000 ncs_open_ir=0xffffffff ncs_sat_rgb=0x000000ff ncs_sf0_mac=0x01000000 gpf_mac1=0x00000020 gpf_ir1=0x00000020 gpf_rgb2=0x3a000102 gpf_sf0_mac=0x00020000 gpf_clamp_ir=0x00007fff gpf_neg_ir=0x00000000 gpf_open_ir=0xffffffff gpf_sat_rgb=0x000000ff gpl_mac1=0x00000030 gpl_ir1=0x00000030 gpl_rgb2=0x3a000103 gpl_sf0_mac=0x00000012 gpl_clamp_mac=0x00008000 gpl_clamp_ir=0x00007fff gpl_neg_mac=0xfffffffe gpl_neg_ir=0x00000000 gpl_open_ir=0xfffffffe op_sf0_mac1=0x00000003 op_sf0_mac2=0xfffffffa op_sf0_mac3=0x00000003 op_sf0_ir2=0xfffffffa op_mac1=0x00003000 op_mac2=0xffffa000 op_mac3=0x00003000 op_clamp_mac=0x00008006 op_clamp_ir=0x00007fff op_lm_mac=0xfffffffa op_lm_ir=0x00000000 sqr_sf0_mac1=0x00000004 sqr_sf0_mac2=0x00000009 sqr_sf0_mac3=0x00000010 sqr_sf0_ir1=0x00000004 sqr_sf1_mac1=0x00001000 sqr_sf1_mac2=0x00000400 sqr_sf1_mac3=0x00000100 sqr_clamp_mac=0x00010000 sqr_clamp_ir=0x00007fff sqr_neg_mac=0x00000004 sqr_neg_ir=0x00000004 epc=0x%08x\n",
          roundtrip, epc);
+
+  memset(cop2, 0, sizeof cop2);
+  memset(cop2c, 0, sizeof cop2c);
+  cop2[0] = 0x00020001u;
+  cop2[2] = 0xfffc0008u;
+  cop2[3] = 512u;
+  cop2[4] = 0x0006000cu;
+  cop2[5] = 1024u;
+  cop2[19] = 77u;
+  cop2c[0] = cop2c[2] = cop2c[4] = 4096u;
+  cop2c[26] = cop2c[27] = 256u;
+  cop2c[31] = 0xffffffffu;
+  am3d_cop(&c, 0x4a280030u);
+  if (cop2[12] != 0x00030001u || cop2[13] != 0xfffe0004u ||
+      cop2[14] != 0x00010003u || cop2[15] != cop2[14] ||
+      cop2[16] != 77u || cop2[17] != 0u || cop2[18] != 512u || cop2[19] != 1024u ||
+      cop2[24] != 0x00400000u || cop2[8] != 1024u ||
+      cop2[25] != 12u || cop2[26] != 6u || cop2[27] != 1024u ||
+      cop2c[31] != 0x80020000u || failures != 0) return 1;
+  am3d_cop(&c, 0x4a200030u);
+  if (cop2[11] != 32767u || (cop2c[31] & 0x00400000u) != 0u || failures != 0) return 1;
+  printf("rtpt pass\n");
   return 0;
 }
 
@@ -5474,7 +5511,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"step3 execute pass host={host} compiler={compiler.name}")
     print("step4 compare pass stores=a1,a2,a3")
     print("step5 native pass call_80030dac match=yes swap=direct-compare")
-    print("step gte pass nclip=opcode-0x06 moves=mfc2,mtc2,cfc2,ctc2,lwc2,swc2 rtps=opcode-0x01 mvmva=opcode-0x12 ncs=opcode-0x1e gpf=opcode-0x3d gpl=opcode-0x3e op=opcode-0x0c sqr=opcode-0x28")
+    print("step gte pass nclip=opcode-0x06 moves=mfc2,mtc2,cfc2,ctc2,lwc2,swc2 rtps=opcode-0x01 rtpt=opcode-0x30 mvmva=opcode-0x12 ncs=opcode-0x1e gpf=opcode-0x3d gpl=opcode-0x3e op=opcode-0x0c sqr=opcode-0x28")
 
     if args.synthetic:
         print("step6 caller skip synthetic=1")
