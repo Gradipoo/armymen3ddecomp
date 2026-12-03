@@ -24,12 +24,14 @@ pilot as the execution plan. The original game is still the authority.
 Original behavior stays the default.
 
 Translate the whole executable to host C. Run that generated code in one
-native runtime. Replace Sony PsyQ library functions with native host
-bodies so the game does not need PlayStation hardware registers. Boot
-from the executable entry instead of from captured RAM. Write our own
+native runtime. Use a bounded run from the executable entry to find
+which PsyQ or kernel service startup reaches next. Add the native
+service, rerun from fresh state, and verify its effect. Use the captured
+Alpine replay to check for regressions on that same runtime. Write our
 GPU rasterizer from public hardware docs. Replace generated bodies with
-readable C over time. Generated code stays under `build/`. It is not a
-reconstructed function, and a behavioral test is not a byte match.
+readable C over time. Generated code stays under `build/`. A behavioral
+test measures agreement on the tested path. The ledger separately
+records readable reconstruction.
 
 There is one authoritative simulation: guest RAM, guest registers, and
 the native services that the game already called. Do not keep a second
@@ -71,19 +73,20 @@ pointers stay 32-bit values. Do not cast them to host pointers.
 
 ## Implementation phases
 
-These phases are the work order. Product stages A through F below are
-the user-visible gates. Readable decompilation (phase 8) runs beside
-phases 3 through 7. Do not start a later phase's product work while
-the current phase's gate is open, except for that readable replacement
-work.
+These phases are the work order. Phases 3 and 4 share a feedback loop.
+Build the Phase 4 entry probe now so its first confirmed stop selects
+the next Phase 3 service or Phase 4 kernel call. Rerun that same probe
+before widening scope. Product stages A through F below are the
+user-visible gates. Readable decompilation runs beside this work when
+it has a retail fixture or removes a dependency from the active route.
 
 | Phase | Outcome | Done when |
 | --- | --- | --- |
 | 1 | Runtime as a library | CPU state, guest memory, GTE, dispatch, and the override table live in CMake-built C++. The translator emits only game function bodies. The synthetic and retail pilot runs use that library. CI compiles it on all three hosts. |
 | 2 | Whole-program translation | All tagged functions in `config/function_tags.csv` compile into one dispatch. Jump tables and indirect calls go through that switch. An unknown target is a hard error that names its address. |
-| 3 | Native PsyQ layer | Library functions the Alpine path reaches are native host bodies. libgpu, libetc, libcd, libcard, libapi, and libc come first. libgte may stay translated. libspu and libsnd may start silent. The boot path no longer needs those libraries' hardware registers. |
-| 4 | Boot from the entry | A fresh launch starts at `0x8007f9f8`. Native kernel calls cover the BIOS A, B, and C functions the game reaches. The host frame loop drives VSync and timer callbacks. No RAM capture is required to reach the front end or `--mission ALP1`. |
-| 5 | Picture and sound | Our software rasterizer consumes GPU command lists into 1024 by 512 video memory and presents through SDL2. Then SPU ADPCM, then XA and CD audio, then movies. One Alpine frame matches a retail frame through `compare_vram.py`. |
+| 3 | Native PsyQ layer | The route to direct Alpine uses native host services for the device operations it reaches. Replace a coherent library subset at a time. libgte may stay translated. Add audio services when the route needs them to advance. |
+| 4 | Boot from the entry | A fresh launch starts at `0x8007f9f8` and reaches original initialization for `--mission ALP1` without a RAM capture. Native kernel calls cover the BIOS functions the route reaches. The host frame loop drives VSync and timer callbacks. |
+| 5 | First retail frame | Our software rasterizer presents the GPU commands needed for a retail Alpine frame through SDL2. Compare it through `compare_vram.py`. Broaden sound, movies and presentation after the first-frame gate. |
 | 6 | Playable Alpine, then the campaign | Original init, environment, soldier, camera, movement, collision, weapons, AI, objectives, failure, and victory run from owner files. Replay the same route on all three hosts and compare gameplay checkpoints. Then add missions that exercise a new shared service. |
 | 7 | Mods and online play | Recover one original two-player map. Run one complete local match. Then one private online match using lockstep input on that same simulation. Prove one loose-file gameplay data override. Peers compare a hash of the resolved gameplay data before the match starts. |
 | 8 | Readable decompilation | Replace generated bodies with readable C. Check a replacement by running the old and new body from the same RAM in the same runtime. Start with actor update, camera, split screen, and mission scripts. Byte matching stays optional research. |
@@ -103,17 +106,17 @@ Stages are priorities, not rigid barriers.
 
 ## Current position
 
-Reviewed December 3, 2026, from `agent/decomp`. Use [HANDOFF.md](HANDOFF.md)
-for the next edit. The older prototype rows, boot notes, and parked
-branches retain their existing evidence.
+Reassessed December 3, 2026, from `agent/decomp`. Use
+[HANDOFF.md](HANDOFF.md) for the next edit.
 
 | Area | Local evidence | Remaining gate |
 | --- | --- | --- |
 | Native host | Disc reader, SDL2 window and input, and direct `--mission ALP1` session | Link the translated runtime into that session. |
 | Alpine movement | Owner-data forward clip and 12-bit heading in the diagnostic session | Original update over several frames, including release and ground contact. |
 | Soldier and camera | Original model slots identified. A captured-image run reaches soldier submit. The native camera is still diagnostic. | Match packet submission and camera on a real frame started from original init. |
-| Static translation | The pilot links the CMake-built runtime on macOS ARM64. The retained replay is unchanged by the split. The first three DMA payloads match retail. The fourth list diverges at payload word 378. | Phase 1: verify the split in the host matrix. |
-| Cross-platform checks | CI is configured for disc-free C++ and SDL2 on all three hosts. | Run the runtime split through that matrix. |
+| Static translation | The local build links all 2,117 catalog entries and 126 other entries. The Alpine capture matches all 249 watched entries and the first three retail DMA payloads. The fourth list diverges at word 378. | Use the replay to check runtime changes. Move startup from an isolated `ResetGraph` probe to the executable entry. |
+| Native services | The native ordering-table clear passed the Alpine replay. The native console write moved the isolated `ResetGraph` probe to interrupt setup. | Confirm startup's first unmet dependency from cold entry. Cover interrupts, VSync and DMA as connected services when the path reaches them. |
+| Cross-platform checks | The Phase 1 runtime and SDL2 matrix passed on macOS ARM64, Linux x86-64 and Windows x86-64 at `a3c26beb`. Whole-program and Phase 3 checks are local to macOS. | Run a disc-free generated entry probe on all three hosts when the changes reach CI. |
 
 The diagnostic Alpine session is a retained fixture. It is not the
 gameplay target. Do not extend its hand-written mover.
@@ -128,23 +131,22 @@ gameplay target. Do not extend its hand-written mover.
 2. **Phase 2.** Translate every tagged function in one build step.
    Detect jump tables. Unknown targets fail with an address. Pass when
    the dispatch compiles and no static call target is left untranslated.
-3. **Phase 3.** Replace PsyQ libraries natively in the order the boot
-   path reaches them. One library (or one coherent subset with tests)
-   is one change. Pass when Alpine boot no longer reads that library's
-   hardware registers. `lib_boundary_check.py` already flags those
-   accesses.
-4. **Phase 4.** Start at `0x8007f9f8`. Implement only the BIOS kernel
-   calls the game reaches. Fire VSync and CD callbacks from the host
-   frame loop. Pass when a fresh launch reaches the front end and
+3. **Phases 3 and 4.** Build a disc-free entry test and a local cold
+   boot probe. Start at `0x8007f9f8` with the owner EXE. Use the first
+   confirmed stop to choose each native PsyQ or kernel change. Drive
+   callbacks through the host frame loop when startup reaches them.
+   Pass when the fresh launch reaches original initialization for
    `--mission ALP1` without a RAM capture.
-5. **Phase 5.** Rasterize GPU lists with our own software renderer.
-   Present through SDL2. Compare one Alpine frame with retail. Then
-   sound and movies.
-6. **Phase 6.** Play Alpine from original init through victory on all
+4. **Phase 5.** Rasterize the lists needed for the first Alpine frame.
+   Present through SDL2 and compare against retail. Broaden audio,
+   movies and menus as their paths become relevant.
+5. **Phase 6.** Play Alpine from original init through victory on all
    three hosts. Then widen the campaign.
-7. **Phase 7.** Local two-player, then private online lockstep, then
-   one data override.
-8. **Phase 8.** Readable replacements, checked against the generated
+6. **Phase 7.** Compare a fixed input tape and gameplay checkpoints in
+   a complete local two-player match. Use the same simulation for one
+   private online match. Verify one loose-file override and the peers'
+   resolved gameplay-data hash.
+7. **Phase 8.** Readable replacements, checked against the generated
    body they replace.
 
 Retail captures remain differential fixtures. They do not replace
@@ -241,7 +243,7 @@ chain dashboard, integrate what is ready, and continue.
 | First inventory and progress tracking | Complete as a baseline | Address/size/name export exists. A separate evidence ledger distinguishes research, implementation, and verification. Missing evidence does not advance status. |
 | Local comparison loop | Complete for a synthetic case | Explicit local tools compile our fixture. Its expected bytes match. Commands, flags, and hashes are recorded locally. |
 | Retail compiler calibration | Deferred from the critical path | Reviewed functions provide reproducible evidence for a useful compiler configuration. Mismatches and limits are documented. |
-| Static translation pilot | Complete as a research runtime | The leaf, larger caller, GTE commands, and a captured-image soldier submit ran on macOS ARM64. The runtime is not yet a CMake library. |
+| Static translation pilot | Complete as a research runtime | The CMake library hosts the synthetic checks and the captured-image replay. The whole-program build links to the same library. |
 | PS1 platform layer | Partial foundation | The SDL2 host supplies display and input. Phase 1 through 5 connect graphics, disc, timing, and kernel services. |
 | First running scene | In progress, acceptance open | A clean build reads the owner's disc, reaches the main loop, and displays one identified scene with documented retail comparisons. |
 | First playable slice | Diagnostic scaffolding only | One defined play sequence supports movement and its required game behavior, with reproducible checks. |
