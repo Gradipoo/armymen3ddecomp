@@ -223,18 +223,16 @@ def cfg_edges(image: Image, start: int, limit: int, entries: Iterable[int] = ())
         control = is_control(word)
         target = control_target(addr, word) if control else None
         yield addr, word, target
-        delay = addr + 4
-        if control and delay < limit:
-            seen.add(delay)
         if not control:
             stack.append(addr + 4)
             continue
-        if op in (0x01, 0x04, 0x05, 0x06, 0x07) or op == 0x03:
+        # A delay instruction can still be reached as an independent entry.
+        # Only skip over it on this branch or call's own fall-through.
+        returns_to_next = op == 0 and funct == 0x09 and ((word >> 11) & 31) != 0
+        if op in (0x01, 0x03, 0x04, 0x05, 0x06, 0x07) or returns_to_next:
             stack.append(addr + 8)
         if target is not None and start <= target < limit:
             stack.append(target)
-        if op == 0x00 and funct in (0x08, 0x09):
-            continue
 
 
 def ranges_for(image: Image, starts: list[int]) -> list[tuple[int, int]]:
@@ -244,9 +242,9 @@ def ranges_for(image: Image, starts: list[int]) -> list[tuple[int, int]]:
             end = starts[index + 1]
         else:
             end = start
-            for addr, _word, _target in cfg_edges(image, start, image.end):
-                if addr + 4 > end:
-                    end = addr + 4
+            for addr, word, _target in cfg_edges(image, start, image.end):
+                size = 8 if is_control(word) and image.in_text(addr + 4) else 4
+                end = max(end, addr + size)
             if end == start:
                 end = start + 4
         if end <= start or not image.in_text(start) or end > image.end:

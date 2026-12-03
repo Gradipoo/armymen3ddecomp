@@ -7,7 +7,7 @@ one-word I/O stand-in. `wip/primary-local-edits` stays parked.
 
 ## Continuation
 
-The current phase is **phase 2**. The CMake runtime, synthetic pilot,
+The current phase is **phase 3**. The CMake runtime, synthetic pilot,
 CTest and SDL2 checks passed on macOS, Linux and Windows in the
 [Phase 1 verification run](https://github.com/Gradipoo/armymen3ddecomp/actions/runs/47207096236).
 
@@ -15,10 +15,13 @@ The opt-in whole-program library includes all 2,117 catalog addresses
 and 126 entries from the inventory, startup descriptors and discovery.
 It links on macOS and detects both inline Alpine jump tables. The
 capture replay matches all 249 watched entries through the existing
-step limit. It emits 19,927 GP0 words. The focused pilot emits 19,945.
-See [recomp-program.md](research/re/recomp-program.md). Compare the
-output by DMA submission. Do not resume the parked boot lane at
-`0x80061fe4` or extend the diagnostic Alpine mover.
+step limit. The first three DMA submissions match retail. The fourth
+differs at word 378, as in the focused replay. See
+[recomp-program.md](research/re/recomp-program.md).
+
+Start native PsyQ work at the early libgpu calls. Keep the GPU list
+comparison as a fixture when replacing hardware work. Do not resume the
+parked boot lane at `0x80061fe4` or extend the diagnostic Alpine mover.
 
 December 3, 2026 owner decisions:
 
@@ -141,13 +144,10 @@ Do not repeat these.
 
 ## Blockers
 
-1. The runtime split has local evidence only. Linux and Windows
-   matrix results for this change are pending.
-2. Whole-program translation is not a build step.
-3. PsyQ libraries still execute against I/O stand-ins. The captured
-   image run stops on `break` `0x1c00`.
-4. Original initialization from `0x8007f9f8` is not the launch path.
-5. The native Alpine window still uses a diagnostic mover and camera.
+1. PsyQ libraries still execute against I/O stand-ins. The current
+   captured-image comparison stops at a step limit on `0x8002b67c`.
+2. Original initialization from `0x8007f9f8` is not the launch path.
+3. The native Alpine window still uses a diagnostic mover and camera.
 
 ## Objectives
 
@@ -155,8 +155,8 @@ Long-term: native decompilation of Army Men 3D, USA SLUS-00491, on
 macOS, Linux, and Windows. No MIPS interpreter. No PS1 BIOS image.
 Mods and online multiplayer on that same simulation.
 
-Short-term: phase 1, then a playable Alpine mission. Direct
-`--mission ALP1` is enough. The original menu path is later.
+Short-term: native PsyQ services, fresh initialization, and a playable
+Alpine mission. Direct `--mission ALP1` is enough.
 
 ## Repository
 
@@ -188,7 +188,7 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy SDL_RENDER_DRIVER=software \
 
 The capture stays in `build/platform/`. Do not commit it.
 
-After phase 1, also run `python3 tools/recomp_pilot.py --synthetic`.
+For the runtime, also run `python3 tools/recomp_pilot.py --synthetic`.
 
 ## Notes
 
@@ -198,4 +198,4 @@ Research index: [research/re/alpine-slice-deps.md](research/re/alpine-slice-deps
 [research/re/static-recomp-pilot.md](research/re/static-recomp-pilot.md).
 Platform calls stay the four CD entries in
 [platform_api.md](platform_api.md) until an evidenced new entry is approved.
-Phase 3 will widen that boundary to native PsyQ services.
+Phase 3 adds native PsyQ bodies inside the runtime.

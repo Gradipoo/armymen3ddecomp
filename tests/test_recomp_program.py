@@ -51,6 +51,12 @@ class RecompProgramTest(unittest.TestCase):
         self.assertIn("unresolved direct target 0x80011000 at 0x80010000", result.stderr)
         self.assertFalse((self.work / "gen" / "dispatch.cpp").exists())
 
+    def test_generation_checks_direct_call_after_indirect_return(self):
+        # jalr a0 has a return link. Its continuation calls outside the image.
+        result = self.generate((0x0080F809, 0, 0x0C004400, 0, 0x03E00008, 0))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unresolved direct target 0x80011000 at 0x80010008", result.stderr)
+
     def test_inline_jump_table_adds_local_jump_entries(self):
         words = (
             0x3C0F8001, 0x25EF001C,           # lui/addiu build the table base

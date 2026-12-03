@@ -20,7 +20,9 @@ On macOS ARM64, the owner executable compiled and linked with all
 2,117 catalog addresses and 126 entries from the inventory, startup
 descriptors and discovery. The additional inventory and descriptor
 seeds apply to the hash-checked USA executable.
-The existing control-flow walk found zero unresolved direct targets.
+The control-flow walk checks direct transfers after returning
+indirect calls and from independent delay-slot entries. It found zero
+unresolved direct targets in the catalog and recovered table paths.
 A disc-free image ran a generated direct call through the same
 library and returned the synthetic callee's value.
 
@@ -53,5 +55,9 @@ passes this callback. All 249 watched entries match the retained
 translated replay in address, arguments, stack pointer and return
 address. Both runs reach the step limit at `0x8002b67c`. The
 whole-program replay emits 19,927 GP0 words. The focused replay
-emits 19,945. Compare the lists by submission before claiming GPU
-agreement. The replay starts from a capture.
+emits 19,945. Both match the first three retail DMA lists. The
+whole-program fourth list has 5,474 words. It matches 377 words of
+retail. Word 378 is in the first payload slot of node `0x00109954`.
+Retail has `0x34000000`. Both translated runs have `0x3c1f1f1f`.
+The two translated lists first differ at word 3,172. Raw comparisons
+stay under `build/phase2-replay/`. The replay starts from a capture.
