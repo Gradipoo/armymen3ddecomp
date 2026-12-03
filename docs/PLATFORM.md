@@ -42,6 +42,16 @@ PROTOTYPE rows 5 through 9 share a single CTest checklist, optional playable
 SDL capture with the dummy video driver, and owner-disc skip rules. See
 [prototype-verification-runbook.md](research/re/prototype-verification-runbook.md).
 
+## Alpine movement replay
+
+The disc-free `native_alp1_replay` check runs in the default CTest suite.
+It feeds the same synthetic controller tape to the native Alpine movement
+step with and without drawing. It checks position, 12-bit heading, turn
+accumulator, animation cursor and time, and the VSync counter after each
+input. The fixture covers forward motion, turning, release, clip wrap,
+and pad disconnect with the current three-VSync sampling. Retail timing
+and the complete mission state require separate checkpoints.
+
 ## Persistent native session
 
 After building the optional SDL2 targets, run:
