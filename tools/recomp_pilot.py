@@ -25,6 +25,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -4883,7 +4884,7 @@ def enclosing_range(translator, image, starts: list[int], addr: int) -> tuple[in
     return start, end
 
 
-def inject_resume(body: str, addrs: list[int]) -> str:
+def inject_resume(body: str, addrs: Sequence[int]) -> str:
     """Enter the translated body at addr. The prologue stays in the function."""
     if not addrs:
         return body
@@ -5158,24 +5159,29 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
         return 1
     refs = translator.referenced_insns(image)
     catalog = host_catalog()
-    bodies: dict[int, str] = {}
+    bodies: dict[tuple[int, tuple[int, ...]], str] = {}
     ends: dict[int, int] = {}
 
-    def ensure(addr: int) -> bool:
-        if addr in bodies:
-            return True
-        end = function_end(translator, image, starts, addr)
+    def body_for(addr: int, points: tuple[int, ...]) -> str | None:
+        key = (addr, points)
+        if key in bodies:
+            return bodies[key]
+        end = ends.get(addr) or function_end(translator, image, starts, addr)
         if end is None:
-            return False
+            return None
         try:
-            bodies[addr] = guard_uncaptured(translator.translate_function(
-                image, addr, end, set(starts), refs, [], [], [],
-            ))
+            delay_entries = [
+                pc for pc in points if pc > addr and translator.is_control(image.word(pc - 4))
+            ]
+            body = translator.translate_function(
+                image, addr, end, set(starts), refs.union(delay_entries), [], [], [],
+            )
+            bodies[key] = inject_resume(guard_uncaptured(body), points)
         except Exception as exc:
             print(f"error: translate 0x{addr:08x}: {exc}", file=sys.stderr)
-            return False
+            return None
         ends[addr] = end
-        return True
+        return bodies[key]
 
     resume = {SUBMIT_RETURN: SUBMIT_CALLER}
     translated = [SUBMIT, SUBMIT_CALLER, COUNTER_SAMPLE]
@@ -5188,14 +5194,10 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
     rows: list[HostFn] = []
     for _ in range(400):
         for addr in translated:
-            if not ensure(addr):
+            points = tuple(sorted(pc for pc, owner in resume.items() if owner == addr))
+            body = body_for(addr, points)
+            if body is None:
                 print(f"step image fail missing 0x{addr:08x}", file=sys.stderr)
-                return 1
-            points = [pc for pc, owner in resume.items() if owner == addr]
-            try:
-                body = inject_resume(bodies[addr], points)
-            except ValueError as exc:
-                print(f"step image fail {exc}", file=sys.stderr)
                 return 1
             write_fn(out, addr, body)
         rows = override_rows(translator, image, [(addr, ends[addr]) for addr in translated])

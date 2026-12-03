@@ -97,6 +97,55 @@ class RecompPilotTests(unittest.TestCase):
         self.assertNotIn("am3d_add", wrapped)
         self.assertIn("c->r[17]", wrapped)
 
+    def test_direct_branch_into_delay_slot(self):
+        translator = PILOT.load_translator()
+        start = 0x80010000
+        words = (
+            0x10800004,  # beq a0, zero, +0x14
+            0x24020001,  # addiu v0, zero, 1
+            0, 0,
+            0x10A00004,  # beq a1, zero, +0x24
+            0x24420002,  # addiu v0, v0, 2 (also direct target)
+            0x24420004,  # addiu v0, v0, 4
+            0x03E00008, 0,
+            0x24420008,  # addiu v0, v0, 8
+            0x03E00008, 0,
+        )
+        data = struct.pack(f"<{len(words)}I", *words)
+        image = translator.Image(start, start, data)
+        body = translator.translate_function(
+            image, start, start + len(data), {start}, set(), [], [], [],
+        )
+        directory = PILOT.prepare_dir("direct-delay-slot")
+        source = PILOT.write_fn(directory, start, PILOT.inject_resume(body, (start + 0x14,)))
+        main = """
+int main() {
+  CPU direct = {};
+  F_80010000(&direct);
+  if (direct.r[2] != 7) return 1;
+  CPU taken = {};
+  taken.r[4] = 1;
+  F_80010000(&taken);
+  if (taken.r[2] != 11) return 2;
+  CPU untaken = {};
+  untaken.r[4] = untaken.r[5] = 1;
+  F_80010000(&untaken);
+  if (untaken.r[2] != 7) return 3;
+  CPU resumed = {};
+  resumed.resume = 0x80010014u;
+  resumed.r[2] = 1;
+  F_80010000(&resumed);
+  return resumed.r[2] == 7 ? 0 : 4;
+}
+"""
+        binary = PILOT.compile_driver(
+            directory, "direct-delay-slot", PILOT.render_runtime([], [start], ""),
+            main, [source], [],
+        )
+        self.assertIsNotNone(binary)
+        result = PILOT.run_bin(binary, [])
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_driver_directories_differ(self):
         first = PILOT.driver_dir("probe")
         second = PILOT.driver_dir("probe")
@@ -734,7 +783,7 @@ class RecompPilotTests(unittest.TestCase):
         self.assertIn(
             "step image pass entered=194 returned=1 stop=add why=fail "
             "target=0x80072060 pc=0x80072060 planted=0 init=0 bytes=2097152 "
-            "entry=0x80010b4c sp=0x800109dc stores=4714 store=0x80010b48 "
+            "entry=0x80010b4c sp=0x800109dc stores=5329 store=0x80010b48 "
             "last=0x800109fc scratch=1 back=1268 bug=0 "
             "gpu_data=0 gpu_ctrl=6 timer_reads=0 timer=0x00000005 "
             "chcr=0x00000401 madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 "

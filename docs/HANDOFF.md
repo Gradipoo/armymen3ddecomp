@@ -13,6 +13,22 @@ The current closeout is the commit that contains this edit, on
 
 ## Continuation
 
+The translator now handles direct entry into the delay slot at
+`0x8006fb70`. The fixed replay reaches the soldier packet link at
+`0x8006f738`. It links `0x800f18cc` into `0x800ca938` and reaches the
+same next command boundary as the retained retail tail. The image still
+stops later at `0x80072060` and records zero GP0 data writes.
+
+The missing `0x8007e130` report came from the unfiltered 500-entry
+trace limit. A filtered probe matches the retained 14-entry prefix
+through `0x8007e130` with `ra` `0x80024224`. The packet contents and
+the later signed overflow remain open. Fresh PCSX-Redux captures
+timed out before emitting a sample under `-no-ui` and `-cli`. Use the
+retained fixtures for the next differential and keep the overflow as
+an explicit stop. See [boundary-compare.md](research/re/boundary-compare.md).
+
+### Earlier GTE check
+
 GTE data register 1 is `0x04c0` on both sides at `mfc2` `0x8006f844`.
 The last writer is `mtc2` at `0x800707cc`, command `0x8e292610` at
 `0x8006d780`. Retail `at` is still 4 because that `mfc2` posts one
@@ -20,16 +36,13 @@ instruction later. The previous `andi at, v0, 4` left 4, and `bgez`
 at `0x8006f848` was not taken. The translator now delays `MFC2` and
 `CFC2` by one instruction. Detail is in
 [research/re/boundary-compare.md](research/re/boundary-compare.md).
-Rerun the boundary compare and continue from the first remaining
-mismatch. Do not search for a different VZ0 write.
 
 At that read, `t0` is `0xffffffff` and `t2` is `0x0520f1c0` on both
 sides, so `bgez` at `0x8006f848` is not taken. At `blez` `0x8006f7f0`
 both sides have `t3` 2 and screen words `0x00d800c6`, `0x00da00c6`,
 and `0x00d900c5`, so `MAC0` is 2 and that branch is not taken either.
 Retail then returns to `0x8006f7bc` with `a0` `0x8006d7b0` and `t9`
-`0x000e0f20`. The translator fetches `0x000e0f20` as the next command
-(`t2` `0x8006f528`).
+`0x000e0f20`. This is the checkpoint used by the delay-slot check above.
 
 Do not hand-follow the greensarge commands. The automated boundary
 compare is the method. One retail run and one translated run. The
@@ -57,8 +70,8 @@ allocator](95b33ae0-a9cb-4c88-a713-21c834a512f9) finished
 
 Do not resume the manual fetch that stopped at `0x8006d698`. The
 automated compare has since followed the same command pointer on both
-sides past that word. The next coordinator continues from the VZ0
-read above. Use static recompilation, existing SDK bodies, and
+sides past that word. Continue from the packet link and watched
+boundary above. Use static recompilation, existing SDK bodies, and
 automated reconstruction. Generated game C stays under `build/`. Do
 not adopt a MIPS interpreter, a JIT, a PlayStation BIOS, or an
 external emulator.
@@ -434,7 +447,7 @@ screenshot from a moving actor.
 - Do not keep walking only forward from the scenario loader if the
   per-frame update is the goal. Watch stores to actor `+0x18` during play.
 
-## Next tasks
+## Earlier next tasks
 
 [PLAN.md](PLAN.md) is the roadmap. [PROGRESS.md](PROGRESS.md) is the
 chain dashboard. This file is the current task.

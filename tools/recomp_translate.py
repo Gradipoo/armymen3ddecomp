@@ -477,13 +477,17 @@ def translate_function(
     ]
     consts: list[int | None] = [None] * 32
     consumed: set[int] = set()
+    after_delay: set[int] = set()
     addr = start
     while addr < end:
         if addr in consumed:
             addr += 4
             continue
+        if addr in after_delay:
+            lines.append(f"AfterDelay_{addr:08x}:")
         if addr in labels:
             lines.append(f"L_{addr:08x}:")
+        if addr in labels or addr in after_delay:
             consts = [None] * 32
         word = image.word(addr)
         lines.append(f"  am3d_step(c, 0x{addr:08x}u);")
@@ -498,7 +502,17 @@ def translate_function(
                 indirect, bios_sites, unnamed, consumed,
             )
         )
+        # A direct jump to the slot starts a new instruction. Only the
+        # inline copy participates in the preceding branch or call.
+        op = op_of(word)
+        falls_through = op != 0x02 and not (op == 0 and (word & 0x3F) == 0x08)
+        if falls_through and addr + 4 < end and addr + 4 in labels:
+            continuation = addr + 8
+            lines.append(f"  goto AfterDelay_{continuation:08x};")
+            after_delay.add(continuation)
         addr += 4
+    if end in after_delay:
+        lines.extend([f"AfterDelay_{end:08x}:", "  return;"])
     lines.append("}")
     return "\n".join(lines) + "\n"
 
@@ -514,19 +528,14 @@ def delay_lines(
     delay_addr = addr + 4
     if not image.in_text(delay_addr):
         return [f"  {emit_cop(0)}"]
-    lines = []
-    if delay_addr in labels and delay_addr < end:
-        lines.append(f"L_{delay_addr:08x}:")
     word = image.word(delay_addr)
-    lines.append(f"  am3d_step(c, 0x{delay_addr:08x}u);")
     # A branch in a delay slot is still emitted in program order. Its
     # control effect is not nested; the word still runs as an operation.
-    lines.append(f"  {emit_alu(word)}")
     if not is_control(word):
         apply_const(consts, word)
-    if delay_addr < end:
+    if delay_addr < end and delay_addr not in labels:
         consumed.add(delay_addr)
-    return lines
+    return [f"  am3d_step(c, 0x{delay_addr:08x}u);", f"  {emit_alu(word)}"]
 
 
 def emit_control(

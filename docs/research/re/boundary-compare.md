@@ -28,3 +28,28 @@ After the second `0x8007afa0` (`ra` `0x80021d40`, retail n=20), retail reaches `
 Earliest mismatch after those agreeing calls: retail enters `0x8007e130` at n=29 with `a0` `0x00000100`, `a1` `0x00000078`, `a2` `0x80010b44`, `a3` `0x00000000`, `sp` `0x80010b9c`, `ra` `0x80024224`, `v0` `0x00000005`. The translator log has no `0x8007e130` with `ra` `0x80024224`. Its next entries after n=388 keep walking `0x8006f5xx` with `ra` `0x00000004`. The first differing field against that expected sequence is **addr**: retail takes `0x8007e130` while the translator boundary list continues the command loop.
 
 The pointer at a jump-slot entry has already been advanced by 4. The command that lands on `0x8006f598` with `a0` `0x8006d740` is the word at `0x8006d73c`, `0x00000058`. Retail keeps fetching after it. The command pointers stay together through `0x0020144a` at `0x8006d7a8` (`jr` `t2` `0x8006f578`, handler `0x80070a48`). At `blez` `0x8006f7f0` both sides have `t3` 2, `t1` 0, and the same screen words `0x00d800c6`, `0x00da00c6`, `0x00d900c5`, so `MAC0` is 2 and the branch is not taken. Retail then returns to `0x8006f7bc` with `a0` `0x8006d7b0` and `t9` `0x000e0f20`. The translator's next fetch loads that same word as an ordinary command, `t2` `0x8006f528`. The extra word is consumed on the fall-through after `0x8006f7f8`, before the next fetch. At `bgez` `0x8006f848` both sides have `t0` `0xffffffff` and `t2` `0x0520f1c0`, so that branch is not taken. GTE data register 1 is `0x4c0` on both sides. The last writer is `mtc2` at `0x800707cc`, for command `0x8e292610` at `0x8006d780`. Retail `at` is still 4 at the `bgez` because `mfc2` at `0x8006f844` posts one instruction later. The translator was writing the GPR during the move. `MFC2` and `CFC2` now post after the following instruction.
+## Entry into a delay slot
+
+The taken branch at `0x8006fb54` targets `0x8006fb70`, the delay slot
+of the branch at `0x8006fb6c`. The old emitter put the target label
+inside that second branch. Direct entry reused the first branch's true
+condition and jumped to `0x8006f784`. The emitter now gives the slot
+an independent entry that continues at `0x8006fb74`. A synthetic
+compiled check covers direct entry, explicit resume, and both outcomes
+of the branch that owns the delay slot.
+
+The fixed replay takes `0x8006fb54` with `a0` `0x8006d7ac` and reaches
+the packet link stores at `0x8006f730` and `0x8006f738`. It links the
+packet at `0x800f18cc` into `0x800ca938`. The next observed
+`0x8006f7bc` has `a0` `0x8006d7b0` and `t9` `0x000e0f20`, matching
+`retail-tail.txt`. Total stores increased from 4714 to 5329. The
+replay still records zero GP0 data writes and stops on the later
+`ADD` at `0x80072060`. Packet contents and the completed frame still
+need a retail check.
+
+The 500 unfiltered translated entries end before the retail trace's
+last watched call. A probe filtered to `tools/pcsx/boundary_watch.txt`
+found the matching `0x8007e130` call with `ra` `0x80024224` in both
+translator versions. All 14 watched entries in the retained retail
+prefix match. The filtered translation logs four further entries.
+The earlier `translated-missing` report was a trace limit.
