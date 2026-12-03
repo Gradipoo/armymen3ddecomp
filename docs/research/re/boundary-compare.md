@@ -173,3 +173,33 @@ the prior mismatch at `SetColorMatrix`. At entry 45, retail enters
 the step cap at `0x8007218c`. The full displayed frame still needs a
 retail comparison. Captures and boundary logs for this check are under
 `build/research/behavior/camera-lzcr-compare/`.
+
+## Object group traversal
+
+A second watch list starts at the same `0x800216e0` entry and ends at
+the next submit. The first 43 watched calls agree on address, arguments,
+stack pointer and return address. Both reach the end of group
+`0x800a7dc8`. After `0x8007a2b0`, at `0x80057a74`, retail returns 1 and
+writes the next group `0x800a7da8` to `sp+0xc0`. The replay returns 0
+and writes 0.
+
+The replay initialized the group iterator with one node. All 12 calls
+from `0x80079538` had received the same value, `0x80073df8`, from the
+allocator callback. The address was the callback entry. Discovery had
+split the function at the stack allocation instruction `0x80073e08`,
+after its four stores of incoming arguments. The translated call ran
+only those stores and returned without setting `v0`. The function
+inventory now records the full 120-byte range from `0x80073df8` up to
+`0x80073e70`. The body dispatches allocation and release, then returns
+at `0x80073e68` with its delay slot at `0x80073e6c`.
+
+The corrected replay matches all 12 group and node pairs at
+`0x80079540`, including group `0x800a7da8` and node `0x801f6278`.
+It matches all 200 retained entries on address, arguments, stack
+pointer and return address. The second submit agrees at entry 119.
+The replay records 249 watched entries and reaches the step limit at
+`0x8002b67c`. There is no retained retail reference after entry 200.
+The packet stream and presented image still need a retail comparison.
+
+Local reports and capture scripts are under
+`build/research/behavior/alpine-render-traversal/`.

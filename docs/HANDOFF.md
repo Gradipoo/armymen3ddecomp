@@ -25,15 +25,15 @@ packet parity remain open.
 
 The GTE leading-bit result now drives the original `MatrixNormal`.
 The replay matches the normalized actor matrix and the camera matrix
-feeding the first projection. Depth is `0x386b` on both sides. The
-first 44 watched entries match the retained retail trace. Entry 45
-is the current difference. Retail calls `0x8007abf8` with
-`ra` `0x8002793c` for another object. The replay calls `0x800216e0`
-with `ra` `0x80035f68` for its next submit. Compare the object traversal
-between those entries. The new replay enters 222 distinct addresses,
-collects 22143 GP0 words and reaches the step cap at `0x8007218c`.
-Use the first differing entry to choose the next check.
-See [boundary-compare.md](research/re/boundary-compare.md#actor-matrix-normalization-and-the-leading-bit-count).
+feeding the first projection. Depth is `0x386b` on both sides.
+The allocator at `0x80073df8` now executes its full function range.
+The first 12 group and node pairs agree with retail, including the
+previously skipped group `0x800a7da8`. All 200 retained watched entries
+match. The replay records 249 entries and reaches the step limit at
+`0x8002b67c`. Compare GP0 submission and frame output from the same
+entry image against retail. Keep the step limit as a diagnostic until
+that comparison locates the next difference.
+See [boundary-compare.md](research/re/boundary-compare.md#object-group-traversal).
 
 The first accepted DMA list starts with GP0 `0xe3`. The soldier packet
 at `0x800f18cc` starts with GP0 `0x3c` and carries 12 words. Use these
