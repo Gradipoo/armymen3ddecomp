@@ -18,11 +18,12 @@ std::int32_t alp1_normalize_heading(std::int32_t heading) {
 }
 
 Alp1HeadingStep alp1_cross_forward_step(std::int32_t heading) {
+    constexpr double pi = 3.14159265358979323846;
     double degrees = std::fmod(static_cast<double>(heading), 360.0);
     if (degrees < 0.0) {
         degrees += 360.0;
     }
-    const double radians = degrees * M_PI / 180.0;
+    const double radians = degrees * pi / 180.0;
     Alp1HeadingStep step{};
     step.dx = static_cast<std::int32_t>(std::lround(std::sin(radians) *
                                                     static_cast<double>(kAlp1CrossForwardStep)));
