@@ -3073,9 +3073,22 @@ def write_if_changed(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+def host_compiler() -> Path:
+    command = os.environ.get("CXX") or ("clang++" if sys.platform == "win32" else "c++")
+    executable = shutil.which(command)
+    if executable is None:
+        raise FileNotFoundError(f"C++ compiler {command!r} not found. Set CXX to a Clang or GCC driver.")
+    return Path(executable).absolute()
+
+
 def object_key(src: Path, include: Path) -> str:
-    """Hash the translation unit. A header change in cpu.h is a new key."""
+    """Distinguish objects built for different hosts, compilers, or sources."""
     digest = hashlib.sha256()
+    compiler = host_compiler()
+    compiler_stat = compiler.stat()
+    identity = (sys.platform, platform.machine(), str(compiler), compiler_stat.st_mtime_ns)
+    digest.update(repr(identity).encode("utf-8"))
+    digest.update(b"\0")
     digest.update(src.read_bytes())
     header = include / "cpu.h"
     if header.is_file():
@@ -3100,7 +3113,7 @@ def cc_obj(src: Path, obj: Path, include: Path) -> int:
         return 0
     tmp = cache / f"{cached.stem}.{os.getpid()}.o"
     cmd = [
-        "c++", "-std=c++17", "-Wall", "-Wextra",
+        str(host_compiler()), "-std=c++17", "-Wall", "-Wextra",
         "-Wno-unused-variable", "-Wno-unused-label",
         "-Wno-unused-but-set-variable", "-Wno-unused-function",
         "-Wno-unused-parameter",
@@ -3131,8 +3144,15 @@ def prepare_dir(kind: str, parent: Path | None = None) -> Path:
     return directory
 
 
+def executable_path(binary: Path) -> Path:
+    return binary.with_suffix(".exe") if sys.platform == "win32" else binary
+
+
 def link_bin(objs: list[Path], binary: Path) -> int:
-    cmd = ["c++", "-std=c++17", "-o", str(binary), *[str(obj) for obj in objs]]
+    cmd = [
+        str(host_compiler()), "-std=c++17", "-o", str(executable_path(binary)),
+        *[str(obj) for obj in objs],
+    ]
     built = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     if built.returncode != 0:
         sys.stderr.write(built.stderr)
@@ -3140,7 +3160,9 @@ def link_bin(objs: list[Path], binary: Path) -> int:
 
 
 def run_bin(binary: Path, args: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([str(binary), *args], cwd=ROOT, capture_output=True, text=True)
+    return subprocess.run(
+        [str(executable_path(binary)), *args], cwd=ROOT, capture_output=True, text=True,
+    )
 
 
 def scratch_probe_main() -> str:
@@ -5332,6 +5354,12 @@ def main(argv: list[str] | None = None) -> int:
         print("step1 discovery pass hash=ok")
 
     try:
+        compiler = host_compiler()
+    except FileNotFoundError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return finish(1)
+
+    try:
         pc, load, size, text = translator.read_exe(exe)
     except translator.ToolError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -5386,7 +5414,7 @@ def main(argv: list[str] | None = None) -> int:
         return finish(1)
     host = f"{platform.system()} {platform.machine()}"
     print(f"step2 translate pass address=0x{leaf:08x} size=16")
-    print(f"step3 execute pass host={host} compiler=c++")
+    print(f"step3 execute pass host={host} compiler={compiler.name}")
     print("step4 compare pass stores=a1,a2,a3")
     print("step5 native pass call_80030dac match=yes swap=direct-compare")
     print("step gte pass nclip=opcode-0x06 moves=mfc2,mtc2,cfc2,ctc2,lwc2,swc2 rtps=opcode-0x01 mvmva=opcode-0x12 ncs=opcode-0x1e gpf=opcode-0x3d gpl=opcode-0x3e op=opcode-0x0c sqr=opcode-0x28")

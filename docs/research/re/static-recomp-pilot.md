@@ -2,6 +2,13 @@
 
 Command: `python3 tools/recomp_pilot.py`
 
+For a disc-free compiler check, run `python3 tools/recomp_pilot.py --synthetic`.
+The pilot accepts a Clang or GCC C++ driver through `CXX`. The default is
+`c++` on macOS and Linux and `clang++` on Windows. The Windows compiler
+needs a working C++ standard library and linker, such as the Visual Studio
+Build Tools environment with Clang. The synthetic run exercises generated
+code, the host leaf, and GTE checks.
+
 Exit 0 on this machine. Host is Darwin arm64. Compiler is Apple clang 21.0.0 (`c++ -std=c++17`). The executable was `build/disc/SLUS_004.91`, SHA-256 `21a82128237e0da39a7ecbdb2ac85623ca535f94e4f825456699c83dd1ba46a4`. Generated C and the two drivers stay under `build/recomp-pilot/`. Nothing from that directory is committed.
 
 `python3 -m unittest tests.test_recomp_pilot` also exited 0. The synthetic case does not read the retail executable. The retail case skips when that file is absent.
