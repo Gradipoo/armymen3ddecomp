@@ -154,6 +154,27 @@ int main() {
         self.assertIn(PILOT.OUT, first.parents)
         self.assertIn(PILOT.OUT, second.parents)
 
+    def test_boundary_watch_filters_before_the_entry_limit(self):
+        directory = PILOT.prepare_dir("boundary-watch")
+        watch = directory / "watch.txt"
+        watch.write_text("# Watch one entry\n0x80010000\n", encoding="utf-8")
+        runtime = PILOT.render_runtime([], [], "", PILOT.read_boundary_watch(watch))
+        main = """
+int main() {
+  CPU cpu = {};
+  active_cpu = &cpu;
+  boundary_fp = stdout;
+  for (int i = 0; i < 500; i++) log_boundary(0x80020000u);
+  log_boundary(0x80010000u);
+  return boundary_lines == 1 ? 0 : 1;
+}
+"""
+        binary = PILOT.compile_driver(directory, "boundary-watch", runtime, main, [], [])
+        self.assertIsNotNone(binary)
+        result = PILOT.run_bin(binary, [])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("addr=0x80010000", result.stdout)
+
     def test_unchanged_source_reuses_object(self):
         first = PILOT.driver_dir("reuse")
         second = PILOT.driver_dir("reuse")

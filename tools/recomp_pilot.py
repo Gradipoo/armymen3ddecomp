@@ -941,6 +941,9 @@ static int boundary_lines;
 
 static void log_boundary(uint32_t addr) {
   if (!boundary_fp || boundary_lines >= 500 || !active_cpu) return;
+#ifdef AM3D_BOUNDARY_WATCH
+  if (!AM3D_BOUNDARY_WATCH(addr)) return;
+#endif
   boundary_lines++;
   fprintf(boundary_fp,
           "enter addr=0x%08x depth=%d n=%d a0=0x%08x a1=0x%08x a2=0x%08x a3=0x%08x sp=0x%08x ra=0x%08x\n",
@@ -2802,7 +2805,10 @@ static void print_measure(const char *phase) {
 """
 
 
-def render_runtime(rows: list[HostFn], addrs: list[int], unresolved: str) -> str:
+def render_runtime(
+    rows: list[HostFn], addrs: list[int], unresolved: str,
+    boundary_watch: Sequence[int] = (),
+) -> str:
     headers, overrides = override_source(rows)
     text = RUNTIME
     text = text.replace("@@HOST_HEADERS@@", headers)
@@ -2812,6 +2818,9 @@ def render_runtime(rows: list[HostFn], addrs: list[int], unresolved: str) -> str
     text = text.replace("@@UNRESOLVED@@", f'"{escaped}"')
     text = text.replace("@@OVERRIDE_FN@@", overrides)
     text = text.replace("@@SWITCH@@", switch_source(addrs))
+    if boundary_watch:
+        watch = " || ".join(f"(addr) == 0x{addr:08x}u" for addr in boundary_watch)
+        text = f"#define AM3D_BOUNDARY_WATCH(addr) ({watch})\n" + text
     return text
 
 
@@ -5145,7 +5154,10 @@ int main(int argc, char **argv) {
     )
 
 
-def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> int:
+def run_submit_full(
+    translator, image, starts, out: Path, unresolved: Path,
+    boundary_watch: Sequence[int] = (),
+) -> int:
     """Run FUN_800216e0 once on the retail RAM image."""
     boundaries = out / "boundaries.txt"
     out = prepare_dir("image", out)
@@ -5204,7 +5216,7 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
         binary = compile_driver(
             out,
             "image",
-            render_runtime(rows, translated, str(unresolved.resolve())),
+            render_runtime(rows, translated, str(unresolved.resolve()), boundary_watch),
             submit_full_main(state, resume),
             [out / f"F_{addr:08x}.cpp" for addr in translated],
             [row.cpp for row in rows],
@@ -5317,12 +5329,37 @@ def run_submit_full(translator, image, starts, out: Path, unresolved: Path) -> i
     return 0
 
 
+def read_boundary_watch(path: Path) -> list[int]:
+    addresses = set()
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        token = line.partition("#")[0].strip()
+        if not token:
+            continue
+        if not re.fullmatch(r"(?:0[xX])?[0-9a-fA-F]{1,8}", token):
+            raise ValueError(f"{path}:{number}: expected a hexadecimal address")
+        address = int(token, 16)
+        if address % 4:
+            raise ValueError(f"{path}:{number}: address must be word-aligned")
+        addresses.add(address)
+    if not addresses:
+        raise ValueError(f"{path}: no boundary addresses")
+    return sorted(addresses)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Compile and run the recompilation pilot.")
     parser.add_argument("--exe", type=Path, default=DEFAULT_EXE)
     parser.add_argument("--synthetic", action="store_true")
     parser.add_argument("--output-dir", type=Path, default=OUT)
+    parser.add_argument("--boundary-watch", type=Path, help="Log only these image replay entries")
     args = parser.parse_args(argv)
+    if args.synthetic and args.boundary_watch:
+        parser.error("--boundary-watch requires an image replay")
+    try:
+        boundary_watch = read_boundary_watch(args.boundary_watch) if args.boundary_watch else []
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     out = args.output_dir.resolve()
     if args.synthetic:
         out = out / "synthetic"
@@ -5615,7 +5652,7 @@ def main(argv: list[str] | None = None) -> int:
         return finish(1)
     if run_submit(translator, image, starts, exe, load, size, out, unresolved) != 0:
         return finish(1)
-    if run_submit_full(translator, image, starts, out, unresolved) != 0:
+    if run_submit_full(translator, image, starts, out, unresolved, boundary_watch) != 0:
         return finish(1)
     return finish(0)
 

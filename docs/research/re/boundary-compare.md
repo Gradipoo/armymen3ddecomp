@@ -2,7 +2,16 @@
 
 One retail run and one translated run. `tools/boundary_compare.py` aligns `enter` lines by function address and first occurrence, then reports the first differing argument, stack pointer, or link register. A later break is not the first mismatch when an earlier watched call differs.
 
-`tools/pcsx/capture_boundaries.lua` logs the watched entries in one PCSX session after `0x800216e0`. It does not quit on the first call and does not follow the BIOS vector. The translator writes the first 500 entries to `boundaries.txt` in its `--output-dir`. The default is `build/recomp-pilot/`. Use a separate output directory for a new comparison.
+`tools/pcsx/capture_boundaries.lua` logs the watched entries in one PCSX session after `0x800216e0`. It does not quit on the first call and does not follow the BIOS vector. The translator writes the first 500 entries to `boundaries.txt` in its `--output-dir`. The default is `build/recomp-pilot/`. Pass the comparison watch file to `--boundary-watch` so the limit applies to watched entries.
+
+```sh
+python3 tools/recomp_pilot.py --output-dir build/recomp-pilot/alpine-watch \
+  --boundary-watch tools/pcsx/boundary_watch.txt
+python3 tools/boundary_compare.py \
+  --retail build/research/behavior/boundaries/retail-depth.txt \
+  --translated build/recomp-pilot/alpine-watch/boundaries.txt \
+  --watch tools/pcsx/boundary_watch.txt
+```
 
 Retail does not execute `0x8001f6b4` within 240 VSyncs from `after-cross.sstate`. That result is in `break-divergence.md`. The translated run does reach that break. The compare treats a retail trace that matches the earlier calls and then lacks the break as `retail-missing 0x8001f6b4` only when no earlier watched field differs.
 
@@ -28,6 +37,7 @@ After the second `0x8007afa0` (`ra` `0x80021d40`, retail n=20), retail reaches `
 Earliest mismatch after those agreeing calls: retail enters `0x8007e130` at n=29 with `a0` `0x00000100`, `a1` `0x00000078`, `a2` `0x80010b44`, `a3` `0x00000000`, `sp` `0x80010b9c`, `ra` `0x80024224`, `v0` `0x00000005`. The translator log has no `0x8007e130` with `ra` `0x80024224`. Its next entries after n=388 keep walking `0x8006f5xx` with `ra` `0x00000004`. The first differing field against that expected sequence is **addr**: retail takes `0x8007e130` while the translator boundary list continues the command loop.
 
 The pointer at a jump-slot entry has already been advanced by 4. The command that lands on `0x8006f598` with `a0` `0x8006d740` is the word at `0x8006d73c`, `0x00000058`. Retail keeps fetching after it. The command pointers stay together through `0x0020144a` at `0x8006d7a8` (`jr` `t2` `0x8006f578`, handler `0x80070a48`). At `blez` `0x8006f7f0` both sides have `t3` 2, `t1` 0, and the same screen words `0x00d800c6`, `0x00da00c6`, `0x00d900c5`, so `MAC0` is 2 and the branch is not taken. Retail then returns to `0x8006f7bc` with `a0` `0x8006d7b0` and `t9` `0x000e0f20`. The translator's next fetch loads that same word as an ordinary command, `t2` `0x8006f528`. The extra word is consumed on the fall-through after `0x8006f7f8`, before the next fetch. At `bgez` `0x8006f848` both sides have `t0` `0xffffffff` and `t2` `0x0520f1c0`, so that branch is not taken. GTE data register 1 is `0x4c0` on both sides. The last writer is `mtc2` at `0x800707cc`, for command `0x8e292610` at `0x8006d780`. Retail `at` is still 4 at the `bgez` because `mfc2` at `0x8006f844` posts one instruction later. The translator was writing the GPR during the move. `MFC2` and `CFC2` now post after the following instruction.
+
 ## Entry into a delay slot
 
 The taken branch at `0x8006fb54` targets `0x8006fb70`, the delay slot
