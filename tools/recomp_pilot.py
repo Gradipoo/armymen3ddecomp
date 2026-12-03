@@ -127,6 +127,7 @@ CAPTURE_ROW_RE = re.compile(
 )
 RAM_BYTES = 2 * 1024 * 1024
 EXE_INC = ROOT / "components" / "exe"
+PLATFORM_INC = ROOT / "components" / "platform"
 _CATALOG = None
 
 RET_RE = re.compile(
@@ -743,6 +744,7 @@ def decl_source(addrs: list[int]) -> str:
 
 
 RUNTIME = r"""#include "cpu.h"
+#include "ordering_table.hpp"
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -814,7 +816,7 @@ static int slot_lines;
 static uint32_t slot_clobber_pc;
 static uint32_t slot_clobber_value;
 static uint32_t slot_clobber_width;
-static int gpu_data_stores;
+static std::vector<uint32_t> gpu_data_words;
 static int gpu_ctrl_stores;
 /* GPU status is a host stand-in, not a retail capture. Bit 31 is the published
    even/odd field (1 = odd). Bit 22 stays clear. Bit 26 is the published
@@ -1141,17 +1143,29 @@ static int dma2_chcr_load(CPU *c, uint32_t addr, const char *op, uint32_t *out) 
   return 1;
 }
 
-/* Linked-list start reads one header word and clears bit 24. The next
-   pointer stays unread. 0x1f801810 stays unwritten. Other modes stay busy. */
+static int gpu_data_count() {
+  return static_cast<int>(gpu_data_words.size());
+}
+
+/* Channel 2 sends RAM-to-GPU linked-list payloads to the GP0 stream.
+   Clear busy only once the whole list has been accepted. */
 static void dma2_chcr_store(uint32_t value) {
   dma2_chcr = value;
   dma2_chcr_busy_reads = 0;
   if ((value & DMA2_CHCR_BUSY) == 0u) return;
   if ((value & DMA2_CHCR_SYNC_MASK) != DMA2_CHCR_SYNC_LIST) return;
+  if ((value & 1u) == 0u) return;
   uint32_t phys = dma2_madr & 0x1fffffffu;
   if ((dma2_madr & 3u) != 0u || phys > (uint32_t)AM3D_RAM - 4u) return;
-  dma2_header = (uint32_t)ram[phys] | ((uint32_t)ram[phys + 1] << 8) |
-                ((uint32_t)ram[phys + 2] << 16) | ((uint32_t)ram[phys + 3] << 24);
+  const auto read_word = [](size_t index) {
+    const uint8_t* bytes = ram + index * 4u;
+    return (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8) |
+           ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
+  };
+  dma2_header = read_word(phys / 4u);
+  std::vector<uint32_t> payload;
+  if (!am3d::platform::read_ordering_table(phys, AM3D_RAM / 4u, read_word, payload)) return;
+  gpu_data_words.insert(gpu_data_words.end(), payload.begin(), payload.end());
   dma2_chcr = value & ~DMA2_CHCR_BUSY;
 }
 
@@ -1323,7 +1337,7 @@ static void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char
   if (io != 0) {
     if (io < 0) { io_stop(active_cpu, addr, op, "unimplemented"); return; }
     if (size == 4u && iophys == 0x1f801810u) {
-      gpu_data_stores++;
+      gpu_data_words.push_back(value);
       note_store(addr, value);
       return;
     }
@@ -3099,7 +3113,11 @@ def object_key(src: Path, include: Path) -> str:
     identity = (sys.platform, platform.machine(), str(compiler), compiler_stat.st_mtime_ns)
     digest.update(repr(identity).encode("utf-8"))
     digest.update(b"\0")
-    digest.update(src.read_bytes())
+    source = src.read_bytes()
+    digest.update(source)
+    if b'#include "ordering_table.hpp"' in source:
+        digest.update(b"\0ordering_table.hpp\0")
+        digest.update((PLATFORM_INC / "ordering_table.hpp").read_bytes())
     header = include / "cpu.h"
     if header.is_file():
         digest.update(b"\0cpu.h\0")
@@ -3127,7 +3145,7 @@ def cc_obj(src: Path, obj: Path, include: Path) -> int:
         "-Wno-unused-variable", "-Wno-unused-label",
         "-Wno-unused-but-set-variable", "-Wno-unused-function",
         "-Wno-unused-parameter",
-        "-I", str(include), "-I", str(EXE_INC),
+        "-I", str(include), "-I", str(EXE_INC), "-I", str(PLATFORM_INC),
         "-c", str(src), "-o", str(tmp),
     ]
     built = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
@@ -3505,7 +3523,7 @@ static void reset_timer(void) {
   dma2_madr = 0;
   dma2_bcr = 0;
   dma2_header = 0;
-  gpu_data_stores = 0;
+  gpu_data_words.clear();
   gpu_ctrl_stores = 0;
   imask_half = 0;
   imask_reads = 0;
@@ -3548,11 +3566,11 @@ int main(void) {
   uint32_t t7 = load_bytes(&c, 0x1f801110u, 4, 0, "lw");
   printf("io stat=0x%08x kseg=0x%08x after=0x%08x t=%u,%u,%u,%u,%u,%u,%u,%u reads=%d count=0x%08x gpu_data=%d gpu_ctrl=%d stores=%d\n",
          stat, stat_kseg, stat_after, t0, t1, t2, t3, t4, t5, t6, t7,
-         timer1_reads, timer1_count, gpu_data_stores, gpu_ctrl_stores, store_count);
+         timer1_reads, timer1_count, gpu_data_count(), gpu_ctrl_stores, store_count);
   if (stat != 0x84000000u || stat_kseg != stat || stat_after != stat) return 1;
   if (t0 != 0u || t1 != 0u || t2 != 1u || t3 != 1u || t4 != 2u || t5 != 2u ||
       t6 != 3u || t7 != 3u || timer1_reads != 8 || timer1_count != 4u) return 1;
-  if (gpu_data_stores != 1 || gpu_ctrl_stores != 1 || store_count != 2) return 1;
+  if (gpu_data_count() != 1 || gpu_ctrl_stores != 1 || store_count != 2) return 1;
   uint32_t chcr = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
   uint32_t chcr_kseg = load_bytes(&c, 0xbf8010a8u, 4, 0, "lw");
   store_bytes(0x1f8010a8u, 4, 0x00000401u, "sw");
@@ -3601,8 +3619,11 @@ int main(void) {
   uint32_t stored_madr = load_bytes(&c, 0xbf8010a0u, 4, 0, "lw");
   uint32_t stored_bcr = load_bytes(&c, 0x1f8010a4u, 4, 0, "lw");
   for (int i = 0; i < 64; i++) ram[0x000e160cu + i] = (uint8_t)(0xa0 + i);
+  store_bytes(0x800e160cu, 4, 0x00ffffffu, "sw");
+  uint8_t dma_before[64];
+  memcpy(dma_before, ram + 0x000e160cu, sizeof dma_before);
   uint32_t sum_before = ram_sum();
-  int gpu_before = gpu_data_stores;
+  int gpu_before = gpu_data_count();
   int stores_before = store_count;
   store_bytes(0xbf8010a0u, 4, 0x800e160cu, "sw");
   store_bytes(0x1f8010a4u, 4, 0x00000010u, "sw");
@@ -3610,19 +3631,16 @@ int main(void) {
   uint32_t again_madr = load_bytes(&c, 0x1f8010a0u, 4, 0, "lw");
   uint32_t again_bcr = load_bytes(&c, 0xbf8010a4u, 4, 0, "lw");
   uint32_t chcr_busy = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
-  int same = 1;
-  for (int i = 0; i < 64; i++) {
-    if (ram[0x000e160c + i] != (uint8_t)(0xa0 + i)) same = 0;
-  }
-  int copied = (!same || ram_sum() != sum_before || gpu_data_stores != gpu_before ||
+  int same = memcmp(dma_before, ram + 0x000e160cu, sizeof dma_before) == 0;
+  int copied = (!same || ram_sum() != sum_before || gpu_data_count() != gpu_before ||
                 store_count != stores_before + 3) ? 1 : 0;
   printf("io dma regs first_madr=0x%08x first_bcr=0x%08x kseg=0x%08x madr=0x%08x bcr=0x%08x again_madr=0x%08x again_bcr=0x%08x chcr=0x%08x header=0x%08x copied=%d gpu_data=%d\n",
          first_madr, first_bcr, madr_kseg, stored_madr, stored_bcr, again_madr, again_bcr,
-         chcr_busy, dma2_header, copied, gpu_data_stores);
+         chcr_busy, dma2_header, copied, gpu_data_count());
   if (first_madr != 0u || first_bcr != 0u || madr_kseg != 0u) return 1;
   if (stored_madr != 0x800e160cu || stored_bcr != 0u) return 1;
   if (again_madr != 0x800e160cu || again_bcr != 0x00000010u || chcr_busy != 0x00000401u) return 1;
-  if (dma2_header != 0xa3a2a1a0u || copied != 0 || gpu_data_stores != 1) return 1;
+  if (dma2_header != 0x00ffffffu || copied != 0 || gpu_data_count() != 1) return 1;
   store_bytes(0x1f8010a8u, 4, 0x01000201u, "sw");
   uint32_t sync_busy = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
   store_bytes(0x1f8010a0u, 4, 0xa00e160cu, "sw");
@@ -3636,9 +3654,9 @@ int main(void) {
   uint32_t odd = load_bytes(&c, 0x1f8010a8u, 4, 0, "lw");
   store_bytes(0x1f8010a0u, 4, 0x800e160cu, "sw");
   printf("io dma list sync=0x%08x kseg=0x%08x outside=0x%08x odd=0x%08x header=0x%08x gpu_data=%d\n",
-         sync_busy, list_kseg, outside, odd, dma2_header, gpu_data_stores);
+         sync_busy, list_kseg, outside, odd, dma2_header, gpu_data_count());
   if (sync_busy != 0x01000201u || list_kseg != 0x00000401u || outside != 0x01000401u ||
-      odd != 0x01000401u || dma2_header != 0xa3a2a1a0u || gpu_data_stores != 1) return 1;
+      odd != 0x01000401u || dma2_header != 0x00ffffffu || gpu_data_count() != 1) return 1;
   arm_io(&c);
   stopped = setjmp(stop_jump);
   if (stopped == 0) {
@@ -3745,9 +3763,9 @@ int main(void) {
     return 1;
   }
   printf("io store kind=%s why=%s target=0x%08x gpu_data=%d gpu_ctrl=%d\n",
-         stop_kind, stop_why, stop_target, gpu_data_stores, gpu_ctrl_stores);
+         stop_kind, stop_why, stop_target, gpu_data_count(), gpu_ctrl_stores);
   if (strcmp(stop_kind, "sw") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
-      stop_target != 0x1f801000u || gpu_data_stores != 1 || gpu_ctrl_stores != 1) return 1;
+      stop_target != 0x1f801000u || gpu_data_count() != 1 || gpu_ctrl_stores != 1) return 1;
   uint32_t mask0 = load_bytes(&c, 0x1f801074u, 2, 0, "lhu");
   uint32_t mask_kseg = load_bytes(&c, 0xbf801074u, 2, 0, "lhu");
   store_bytes(0x1f801074u, 2, 0x00000012u, "sh");
@@ -3757,10 +3775,10 @@ int main(void) {
   uint32_t mask_signed = load_bytes(&c, 0x1f801074u, 2, 1, "lh");
   printf("io mask first=0x%08x kseg=0x%08x stored=0x%08x again=0x%08x signed=0x%08x reads=%d stores=%d gpu_data=%d gpu_ctrl=%d\n",
          mask0, mask_kseg, mask1, mask2, mask_signed, imask_reads, imask_stores,
-         gpu_data_stores, gpu_ctrl_stores);
+         gpu_data_count(), gpu_ctrl_stores);
   if (mask0 != 0u || mask_kseg != 0u || mask1 != 0x00000012u || mask2 != 0x00008001u ||
       mask_signed != 0xffff8001u || imask_reads != 5 || imask_stores != 2 ||
-      gpu_data_stores != 1 || gpu_ctrl_stores != 1) return 1;
+      gpu_data_count() != 1 || gpu_ctrl_stores != 1) return 1;
   arm_io(&c);
   stopped = setjmp(stop_jump);
   if (stopped == 0) {
@@ -3822,9 +3840,9 @@ int main(void) {
   store_bytes(0xbf8010f0u, 4, 0xffffffffu, "sw");
   uint32_t dicr2 = load_bytes(&c, 0x1f8010f0u, 4, 0, "lw");
   printf("io dicr first=0x%08x kseg=0x%08x stored=0x%08x again=0x%08x gpu_data=%d gpu_ctrl=%d\n",
-         dicr0, dicr_kseg, dicr1, dicr2, gpu_data_stores, gpu_ctrl_stores);
+         dicr0, dicr_kseg, dicr1, dicr2, gpu_data_count(), gpu_ctrl_stores);
   if (dicr0 != 0u || dicr_kseg != 0u || dicr1 != 0x08000000u || dicr2 != 0xffffffffu ||
-      gpu_data_stores != 1 || gpu_ctrl_stores != 1) return 1;
+      gpu_data_count() != 1 || gpu_ctrl_stores != 1) return 1;
   arm_io(&c);
   stopped = setjmp(stop_jump);
   if (stopped == 0) {
@@ -3891,7 +3909,7 @@ int main(void) {
   uint32_t otc_bcr1 = load_bytes(&c, 0x1f8010e4u, 4, 0, "lw");
   for (int i = 0; i < 64; i++) ram[0x000c8518u + i] = (uint8_t)(0x10 + i);
   uint32_t sum_otc = ram_sum();
-  int gpu_otc = gpu_data_stores;
+  int gpu_otc = gpu_data_count();
   int stores_otc = store_count;
   uint8_t list_byte = ram[0x000e160c];
   store_bytes(0xbf8010e8u, 4, 0x11000002u, "sw");
@@ -3901,16 +3919,16 @@ int main(void) {
   for (int i = 0; i < 64; i++) {
     if (ram[0x000c8518u + i] != (uint8_t)(0x10 + i)) otc_same = 0;
   }
-  int otc_copied = (!otc_same || ram_sum() != sum_otc || gpu_data_stores != gpu_otc ||
+  int otc_copied = (!otc_same || ram_sum() != sum_otc || gpu_data_count() != gpu_otc ||
                     dma6_ram_writes != 0 || store_count != stores_otc + 1 ||
                     ram[0x000e160c] != list_byte) ? 1 : 0;
   printf("io otc first_madr=0x%08x first_bcr=0x%08x first_chcr=0x%08x kseg=0x%08x zero=0x%08x madr=0x%08x bcr=0x%08x start=0x%08x chcr=0x%08x mirror=0x%08x cleared=%d ram=%d gpu_data=%d\n",
          otc_madr0, otc_bcr0, otc_chcr0, otc_kseg, otc_zero, otc_madr1, otc_bcr1,
-         dma6_start, otc_after, otc_after_kseg, dma6_cleared, otc_copied, gpu_data_stores);
+         dma6_start, otc_after, otc_after_kseg, dma6_cleared, otc_copied, gpu_data_count());
   if (otc_madr0 != 0u || otc_bcr0 != 0u || otc_chcr0 != 0u || otc_kseg != 0u || otc_zero != 0u) return 1;
   if (otc_madr1 != 0x800c8518u || otc_bcr1 != 0x00000010u) return 1;
   if (dma6_start != 0x11000002u || otc_after != 0x10000002u || otc_after_kseg != 0x10000002u) return 1;
-  if (dma6_cleared != 1 || otc_copied != 0 || gpu_data_stores != 1 || gpu_ctrl_stores != 1) return 1;
+  if (dma6_cleared != 1 || otc_copied != 0 || gpu_data_count() != 1 || gpu_ctrl_stores != 1) return 1;
   if (dma2_chcr != 0x01000401u || dicr_word != 0xffffffffu) return 1;
   store_bytes(0x1f8010e8u, 4, 0u, "sw");
   uint32_t otc_cleared_zero = load_bytes(&c, 0x1f8010e8u, 4, 0, "lw");
@@ -4019,7 +4037,7 @@ int main(void) {
   printf("io otc other kind=%s why=%s target=0x%08x\n", stop_kind, stop_why, stop_target);
   if (strcmp(stop_kind, "lw") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
       stop_target != 0x1f8010ecu) return 1;
-  if (dma6_chcr != 0x10000002u || dma6_ram_writes != 0 || gpu_data_stores != 1) return 1;
+  if (dma6_chcr != 0x10000002u || dma6_ram_writes != 0 || gpu_data_count() != 1) return 1;
   reset_timer();
   arm_io(&c);
   note_enter(0x80087a80u);
@@ -4992,7 +5010,7 @@ int main(int argc, char **argv) {
   slot_clobber_pc = 0;
   slot_clobber_value = 0;
   slot_clobber_width = 0;
-  gpu_data_stores = 0;
+  gpu_data_words.clear();
   gpu_ctrl_stores = 0;
   timer1_count = 0;
   timer1_pair = 0;
@@ -5112,7 +5130,7 @@ int main(int argc, char **argv) {
          stopped ? stop_caller : snap_pc, planted, sp_out, (unsigned)AM3D_RAM,
          store_count, store_addr, store_value, last_store_addr, scratch_captured, returned_calls,
          cop2c[16], cop2c[17], cop2c[18], cop2c[19], cop2c[20],
-         gpu_data_stores, gpu_ctrl_stores, timer1_reads, timer1_count, dma2_chcr,
+         gpu_data_count(), gpu_ctrl_stores, timer1_reads, timer1_count, dma2_chcr,
          dma2_madr, dma2_bcr, dma2_header, dicr_word,
          dma6_madr, dma6_bcr, dma6_chcr, dma6_start, dma6_cleared, dma6_ram_writes,
          dma2_chcr_busy_reads,

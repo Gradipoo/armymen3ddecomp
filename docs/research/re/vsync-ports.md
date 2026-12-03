@@ -175,3 +175,21 @@ Entered 113. 821 calls return. `FUN_800216e0` had already returned. `DrawSync` h
 The entered addresses add `0x8007c25c`, `0x800644a8`, `0x80064d6c`, `0x80094fe0`, `0x80097c04`, `0x8006471c`, `0x800645a8`, `0x80057794`, `0x8003291c`, `0x80034050`, `0x8004232c`, `0x80012318`, and `0x8006eaac` after the previous 100. `0x80088b30` stays out.
 
 The next gap is that GPF command. The data port `0x1f801810` was not stored.
+
+## Linked-list payload delivery
+
+The transfer started at `0x80088304` (the delay slot of the return in
+`0x800882c4`) reaches the same ordering-table reader used by the native
+menu submission. The reader checks each link and its payload size.
+It collects the list in order and rejects cycles before publishing
+any words. The pilot appends accepted DMA words to the GP0 stream and
+clears CHCR bit 24. Direct stores to GP0 use the same stream.
+
+The captured Alpine image submits two complete lists. MADR
+`0x800e160c` has one tag and six words. MADR `0x800ccd14` has 3286 tags
+and 8958 words, including the packet at `0x800f18cc`. Both end at
+`0x00ffffff`. The replay reports 8964 GP0 words. The synthetic check
+compares each delivered word and verifies that a cycle leaves the
+stream unchanged and CHCR busy. The native menu submission reuses
+the reader and its existing display checks. Alpine's packet bytes
+still need a retail differential and presentation through the host.

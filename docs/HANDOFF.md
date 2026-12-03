@@ -16,8 +16,12 @@ The current closeout is the commit that contains this edit, on
 The translator now handles direct entry into the delay slot at
 `0x8006fb70`. The fixed replay reaches the soldier packet link at
 `0x8006f738`. It links `0x800f18cc` into `0x800ca938` and reaches the
-same next command boundary as the retained retail tail. The image still
-stops later at `0x80072060` and records zero GP0 data writes.
+same next command boundary as the retained retail tail. Linked-list DMA
+then collects two lists into the GP0 stream. The replay collects 8964
+words, including that soldier packet. See
+[vsync-ports.md](research/re/vsync-ports.md#linked-list-payload-delivery).
+The image still stops later at `0x80072060`. Presentation of that
+stream through the native session and retail packet parity remain open.
 
 The missing `0x8007e130` report came from the unfiltered 500-entry
 trace limit. A filtered probe matches the retained 14-entry prefix

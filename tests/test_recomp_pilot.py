@@ -175,6 +175,32 @@ int main() {
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("addr=0x80010000", result.stdout)
 
+    def test_linked_dma_delivers_gp0_words_in_order(self):
+        directory = PILOT.prepare_dir("linked-dma")
+        runtime = PILOT.render_runtime([], [], "")
+        main = """
+int main() {
+  store_bytes(0x1f801810u, 4, 0xe1000000u, "sw");
+  store_bytes(0x80000100u, 4, 0x02000110u, "sw");
+  store_bytes(0x80000104u, 4, 0x02010203u, "sw");
+  store_bytes(0x80000108u, 4, 0x00010002u, "sw");
+  store_bytes(0x80000110u, 4, 0x01ffffffu, "sw");
+  store_bytes(0x80000114u, 4, 0x00300040u, "sw");
+  store_bytes(0x1f8010a0u, 4, 0x80000100u, "sw");
+  store_bytes(0x1f8010a8u, 4, 0x01000401u, "sw");
+  const std::vector<uint32_t> expected{0xe1000000u, 0x02010203u, 0x00010002u, 0x00300040u};
+  if (dma2_chcr != 0x00000401u || gpu_data_words != expected) return 1;
+
+  store_bytes(0x80000110u, 4, 0x01000100u, "sw");
+  store_bytes(0x1f8010a8u, 4, 0x01000401u, "sw");
+  return dma2_chcr == 0x01000401u && gpu_data_words == expected ? 0 : 2;
+}
+"""
+        binary = PILOT.compile_driver(directory, "linked-dma", runtime, main, [], [])
+        self.assertIsNotNone(binary)
+        result = PILOT.run_bin(binary, [])
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_unchanged_source_reuses_object(self):
         first = PILOT.driver_dir("reuse")
         second = PILOT.driver_dir("reuse")
@@ -396,12 +422,12 @@ int main() {
         self.assertIn(
             "io dma regs first_madr=0x00000000 first_bcr=0x00000000 kseg=0x00000000 "
             "madr=0x800e160c bcr=0x00000000 again_madr=0x800e160c again_bcr=0x00000010 "
-            "chcr=0x00000401 header=0xa3a2a1a0 copied=0 gpu_data=1",
+            "chcr=0x00000401 header=0x00ffffff copied=0 gpu_data=1",
             out,
         )
         self.assertIn(
             "io dma list sync=0x01000201 kseg=0x00000401 outside=0x01000401 "
-            "odd=0x01000401 header=0xa3a2a1a0 gpu_data=1",
+            "odd=0x01000401 header=0x00ffffff gpu_data=1",
             out,
         )
         self.assertIn("io madr byte kind=lbu why=unimplemented target=0x1f8010a0", out)
@@ -806,7 +832,7 @@ int main() {
             "target=0x80072060 pc=0x80072060 planted=0 init=0 bytes=2097152 "
             "entry=0x80010b4c sp=0x800109dc stores=5329 store=0x80010b48 "
             "last=0x800109fc scratch=1 back=1268 bug=0 "
-            "gpu_data=0 gpu_ctrl=6 timer_reads=0 timer=0x00000005 "
+            "gpu_data=8964 gpu_ctrl=6 timer_reads=0 timer=0x00000005 "
             "chcr=0x00000401 madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 "
             "dicr=0x08000000 "
             "otc_madr=0x800ca914 otc_bcr=0x00000900 otc_chcr=0x10000002 "

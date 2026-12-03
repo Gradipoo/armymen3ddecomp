@@ -4,8 +4,8 @@
 #include "call_8007c11c.hpp"
 #include "display_fill.hpp"
 #include "menu_selection_highlight.hpp"
+#include "ordering_table.hpp"
 
-#include <unordered_set>
 #include <vector>
 
 namespace am3d::platform {
@@ -17,9 +17,6 @@ constexpr std::uint32_t kExpectedOtag = 0x800ca914u;
 constexpr std::uint32_t kRamBase = 0x800c8000u;
 constexpr std::uint32_t kCommandGuest = 0x800cb000u;
 constexpr std::size_t kRamWords = 4096u;
-constexpr std::uint32_t kTerminator = 0xffffffu;
-constexpr std::size_t kMaxNodes = 4096u;
-constexpr std::size_t kMaxPayloadWords = 16384u;
 
 static std::uint32_t pack_xy(unsigned x, unsigned y) {
     return x | (y << 16);
@@ -167,26 +164,10 @@ static bool run_command(FillVram& vram, const std::vector<std::uint32_t>& words)
 
 static bool walk_ordering_table(FillVram& vram, const std::vector<std::uint32_t>& ram,
                                 std::uint32_t start_byte) {
-    if ((start_byte & 3u) != 0u || start_byte / 4u >= ram.size()) {
-        return false;
-    }
-    std::unordered_set<std::uint32_t> seen;
+    const auto read_word = [&ram](std::size_t index) { return ram[index]; };
     std::vector<std::uint32_t> stream;
-    std::uint32_t link = start_byte;
-    while (link != kTerminator) {
-        if ((link & 3u) != 0u || link / 4u >= ram.size() ||
-            !seen.insert(link).second || seen.size() > kMaxNodes) {
-            return false;
-        }
-        const std::uint32_t tag = ram[link / 4u];
-        const std::size_t count = tag >> 24;
-        const std::size_t index = link / 4u + 1u;
-        if (count > ram.size() - index || count > kMaxPayloadWords - stream.size()) {
-            return false;
-        }
-        stream.insert(stream.end(), ram.begin() + static_cast<std::ptrdiff_t>(index),
-            ram.begin() + static_cast<std::ptrdiff_t>(index + count));
-        link = tag & 0xffffffu;
+    if (!read_ordering_table(start_byte, ram.size(), read_word, stream)) {
+        return false;
     }
     std::vector<std::vector<std::uint32_t>> commands;
     for (std::size_t i = 0; i < stream.size();) {
@@ -268,7 +249,7 @@ static void fill_ordering_table(std::vector<std::uint32_t>& ram, unsigned quad_x
     ram.assign(kRamWords, 0u);
     const auto byte_off = [](std::uint32_t guest) { return guest - kRamBase; };
     const std::uint32_t cmd_off = byte_off(kCommandGuest);
-    ram[cmd_off / 4u] = (12u << 24) | kTerminator;
+    ram[cmd_off / 4u] = (12u << 24) | ordering_table_end;
     const unsigned clut = (512u / 16u) | (506u << 6u);
     const unsigned tpage = 640u / 64u;
     const std::uint32_t commands[] = {
