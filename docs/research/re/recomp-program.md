@@ -12,8 +12,9 @@ cmake --build build/program --target am3d_recomp_program --config Release
 The default catalog is `config/function_tags.csv`. A synthetic
 fixture can pass its own CSV through `AM3D_RECOMP_CATALOG`.
 Generated sources stay in the CMake build directory under `build/`.
-Use `program_lookup` from `components/recomp/program.hpp` as the
-runtime's translated-function lookup.
+Pass `program_runtime_config()` from `components/recomp/program.hpp`
+to `configure_runtime`. Its lookup stops on an unknown target
+and prints the address.
 
 On macOS ARM64, the owner executable compiled and linked with all
 2,117 catalog addresses and 30 additional discovered entries.
@@ -30,7 +31,17 @@ walks the recovered slots as extra entries in that function.
 
 A disc-free two-slot fixture ran both cases. Both the computed
 jump and the slot jump kept their delay writes. Other indirect
-jump shapes still use the existing runtime dispatch and logging.
-Next, compare the larger Alpine path through this dispatch.
-The build has not run a full retail frame or entered from a fresh
-executable.
+jump shapes use the runtime dispatch. The runtime's disc-free
+check reports `0x87654320` and exits with failure for an unknown
+target.
+
+## Capture replay
+
+A local driver under `build/phase2-replay` uses the retained Alpine
+RAM image, the pilot's missing-register checks, and the original
+continuations at `0x80035f68` and `0x80024984`. The earlier 13
+watched entries match the retained replay. The run emits 8,964
+GP0 words and stops at the indirect call at `0x80088838` to
+`0x8007c00c`. The latter is in the inventory. See
+[call-8007c00c.md](call-8007c00c.md). It was absent from the
+compiled catalog dispatch.

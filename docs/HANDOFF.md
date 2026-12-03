@@ -14,10 +14,11 @@ run on macOS, Linux and Windows. Windows CTest and SDL2 passed on the
 The opt-in whole-program library includes all 2,117 catalog addresses
 and 30 additional discovered entries. It links on macOS and
 detects both inline Alpine jump tables. See
-[recomp-program.md](research/re/recomp-program.md). Next, make
-an unresolved dispatch target stop the whole-program run and
-compare Alpine through the larger dispatch. Do not resume the
-parked boot lane at `0x80061fe4` or extend the diagnostic Alpine mover.
+[recomp-program.md](research/re/recomp-program.md). The capture replay
+now reaches an indirect call to `0x8007c00c`, recorded in the function
+inventory. Add the missing inventory entries to the dispatch and rerun.
+Do not resume the parked boot lane at `0x80061fe4` or extend the
+diagnostic Alpine mover.
 
 December 3, 2026 owner decisions:
 

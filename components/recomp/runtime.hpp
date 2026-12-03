@@ -21,6 +21,7 @@ struct RuntimeConfig {
   std::size_t override_count = 0;
   bool (*boundary_watch)(uint32_t) = nullptr;
   const char *unresolved_path = "";
+  bool stop_on_unresolved = false;
 };
 
 // The pilot runs one guest per process. The tables and path outlive the guest.

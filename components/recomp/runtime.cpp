@@ -3,6 +3,8 @@
 
 #include "ordering_table.hpp"
 
+#include <cstdlib>
+
 namespace am3d::recomp::detail {
 uint8_t ram[AM3D_RAM];
 uint32_t cop2[32];
@@ -1253,6 +1255,7 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   record_unresolved(site, addr, kind, "no-host-and-no-body");
   failures++;
   if (have_jump) longjmp(stop_jump, 1);
+  if (config.stop_on_unresolved) std::exit(EXIT_FAILURE);
 }
 extern "C" void am3d_bios(CPU *c, uint32_t table) { (void)c; note_fail("bios", table); }
 extern "C" void am3d_mult(CPU *c, uint32_t rs, uint32_t rt) {

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "runtime.hpp"
 
+#include <cstring>
+
 namespace {
 
 constexpr uint32_t translated_entry = 0x80010000;
@@ -27,11 +29,17 @@ am3d::recomp::CompiledFunction lookup(uint32_t address) {
 
 } // namespace
 
-int main() {
+int main(int argc, char **argv) {
     const am3d::recomp::Override overrides[] = {{overridden_entry, read_guest_halfword}};
-    am3d::recomp::configure_runtime({lookup, overrides, 1});
+    am3d::recomp::RuntimeConfig config{lookup, overrides, 1};
+    config.stop_on_unresolved = argc == 2 && std::strcmp(argv[1], "--unresolved") == 0;
+    am3d::recomp::configure_runtime(config);
 
     CPU cpu{};
+    if (config.stop_on_unresolved) {
+        am3d_dispatch(&cpu, 0x87654320u);
+        return 0;
+    }
     am3d_step(&cpu, translated_entry);
     am3d_sw(&cpu, guest_address, 0x12345678);
     am3d_dispatch(&cpu, translated_entry);
