@@ -49,6 +49,18 @@ Each row has one current status:
 The ledger columns are `address`, `category`, `status`, `note`, `source`,
 and `verification`. Evidence paths are relative to the repository root.
 
+## Integrated blocks
+
+These host implementations cover blocks inside larger original functions.
+Their evidence stays here because the function inventory tracks entries.
+
+| Block | Containing function | Evidence | Source | Host check |
+| --- | --- | --- | --- | --- |
+| `0x800197fc` | `0x80018c28` | [Camera quarter-step](research/re/alpine-camera-caller.md) | [Implementation](../components/exe/call_800197fc.cpp) | [Test](../tests/test_call_800197fc.cpp) |
+| `0x8002190c` | `0x800216e0` | [Model slot selection](research/re/alpine-model-slot.md) | [Implementation](../components/exe/call_8002190c.cpp) | [Test](../tests/test_model_slot.cpp) |
+| `0x8007075c` | `0x8006f19c` | [Command handler](research/re/call-8007075c.md) | [Implementation](../components/exe/call_8007075c.cpp) | [Test](../tests/test_soldier_prim.cpp) |
+| `0x80070c3c` | `0x8006f19c` | [Command handler](research/re/call-8006f798.md) | [Implementation](../components/exe/call_80070c3c.cpp) | [Test](../tests/test_soldier_packet.cpp) |
+
 ## Functional chains
 
 The ledger above tracks functions. This section tracks original behavior
@@ -107,8 +119,8 @@ from the payload. See [research/re/call-800587ac.md](research/re/call-800587ac.m
 Remaining dependencies: slot 0 at `0x8009f170` selects `0x8006946c`.
 The side record selects `0x8006d530`. Actor `+0x74` is the name, not
 the stream. See [research/re/alpine-model-slot.md](research/re/alpine-model-slot.md).
-Next implementation task: command `0x80808004` at `0x8006d674`.
-`0x80808000` writes scratch `+0x4c` and stores no primitive.
+Next implementation task: rerun the translated submit against the
+retail boundary trace. See [HANDOFF.md](HANDOFF.md#continuation).
 
 Chain: player position to gameplay camera.
 Current stage: 3 for the derived-pair step only. The picture is not
