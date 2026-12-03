@@ -80,11 +80,11 @@ one playable native Alpine mission.
 
 | Stage | Outcome |
 | --- | --- |
-| A | Make the existing translator a repeatable local build on macOS ARM64, Linux x86-64, and Windows x86-64. Exercise native dispatch and the required host services with a disc-free fixture on each. Verify the first complete translated slice against retail locally. |
-| B | Playable Alpine from owner files on all three hosts. Use one native session with original init, environment, soldier, camera, movement, collision, weapons, AI, objectives, failure, and victory. |
-| C | Expand the same native session to the original campaign, menus, audiovisual systems, and save/load. Check the result on all three hosts. |
-| D | Recover original two-player mode, including Capture the Flag where this revision has it. Verify deterministic local play and the deployment editor. |
-| E | Online original multiplayer, campaign co-op, asset overrides, and custom scenarios. |
+| A | Build and exercise native dispatch and a headless input replay on macOS ARM64, Linux x86-64, and Windows x86-64. Verify a complete translated frame against retail locally. |
+| B | Playable Alpine from owner files on all three hosts. Use one native session with original init, environment, soldier, camera, movement, collision, weapons, AI, objectives, failure, and victory. Replay the same route across hosts and compare gameplay checkpoints. |
+| C | Recover one original two-player map and its rules. Run one complete local match and compare its state during two-player input replay. |
+| D | Run one private online match with that map. Prove one loose-file gameplay data override via the shared resolver. Verify that peers resolve matching gameplay data before starting the match. |
+| E | Expand the original campaign, menus, audiovisual systems, and save/load on all three hosts. Broaden multiplayer maps, campaign co-op, the deployment editor, and custom scenarios from the proven interfaces. |
 | F | Extra modes, scripting, and optional presentation. Presentation changes do not alter the simulation. |
 
 Move beyond Alpine by reusing mission loading and the verified frame
@@ -201,13 +201,21 @@ boot notes, and parked branches retain their existing evidence.
    fixture through the host build toolchain and exercise SDL2 on macOS,
    Linux, and Windows. Then run the same owner-disc acceptance route on
    each host. Record which builds, fixtures, and playthroughs actually ran.
-5. **Widen coverage through the original campaign.** Reuse working
+5. **Recover one original local two-player match.** Verify two controller
+   inputs, two actors, and the retail map rules. Replay the match from the
+   same starting state and compare gameplay checkpoints across supported hosts.
+6. **Prove private online play and one data override.** Use the existing
+   simulation for both participants. Verify agreement under latency and
+   packet loss. Load one loose file through the shared resource resolver,
+   keep the owner disc as the default source, and check matching gameplay
+   data when joining an online match.
+7. **Widen coverage through the original campaign.** Reuse working
    services. Add original functions in batches chosen from the reachable
    path and unresolved-target reports. Replace generated bodies with
    readable code by comparing the same call boundaries and frame outcomes.
    Keep menus, audio, movies, and save/load tied to the campaign routes
-   that need them. Local original multiplayer, online extensions, and
-   modding follow the stage order above.
+   that need them. Broaden multiplayer and mod support as recovered
+   scenarios exercise those interfaces.
 
 Each implementation change addresses one gap. Select work by the
 observed path it unblocks. At the next stop, prefer a shared runtime
@@ -383,8 +391,9 @@ its required movement, camera, collision, and game rules one gap at a time.
 Define the sequence before broadening it. Record retail comparisons for
 observable behavior and tests for the reconstructed calculations.
 
-Online multiplayer, campaign co-op, and modding are Stage E.
-They reuse original systems and do not block the Alpine mission. See
+Stage C proves a local two-player match. Stage D uses that match for
+private online play and an initial data override. Campaign co-op and
+broader mod support follow in Stage E. See
 [deviations.md](research/re/deviations.md) and
 [multiplayer-entry.md](research/re/multiplayer-entry.md).
 
