@@ -7,15 +7,16 @@ one-word I/O stand-in. `wip/primary-local-edits` stays parked.
 
 ## Continuation
 
-The current phase is **phase 1**. The synthetic pilot, owner-image
-replay and batch differential tool use the CMake-built C++ runtime.
-The Mac checks passed. See
-[recomp-runtime-library.md](research/re/recomp-runtime-library.md).
+The current phase is **phase 2**. The CMake runtime and synthetic pilot
+run on macOS, Linux and Windows. The full Windows CTest and SDL2 jobs
+are on the [Phase 1 verification run](https://github.com/Gradipoo/armymen3ddecomp/actions/runs/47207096236).
 
-The existing CI matrix builds the runtime and runs the disc-free link
-test. Run that matrix for the runtime split before closing phase 1.
-The next phase is the whole-program dispatch. Do not resume the parked
-boot lane at `0x80061fe4` or extend the diagnostic Alpine mover.
+The opt-in whole-program library includes all 2,117 catalog addresses
+and 30 additional discovered entries. It links on macOS. See
+[recomp-program.md](research/re/recomp-program.md). Next, verify the
+inline jump tables reached at `0x8006f798` and compare Alpine through
+the larger dispatch. Do not resume the parked boot lane at
+`0x80061fe4` or extend the diagnostic Alpine mover.
 
 December 3, 2026 owner decisions:
 

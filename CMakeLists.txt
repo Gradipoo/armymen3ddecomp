@@ -11,6 +11,30 @@ target_include_directories(am3d_recomp_runtime PUBLIC components/recomp PRIVATE 
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/recomp-runtime-$<CONFIG>.txt"
     CONTENT "$<TARGET_FILE:am3d_recomp_runtime>\n")
 
+set(AM3D_RECOMP_EXE "" CACHE FILEPATH "Local PS-X EXE for whole-program translation")
+if(AM3D_RECOMP_EXE)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(AM3D_RECOMP_CATALOG "${PROJECT_SOURCE_DIR}/config/function_tags.csv"
+        CACHE FILEPATH "Function catalog for whole-program translation")
+    set(recomp_dir "${CMAKE_CURRENT_BINARY_DIR}/recomp-program")
+    set(recomp_shards 16)
+    math(EXPR recomp_last_shard "${recomp_shards} - 1")
+    set(recomp_sources "${recomp_dir}/dispatch.cpp")
+    foreach(shard RANGE ${recomp_last_shard})
+        list(APPEND recomp_sources "${recomp_dir}/functions_${shard}.cpp")
+    endforeach()
+    add_custom_command(OUTPUT ${recomp_sources}
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/recomp_program.py"
+            "${AM3D_RECOMP_EXE}" "${AM3D_RECOMP_CATALOG}" "${recomp_dir}" ${recomp_shards}
+        DEPENDS "${AM3D_RECOMP_EXE}" "${AM3D_RECOMP_CATALOG}"
+            tools/recomp_program.py tools/recomp_translate.py tools/recomp_pilot.py
+            docs/research/re/game-functions.tsv
+        COMMENT "Translating the local PS-X executable"
+        VERBATIM)
+    add_library(am3d_recomp_program STATIC ${recomp_sources})
+    target_link_libraries(am3d_recomp_program PUBLIC am3d_recomp_runtime)
+endif()
+
 add_library(am3d_disc_data STATIC
     components/platform/disc_data_file_read.cpp
     components/platform/disc_front_tim_load.cpp)
