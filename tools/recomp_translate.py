@@ -19,6 +19,7 @@ import hashlib
 import csv
 import struct
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -207,10 +208,10 @@ def discover(image: Image, lead_starts: list[int], bodies: list[tuple[int, int]]
     return sorted(starts)
 
 
-def cfg_edges(image: Image, start: int, limit: int):
+def cfg_edges(image: Image, start: int, limit: int, entries: Iterable[int] = ()):
     """Yield (addr, word, direct_target or None) for one function walk."""
     seen: set[int] = set()
-    stack = [start]
+    stack = [start, *entries]
     while stack:
         addr = stack.pop()
         if addr in seen or addr < start or addr >= limit or not image.in_text(addr):

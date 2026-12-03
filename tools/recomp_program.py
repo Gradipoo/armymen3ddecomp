@@ -30,9 +30,81 @@ def read_catalog(path: Path, image) -> list[int]:
     return sorted(starts)
 
 
-def validate_direct_targets(translator, image, ranges, starts: set[int]) -> None:
+def table_base(translator, upper: int, lower: int) -> tuple[int, int] | None:
+    reg = (upper >> 16) & 31
+    if reg == 0 or ((lower >> 21) & 31, (lower >> 16) & 31) != (reg, reg):
+        return None
+    high = (upper & 0xffff) << 16
+    low = lower & 0xffff
+    op = translator.op_of(lower)
+    if op == 0x09:
+        return reg, (high + translator.simm(low)) & 0xffffffff
+    if op == 0x0d:
+        return reg, high | low
+    return None
+
+
+def indexed_jump(translator, mask_word: int, shift: int, add: int,
+                 dest: int) -> tuple[int, int] | None:
+    """Recognize andi, sll, addu feeding jr with an eight-byte slot stride."""
+    if translator.op_of(mask_word) != 0x0c or shift & 0xffe0003f:
+        return None
+    masked = (mask_word >> 16) & 31
+    index = (shift >> 11) & 31
+    if not masked or not index or (shift >> 16) & 31 != masked:
+        return None
+    mask = mask_word & 0xffff
+    lowest = mask & -mask
+    if lowest << ((shift >> 6) & 31) != 8:
+        return None
+    count = mask // lowest + 1
+    if count < 2 or count & (count - 1):
+        return None
+    if add & 0xfc0007ff != 0x21 or (add >> 11) & 31 != dest:
+        return None
+    left, right = (add >> 21) & 31, (add >> 16) & 31
+    if left == index and right not in (0, masked, index):
+        return right, count
+    if right == index and left not in (0, masked, index):
+        return left, count
+    return None
+
+
+def inline_jump_tables(translator, image, start: int, end: int) -> dict[int, set[int]]:
+    """Find bounded tables of jump instructions and their delay slots."""
+    bases: dict[int, set[int]] = {}
+    tables: dict[int, set[int]] = {}
+    for site in range(start, end, 4):
+        word = image.word(site)
+        if translator.op_of(word) == 0x0f and site + 4 < end:
+            pair = table_base(translator, word, image.word(site + 4))
+            if pair is not None:
+                reg, base = pair
+                bases.setdefault(reg, set()).add(base)
+        dest = (word >> 21) & 31
+        if dest in (0, 31) or word != ((dest << 21) | 0x08) or site - 12 < start:
+            continue
+        shape = indexed_jump(translator, image.word(site - 12),
+                             image.word(site - 8), image.word(site - 4), dest)
+        if shape is None:
+            continue
+        base_reg, count = shape
+        for base in bases.get(base_reg, ()):
+            limit = base + count * 8
+            if base < start or limit > end or base % 4:
+                continue
+            slots = range(base, limit, 8)
+            if all(translator.op_of(image.word(slot)) == 0x02
+                   and image.in_text(translator.jump_target(slot, image.word(slot)))
+                   and not translator.is_control(image.word(slot + 4)) for slot in slots):
+                tables.setdefault(site, set()).update(slots)
+    return tables
+
+
+def validate_direct_targets(translator, image, ranges, starts: set[int],
+                            table_entries: dict[int, set[int]]) -> None:
     for start, end in ranges:
-        for site, word, target in translator.cfg_edges(image, start, end):
+        for site, word, target in translator.cfg_edges(image, start, end, table_entries[start]):
             if target is None or target in starts or target in translator.BIOS:
                 continue
             if translator.op_of(word) == 0x03 or not start <= target < end:
@@ -73,7 +145,9 @@ def generate(exe: Path, catalog: Path, out: Path, shard_count: int) -> None:
     if set(starts) != entries:
         missing = min(set(starts) - entries)
         raise ValueError(f"no translation range for 0x{missing:08x}")
-    validate_direct_targets(translator, image, ranges, entries)
+    tables = {start: inline_jump_tables(translator, image, start, end) for start, end in ranges}
+    table_entries = {start: set().union(*sites.values()) for start, sites in tables.items()}
+    validate_direct_targets(translator, image, ranges, entries, table_entries)
 
     refs = translator.referenced_insns(image)
     indirect = []
@@ -82,7 +156,7 @@ def generate(exe: Path, catalog: Path, out: Path, shard_count: int) -> None:
     shards = [['#include "cpu.h"\nextern "C" {\n'] for _ in range(shard_count)]
     for index, (start, end) in enumerate(ranges):
         body = translator.translate_function(
-            image, start, end, entries, refs, indirect, bios_sites, unnamed,
+            image, start, end, entries, refs | table_entries[start], indirect, bios_sites, unnamed,
         )
         shards[index % shard_count].append(body)
     for index, shard in enumerate(shards):
@@ -90,6 +164,9 @@ def generate(exe: Path, catalog: Path, out: Path, shard_count: int) -> None:
     write_if_changed(out / "dispatch.cpp", dispatch_source(starts))
     print(f"translated {len(starts)} entries ({len(tagged)} catalog, "
           f"{len(starts) - len(tagged)} discovered)")
+    for sites in tables.values():
+        for site, slots in sites.items():
+            print(f"inline jump at 0x{site:08x}: {len(slots)} slots")
 
 
 def main() -> int:

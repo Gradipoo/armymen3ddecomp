@@ -8,15 +8,16 @@ one-word I/O stand-in. `wip/primary-local-edits` stays parked.
 ## Continuation
 
 The current phase is **phase 2**. The CMake runtime and synthetic pilot
-run on macOS, Linux and Windows. The full Windows CTest and SDL2 jobs
-are on the [Phase 1 verification run](https://github.com/Gradipoo/armymen3ddecomp/actions/runs/47207096236).
+run on macOS, Linux and Windows. Windows CTest and SDL2 passed on the
+[Phase 1 verification run](https://github.com/Gradipoo/armymen3ddecomp/actions/runs/47207096236).
 
 The opt-in whole-program library includes all 2,117 catalog addresses
-and 30 additional discovered entries. It links on macOS. See
-[recomp-program.md](research/re/recomp-program.md). Next, verify the
-inline jump tables reached at `0x8006f798` and compare Alpine through
-the larger dispatch. Do not resume the parked boot lane at
-`0x80061fe4` or extend the diagnostic Alpine mover.
+and 30 additional discovered entries. It links on macOS and
+detects both inline Alpine jump tables. See
+[recomp-program.md](research/re/recomp-program.md). Next, make
+an unresolved dispatch target stop the whole-program run and
+compare Alpine through the larger dispatch. Do not resume the
+parked boot lane at `0x80061fe4` or extend the diagnostic Alpine mover.
 
 December 3, 2026 owner decisions:
 

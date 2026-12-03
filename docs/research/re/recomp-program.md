@@ -21,9 +21,16 @@ The existing control-flow walk found zero unresolved direct targets.
 A disc-free image ran a generated direct call through the same
 library and returned the synthetic callee's value.
 
-The whole-program build still needs explicit targets for the
-computed jumps that the pointer scan misses. Verify the inline
-tables reached at `0x8006f798` against
-[the retail note](call-8006f798.md). Then compare the larger Alpine
-path through this dispatch. The build has not run a full retail
-frame or entered from a fresh executable.
+The inline-table scan finds the masked eight-byte indices at
+`0x8006f75c` and `0x8006f798`. Each site can reach both 64-slot
+tables. The table bases come from LUI and ADDIU pairs in the
+function. Each slot is an original jump with a delay instruction.
+See [the retail note](call-8006f798.md). The direct-target check
+walks the recovered slots as extra entries in that function.
+
+A disc-free two-slot fixture ran both cases. Both the computed
+jump and the slot jump kept their delay writes. Other indirect
+jump shapes still use the existing runtime dispatch and logging.
+Next, compare the larger Alpine path through this dispatch.
+The build has not run a full retail frame or entered from a fresh
+executable.
