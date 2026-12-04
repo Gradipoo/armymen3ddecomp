@@ -60,10 +60,11 @@ bool mount_track() {
     const char *path = std::getenv("AM3D_RECOMP_TRACK_FILE");
 #endif
     if (!path) return true;
-    uint32_t first, count;
+    uint32_t first, count, last_track;
     return read_track_number("AM3D_RECOMP_TRACK_FIRST", first) &&
            read_track_number("AM3D_RECOMP_TRACK_COUNT", count) &&
-           am3d::recomp::detail::mount_cd_track(path, first, count);
+           read_track_number("AM3D_RECOMP_TRACK_LAST", last_track) &&
+           am3d::recomp::detail::mount_cd_track(path, first, count, last_track);
 }
 
 } // namespace

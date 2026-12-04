@@ -19,3 +19,18 @@ open. The mounted data track supplies the bytes for that next path.
 The macOS cold-entry probe passed `CD_init` with the owner's cue.
 It stopped in `CD_initvol` at `0x80083064`, reading SPU current
 master volume at `0x1f801db8`, after 1,416,509 translated steps.
+
+## Drive ready check
+
+Native `CD_initvol` at `0x80083058` preserves the original fixed-volume
+check, sets the CD input volume and enable bit in the SPU, and records
+the stereo routing. Volume sweeps and audio mixing remain open.
+[SPU volume mode](https://psx-spx.consoledev.net/psx-spx.pdf#page=95).
+
+`CdControlB` at `0x80081cd8` now answers `Getstat` and `GetTN` for
+the initialized data source. `GetTN` uses the last track number from
+the original cue. Original `CdDiskReady` consumes the result. The
+probe now names unsupported commands at `CD_cw`. After 1,417,696
+translated steps, the next call is command `0x02` `Setloc` from
+`0x80081db4`.
+[CD status commands](https://psx-spx.consoledev.net/psx-spx.pdf#page=147).

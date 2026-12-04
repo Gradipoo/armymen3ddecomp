@@ -52,6 +52,8 @@ static std::array<uint16_t, 0x200 / 2> spu_regs;
 static std::array<uint16_t, 32> spu_fifo;
 static unsigned spu_fifo_size;
 static uint32_t spu_transfer_word;
+uint8_t cd_audio_matrix[4];
+bool cd_motor_on;
 enum class EventStatus { free, disabled, active, ready };
 struct BiosEvent {
   EventStatus status;
@@ -391,6 +393,10 @@ static void io_stop(CPU *c, uint32_t addr, const char *op, const char *why) {
 }
 
 static constexpr uint32_t SPU_BASE = 0x1f801c00u;
+static constexpr uint32_t SPU_MASTER_LEFT = 0x180u;
+static constexpr uint32_t SPU_MASTER_RIGHT = 0x182u;
+static constexpr uint32_t SPU_CD_LEFT = 0x1b0u;
+static constexpr uint32_t SPU_CD_RIGHT = 0x1b2u;
 static constexpr uint32_t SPU_REVERB_WORK_AREA = 0x1a2u;
 static constexpr uint32_t SPU_TRANSFER_ADDRESS = 0x1a6u;
 static constexpr uint32_t SPU_TRANSFER_FIFO = 0x1a8u;
@@ -1467,12 +1473,58 @@ static void initialize_cd(CPU *c) {
   am3d_dispatch(c, 0x800856fcu);
 
   // The file-backed drive has completed the initialization command.
+  cd_motor_on = true;
   am3d_sb(c, 0x800b628cu, 2);
   am3d_sb(c, 0x800b628du, 0);
   am3d_sb(c, 0x800b628eu, 0);
   c->r[2] = 0;
   c->r[29] = sp;
   c->r[31] = ra;
+}
+
+static void initialize_cd_volume(CPU *c) {
+  const uint16_t left = spu_regs[SPU_MASTER_LEFT / 2u];
+  const uint16_t right = spu_regs[SPU_MASTER_RIGHT / 2u];
+  if (((left | right) & 0x8000u) != 0u) {
+    note_fail("cd-master-volume-sweep", SPU_BASE + SPU_MASTER_LEFT);
+    return;
+  }
+
+  // In fixed mode, both current master levels are zero only if both
+  // settings are zero. CD_initvol raises them together in that case.
+  constexpr uint16_t initial_volume = 0x3fffu;
+  if ((left | right) == 0u) {
+    spu_store(SPU_MASTER_LEFT, initial_volume);
+    spu_store(SPU_MASTER_RIGHT, initial_volume);
+  }
+  spu_store(SPU_CD_LEFT, initial_volume);
+  spu_store(SPU_CD_RIGHT, initial_volume);
+  spu_store(SPU_CONTROL, 0xc001u);
+  // Left to left, left to right, right to left, right to right.
+  cd_audio_matrix[0] = 0x80;
+  cd_audio_matrix[1] = 0;
+  cd_audio_matrix[2] = 0;
+  cd_audio_matrix[3] = 0x80;
+  c->r[2] = 0;
+}
+
+static void read_cd_status(CPU *c, uint32_t command) {
+  if (!cd_motor_on) {
+    c->r[2] = 0;
+    return;
+  }
+  constexpr uint8_t status = 2; // Motor on, with a closed lid and no transfer.
+  am3d_sb(c, 0x800b5fbcu, status);
+  const uint32_t result = c->r[6];
+  if (result != 0u) {
+    uint8_t response[8] = {status};
+    if (command == 0x13u) {
+      response[1] = 1;
+      response[2] = cd_last_track_bcd();
+    }
+    for (unsigned index = 0; index < 8; ++index) am3d_sb(c, result + index, response[index]);
+  }
+  c->r[2] = 1;
 }
 
 extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
@@ -1530,6 +1582,25 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
     initialize_cd(c);
     note_return(addr);
     override_hits++;
+    return;
+  }
+  if (config.retail_startup && addr == 0x80083058u) {
+    note_enter(addr);
+    initialize_cd_volume(c);
+    note_return(addr);
+    override_hits++;
+    return;
+  }
+  const uint32_t cd_command = c->r[4] & 0xffu;
+  if (config.retail_startup && addr == 0x80081cd8u && (cd_command == 1u || cd_command == 0x13u)) {
+    note_enter(addr);
+    read_cd_status(c, cd_command);
+    note_return(addr);
+    override_hits++;
+    return;
+  }
+  if (config.retail_startup && addr == 0x80082af0u) {
+    note_fail("cd-command", cd_command);
     return;
   }
   // The USA ClearOTagR wrapper delegates the reverse-chain write here.

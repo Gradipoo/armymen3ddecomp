@@ -9,7 +9,9 @@ namespace am3d::recomp::detail {
 
 using CdSector = std::array<uint8_t, 2048>;
 
-bool mount_cd_track(const std::filesystem::path &path, uint32_t first, uint32_t count);
+bool mount_cd_track(const std::filesystem::path &path, uint32_t first, uint32_t count,
+                    uint32_t last_track);
 bool read_cd_sector(uint32_t lba, CdSector &sector);
+uint8_t cd_last_track_bcd();
 
 } // namespace am3d::recomp::detail

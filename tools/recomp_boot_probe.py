@@ -29,6 +29,7 @@ def main() -> int:
                 env["AM3D_RECOMP_TRACK_FILE"] = str(track.path.resolve())
                 env["AM3D_RECOMP_TRACK_FIRST"] = str(track.start)
                 env["AM3D_RECOMP_TRACK_COUNT"] = str(track.count)
+                env["AM3D_RECOMP_TRACK_LAST"] = str(track.last_track)
         return subprocess.run([str(args.probe.resolve())], input=image, check=False, env=env).returncode
     except (DiscError, OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)

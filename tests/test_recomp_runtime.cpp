@@ -437,6 +437,46 @@ bool initializes_card_service(CPU *cpu) {
     return failures == old_failures + 2;
 }
 
+bool initializes_cd_audio(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t left = 0x1f801d80;
+    constexpr uint32_t right = 0x1f801d82;
+    constexpr uint32_t cd_left = 0x1f801db0;
+    constexpr uint32_t cd_right = 0x1f801db2;
+    constexpr uint32_t control = 0x1f801daa;
+    am3d_sh(cpu, left, 0);
+    am3d_sh(cpu, right, 0);
+    am3d_dispatch(cpu, 0x80083058);
+    if (cpu->r[2] != 0 || am3d_lhu(cpu, left) != 0x3fff || am3d_lhu(cpu, right) != 0x3fff ||
+        am3d_lhu(cpu, cd_left) != 0x3fff || am3d_lhu(cpu, cd_right) != 0x3fff ||
+        am3d_lhu(cpu, control) != 0xc001) return false;
+    am3d_sh(cpu, left, 0);
+    am3d_sh(cpu, right, 0x2aaa);
+    am3d_dispatch(cpu, 0x80083058);
+    return am3d_lhu(cpu, left) == 0 && am3d_lhu(cpu, right) == 0x2aaa &&
+           cd_audio_matrix[0] == 0x80 && cd_audio_matrix[1] == 0 &&
+           cd_audio_matrix[2] == 0 && cd_audio_matrix[3] == 0x80;
+}
+
+bool reads_mounted_cd_status(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t result = guest_address + 0x20;
+    am3d_sw(cpu, result, 0xffffffff);
+    am3d_sw(cpu, result + 4, 0xffffffff);
+    am3d_sw(cpu, result + 8, 0xfeedface);
+    cpu->r[4] = 1;
+    cpu->r[6] = result;
+    am3d_dispatch(cpu, 0x80081cd8);
+    if (cpu->r[2] != 0 || am3d_lw(cpu, result) != 0xffffffff) return false;
+    cd_motor_on = true;
+    am3d_dispatch(cpu, 0x80081cd8);
+    if (cpu->r[2] != 1 || am3d_lw(cpu, result) != 2 || am3d_lw(cpu, result + 4) != 0 ||
+        am3d_lw(cpu, result + 8) != 0xfeedface || am3d_lbu(cpu, 0x800b5fbc) != 2) return false;
+    cpu->r[6] = 0;
+    am3d_dispatch(cpu, 0x80081cd8);
+    return cpu->r[2] == 1;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -479,5 +519,7 @@ int main(int argc, char **argv) {
     if (!transfers_spu_startup_samples(&cpu)) return 15;
     if (!delivers_bios_events(&cpu)) return 16;
     if (!configures_spu_reverb(&cpu)) return 17;
-    return initializes_card_service(&cpu) ? 0 : 18;
+    if (!initializes_card_service(&cpu)) return 18;
+    if (!initializes_cd_audio(&cpu)) return 19;
+    return reads_mounted_cd_status(&cpu) ? 0 : 20;
 }

@@ -37,8 +37,10 @@ It runs [GTE initialization](research/re/native-gte-startup.md) and
 and [sets the reverb work area](research/re/native-spu-startup.md#reverb-configuration).
 It completes [memory card initialization](research/re/native-card-startup.md)
 and [mounts the original CD data track](research/re/native-cd-startup.md)
-when launched with `AM3D_DISC`. It stops in `CD_initvol` at
-`0x80083064`. Continue with the native CD startup and sector reads.
+when launched with `AM3D_DISC`. It passes
+[CD volume setup and the drive-ready check](research/re/native-cd-startup.md#drive-ready-check).
+The next command is `Setloc` from `0x80081db4`. Continue with
+native positioning and sector reads.
 Do not resume the parked boot lane at `0x80061fe4` or extend the
 diagnostic Alpine mover.
 

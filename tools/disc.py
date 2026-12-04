@@ -39,10 +39,11 @@ class Track:
 
 
 class Mode2Image:
-    def __init__(self, path: Path, start: int, end: int) -> None:
+    def __init__(self, path: Path, start: int, end: int, last_track: int = 1) -> None:
         self.path = path
         self.start = start
         self.count = end - start
+        self.last_track = last_track
         self._fh = path.open("rb")
 
     def close(self) -> None:
@@ -188,7 +189,7 @@ def _open_track(track: Track, tracks: list[Track]) -> Mode2Image:
             raise DiscError(f"track {nxt.number} has no index")
     if start < 0 or end < start or end > file_sectors or end == start:
         raise DiscError("track 1 extent is outside the bin")
-    return Mode2Image(track.path, start, end)
+    return Mode2Image(track.path, start, end, max(item.number for item in tracks))
 
 
 def _extent_fits(image: Mode2Image, lba: int, length: int) -> bool:
