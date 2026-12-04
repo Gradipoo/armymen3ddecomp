@@ -143,6 +143,7 @@ static const uint32_t DMA6_ENABLE = 0x08000000u;
 static const uint32_t IRQ_LINES = 0x07ffu;
 static const uint32_t IRQ_VBLANK = 1u;
 static const uint32_t IRQ_DMA = 1u << 3;
+static const uint32_t IRQ_PAD = 1u << 7;
 static const uint32_t VBLANK_DISPATCH = 0x80085eb4u;
 static const uint32_t TIMER_BASE = 0x1f801100u;
 static constexpr uint64_t CYCLES_PER_FRAME = 564480;
@@ -190,6 +191,21 @@ uint32_t imask_read_value;
 uint32_t imask_write_value;
 uint32_t dicr_word;
 static uint32_t irq_status;
+uint16_t digital_pad_buttons = 0xffff;
+bool digital_pad_connected = true;
+struct PadSerial {
+  uint16_t control;
+  uint16_t mode;
+  uint16_t baud;
+  uint16_t packet_buttons;
+  unsigned phase;
+  uint8_t received;
+  bool rx_ready;
+  bool irq;
+  uint64_t ack_at;
+  uint64_t ack_until;
+};
+static PadSerial pad_serial;
 static uint32_t dma_interrupt;
 uint32_t dma6_madr;
 uint32_t dma6_bcr;
@@ -470,6 +486,97 @@ static int timer_slot(uint32_t phys, unsigned *timer, unsigned *reg) {
 
 static uint64_t clock_now() {
   return uint64_t(steps) + clock_offset;
+}
+
+static void update_pad_irq() {
+  if (pad_serial.ack_at == 0 || clock_now() < pad_serial.ack_at) return;
+  pad_serial.ack_until = pad_serial.ack_at + 100u;
+  pad_serial.ack_at = 0;
+  if ((pad_serial.control & 0x1000u) != 0u && !pad_serial.irq) {
+    pad_serial.irq = true;
+    irq_status |= IRQ_PAD;
+  }
+}
+
+static void pad_exchange(uint8_t sent) {
+  if ((pad_serial.control & 1u) == 0u) return;
+  uint8_t reply = 0xffu;
+  bool ack = false;
+  if ((pad_serial.control & 0x2002u) == 2u && digital_pad_connected) {
+    switch (pad_serial.phase) {
+      case 0:
+        if (sent == 1u) {
+          pad_serial.packet_buttons = digital_pad_buttons;
+          pad_serial.phase = 1;
+          ack = true;
+        }
+        break;
+      case 1:
+        if (sent == 0x42u) {
+          reply = 0x41u;
+          pad_serial.phase = 2;
+          ack = true;
+        } else {
+          pad_serial.phase = 5;
+        }
+        break;
+      case 2: reply = 0x5au; pad_serial.phase = 3; ack = true; break;
+      case 3: reply = uint8_t(pad_serial.packet_buttons); pad_serial.phase = 4; ack = true; break;
+      case 4: reply = uint8_t(pad_serial.packet_buttons >> 8u); pad_serial.phase = 5; break;
+      default: break;
+    }
+  }
+  pad_serial.received = reply;
+  pad_serial.rx_ready = true;
+  if (ack) pad_serial.ack_at = clock_now() + 100u;
+}
+
+static void pad_set_control(uint16_t value) {
+  if ((value & 0x40u) != 0u) {
+    pad_serial = {};
+    return;
+  }
+  if (((value ^ pad_serial.control) & 0x2002u) != 0u) {
+    pad_serial.phase = 0;
+    pad_serial.ack_at = 0;
+    pad_serial.ack_until = 0;
+  }
+  if ((value & 0x10u) != 0u && clock_now() >= pad_serial.ack_until) pad_serial.irq = false;
+  pad_serial.control = value & 0x3f2fu;
+}
+
+static bool load_pad_serial(uint32_t address, uint32_t size, uint32_t &value) {
+  if (address == 0x1f801040u && size == 1u) {
+    value = pad_serial.rx_ready ? pad_serial.received : 0xffu;
+    pad_serial.rx_ready = false;
+    return true;
+  }
+  if (address == 0x1f801044u && (size == 2u || size == 4u)) {
+    value = 5u | (pad_serial.rx_ready ? 2u : 0u) |
+        (clock_now() < pad_serial.ack_until ? 0x80u : 0u) | (pad_serial.irq ? 0x200u : 0u);
+    return true;
+  }
+  if (size != 2u) return false;
+  switch (address) {
+    case 0x1f801048u: value = pad_serial.mode; return true;
+    case 0x1f80104au: value = pad_serial.control; return true;
+    case 0x1f80104eu: value = pad_serial.baud; return true;
+    default: return false;
+  }
+}
+
+static bool store_pad_serial(uint32_t address, uint32_t size, uint32_t value) {
+  if (address == 0x1f801040u && size == 1u) {
+    pad_exchange(uint8_t(value));
+    return true;
+  }
+  if (size != 2u) return false;
+  switch (address) {
+    case 0x1f801048u: pad_serial.mode = uint16_t(value & 0x013fu); return true;
+    case 0x1f80104au: pad_set_control(uint16_t(value)); return true;
+    case 0x1f80104eu: pad_serial.baud = uint16_t(value); return true;
+    default: return false;
+  }
 }
 
 static uint64_t counter_ticks(unsigned timer, uint16_t mode, uint64_t cycles) {
@@ -781,6 +888,10 @@ uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const char *
   if (io != 0) {
     if (io < 0) { io_stop(c, addr, op, "unimplemented"); return 0; }
     uint32_t value = 0;
+    if (config.retail_startup && load_pad_serial(iophys, size, value)) {
+      const uint32_t sign_bit = 1u << (size * 8u - 1u);
+      return sign && size < 4u && (value & sign_bit) ? value | ~(sign_bit * 2u - 1u) : value;
+    }
     if (config.retail_startup && size == 2u && iophys >= SPU_BASE && iophys <= SPU_LAST_REGISTER) {
       uint16_t sample;
       if (spu_load(iophys - SPU_BASE, sample)) {
@@ -855,6 +966,10 @@ void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char *op) {
   int io = io_phys(addr, size, &iophys);
   if (io != 0) {
     if (io < 0) { io_stop(active_cpu, addr, op, "unimplemented"); return; }
+    if (config.retail_startup && store_pad_serial(iophys, size, value)) {
+      note_store(addr, value);
+      return;
+    }
     if (config.retail_startup && size == 2u && iophys >= SPU_BASE && iophys <= SPU_LAST_REGISTER &&
         spu_store(iophys - SPU_BASE, uint16_t(value))) {
       note_store(addr, uint16_t(value));
@@ -1598,6 +1713,7 @@ extern "C" void am3d_step(CPU *c, uint32_t pc) {
   active_cpu = c;
   c->pc = pc;
   steps++;
+  if (pad_serial.ack_at != 0) update_pad_irq();
   /* Soldier slot at the lw that previously reloaded the clobbered pointer. */
   if (slot_watch && !reload_seen && pc == 0x80022380u) {
     reload_seen = 1;

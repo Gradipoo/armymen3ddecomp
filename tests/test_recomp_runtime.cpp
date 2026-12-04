@@ -607,6 +607,43 @@ bool reads_mounted_cd_status(CPU *cpu) {
     return cpu->r[2] == 1;
 }
 
+bool exchanges_a_digital_pad_packet(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t data = 0x1f801040;
+    constexpr uint32_t status = 0x1f801044;
+    constexpr uint32_t control = 0x1f80104a;
+    constexpr uint32_t interrupt_status = 0x1f801070;
+    constexpr uint32_t pad_irq = 1u << 7;
+    const auto advance = [cpu](unsigned cycles) {
+        for (unsigned cycle = 0; cycle < cycles; ++cycle) am3d_step(cpu, translated_entry);
+    };
+    digital_pad_buttons = 0xbfff;
+    am3d_sh(cpu, control, 0x1003);
+    am3d_sb(cpu, data, 1);
+    if ((am3d_lhu(cpu, status) & 2u) == 0 || am3d_lbu(cpu, data) != 0xff ||
+        (am3d_lhu(cpu, status) & 2u) != 0 || (am3d_lhu(cpu, interrupt_status) & pad_irq) != 0) return false;
+    advance(100);
+    if ((am3d_lhu(cpu, status) & 0x280u) != 0x280 ||
+        (am3d_lhu(cpu, interrupt_status) & pad_irq) == 0) return false;
+    advance(100);
+    am3d_sh(cpu, control, 0x1013);
+    am3d_sh(cpu, interrupt_status, ~pad_irq);
+    if ((am3d_lhu(cpu, status) & 0x280u) != 0 ||
+        (am3d_lhu(cpu, interrupt_status) & pad_irq) != 0) return false;
+
+    digital_pad_buttons = 0xffff;
+    for (const auto [sent, expected] : {std::pair{0x42, 0x41}, std::pair{0, 0x5a},
+                                      std::pair{0, 0xff}, std::pair{0, 0xbf}}) {
+        am3d_sb(cpu, data, sent);
+        if (am3d_lbu(cpu, data) != uint32_t(expected)) return false;
+    }
+    am3d_sh(cpu, control, 0);
+    am3d_sh(cpu, control, 0x3003);
+    am3d_sb(cpu, data, 1);
+    advance(200);
+    return am3d_lbu(cpu, data) == 0xff && (am3d_lhu(cpu, interrupt_status) & pad_irq) == 0;
+}
+
 bool transfers_mounted_cd_sectors(CPU *cpu, const std::filesystem::path &path) {
     using namespace am3d::recomp::detail;
     constexpr uint32_t raw_size = 2352;
@@ -720,6 +757,7 @@ int main(int argc, char **argv) {
     if (!initializes_card_service(&cpu)) return 18;
     if (!initializes_cd_audio(&cpu)) return 19;
     if (!reads_mounted_cd_status(&cpu)) return 20;
+    if (!exchanges_a_digital_pad_packet(&cpu)) return 25;
     if (argc == 2 && !transfers_mounted_cd_sectors(&cpu, argv[1])) return 21;
     return 0;
 }
