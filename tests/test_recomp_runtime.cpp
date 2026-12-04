@@ -810,7 +810,7 @@ bool transfers_mounted_cd_sectors(CPU *cpu, const std::filesystem::path &path) {
     am3d_dispatch(cpu, 0x80082af0);
     if (cpu->r[2] != 0) return false;
     for (int index = 0; index < 256; ++index) am3d_step(cpu, translated_entry);
-    am3d_dispatch(cpu, translated_entry);
+    am3d_poll_interrupts(cpu);
     if (am3d_lw(cpu, guest_address + 0x50) != 2) return false;
 
     am3d_sw(cpu, guest_address + 0x50, 0);

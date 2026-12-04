@@ -631,7 +631,11 @@ def emit_control(
         return lines
     target = branch_target(addr, word)
     if start <= target < end:
-        lines.append(f"  if (taken) goto L_{target:08x};")
+        if target <= addr:
+            lines.extend(("  if (taken) {", "    am3d_poll_interrupts(c);",
+                          f"    goto L_{target:08x};", "  }"))
+        else:
+            lines.append(f"  if (taken) goto L_{target:08x};")
     else:
         lines.append(f"  if (taken) {{ am3d_dispatch(c, 0x{target:08x}u); return; }}")
         if target not in starts and target not in BIOS:
@@ -655,7 +659,8 @@ def emit_direct(
             return [f"  am3d_bios(c, 0x{target:02x}u);"]
         return [f"  am3d_bios(c, 0x{target:02x}u);", "  return;"]
     if start <= target < end and not call:
-        return [f"  goto L_{target:08x};"]
+        poll = ["  am3d_poll_interrupts(c);"] if target <= addr else []
+        return [*poll, f"  goto L_{target:08x};"]
     if target not in starts:
         unnamed.append((addr, "jal-unresolved" if call else "jump-unresolved"))
     if call:
@@ -680,7 +685,8 @@ def emit_indirect(
             return [f"  am3d_bios(c, 0x{known:02x}u);"]
         return [f"  am3d_bios(c, 0x{known:02x}u);", "  return;"]
     if known is not None and start <= known < end and not call:
-        return [f"  goto L_{known:08x};"]
+        poll = ["  am3d_poll_interrupts(c);"] if known <= addr else []
+        return [*poll, f"  goto L_{known:08x};"]
     if known is not None and known in starts:
         if call:
             return [f"  am3d_dispatch(c, 0x{known:08x}u);"]
@@ -716,6 +722,7 @@ typedef struct CPU {{
 }} CPU;
 
 void am3d_step(CPU *c, uint32_t pc);
+void am3d_poll_interrupts(CPU *c);
 void am3d_dispatch(CPU *c, uint32_t addr);
 void am3d_bios(CPU *c, uint32_t table);
 void am3d_mult(CPU *c, uint32_t rs, uint32_t rt);
@@ -751,6 +758,7 @@ void am3d_rfe(CPU *c);
 int am3d_dispatch_recompiled(CPU *c, uint32_t addr);
 void am3d_dispatch(CPU *c, uint32_t addr) { (void)am3d_dispatch_recompiled(c, addr); }
 void am3d_step(CPU *c, uint32_t pc) { c->pc = pc; }
+void am3d_poll_interrupts(CPU *c) { (void)c; }
 void am3d_bios(CPU *c, uint32_t table) { (void)c; (void)table; }
 void am3d_mult(CPU *c, uint32_t rs, uint32_t rt) { (void)rs; (void)rt; c->hi = 0; c->lo = 0; }
 void am3d_multu(CPU *c, uint32_t rs, uint32_t rt) { (void)rs; (void)rt; c->hi = 0; c->lo = 0; }

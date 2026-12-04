@@ -147,6 +147,30 @@ int main() {
         result = PILOT.run_bin(binary, [])
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_taken_backward_branch_polls_after_the_delay_slot(self):
+        translator = PILOT.load_translator()
+        start = 0x80010000
+        words = (
+            0x8C820000,  # lw v0, 0(a0)
+            0x1040FFFE,  # beq v0, zero, start
+            0x24A50001,  # addiu a1, a1, 1
+            0x03E00008, 0,
+        )
+        data = struct.pack(f"<{len(words)}I", *words)
+        image = translator.Image(start, start, data)
+        body = translator.translate_function(
+            image, start, start + len(data), {start}, set(), [], [], [],
+        )
+        self.assertIn(
+            "am3d_step(c, 0x80010008u);\n"
+            "  c->r[5] = (uint32_t)(c->r[5] + 1);\n"
+            "  if (taken) {\n"
+            "    am3d_poll_interrupts(c);\n"
+            "    goto L_80010000;\n"
+            "  }",
+            body,
+        )
+
     def test_split_chunk_falls_through(self):
         translator = PILOT.load_translator()
         start = 0x80010000
@@ -509,6 +533,7 @@ int main() {
         )
         self.assertIn("io mask word=0x00008001", out)
         self.assertIn("io mask byte kind=lbu why=unimplemented target=0x1f801074", out)
+        self.assertIn("io mask word store still=0x0000ffff", out)
         self.assertIn(
             "io mask byte store kind=sb why=unimplemented target=0x1f801074 still=0x0000ffff",
             out,
@@ -529,7 +554,6 @@ int main() {
             "io dicr byte store kind=sb why=unimplemented target=0x1f8010f0 still=0xffffffff",
             out,
         )
-        self.assertIn("io mask word store still=0x0000ffff", out)
         self.assertIn("io dicr other kind=lw why=unimplemented target=0x1f8010f4", out)
         self.assertIn(
             "io otc first_madr=0x00000000 first_bcr=0x00000000 first_chcr=0x00000000 "

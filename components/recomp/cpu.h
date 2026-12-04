@@ -13,6 +13,7 @@ typedef struct CPU {
   uint32_t resume;
 } CPU;
 void am3d_step(CPU *c, uint32_t pc);
+void am3d_poll_interrupts(CPU *c);
 void am3d_dispatch(CPU *c, uint32_t addr);
 void am3d_bios(CPU *c, uint32_t table);
 void am3d_mult(CPU *c, uint32_t rs, uint32_t rt);

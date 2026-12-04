@@ -2113,11 +2113,8 @@ static void synchronize_cd_read(CPU *c) {
   c->r[2] = cd_read_result;
 }
 
-extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
-  if (config.dispatch_limit > 0 && call_depth >= config.dispatch_limit) {
-    note_fail("dispatch-limit", addr);
-    return;
-  }
+extern "C" void am3d_poll_interrupts(CPU *c) {
+  if (vsync_dispatching) return;
   if (next_vblank != 0 && (irq_status & IRQ_VBLANK) != 0u && interrupt_enabled(IRQ_VBLANK)) {
     dispatch_vblank(c);
   }
@@ -2133,6 +2130,14 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
     if (interrupt_enabled(IRQ_CD)) dispatch_cd_ready(c);
   }
   drain_cd_dma(c);
+}
+
+extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
+  if (config.dispatch_limit > 0 && call_depth >= config.dispatch_limit) {
+    note_fail("dispatch-limit", addr);
+    return;
+  }
+  am3d_poll_interrupts(c);
   for (size_t i = 0; i < config.override_count; ++i) {
     if (config.overrides[i].address == addr) {
       note_enter(addr);
