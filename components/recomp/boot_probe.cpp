@@ -84,9 +84,15 @@ bool mount_track() {
 
 void report_cd_reads() {
     using namespace am3d::recomp::detail;
-    if (cd_sectors_read == 0) return;
-    std::printf("boot CD sectors=%" PRIu32 " first_lba=%" PRIu32 " first_address=0x%08" PRIx32 "\n",
-                cd_sectors_read, cd_first_read_lba, cd_first_read_address);
+    if (cd_sectors_read == 0 && cd_getsector_calls == 0) return;
+    if (cd_sectors_read != 0) {
+        std::printf("boot CD sectors=%" PRIu32 " first_lba=%" PRIu32 " first_address=0x%08" PRIx32 "\n",
+                    cd_sectors_read, cd_first_read_lba, cd_first_read_address);
+    }
+    if (cd_getsector_calls != 0) {
+        std::printf("boot CD getsector calls=%" PRIu32 " words=%" PRIu32 " readn_lba=%" PRIu32 "\n",
+                    cd_getsector_calls, cd_getsector_words, cd_readn_first_lba);
+    }
 }
 
 } // namespace

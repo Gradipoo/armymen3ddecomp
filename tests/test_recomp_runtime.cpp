@@ -16,6 +16,10 @@ constexpr uint32_t clear_otag_r_dma = 0x80087a80;
 constexpr uint32_t startup_byte_compare = 0x8007fb1c;
 constexpr uint32_t interrupt_callback = 0x800856fc;
 constexpr uint32_t event_callback = 0x80010020;
+constexpr uint32_t cd_sync_callback = 0x80010024;
+constexpr uint32_t cd_ready_callback = 0x80010028;
+constexpr uint32_t cd_data_callback = 0x8001002c;
+constexpr uint32_t dma_dispatch = 0x80085fc8;
 constexpr uint32_t vblank_dispatch = 0x80085eb4;
 
 void read_guest_word(CPU *cpu) {
@@ -36,6 +40,35 @@ void record_event_callback(CPU *cpu) {
     cpu->r[31] = 0;
 }
 
+void record_cd_completion(CPU *cpu) {
+    am3d_sw(cpu, guest_address + 0x50, cpu->r[4]);
+    am3d_sw(cpu, guest_address + 0x54, cpu->r[5]);
+    cpu->r[18] = 0;
+}
+
+void record_cd_ready(CPU *cpu) {
+    am3d_sw(cpu, guest_address + 0x58, cpu->r[4]);
+    am3d_sw(cpu, guest_address + 0x5c, cpu->r[5]);
+    cpu->r[18] = 0;
+}
+
+void copy_cd_payload(CPU *cpu) {
+    constexpr uint32_t channel_slot = 0x800b7548;
+    am3d_sw(cpu, channel_slot, 0);
+    cpu->r[4] = 0x8000400c;
+    cpu->r[5] = 512;
+    am3d_dispatch(cpu, 0x800834dc);
+}
+
+void run_cd_dma(CPU *cpu) {
+    constexpr uint32_t dma_interrupt = 0x1f8010f4;
+    constexpr uint32_t channel_slot = 0x800b7548;
+    constexpr uint32_t channel_flag = 1u << 27;
+    am3d_sw(cpu, dma_interrupt, (am3d_lw(cpu, dma_interrupt) & 0x00ffffffu) | channel_flag);
+    const uint32_t callback = am3d_lw(cpu, channel_slot);
+    if (callback != 0) am3d_dispatch(cpu, callback);
+}
+
 void count_vblank(CPU *cpu) {
     constexpr uint32_t tick = 0x800b7528;
     am3d_sw(cpu, tick, am3d_lw(cpu, tick) + 1);
@@ -54,6 +87,14 @@ am3d::recomp::CompiledFunction lookup(uint32_t address) {
         return record_interrupt_callback;
     case event_callback:
         return record_event_callback;
+    case cd_sync_callback:
+        return record_cd_completion;
+    case cd_ready_callback:
+        return record_cd_ready;
+    case cd_data_callback:
+        return copy_cd_payload;
+    case dma_dispatch:
+        return run_cd_dma;
     case vblank_dispatch:
         return count_vblank;
     default:
@@ -633,9 +674,15 @@ bool initializes_cd_audio(CPU *cpu) {
     am3d_sh(cpu, left, 0);
     am3d_sh(cpu, right, 0x2aaa);
     am3d_dispatch(cpu, 0x80083058);
-    return am3d_lhu(cpu, left) == 0 && am3d_lhu(cpu, right) == 0x2aaa &&
-           cd_audio_matrix[0] == 0x80 && cd_audio_matrix[1] == 0 &&
-           cd_audio_matrix[2] == 0 && cd_audio_matrix[3] == 0x80;
+    if (am3d_lhu(cpu, left) != 0 || am3d_lhu(cpu, right) != 0x2aaa ||
+        cd_audio_matrix[0] != 0x80 || cd_audio_matrix[1] != 0 ||
+        cd_audio_matrix[2] != 0 || cd_audio_matrix[3] != 0x80) return false;
+
+    am3d_sw(cpu, guest_address, 0x60502010);
+    cpu->r[4] = guest_address;
+    am3d_dispatch(cpu, 0x80082efc);
+    return cpu->r[2] == 0 && cd_audio_matrix[0] == 0x10 && cd_audio_matrix[1] == 0x20 &&
+           cd_audio_matrix[2] == 0x50 && cd_audio_matrix[3] == 0x60;
 }
 
 bool reads_mounted_cd_status(CPU *cpu) {
@@ -707,6 +754,11 @@ bool transfers_mounted_cd_sectors(CPU *cpu, const std::filesystem::path &path) {
     std::vector<char> image(19 * raw_size);
     std::memcpy(image.data() + descriptor, "\x01" "CD001" "\x01", 7);
     image[descriptor + raw_size] = 0x5a;
+    const uint32_t lba16_raw = (data_start + 16) * raw_size;
+    image[lba16_raw + 12] = 0x00;
+    image[lba16_raw + 13] = 0x02;
+    image[lba16_raw + 14] = 0x16;
+    image[lba16_raw + 15] = 0x02;
     if (!std::ofstream(path, std::ios::binary).write(image.data(), image.size())) return false;
     if (!mount_cd_track(path, data_start, 18, {120250, 151, 34572})) return false;
 
@@ -733,9 +785,55 @@ bool transfers_mounted_cd_sectors(CPU *cpu, const std::filesystem::path &path) {
         am3d_dispatch(cpu, entry);
         return cpu->r[2];
     };
+    constexpr uint32_t sync_callback_slot = 0x800b5fb0;
+    constexpr uint32_t sync_result = 0x800e1c58;
+    constexpr uint32_t interrupt_status = 0x1f801070;
+    constexpr uint32_t interrupt_mask = 0x1f801074;
+    constexpr uint32_t cd_irq = 4;
+    am3d_sw(cpu, sync_callback_slot, cd_sync_callback);
+    am3d_sw(cpu, guest_address + 0x50, 0);
+    am3d_mtc0(cpu, 12, 0x401);
+    am3d_sh(cpu, interrupt_mask, cd_irq);
+    cpu->r[18] = 0xabcdef;
+    if (setloc(0x00160200, 0x80082af0) != 0) return false;
+    am3d_sh(cpu, interrupt_mask, 0);
+    for (int index = 0; index < 256; ++index) am3d_step(cpu, translated_entry);
+    am3d_sw(cpu, 0x800b5fcc, 0xa5a5a5a5);
+    am3d_dispatch(cpu, 0x80082f84);
+    if (am3d_lw(cpu, 0x800b5fcc) != 0xa5000002 ||
+        (am3d_lhu(cpu, interrupt_status) & cd_irq) != 0) return false;
+    am3d_sh(cpu, interrupt_mask, cd_irq);
+    am3d_dispatch(cpu, translated_entry);
+    if (am3d_lw(cpu, guest_address + 0x50) != 0) return false;
+    cpu->r[4] = 0x15;
+    cpu->r[5] = 0;
+    am3d_dispatch(cpu, 0x80082af0);
+    if (cpu->r[2] != 0) return false;
+    for (int index = 0; index < 256; ++index) am3d_step(cpu, translated_entry);
+    am3d_dispatch(cpu, translated_entry);
+    if (am3d_lw(cpu, guest_address + 0x50) != 2) return false;
+
+    am3d_sw(cpu, guest_address + 0x50, 0);
     if (setloc(0x00160200, 0x80082af0) != 0 ||
         setloc(0x00750200, 0x80082af0) != 0xffffffff ||
         setloc(0x00750200, 0x80081cd8) != 0) return false;
+    am3d_dispatch(cpu, translated_entry);
+    if (am3d_lw(cpu, guest_address + 0x50) != 0) return false;
+    for (int index = 0; index < 256; ++index) am3d_step(cpu, translated_entry);
+    am3d_dispatch(cpu, translated_entry);
+    if (am3d_lw(cpu, guest_address + 0x50) != 2 ||
+        am3d_lw(cpu, guest_address + 0x54) != sync_result ||
+        am3d_lw(cpu, sync_result) != 2 || am3d_lw(cpu, sync_result + 4) != 0 ||
+        am3d_lbu(cpu, 0x800b628c) != 2 || cpu->r[18] != 0xabcdef ||
+        (am3d_lhu(cpu, interrupt_status) & cd_irq) != 0) return false;
+    am3d_sw(cpu, sync_callback_slot, 0);
+
+    am3d_sb(cpu, location, 0xa0);
+    cpu->r[4] = 0x0e;
+    cpu->r[5] = location;
+    cpu->r[6] = 0;
+    am3d_dispatch(cpu, 0x80081cd8);
+    if (cpu->r[2] != 1 || am3d_lbu(cpu, 0x800b5fcc) != 0xa0) return false;
     am3d_sw(cpu, dest + 4096, 0xfeedface);
     cpu->r[4] = 2;
     cpu->r[5] = dest;
@@ -755,7 +853,84 @@ bool transfers_mounted_cd_sectors(CPU *cpu, const std::filesystem::path &path) {
     cpu->r[5] = dest;
     cpu->r[6] = 0x80;
     am3d_dispatch(cpu, 0x80083f0c);
-    return cpu->r[2] == 0 && cd_sectors_read == 2 && am3d_lw(cpu, dest) == 0x30444301;
+    if (cpu->r[2] != 0 || cd_sectors_read != 2 || am3d_lw(cpu, dest) != 0x30444301) return false;
+
+    am3d_sb(cpu, location, 0xa0);
+    cpu->r[4] = 0x0e;
+    cpu->r[5] = location;
+    cpu->r[6] = 0;
+    am3d_dispatch(cpu, 0x80081cd8);
+    if (cpu->r[2] != 1) return false;
+    if (setloc(0x00160200, 0x80081cd8) != 1) return false;
+
+    constexpr uint32_t ready_callback_slot = 0x800b5fb4;
+    constexpr uint32_t sector_dest = 0x80004000;
+    am3d_sw(cpu, sync_callback_slot, cd_sync_callback);
+    am3d_sw(cpu, ready_callback_slot, cd_ready_callback);
+    am3d_sw(cpu, guest_address + 0x50, 0);
+    am3d_sw(cpu, guest_address + 0x58, 0);
+    am3d_mtc0(cpu, 12, 0x401);
+    am3d_sh(cpu, interrupt_mask, cd_irq);
+    cpu->r[4] = 6;
+    cpu->r[5] = 0;
+    cpu->r[6] = 0;
+    cpu->r[18] = 0xabcdef;
+    am3d_dispatch(cpu, 0x80082af0);
+    if (cpu->r[2] != 0) return false;
+    am3d_dispatch(cpu, translated_entry);
+    if (am3d_lw(cpu, guest_address + 0x50) != 0) return false;
+    for (int index = 0; index < 256; ++index) am3d_step(cpu, translated_entry);
+    am3d_dispatch(cpu, translated_entry);
+    if (am3d_lw(cpu, guest_address + 0x50) != 2 ||
+        am3d_lw(cpu, guest_address + 0x58) != 0) return false;
+
+    cpu->r[4] = 1;
+    cpu->r[5] = 0;
+    cpu->r[6] = result;
+    am3d_dispatch(cpu, 0x80081cd8);
+    if (cpu->r[2] != 1 || am3d_lbu(cpu, result) != 0x22) return false;
+
+    for (int index = 0; index < 256; ++index) am3d_step(cpu, translated_entry);
+    am3d_dispatch(cpu, translated_entry);
+    if (am3d_lw(cpu, guest_address + 0x58) != 1 ||
+        am3d_lw(cpu, guest_address + 0x5c) != sync_result ||
+        am3d_lw(cpu, sync_result) != 0x22 || cpu->r[18] != 0xabcdef) return false;
+
+    constexpr uint32_t dma_interrupt = 0x1f8010f4;
+    constexpr uint32_t dma_line = 1u << 3;
+    constexpr uint32_t dma3_enable = 1u << 19;
+    constexpr uint32_t dma_master = 1u << 23;
+    constexpr uint32_t channel_slot = 0x800b7548;
+    am3d_sw(cpu, 0x800b7538, dma_interrupt);
+    am3d_sw(cpu, channel_slot, cd_data_callback);
+    am3d_sw(cpu, dma_interrupt, dma3_enable | dma_master);
+    am3d_sh(cpu, interrupt_mask, cd_irq | dma_line);
+    cpu->r[4] = sector_dest;
+    cpu->r[5] = 3;
+    am3d_dispatch(cpu, 0x800834dc);
+    if (cpu->r[2] != 0 || am3d_lw(cpu, sector_dest) != 0x02160200 ||
+        am3d_lw(cpu, sector_dest + 12) != 0x30444301) return false;
+
+    am3d_sw(cpu, guest_address + 0x58, 0);
+    for (int index = 0; index < 256; ++index) am3d_step(cpu, translated_entry);
+    am3d_dispatch(cpu, translated_entry);
+    if (am3d_lw(cpu, guest_address + 0x58) != 1) return false;
+    am3d_dispatch(cpu, 0x80082f84);
+    cpu->r[4] = sector_dest;
+    cpu->r[5] = 3;
+    am3d_dispatch(cpu, 0x800834dc);
+    if (cpu->r[2] == 0 || am3d_lw(cpu, sector_dest) != 0x02160200) return false;
+
+    cpu->r[4] = 9;
+    cpu->r[5] = 0;
+    cpu->r[6] = 0;
+    am3d_dispatch(cpu, 0x80082af0);
+    if (cpu->r[2] != 0) return false;
+    cpu->r[4] = 1;
+    cpu->r[5] = 0;
+    cpu->r[6] = result;
+    am3d_dispatch(cpu, 0x80081cd8);
+    return cpu->r[2] == 1 && am3d_lbu(cpu, result) == 2;
 }
 
 } // namespace

@@ -54,6 +54,16 @@ bool read_cd_sector(uint32_t lba, CdSector &sector) {
   return lba < track_count && read_sector(track, uint64_t(track_first) + lba, sector);
 }
 
+bool read_cd_raw_sector(uint32_t lba, CdRawSector &sector) {
+  if (lba >= track_count) return false;
+  const auto offset =
+      static_cast<std::streamoff>((uint64_t(track_first) + lba) * raw_sector_size);
+  track.clear();
+  track.seekg(offset);
+  return bool(track.read(reinterpret_cast<char *>(sector.data()),
+                         static_cast<std::streamsize>(sector.size())));
+}
+
 uint8_t cd_last_track_bcd() {
   return track_positions.empty() ? 0 : to_bcd(static_cast<uint32_t>(track_positions.size() - 1));
 }

@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstdlib>
+#include <cstring>
 #include <optional>
 
 namespace am3d::recomp::detail {
@@ -58,6 +59,9 @@ static std::optional<uint32_t> cd_next_lba;
 static uint32_t cd_read_result;
 uint32_t cd_sectors_read;
 uint32_t cd_first_read_lba, cd_first_read_address;
+uint32_t cd_getsector_calls;
+uint32_t cd_getsector_words;
+uint32_t cd_readn_first_lba;
 enum class EventStatus { free, disabled, active, ready };
 struct BiosEvent {
   EventStatus status;
@@ -146,9 +150,12 @@ static const uint32_t DMA6_MANUAL_START = 0x11000000u;
 static const uint32_t DMA6_ENABLE = 0x08000000u;
 static const uint32_t IRQ_LINES = 0x07ffu;
 static const uint32_t IRQ_VBLANK = 1u;
+static const uint32_t IRQ_CD = 1u << 2;
 static const uint32_t IRQ_DMA = 1u << 3;
 static const uint32_t IRQ_PAD = 1u << 7;
 static const uint32_t VBLANK_DISPATCH = 0x80085eb4u;
+static const uint32_t DMA_DISPATCH = 0x80085fc8u;
+static const uint32_t DMA3_FLAG = 1u << 27;
 static const uint32_t TIMER_BASE = 0x1f801100u;
 static constexpr uint64_t CYCLES_PER_FRAME = 564480;
 static constexpr uint64_t SCANLINES_PER_FRAME = 263;
@@ -161,6 +168,16 @@ struct RootCounter {
 static RootCounter timers[3];
 static uint64_t clock_offset;
 static uint64_t next_vblank;
+static uint64_t cd_sync_due;
+static uint64_t cd_data_due;
+static uint8_t cd_mode;
+static bool cd_reading;
+static bool cd_sector_ready;
+static CdRawSector cd_pending_raw;
+static uint32_t cd_pending_base;
+static uint32_t cd_pending_offset;
+static uint32_t cd_pending_length;
+static uint32_t cd_dma_bcr;
 static bool vsync_dispatching;
 static uint32_t int_rp[4];
 static const uint32_t DMA_IRQ_FORCE = 1u << 15;
@@ -1703,6 +1720,42 @@ static void dispatch_vblank(CPU *c) {
   });
 }
 
+static void dispatch_cd_callback(CPU *c, uint32_t slot, uint32_t intr, uint32_t status) {
+  constexpr uint32_t result_buffer = 0x800e1c58u;
+  dispatch_interrupt(c, IRQ_CD, [c, slot, intr, status](const CPU &) {
+    const auto callback = am3d_lw(c, slot);
+    am3d_sw(c, result_buffer, status);
+    am3d_sw(c, result_buffer + 4u, 0);
+    am3d_sb(c, 0x800b628cu, uint8_t(intr));
+    if (callback != 0u) {
+      c->r[4] = intr;
+      c->r[5] = result_buffer;
+      am3d_dispatch(c, callback);
+    }
+  });
+}
+
+static void dispatch_cd_sync(CPU *c) {
+  cd_sync_due = 0;
+  dispatch_cd_callback(c, 0x800b5fb0u, 2u, 2u);
+}
+
+static void dispatch_cd_ready(CPU *c) {
+  cd_data_due = 0;
+  cd_sector_ready = true;
+  dispatch_cd_callback(c, 0x800b5fb4u, 1u, 0x22u);
+}
+
+static void drain_cd_dma(CPU *c) {
+  for (int guard = 0; guard < 8; ++guard) {
+    if ((dma_interrupt & DMA3_FLAG) == 0u || !interrupt_enabled(IRQ_DMA)) return;
+    dispatch_interrupt(c, IRQ_DMA, [c](const CPU &) {
+      c->r[5] = cd_dma_bcr;
+      am3d_dispatch(c, DMA_DISPATCH);
+    });
+  }
+}
+
 static void wait_for_vblank(CPU *c) {
   constexpr uint32_t tick_address = 0x800b7528u;
   const int32_t target = int32_t(c->r[4]);
@@ -1830,6 +1883,11 @@ static void initialize_cd(CPU *c) {
   // The file-backed drive has completed the initialization command.
   cd_motor_on = true;
   cd_next_lba.reset();
+  cd_sync_due = 0;
+  cd_data_due = 0;
+  cd_mode = 0;
+  cd_reading = false;
+  cd_sector_ready = false;
   cd_read_result = 0;
   am3d_sb(c, 0x800b628cu, 2);
   am3d_sb(c, 0x800b628du, 0);
@@ -1865,6 +1923,60 @@ static void initialize_cd_volume(CPU *c) {
   c->r[2] = 0;
 }
 
+static void stop_cd_read() {
+  cd_reading = false;
+  cd_sector_ready = false;
+  cd_data_due = 0;
+}
+
+static bool load_pending_sector() {
+  if (!cd_next_lba || !read_cd_raw_sector(*cd_next_lba, cd_pending_raw)) return false;
+  const bool size1 = (cd_mode & 0x20u) != 0u;
+  cd_pending_base = size1 ? 12u : 24u;
+  cd_pending_length = size1 ? 2060u : 2048u;
+  cd_pending_offset = 0;
+  cd_sector_ready = false;
+  return true;
+}
+
+static void advance_cd_sector() {
+  cd_sector_ready = false;
+  if (cd_next_lba) *cd_next_lba += 1u;
+  if (!cd_reading) return;
+  if (load_pending_sector()) cd_data_due = clock_now() + 256u;
+  else stop_cd_read();
+}
+
+static void flush_cd(CPU *c) {
+  cd_sync_due = 0;
+  irq_status &= ~IRQ_CD;
+  if (cd_sector_ready) advance_cd_sector();
+  else if (cd_reading && cd_data_due == 0) cd_data_due = clock_now() + 256u;
+  // CD_flush clears the SDK completion bookkeeping and drops the current
+  // FIFO. The drive retains its mode, position and active read command.
+  am3d_sb(c, 0x800b5fcdu, 0);
+  am3d_sb(c, 0x800b5fceu, 0);
+  am3d_sb(c, 0x800b5fccu, 2);
+  c->r[2] = 0x1325;
+}
+
+static bool copy_cd_getsector(uint32_t dest, uint32_t words) {
+  const uint32_t physical = dest & 0x1fffffffu;
+  if (!cd_sector_ready || words == 0u || (physical & 3u) != 0u || physical >= AM3D_RAM ||
+      words > (AM3D_RAM - physical) / 4u || words > (cd_pending_length - cd_pending_offset) / 4u) {
+    return false;
+  }
+  const uint32_t bytes = words * 4u;
+  std::memcpy(ram + physical, cd_pending_raw.data() + cd_pending_base + cd_pending_offset, bytes);
+  mark_covered(physical, bytes);
+  if (cd_getsector_calls == 0u && cd_next_lba) cd_readn_first_lba = *cd_next_lba;
+  cd_getsector_calls += 1u;
+  cd_getsector_words += words;
+  cd_pending_offset += bytes;
+  if (cd_pending_offset == cd_pending_length) advance_cd_sector();
+  return true;
+}
+
 static bool set_cd_location(CPU *c) {
   const uint32_t address = c->r[5];
   if (address == 0u) return false;
@@ -1884,10 +1996,48 @@ static bool set_cd_location(CPU *c) {
   return true;
 }
 
+static bool native_cd_command(uint32_t command) {
+  switch (command) {
+    case 1u:
+    case 2u:
+    case 6u:
+    case 9u:
+    case 0x0eu:
+    case 0x13u:
+    case 0x14u:
+    case 0x15u:
+      return true;
+    default:
+      return false;
+  }
+}
+
 static bool control_cd(CPU *c, uint32_t command) {
   if (!cd_motor_on || (command == 2u && !set_cd_location(c))) return false;
-  constexpr uint8_t status = 2; // Motor on, with a closed lid and no transfer.
-  uint8_t response[8] = {status};
+  if (command == 2u) stop_cd_read();
+  if (command == 0x0eu) {
+    if (c->r[5] == 0u) return false;
+    cd_mode = uint8_t(am3d_lbu(c, c->r[5]));
+    am3d_sb(c, 0x800b5fccu, cd_mode);
+  }
+  if (command == 6u) {
+    if (!load_pending_sector()) return false;
+    cd_reading = true;
+    cd_data_due = 0;
+    cd_sync_due = clock_now() + 256u;
+  }
+  if (command == 9u) {
+    stop_cd_read();
+    cd_sync_due = clock_now() + 256u;
+  }
+  if (command == 0x15u) {
+    // SeekL applies the saved Setloc position and leaves the drive idle.
+    CdRawSector sector;
+    if (!cd_next_lba || !read_cd_raw_sector(*cd_next_lba, sector)) return false;
+    stop_cd_read();
+  }
+  const uint8_t status = uint8_t(cd_reading ? 0x22u : 2u);
+  uint8_t response[8] = {command == 6u || command == 9u ? uint8_t(2u) : status};
   if (command == 0x13u) {
     response[1] = 1;
     response[2] = cd_last_track_bcd();
@@ -1945,6 +2095,7 @@ static void read_cd_data(CPU *c) {
   cd_sectors_read += count;
   *cd_next_lba += count;
   am3d_sb(c, 0x800b5fccu, c->r[6]);
+  cd_mode = uint8_t(c->r[6]);
   if (callback != 0u) {
     const uint32_t ra = c->r[31];
     am3d_dispatch(c, callback); // The startup callback delivers the CD event.
@@ -1970,6 +2121,18 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   if (next_vblank != 0 && (irq_status & IRQ_VBLANK) != 0u && interrupt_enabled(IRQ_VBLANK)) {
     dispatch_vblank(c);
   }
+  if (cd_sync_due != 0 && clock_now() >= cd_sync_due) {
+    irq_status |= IRQ_CD;
+    if (interrupt_enabled(IRQ_CD)) {
+      dispatch_cd_sync(c);
+      if (cd_reading) cd_data_due = clock_now() + 256u;
+    }
+  }
+  if (cd_data_due != 0 && clock_now() >= cd_data_due) {
+    irq_status |= IRQ_CD;
+    if (interrupt_enabled(IRQ_CD)) dispatch_cd_ready(c);
+  }
+  drain_cd_dma(c);
   for (size_t i = 0; i < config.override_count; ++i) {
     if (config.overrides[i].address == addr) {
       note_enter(addr);
@@ -2036,11 +2199,33 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
     override_hits++;
     return;
   }
+  if (config.retail_startup && addr == 0x80082efcu) {
+    note_enter(addr);
+    for (unsigned index = 0; index < 4; ++index) {
+      cd_audio_matrix[index] = uint8_t(am3d_lbu(c, c->r[4] + index));
+    }
+    c->r[2] = 0;
+    note_return(addr);
+    override_hits++;
+    return;
+  }
+  if (config.retail_startup && addr == 0x80082f84u) {
+    note_enter(addr);
+    flush_cd(c);
+    note_return(addr);
+    override_hits++;
+    return;
+  }
   const uint32_t cd_command = c->r[4] & 0xffu;
   if (config.retail_startup && (addr == 0x80081cd8u || addr == 0x80082af0u) &&
-      (cd_command == 1u || cd_command == 2u || cd_command == 0x13u || cd_command == 0x14u)) {
+      native_cd_command(cd_command)) {
     note_enter(addr);
     const bool accepted = control_cd(c, cd_command);
+    if (addr == 0x80082af0u && accepted && (cd_command == 2u || cd_command == 0x15u) &&
+        am3d_lw(c, 0x800b5fb0u) != 0u) {
+      // Allow the initiating SDK call to return before delivering completion.
+      cd_sync_due = clock_now() + 256u;
+    }
     c->r[2] = addr == 0x80081cd8u ? uint32_t(accepted) : (accepted ? 0u : 0xffffffffu);
     note_return(addr);
     override_hits++;
@@ -2048,6 +2233,20 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   }
   if (config.retail_startup && addr == 0x80082af0u) {
     note_fail("cd-command", cd_command);
+    return;
+  }
+  if (config.retail_startup && addr == 0x800834dcu) {
+    note_enter(addr);
+    const uint32_t words = c->r[5];
+    const bool copied = copy_cd_getsector(c->r[4], words);
+    c->r[2] = copied ? 0u : 1u;
+    if (copied) {
+      cd_dma_bcr = words | 0x10000u;
+      finish_dma_irq(3);
+    }
+    note_return(addr);
+    override_hits++;
+    drain_cd_dma(c);
     return;
   }
   if (config.retail_startup && (addr == 0x80083f0cu || addr == 0x800840a8u)) {
