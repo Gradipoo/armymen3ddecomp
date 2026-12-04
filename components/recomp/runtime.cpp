@@ -109,13 +109,12 @@ static std::optional<uint32_t> gpu_info_latch;
    is ready and that bit is set. Control writes do not change this status
    word. The native startup profile decodes GPU information requests.
    The VSync bne does not test this word.
-   Timer 1 is a host stand-in: two loads share one count, then
-   the count advances. Eight loads in one wait succeed. The ninth stops.
-   A VSync return after bne at 0x800854d8 falls through clears that count.
-   The next wait starts at zero. A wait that never matches still stops on
-   the ninth load. The same direct caller of VSync, called again while its
-   own caller is still in the frame, stops when that direct caller has
-   returned four times. The cap stays 8.
+   Timers 0 through 2 keep 16-bit count, mode and target registers.
+   Halfword and word accesses use those 16 bits. ResetRCnt stores 0 to a
+   count. SetRCnt stores mode and target. StartRCnt and StopRCnt write
+   I_MASK as a word at 0x1f801074.
+   Fresh startup starts a virtual display clock in startIntrVSync.
+   Captured replays retain the bounded Timer 1 sample and caller checks.
    DMA2 sends linked lists and upload blocks to the ordered GP0 stream.
    Unsupported transfers leave CHCR busy. The ninth busy read stops.
    The original I_MASK fixture stores and reads a full halfword. The
@@ -133,7 +132,7 @@ static std::optional<uint32_t> gpu_info_latch;
    before clearing busy. Byte and halfword accesses of
    these three addresses still stop. The check is the address and the
    width, not pc 0x80087ab8. */
-static const uint32_t GPUSTAT_WORD = 0x84000000u;
+static uint32_t gpustat_word = 0x84000000u;
 static const uint32_t DMA2_CHCR_BUSY = 0x01000000u;
 static const uint32_t DMA2_CHCR_SYNC_MASK = 0x00000600u;
 static const uint32_t DMA2_CHCR_SYNC_BLOCK = 0x00000200u;
@@ -142,7 +141,23 @@ static const uint32_t DMA2_ENABLE = 1u << 11;
 static const uint32_t DMA6_MANUAL_START = 0x11000000u;
 static const uint32_t DMA6_ENABLE = 0x08000000u;
 static const uint32_t IRQ_LINES = 0x07ffu;
+static const uint32_t IRQ_VBLANK = 1u;
 static const uint32_t IRQ_DMA = 1u << 3;
+static const uint32_t VBLANK_DISPATCH = 0x80085eb4u;
+static const uint32_t TIMER_BASE = 0x1f801100u;
+static constexpr uint64_t CYCLES_PER_FRAME = 564480;
+static constexpr uint64_t SCANLINES_PER_FRAME = 263;
+struct RootCounter {
+  uint16_t count;
+  uint16_t mode;
+  uint16_t target;
+  uint64_t start;
+};
+static RootCounter timers[3];
+static uint64_t clock_offset;
+static uint64_t next_vblank;
+static bool vsync_dispatching;
+static uint32_t int_rp[4];
 static const uint32_t DMA_IRQ_FORCE = 1u << 15;
 static const uint32_t DMA_IRQ_MASTER_ENABLE = 1u << 23;
 static const uint32_t DMA_IRQ_FLAGS = 0x7f000000u;
@@ -442,6 +457,37 @@ static bool spu_store(uint32_t offset, uint16_t value) {
   return true;
 }
 
+static int timer_slot(uint32_t phys, unsigned *timer, unsigned *reg) {
+  if (phys < TIMER_BASE || phys > TIMER_BASE + 0x28u) return 0;
+  const unsigned off = phys - TIMER_BASE;
+  const unsigned index = off / 16u;
+  const unsigned field = off % 16u;
+  if (index > 2u || field > 8u || (field % 4u) != 0u) return 0;
+  *timer = index;
+  *reg = field / 4u;
+  return 1;
+}
+
+static uint64_t clock_now() {
+  return uint64_t(steps) + clock_offset;
+}
+
+static uint64_t counter_ticks(unsigned timer, uint16_t mode, uint64_t cycles) {
+  if (timer == 1u && (mode & 0x100u) != 0u) {
+    return cycles * SCANLINES_PER_FRAME / CYCLES_PER_FRAME;
+  }
+  if (timer == 2u && (mode & 0x200u) != 0u) return cycles / 8u;
+  return cycles;
+}
+
+static void raise_vblank() {
+  while (next_vblank != 0 && clock_now() >= next_vblank) {
+    next_vblank += CYCLES_PER_FRAME;
+    gpustat_word ^= 0x80000000u;
+    irq_status |= IRQ_VBLANK;
+  }
+}
+
 static int timer1_load(CPU *c, uint32_t addr, const char *op, uint32_t *out) {
   if (timer1_reads >= TIMER1_READ_CAP) {
     io_stop(c, addr, op, "timer-cap");
@@ -455,6 +501,55 @@ static int timer1_load(CPU *c, uint32_t addr, const char *op, uint32_t *out) {
     timer1_count = (timer1_count + 1u) & 0xffffu;
   }
   return 1;
+}
+
+static int load_timer(CPU *c, uint32_t addr, uint32_t phys, uint32_t size, int sign, const char *op,
+                      uint32_t *out) {
+  unsigned timer = 0;
+  unsigned reg = 0;
+  if (!timer_slot(phys, &timer, &reg)) return 0;
+  const auto &counter = timers[timer];
+  if (reg == 0u) {
+    if (next_vblank == 0 && timer == 1u && size == 4u) return timer1_load(c, addr, op, out);
+    if (next_vblank == 0) {
+      *out = counter.count;
+    } else {
+      const uint64_t ticks = counter_ticks(timer, counter.mode, clock_now()) -
+                             counter_ticks(timer, counter.mode, counter.start);
+      const uint32_t period = (counter.mode & 8u) != 0u && counter.target != 0u
+          ? counter.target : 0x10000u;
+      *out = uint32_t((counter.count + ticks) % period);
+    }
+  } else {
+    *out = reg == 1u ? counter.mode : counter.target;
+  }
+  if (sign && (*out & 0x8000u)) *out |= 0xffff0000u;
+  return 1;
+}
+
+static int store_timer(uint32_t phys, uint32_t value) {
+  unsigned timer = 0;
+  unsigned reg = 0;
+  if (!timer_slot(phys, &timer, &reg)) return 0;
+  auto &counter = timers[timer];
+  if (reg == 2u) {
+    counter.target = uint16_t(value);
+  } else {
+    if (reg == 1u) counter.mode = uint16_t(value);
+    counter.count = reg == 0u ? uint16_t(value) : 0;
+    counter.start = clock_now();
+    if (timer == 1u) {
+      timer1_count = counter.count;
+      timer1_pair = 0;
+    }
+  }
+  return 1;
+}
+
+static bool is_timer_register(uint32_t phys) {
+  unsigned timer = 0;
+  unsigned reg = 0;
+  return timer_slot(phys, &timer, &reg) != 0;
 }
 
 static int dma2_chcr_load(CPU *c, uint32_t addr, const char *op, uint32_t *out) {
@@ -694,18 +789,18 @@ uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const char *
     }
     if (config.retail_startup && config.native_libgpu && size == 4u &&
         iophys == 0x1f801810u && gpu_info_latch) value = *gpu_info_latch;
-    else if (size == 4u && iophys == 0x1f801814u) value = GPUSTAT_WORD;
-    else if (size == 4u && iophys == 0x1f801110u) {
-      if (!timer1_load(c, addr, op, &value)) return 0;
+    else if (size == 4u && iophys == 0x1f801814u) value = gpustat_word;
+    else if ((size == 2u || size == 4u) && is_timer_register(iophys)) {
+      if (!load_timer(c, addr, iophys, size, sign, op, &value)) return 0;
     } else if (size == 4u && iophys == 0x1f8010a8u) {
       if (!dma2_chcr_load(c, addr, op, &value)) return 0;
     } else if (size == 4u && iophys == 0x1f8010a0u) {
       value = dma2_madr;
     } else if (size == 4u && iophys == 0x1f8010a4u) {
       value = dma2_bcr;
-    } else if (config.native_interrupts && size == 2u && iophys == 0x1f801070u) {
+    } else if (config.native_interrupts && (size == 2u || size == 4u) && iophys == 0x1f801070u) {
       value = irq_status;
-    } else if (size == 2u && iophys == 0x1f801074u) {
+    } else if ((size == 2u || size == 4u) && iophys == 0x1f801074u) {
       value = imask_half & 0xffffu;
       if (imask_reads == 0) imask_read_value = value;
       imask_reads++;
@@ -778,6 +873,10 @@ void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char *op) {
       note_store(addr, value);
       return;
     }
+    if ((size == 2u || size == 4u) && store_timer(iophys, value)) {
+      note_store(addr, value);
+      return;
+    }
     if (size == 4u && iophys == 0x1f8010a8u) {
       dma2_chcr_store(value);
       note_store(addr, value);
@@ -793,12 +892,12 @@ void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char *op) {
       note_store(addr, value);
       return;
     }
-    if (config.native_interrupts && size == 2u && iophys == 0x1f801070u) {
+    if (config.native_interrupts && (size == 2u || size == 4u) && iophys == 0x1f801070u) {
       irq_status &= value;
-      note_store(addr, (uint16_t)value);
+      note_store(addr, value);
       return;
     }
-    if (size == 2u && iophys == 0x1f801074u) {
+    if ((size == 2u || size == 4u) && iophys == 0x1f801074u) {
       imask_half = value & (config.native_interrupts ? IRQ_LINES : 0xffffu);
       if (imask_stores == 0) imask_write_value = imask_half;
       imask_stores++;
@@ -1387,6 +1486,112 @@ static void cop_move_issue(int rt, uint32_t value) {
   cop_move_n++;
 }
 
+static bool interrupt_enabled(uint32_t line) {
+  constexpr uint32_t irq_enable = (1u << 10) | 1u;
+  return !vsync_dispatching && cop_move_n == 0 && (imask_half & line) != 0u &&
+      (cop0_status & irq_enable) == irq_enable;
+}
+
+static void walk_int_rp(CPU *c) {
+  const CPU saved = *c;
+  for (uint32_t priority = 0; priority < 4u; ++priority) {
+    uint32_t node = int_rp[priority];
+    for (int guard = 0; node != 0u && guard < 8; ++guard) {
+      const uint32_t next = am3d_lw(c, node);
+      const uint32_t func = am3d_lw(c, node + 4u);
+      const uint32_t physical = func & 0x1fffffffu;
+      if (physical >= 4u && physical < AM3D_RAM) {
+        *c = saved;
+        c->r[4] = node;
+        am3d_dispatch(c, func);
+      }
+      node = next;
+    }
+  }
+  *c = saved;
+}
+
+static void enqueue_int_rp(CPU *c) {
+  const uint32_t priority = c->r[4];
+  const uint32_t node = c->r[5];
+  if (priority >= 4u || node == 0u) {
+    note_fail("int-rp", priority);
+    return;
+  }
+  const uint32_t previous = int_rp[priority];
+  int_rp[priority] = node;
+  am3d_sw(c, node, previous);
+  c->r[2] = 0;
+}
+
+static void dequeue_int_rp(CPU *c) {
+  const uint32_t priority = c->r[4];
+  const uint32_t node = c->r[5];
+  if (priority >= 4u || node == 0u) {
+    note_fail("int-rp", priority);
+    return;
+  }
+  uint32_t current = int_rp[priority];
+  if (current == node) {
+    int_rp[priority] = am3d_lw(c, node);
+    c->r[2] = 0;
+    return;
+  }
+  for (int guard = 0; current != 0u && guard < 8; ++guard) {
+    const uint32_t next = am3d_lw(c, current);
+    if (next == node) {
+      am3d_sw(c, current, am3d_lw(c, node));
+      break;
+    }
+    current = next;
+  }
+  c->r[2] = 0;
+}
+
+template <typename Handler>
+static void dispatch_interrupt(CPU *c, uint32_t line, Handler handler) {
+  const CPU saved = *c;
+  const int saved_hi_defined = hi_defined;
+  const int saved_lo_defined = lo_defined;
+  const int saved_fp_defined = fp_defined;
+  const uint32_t saved_status = cop0_status;
+  irq_status &= ~line;
+  cop0_status &= ~1u;
+  vsync_dispatching = true;
+  handler(saved);
+  vsync_dispatching = false;
+  *c = saved;
+  cop_move_n = 0;
+  hi_defined = saved_hi_defined;
+  lo_defined = saved_lo_defined;
+  fp_defined = saved_fp_defined;
+  cop0_status = saved_status;
+}
+
+static void dispatch_vblank(CPU *c) {
+  dispatch_interrupt(c, IRQ_VBLANK, [c](const CPU &saved) {
+    am3d_dispatch(c, VBLANK_DISPATCH);
+    *c = saved;
+    walk_int_rp(c);
+  });
+}
+
+static void wait_for_vblank(CPU *c) {
+  constexpr uint32_t tick_address = 0x800b7528u;
+  const int32_t target = int32_t(c->r[4]);
+  const int32_t tick = int32_t(am3d_lw(c, tick_address));
+  const int64_t remaining = int64_t(target) - tick;
+  if (remaining > 120) {
+    note_fail("vsync-wait-range", c->r[4]);
+    return;
+  }
+  for (int64_t frame = 0; frame < remaining; ++frame) {
+    clock_offset += next_vblank - clock_now();
+    raise_vblank();
+    dispatch_vblank(c);
+  }
+}
+
 extern "C" void am3d_step(CPU *c, uint32_t pc) {
   cop_move_tick(c);
   lzcr_tick();
@@ -1399,8 +1604,12 @@ extern "C" void am3d_step(CPU *c, uint32_t pc) {
     reload_word = slot_word();
   }
   if (pc == 0x80024984u) reached_24984 = 1;
-  if (pc == VSYNC_FALL) timer1_matched = 1;
-  if (pc == 0x8007d45cu) counter3_between(c);
+  if (next_vblank == 0) {
+    if (pc == VSYNC_FALL) timer1_matched = 1;
+    if (pc == 0x8007d45cu) counter3_between(c);
+  } else if (clock_now() >= next_vblank) {
+    raise_vblank();
+  }
   if (steps > config.instruction_limit) note_fail("step-limit", pc);
 }
 
@@ -1430,6 +1639,7 @@ static void start_vsync_interrupt(CPU *c) {
   timer1_pair = 0;
   timer1_reads = 0;
   timer1_matched = 0;
+  store_timer(0x1f801114u, 0x100); // HBlank clock, as startIntrVSync writes.
   am3d_sw(c, tick_count, 0);
   for (unsigned index = 0; index < 8u; ++index) {
     am3d_sw(c, callback_slots + index * 4u, 0);
@@ -1438,6 +1648,7 @@ static void start_vsync_interrupt(CPU *c) {
   c->r[5] = 0x80085eb4u;
   c->r[31] = 0x80085e9cu;
   am3d_dispatch(c, 0x800856fcu);
+  next_vblank = clock_now() + CYCLES_PER_FRAME;
   c->r[2] = 0x80085f20u;
   c->r[29] = sp;
   c->r[31] = ra;
@@ -1627,6 +1838,9 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
     note_fail("dispatch-limit", addr);
     return;
   }
+  if (next_vblank != 0 && (irq_status & IRQ_VBLANK) != 0u && interrupt_enabled(IRQ_VBLANK)) {
+    dispatch_vblank(c);
+  }
   for (size_t i = 0; i < config.override_count; ++i) {
     if (config.overrides[i].address == addr) {
       note_enter(addr);
@@ -1649,6 +1863,13 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   if (config.retail_startup && config.native_interrupts && addr == 0x80085e5cu) {
     note_enter(addr);
     start_vsync_interrupt(c);
+    note_return(addr);
+    override_hits++;
+    return;
+  }
+  if (next_vblank != 0 && addr == 0x80085614u && interrupt_enabled(IRQ_VBLANK)) {
+    note_enter(addr);
+    wait_for_vblank(c);
     note_return(addr);
     override_hits++;
     return;
@@ -1873,6 +2094,14 @@ extern "C" void am3d_bios(CPU *c, uint32_t table) {
   }
   if (config.native_interrupts && table == 0xb0u && selector == 0x5bu) {
     pad_irq_auto_ack = c->r[4] != 0;
+    return;
+  }
+  if (config.native_interrupts && table == 0xc0u && selector == 0x02u) {
+    enqueue_int_rp(c);
+    return;
+  }
+  if (config.native_interrupts && table == 0xc0u && selector == 0x03u) {
+    dequeue_int_rp(c);
     return;
   }
   if (config.native_interrupts && table == 0xc0u && selector == 0x0au && c->r[4] < 4u) {

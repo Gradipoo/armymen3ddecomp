@@ -507,14 +507,10 @@ int main() {
             "again=0x00008001 signed=0xffff8001 reads=5 stores=2 gpu_data=1 gpu_ctrl=1",
             out,
         )
-        self.assertIn("io mask word kind=lw why=unimplemented target=0x1f801074", out)
+        self.assertIn("io mask word=0x00008001", out)
         self.assertIn("io mask byte kind=lbu why=unimplemented target=0x1f801074", out)
         self.assertIn(
-            "io mask word store kind=sw why=unimplemented target=0x1f801074 still=0x00008001",
-            out,
-        )
-        self.assertIn(
-            "io mask byte store kind=sb why=unimplemented target=0x1f801074 still=0x00008001",
+            "io mask byte store kind=sb why=unimplemented target=0x1f801074 still=0x0000ffff",
             out,
         )
         self.assertIn("io mask other kind=lhu why=unimplemented target=0x1f801070", out)
@@ -533,6 +529,7 @@ int main() {
             "io dicr byte store kind=sb why=unimplemented target=0x1f8010f0 still=0xffffffff",
             out,
         )
+        self.assertIn("io mask word store still=0x0000ffff", out)
         self.assertIn("io dicr other kind=lw why=unimplemented target=0x1f8010f4", out)
         self.assertIn(
             "io otc first_madr=0x00000000 first_bcr=0x00000000 first_chcr=0x00000000 "
@@ -590,9 +587,7 @@ int main() {
         self.assertNotIn("io bcr half store continued", out)
         self.assertNotIn("io dma other continued", out)
         self.assertNotIn("io store continued", out)
-        self.assertNotIn("io mask word continued", out)
         self.assertNotIn("io mask byte continued", out)
-        self.assertNotIn("io mask word store continued", out)
         self.assertNotIn("io mask byte store continued", out)
         self.assertNotIn("io mask other continued", out)
         self.assertNotIn("io dicr half continued", out)

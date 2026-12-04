@@ -1700,16 +1700,9 @@ int main(void) {
   if (mask0 != 0u || mask_kseg != 0u || mask1 != 0x00000012u || mask2 != 0x00008001u ||
       mask_signed != 0xffff8001u || imask_reads != 5 || imask_stores != 2 ||
       gpu_data_count() != 1 || gpu_ctrl_stores != 1) return 1;
-  arm_io(&c);
-  stopped = setjmp(stop_jump);
-  if (stopped == 0) {
-    uint32_t word = load_bytes(&c, 0x1f801074u, 4, 0, "lw");
-    printf("io mask word continued value=0x%08x\n", word);
-    return 1;
-  }
-  printf("io mask word kind=%s why=%s target=0x%08x\n", stop_kind, stop_why, stop_target);
-  if (strcmp(stop_kind, "lw") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
-      stop_target != 0x1f801074u) return 1;
+  uint32_t mask_word = load_bytes(&c, 0x1f801074u, 4, 0, "lw");
+  printf("io mask word=0x%08x\n", mask_word);
+  if (mask_word != 0x00008001u) return 1;
   arm_io(&c);
   stopped = setjmp(stop_jump);
   if (stopped == 0) {
@@ -1720,18 +1713,10 @@ int main(void) {
   printf("io mask byte kind=%s why=%s target=0x%08x\n", stop_kind, stop_why, stop_target);
   if (strcmp(stop_kind, "lbu") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
       stop_target != 0x1f801074u) return 1;
-  arm_io(&c);
-  stopped = setjmp(stop_jump);
-  if (stopped == 0) {
-    store_bytes(0x1f801074u, 4, 0xffffffffu, "sw");
-    printf("io mask word store continued\n");
-    return 1;
-  }
+  store_bytes(0x1f801074u, 4, 0xffffffffu, "sw");
   uint32_t still = load_bytes(&c, 0x1f801074u, 2, 0, "lhu");
-  printf("io mask word store kind=%s why=%s target=0x%08x still=0x%08x\n",
-         stop_kind, stop_why, stop_target, still);
-  if (strcmp(stop_kind, "sw") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
-      stop_target != 0x1f801074u || still != 0x00008001u) return 1;
+  printf("io mask word store still=0x%08x\n", still);
+  if (still != 0x0000ffffu) return 1;
   arm_io(&c);
   stopped = setjmp(stop_jump);
   if (stopped == 0) {
@@ -1743,7 +1728,7 @@ int main(void) {
   printf("io mask byte store kind=%s why=%s target=0x%08x still=0x%08x\n",
          stop_kind, stop_why, stop_target, still);
   if (strcmp(stop_kind, "sb") != 0 || strcmp(stop_why, "unimplemented") != 0 ||
-      stop_target != 0x1f801074u || still != 0x00008001u) return 1;
+      stop_target != 0x1f801074u || still != 0x0000ffffu) return 1;
   arm_io(&c);
   stopped = setjmp(stop_jump);
   if (stopped == 0) {

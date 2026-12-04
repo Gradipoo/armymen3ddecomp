@@ -16,6 +16,7 @@ constexpr uint32_t clear_otag_r_dma = 0x80087a80;
 constexpr uint32_t startup_byte_compare = 0x8007fb1c;
 constexpr uint32_t interrupt_callback = 0x800856fc;
 constexpr uint32_t event_callback = 0x80010020;
+constexpr uint32_t vblank_dispatch = 0x80085eb4;
 
 void read_guest_word(CPU *cpu) {
     cpu->r[2] = am3d_lw(cpu, guest_address);
@@ -35,6 +36,12 @@ void record_event_callback(CPU *cpu) {
     cpu->r[31] = 0;
 }
 
+void count_vblank(CPU *cpu) {
+    constexpr uint32_t tick = 0x800b7528;
+    am3d_sw(cpu, tick, am3d_lw(cpu, tick) + 1);
+    cpu->r[18] = 0;
+}
+
 am3d::recomp::CompiledFunction lookup(uint32_t address) {
     switch (address) {
     case translated_entry:
@@ -47,6 +54,8 @@ am3d::recomp::CompiledFunction lookup(uint32_t address) {
         return record_interrupt_callback;
     case event_callback:
         return record_event_callback;
+    case vblank_dispatch:
+        return count_vblank;
     default:
         return nullptr;
     }
@@ -240,6 +249,85 @@ bool sets_interrupt_ack_policy(CPU *cpu) {
     cpu->r[4] = 3;
     am3d_bios(cpu, 0xc0);
     return cpu->r[2] == 1;
+}
+
+bool programs_root_counters(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    am3d_sh(cpu, 0x1f801110, 0);
+    am3d_sh(cpu, 0x1f801114, 0x100);
+    am3d_sh(cpu, 0x1f801118, 1);
+    am3d_sw(cpu, 0x1f801074, 1);
+    return am3d_lhu(cpu, 0x1f801110) == 0 && am3d_lw(cpu, 0x1f801110) == 0 &&
+           am3d_lhu(cpu, 0x1f801114) == 0x100 && am3d_lhu(cpu, 0x1f801118) == 1 &&
+           am3d_lw(cpu, 0x1f801074) == 1 && timer1_count == 0;
+}
+
+bool waits_for_vblank_with_the_native_clock(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t tick = 0x800b7528;
+    const int old_failures = failures;
+    am3d_sw(cpu, tick, 0);
+    am3d_sh(cpu, 0x1f801074, 1);
+    am3d_mtc0(cpu, 12, 0x401);
+    const uint32_t gpu_status = am3d_lw(cpu, 0x1f801814);
+    for (int sample = 0; sample < 12; ++sample) {
+        if (am3d_lw(cpu, 0x1f801110) != 0) return false;
+    }
+    if (am3d_lw(cpu, tick) != 0) return false;
+    cpu->r[4] = 1;
+    cpu->r[18] = 0x800a1234;
+    am3d_dispatch(cpu, 0x80085614);
+    if (am3d_lw(cpu, tick) != 1 || am3d_lhu(cpu, 0x1f801110) != 263 ||
+        am3d_lw(cpu, 0x1f801814) != (gpu_status ^ 0x80000000) || cpu->r[18] != 0x800a1234) return false;
+    am3d_dispatch(cpu, 0x80085614);
+    return failures == old_failures && am3d_lw(cpu, tick) == 1 &&
+           (am3d_lhu(cpu, 0x1f801070) & 1u) == 0 && am3d_mfc0(cpu, 12) == 0x401;
+}
+
+bool programs_int_rp_queues(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t first = 0x80000200;
+    constexpr uint32_t second = 0x80000210;
+    constexpr uint32_t tick = 0x800b7528;
+    const int old_failures = failures;
+    am3d_sw(cpu, first, 0);
+    am3d_sw(cpu, first + 4, event_callback);
+    am3d_sw(cpu, second, 0);
+    am3d_sw(cpu, second + 4, event_callback);
+    am3d_sw(cpu, guest_address + 12, 0);
+
+    cpu->r[9] = 0x02;
+    cpu->r[4] = 2;
+    cpu->r[5] = first;
+    am3d_bios(cpu, 0xc0);
+    if (cpu->r[2] != 0 || am3d_lw(cpu, first) != 0) return false;
+    cpu->r[5] = second;
+    am3d_bios(cpu, 0xc0);
+    if (am3d_lw(cpu, second) != first) return false;
+
+    cpu->r[9] = 0x03;
+    cpu->r[5] = first;
+    am3d_bios(cpu, 0xc0);
+    if (am3d_lw(cpu, second) != 0) return false;
+    cpu->r[5] = second;
+    am3d_bios(cpu, 0xc0);
+
+    cpu->r[9] = 0x02;
+    cpu->r[5] = first;
+    am3d_bios(cpu, 0xc0);
+    am3d_sw(cpu, tick, 0);
+    cpu->r[4] = 1;
+    cpu->r[18] = 0x800a1234;
+    am3d_dispatch(cpu, 0x80085614);
+    if (am3d_lw(cpu, guest_address + 12) != 1 || cpu->r[18] != 0x800a1234) return false;
+
+    cpu->r[9] = 0x03;
+    cpu->r[4] = 2;
+    cpu->r[5] = first;
+    am3d_bios(cpu, 0xc0);
+    am3d_sw(cpu, 0x1f801070, 0xfffffffe);
+    return failures == old_failures && cpu->r[2] == 0 &&
+           (am3d_lw(cpu, 0x1f801070) & 1u) == 0;
 }
 
 bool removes_bios_cd_handlers(CPU *cpu) {
@@ -617,6 +705,9 @@ int main(int argc, char **argv) {
     if (!registers_exception_hook(&cpu)) return 7;
     if (!starts_vsync_interrupt(&cpu)) return 8;
     if (!sets_interrupt_ack_policy(&cpu)) return 9;
+    if (!programs_root_counters(&cpu)) return 22;
+    if (!waits_for_vblank_with_the_native_clock(&cpu)) return 23;
+    if (!programs_int_rp_queues(&cpu)) return 24;
     if (!removes_bios_cd_handlers(&cpu)) return 10;
     if (!switches_critical_sections(&cpu)) return 11;
     if (!sends_bios_gpu_commands(&cpu)) return 12;
