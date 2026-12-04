@@ -145,6 +145,7 @@ static const uint32_t DMA2_CHCR_BUSY = 0x01000000u;
 static const uint32_t DMA2_CHCR_SYNC_MASK = 0x00000600u;
 static const uint32_t DMA2_CHCR_SYNC_BLOCK = 0x00000200u;
 static const uint32_t DMA2_CHCR_SYNC_LIST = 0x00000400u;
+static const uint32_t DMA0_ENABLE = 1u << 3;
 static const uint32_t DMA2_ENABLE = 1u << 11;
 static const uint32_t DMA6_MANUAL_START = 0x11000000u;
 static const uint32_t DMA6_ENABLE = 0x08000000u;
@@ -205,6 +206,15 @@ int dma2_chcr_busy_reads;
 uint32_t dma2_madr;
 uint32_t dma2_bcr;
 uint32_t dma2_header;
+static uint32_t dma0_madr;
+static uint32_t dma0_bcr;
+static uint32_t dma0_chcr;
+static uint32_t dma1_madr;
+static uint32_t dma1_bcr;
+static uint32_t dma1_chcr;
+static uint32_t mdec_status = 0x80040000u;
+static uint32_t mdec_control;
+static uint32_t mdec_words;
 uint32_t imask_half;
 int imask_reads;
 int imask_stores;
@@ -747,6 +757,32 @@ static uint32_t dma_ram_word(size_t index) {
          (uint32_t(bytes[2]) << 16u) | (uint32_t(bytes[3]) << 24u);
 }
 
+static void store_mdec_control(uint32_t value) {
+  mdec_control = value;
+  if ((value & 0x80000000u) != 0u) mdec_status = 0x80040000u;
+}
+
+static void dma0_chcr_store(uint32_t value) {
+  dma0_chcr = value;
+  if ((value & DMA2_CHCR_BUSY) == 0u || (value & 1u) == 0u) return;
+  if ((value & DMA2_CHCR_SYNC_MASK) != DMA2_CHCR_SYNC_BLOCK || (value & 0x102u) != 0u) return;
+  const uint32_t phys = dma0_madr & 0x1fffffffu;
+  const uint32_t block_words = dma0_bcr & 0xffffu;
+  const uint32_t encoded_blocks = dma0_bcr >> 16u;
+  if ((dicr_word & DMA0_ENABLE) == 0u || (dma0_madr & 3u) != 0u || phys >= AM3D_RAM ||
+      block_words == 0u) {
+    return;
+  }
+  const uint32_t blocks = encoded_blocks == 0u ? 0x10000u : encoded_blocks;
+  const uint32_t words = blocks * block_words;
+  if (words > (AM3D_RAM - phys) / 4u) return;
+  mdec_words += words;
+  dma0_madr = phys + words * 4u;
+  dma0_bcr = block_words;
+  dma0_chcr = value & ~DMA2_CHCR_BUSY;
+  finish_dma_irq(0);
+}
+
 static bool upload_dma2_blocks(uint32_t address) {
   const uint32_t block_words = dma2_bcr & 0xffffu;
   const uint32_t encoded_blocks = dma2_bcr >> 16u;
@@ -922,8 +958,22 @@ uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const char *
     if (config.retail_startup && config.native_libgpu && size == 4u &&
         iophys == 0x1f801810u && gpu_info_latch) value = *gpu_info_latch;
     else if (size == 4u && iophys == 0x1f801814u) value = gpustat_word;
+    else if (size == 4u && iophys == 0x1f801820u) value = 0;
+    else if (size == 4u && iophys == 0x1f801824u) value = mdec_status;
     else if ((size == 2u || size == 4u) && is_timer_register(iophys)) {
       if (!load_timer(c, addr, iophys, size, sign, op, &value)) return 0;
+    } else if (size == 4u && iophys == 0x1f801080u) {
+      value = dma0_madr;
+    } else if (size == 4u && iophys == 0x1f801084u) {
+      value = dma0_bcr;
+    } else if (size == 4u && iophys == 0x1f801088u) {
+      value = dma0_chcr;
+    } else if (size == 4u && iophys == 0x1f801090u) {
+      value = dma1_madr;
+    } else if (size == 4u && iophys == 0x1f801094u) {
+      value = dma1_bcr;
+    } else if (size == 4u && iophys == 0x1f801098u) {
+      value = dma1_chcr;
     } else if (size == 4u && iophys == 0x1f8010a8u) {
       if (!dma2_chcr_load(c, addr, op, &value)) return 0;
     } else if (size == 4u && iophys == 0x1f8010a0u) {
@@ -1009,7 +1059,46 @@ void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char *op) {
       note_store(addr, value);
       return;
     }
+    if (size == 4u && iophys == 0x1f801820u) {
+      note_store(addr, value);
+      return;
+    }
+    if (size == 4u && iophys == 0x1f801824u) {
+      store_mdec_control(value);
+      note_store(addr, value);
+      return;
+    }
     if ((size == 2u || size == 4u) && store_timer(iophys, value)) {
+      note_store(addr, value);
+      return;
+    }
+    if (size == 4u && iophys == 0x1f801080u) {
+      dma0_madr = value;
+      note_store(addr, value);
+      return;
+    }
+    if (size == 4u && iophys == 0x1f801084u) {
+      dma0_bcr = value;
+      note_store(addr, value);
+      return;
+    }
+    if (size == 4u && iophys == 0x1f801088u) {
+      dma0_chcr_store(value);
+      note_store(addr, value);
+      return;
+    }
+    if (size == 4u && iophys == 0x1f801090u) {
+      dma1_madr = value;
+      note_store(addr, value);
+      return;
+    }
+    if (size == 4u && iophys == 0x1f801094u) {
+      dma1_bcr = value;
+      note_store(addr, value);
+      return;
+    }
+    if (size == 4u && iophys == 0x1f801098u) {
+      dma1_chcr = value;
       note_store(addr, value);
       return;
     }
@@ -2006,11 +2095,14 @@ static bool native_cd_command(uint32_t command) {
     case 0x13u:
     case 0x14u:
     case 0x15u:
+    case 0x1bu:
       return true;
     default:
       return false;
   }
 }
+
+static bool cd_stream_command(uint32_t command) { return command == 6u || command == 0x1bu; }
 
 static bool control_cd(CPU *c, uint32_t command) {
   if (!cd_motor_on || (command == 2u && !set_cd_location(c))) return false;
@@ -2020,7 +2112,7 @@ static bool control_cd(CPU *c, uint32_t command) {
     cd_mode = uint8_t(am3d_lbu(c, c->r[5]));
     am3d_sb(c, 0x800b5fccu, cd_mode);
   }
-  if (command == 6u) {
+  if (cd_stream_command(command)) {
     if (!load_pending_sector()) return false;
     cd_reading = true;
     cd_data_due = 0;
@@ -2037,7 +2129,7 @@ static bool control_cd(CPU *c, uint32_t command) {
     stop_cd_read();
   }
   const uint8_t status = uint8_t(cd_reading ? 0x22u : 2u);
-  uint8_t response[8] = {command == 6u || command == 9u ? uint8_t(2u) : status};
+  uint8_t response[8] = {cd_stream_command(command) || command == 9u ? uint8_t(2u) : status};
   if (command == 0x13u) {
     response[1] = 1;
     response[2] = cd_last_track_bcd();

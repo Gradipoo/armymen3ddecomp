@@ -469,6 +469,45 @@ bool uploads_dma2_blocks_in_order(CPU *cpu) {
     return rejected;
 }
 
+bool resets_mdec_through_dec_dct_reset(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t mdec_data = 0x1f801820;
+    constexpr uint32_t mdec_ctrl = 0x1f801824;
+    constexpr uint32_t dma0_madr = 0x1f801080;
+    constexpr uint32_t dma0_bcr = 0x1f801084;
+    constexpr uint32_t dma0_chcr = 0x1f801088;
+    constexpr uint32_t dma1_chcr = 0x1f801098;
+    constexpr uint32_t dpcr = 0x1f8010f0;
+    constexpr uint32_t source = 0x80000480;
+    constexpr uint32_t data[] = {0x11111111, 0x22222222, 0x33333333, 0x44444444};
+
+    am3d_sw(cpu, mdec_ctrl, 0x80000000);
+    if (am3d_lw(cpu, mdec_ctrl) != 0x80040000) return false;
+    am3d_sw(cpu, dma0_chcr, 0);
+    am3d_sw(cpu, dma1_chcr, 0);
+    am3d_sw(cpu, mdec_ctrl, 0x60000000);
+    if (am3d_lw(cpu, mdec_ctrl) != 0x80040000 || am3d_lw(cpu, dma1_chcr) != 0) return false;
+
+    for (unsigned index = 0; index < 4; ++index) am3d_sw(cpu, source + index * 4u, data[index]);
+    am3d_sw(cpu, dpcr, 0x88);
+    am3d_sw(cpu, mdec_data, data[0]);
+    am3d_sw(cpu, dma0_madr, source);
+    am3d_sw(cpu, dma0_bcr, 0x00010004);
+    am3d_sw(cpu, dma0_chcr, 0x01000201);
+    if (am3d_lw(cpu, dma0_chcr) != 0x201 || am3d_lw(cpu, dma0_madr) != 0x490 ||
+        am3d_lw(cpu, dma0_bcr) != 4) {
+        return false;
+    }
+
+    am3d_sw(cpu, dma0_madr, 0x801ffffc);
+    am3d_sw(cpu, dma0_bcr, 0x00010004);
+    am3d_sw(cpu, dma0_chcr, 0x01000201);
+    const bool rejected = am3d_lw(cpu, dma0_chcr) == 0x01000201;
+    am3d_sw(cpu, dma0_chcr, 0);
+    am3d_sw(cpu, dpcr, 0);
+    return rejected;
+}
+
 bool reads_gpu_information(CPU *cpu) {
     using namespace am3d::recomp::detail;
     constexpr uint32_t gp1 = 0x1f801814;
@@ -930,6 +969,36 @@ bool transfers_mounted_cd_sectors(CPU *cpu, const std::filesystem::path &path) {
     cpu->r[5] = 0;
     cpu->r[6] = result;
     am3d_dispatch(cpu, 0x80081cd8);
+    if (cpu->r[2] != 1 || am3d_lbu(cpu, result) != 2) return false;
+
+    if (setloc(0x00160200, 0x80081cd8) != 1) return false;
+    cpu->r[4] = 0x1b;
+    cpu->r[5] = 0;
+    cpu->r[6] = 0;
+    am3d_dispatch(cpu, 0x80082af0);
+    if (cpu->r[2] != 0) return false;
+    for (int index = 0; index < 256; ++index) am3d_step(cpu, translated_entry);
+    am3d_dispatch(cpu, translated_entry);
+    cpu->r[4] = 1;
+    cpu->r[5] = 0;
+    cpu->r[6] = result;
+    am3d_dispatch(cpu, 0x80081cd8);
+    if (cpu->r[2] != 1 || am3d_lbu(cpu, result) != 0x22) return false;
+    for (int index = 0; index < 256; ++index) am3d_step(cpu, translated_entry);
+    am3d_dispatch(cpu, translated_entry);
+    cpu->r[4] = sector_dest;
+    cpu->r[5] = 3;
+    am3d_dispatch(cpu, 0x800834dc);
+    if (cpu->r[2] != 0 || am3d_lw(cpu, sector_dest) != 0x02160200) return false;
+
+    cpu->r[4] = 9;
+    cpu->r[5] = 0;
+    cpu->r[6] = 0;
+    am3d_dispatch(cpu, 0x80082af0);
+    cpu->r[4] = 1;
+    cpu->r[5] = 0;
+    cpu->r[6] = result;
+    am3d_dispatch(cpu, 0x80081cd8);
     return cpu->r[2] == 1 && am3d_lbu(cpu, result) == 2;
 }
 
@@ -974,6 +1043,7 @@ int main(int argc, char **argv) {
     if (!switches_critical_sections(&cpu)) return 11;
     if (!sends_bios_gpu_commands(&cpu)) return 12;
     if (!uploads_dma2_blocks_in_order(&cpu)) return 27;
+    if (!resets_mdec_through_dec_dct_reset(&cpu)) return 28;
     if (!reads_gpu_information(&cpu)) return 13;
     if (!initializes_gte_without_bios_patch(&cpu)) return 14;
     if (!transfers_spu_startup_samples(&cpu)) return 15;

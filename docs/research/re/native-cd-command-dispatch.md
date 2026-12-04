@@ -73,3 +73,21 @@ into the same mix matrix used by CD startup. Host mixing remains open.
 pending interrupts after the translated backward branch lets the
 original ready and DMA callbacks run. The data callback is
 [0x8007b370](call-8007b370.md).
+
+## ReadS
+
+The startup movie path issues `ReadS` (`0x1b`) from `CdControl` at
+`0x80081b4c`. Native `CD_cw` treats that command as the same stream
+as `ReadN`: one pending raw sector, `CdlComplete` then `CdlDataReady`,
+`Getstat` `0x22`, and `Pause` to stop. The INT3 acknowledge byte stays
+`0x02`. See
+[PSX-SPX CD-ROM read commands](https://psx-spx.consoledev.net/cdromdrive/#cdrom-read-commands).
+
+The disc-free test issues `ReadS` after `Pause`, then copies the same
+12-byte MODE2 header through `CdGetSector`. With
+`AM3D_RECOMP_BOOT_STEPS=200000000`, the owner-disc probe leaves
+`ReadS` and hits the step cap inside `StGetNext` at `0x80084934`.
+`StGetNext` returns 1 unless the current ring slot halfword is 2.
+`CdGetSector` stays at 273 calls from LBA 20497. The movie ring does
+not use that copy path. `StCdInterrupt` at `0x800849ac` has to mark
+the slot.
