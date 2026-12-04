@@ -72,6 +72,10 @@ static constexpr uint32_t EVENT_CALLBACK = 0x1000u;
 static constexpr uint32_t EVENT_LATCH = 0x2000u;
 enum class CardStatus { inactive, initialized, started, backup_ready };
 static CardStatus card_status;
+static unsigned card_info_vblanks;
+static constexpr uint32_t CARD_IO_EVENT = 0xf0000011u;
+static constexpr uint32_t CARD_DEVICE_EVENT = 0xf4000001u;
+static constexpr uint32_t EVENT_TIMEOUT = 0x100u;
 int hi_defined;
 int lo_defined;
 int fp_defined;
@@ -1683,8 +1687,16 @@ static void dispatch_interrupt(CPU *c, uint32_t line, Handler handler) {
   cop0_status = saved_status;
 }
 
+static void deliver_event(CPU *c, uint32_t type, uint32_t spec);
+
 static void dispatch_vblank(CPU *c) {
   dispatch_interrupt(c, IRQ_VBLANK, [c](const CPU &saved) {
+    if (card_info_vblanks != 0 && --card_info_vblanks == 0) {
+      deliver_event(c, CARD_IO_EVENT, EVENT_TIMEOUT);
+      *c = saved;
+      deliver_event(c, CARD_DEVICE_EVENT, EVENT_TIMEOUT);
+      *c = saved;
+    }
     am3d_dispatch(c, VBLANK_DISPATCH);
     *c = saved;
     walk_int_rp(c);
@@ -1777,6 +1789,7 @@ static void start_memory_card(CPU *c, uint32_t address) {
       return;
     }
     card_status = CardStatus::initialized;
+    card_info_vblanks = 0;
   } else if (card_status == CardStatus::inactive) {
     note_fail("card-start-order", address);
     return;
@@ -2118,9 +2131,7 @@ static BiosEvent *find_event(uint32_t handle) {
   return &bios_events[slot];
 }
 
-static void deliver_event(CPU *c) {
-  const uint32_t type = c->r[4];
-  const uint32_t spec = c->r[5];
+static void deliver_event(CPU *c, uint32_t type, uint32_t spec) {
   const uint32_t ra = c->r[31];
   for (auto &event : bios_events) {
     if (event.status != EventStatus::active || event.type != type || event.spec != spec) continue;
@@ -2136,7 +2147,7 @@ static void deliver_event(CPU *c) {
 static bool dispatch_bios_event(CPU *c, uint32_t selector) {
   switch (selector) {
     case 0x07u:
-      deliver_event(c);
+      deliver_event(c, c->r[4], c->r[5]);
       return true;
     case 0x08u:
       c->r[2] = open_event(c);
@@ -2183,6 +2194,16 @@ extern "C" void am3d_bios(CPU *c, uint32_t table) {
     } else {
       note_fail("card-backup-order", selector);
     }
+    return;
+  }
+  if (config.retail_startup && config.native_interrupts && table == 0xa0u && selector == 0xabu) {
+    const bool valid_port = c->r[4] == 0u || c->r[4] == 0x10u;
+    const bool started = card_status == CardStatus::started || card_status == CardStatus::backup_ready;
+    const bool accepted = valid_port && started && card_info_vblanks == 0;
+    // The native startup profile has no inserted cards. The request
+    // finishes through the BIOS events after two VBlank services.
+    if (accepted) card_info_vblanks = 2;
+    c->r[2] = accepted;
     return;
   }
   if (config.native_libgpu && table == 0xa0u && selector == 0x49u) {

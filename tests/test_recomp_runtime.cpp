@@ -567,6 +567,56 @@ bool initializes_card_service(CPU *cpu) {
     return failures == old_failures + 2;
 }
 
+bool reports_absent_memory_cards(CPU *cpu) {
+    constexpr uint32_t card_event = 0xf0000011;
+    constexpr uint32_t device_event = 0xf4000001;
+    constexpr uint32_t timeout = 0x100;
+    constexpr uint32_t success = 0x04;
+    constexpr uint32_t tick = 0x800b7528;
+    const auto bios_event = [cpu](uint32_t selector, uint32_t arg, uint32_t spec = 0) {
+        cpu->r[9] = selector;
+        cpu->r[4] = arg;
+        cpu->r[5] = spec;
+        am3d_bios(cpu, 0xb0);
+        return cpu->r[2];
+    };
+    const auto card_info = [cpu](uint32_t port) {
+        cpu->r[9] = 0xab;
+        cpu->r[4] = port;
+        am3d_bios(cpu, 0xa0);
+        return cpu->r[2];
+    };
+    const auto next_frame = [cpu]() {
+        cpu->r[4] = am3d_lw(cpu, tick) + 1;
+        am3d_dispatch(cpu, 0x80085614);
+    };
+
+    cpu->r[6] = 0x2000;
+    cpu->r[7] = 0;
+    const uint32_t timed_out = bios_event(0x08, card_event, timeout);
+    const uint32_t device_timed_out = bios_event(0x08, device_event, timeout);
+    const uint32_t completed = bios_event(0x08, card_event, success);
+    if (timed_out == 0xffffffff || device_timed_out == 0xffffffff || completed == 0xffffffff) return false;
+    bios_event(0x0c, timed_out);
+    bios_event(0x0c, device_timed_out);
+    bios_event(0x0c, completed);
+    am3d_sh(cpu, 0x1f801074, 1);
+    if (card_info(0x20) != 0 || card_info(0) != 1 || card_info(0x10) != 0 ||
+        bios_event(0x0b, timed_out) != 0) return false;
+    next_frame();
+    if (bios_event(0x0b, timed_out) != 0 || bios_event(0x0b, device_timed_out) != 0) return false;
+    next_frame();
+    if (bios_event(0x0b, timed_out) != 1 || bios_event(0x0b, device_timed_out) != 1 ||
+        bios_event(0x0b, completed) != 0 || card_info(0x10) != 1) return false;
+    next_frame();
+    next_frame();
+    if (bios_event(0x0b, timed_out) != 1 || bios_event(0x0b, device_timed_out) != 1) return false;
+    next_frame();
+    return bios_event(0x0b, timed_out) == 0 && bios_event(0x0b, device_timed_out) == 0 &&
+           bios_event(0x09, timed_out) == 1 && bios_event(0x09, device_timed_out) == 1 &&
+           bios_event(0x09, completed) == 1;
+}
+
 bool initializes_cd_audio(CPU *cpu) {
     using namespace am3d::recomp::detail;
     constexpr uint32_t left = 0x1f801d80;
@@ -755,6 +805,7 @@ int main(int argc, char **argv) {
     if (!delivers_bios_events(&cpu)) return 16;
     if (!configures_spu_reverb(&cpu)) return 17;
     if (!initializes_card_service(&cpu)) return 18;
+    if (!reports_absent_memory_cards(&cpu)) return 26;
     if (!initializes_cd_audio(&cpu)) return 19;
     if (!reads_mounted_cd_status(&cpu)) return 20;
     if (!exchanges_a_digital_pad_packet(&cpu)) return 25;
