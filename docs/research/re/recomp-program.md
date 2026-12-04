@@ -17,7 +17,7 @@ to `configure_runtime`. Its lookup stops on an unknown target
 and prints the address.
 
 On macOS ARM64, the owner executable compiled and linked with all
-2,117 catalog addresses and 126 entries from the inventory, startup
+2,116 catalog addresses and 127 entries from the inventory, startup
 descriptors and discovery. The additional inventory and descriptor
 seeds apply to the hash-checked USA executable.
 The control-flow walk checks direct transfers after returning
@@ -43,6 +43,14 @@ and rejects a different image before launch.
 Set `AM3D_DISC` to the owner's cue file for the run that reaches CD
 initialization. The probe reads the existing data track in place.
 Without it, the USA startup stops with `cd-data-track`.
+
+The instruction limit defaults to 5,000,000. Set
+`AM3D_RECOMP_BOOT_STEPS=200000000` to reproduce the later owner-disc
+startup stops. `AM3D_RECOMP_BOOT_STEPS=1` checks the limit in the
+disc-free test. Taken local backward branches and jumps poll the same
+pending interrupts as function dispatch after their delay slot.
+This lets original device polling loops run without a host sleep or
+an address-specific fast-forward.
 
 The USA EXE reaches `0x8007f9f8` from fresh memory and finishes its
 fills. [Native retail startup selection](native-retail-startup.md)
@@ -78,7 +86,9 @@ compiled catalog dispatch.
 After adding the inventory and startup seeds, the same driver
 passes this callback. All 249 watched entries match the retained
 translated replay in address, arguments, stack pointer and return
-address. Both runs reach the step limit at `0x8002b67c`. The
+address. After catalog fall-through dispatch the focused replay
+reaches the step limit at `0x8002b6a4`. The
+
 whole-program replay emits 19,927 GP0 words. The focused replay
 emits 19,945. Both match the first three retail DMA lists. The
 whole-program fourth list has 5,474 words. It matches 377 words of

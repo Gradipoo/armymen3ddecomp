@@ -37,6 +37,22 @@ The executable has no `ALP1` path string. The names come from the
 directory. Do not invent a menu index that selects them until a trace
 shows the call.
 
+The startup caller at `0x800251f8` calls the scenario reader at
+`0x80025e64`. Earlier in that caller, `sprintf` at `0x80025a44`
+uses the `%s%d.xxx` format from `0x800bfecc`. The destination is
+the buffer at `0x8009f82c`. The normal selection branch reads the
+terrain and mission fields at `0x8009f824` and `0x8009f828`, then
+adds one to the mission number for the filename. Separate paths for
+other game modes share the same formatter. The original INI parser
+at `0x80022f1c` formats `Campaign%d_ID`, reads that key at
+`0x80023058`, and stores its result at `0x80023088` into the table
+starting at `0x8009f8e4`. The local `MISSION.INI` identifies Alpine
+as campaign 2 with ID `alp`. The normal formatter therefore expects
+zero-based terrain index 1 and mission index 0 for `alp1`. These are
+static findings. Verify the original selection path and formatter
+at runtime before relying on them for the direct entry, then observe
+the loader request the matching owner files.
+
 ## Order for a recognizable frame
 
 1. Cite the retail function that opens `ALP1.MAP` and `ALP1.TMS`.

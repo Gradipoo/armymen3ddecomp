@@ -12,7 +12,7 @@ CTest and SDL2 checks passed on macOS, Linux and Windows in the
 [Phase 1 verification run](https://github.com/Gradipoo/armymen3ddecomp/actions/runs/47207096236).
 
 The opt-in whole-program library includes 2,116 catalog entries and
-123 entries from the inventory, startup descriptors and discovery.
+127 entries from the inventory, startup descriptors and discovery.
 It links on macOS and detects both inline Alpine jump tables. The
 capture replay matches all 249 watched entries through the existing
 step limit. The first three DMA submissions match retail. The fourth
@@ -41,9 +41,58 @@ when launched with `AM3D_DISC`. It passes
 [CD volume setup and the drive-ready check](research/re/native-cd-startup.md#drive-ready-check).
 The original game has [requested and received 13 sectors](research/re/native-cd-startup.md#original-sector-requests)
 starting at LBA 16. The [corrected `CdGetToc2` translation](research/re/cd-toc-translation.md)
-passes track enumeration. It stops at `ResetRCnt(1)` at `0x8007fdb8`.
-The earlier startup `VSync` waits still time out. Continue with
-the native counter and VSync behavior needed for the first frame.
+passes track enumeration. [Native root counters](research/re/native-root-counters.md)
+pass `ResetRCnt(1)` at `0x8007fdb8`. Native `0x80085614` waits no
+longer print `VSync: timeout`. A catalog split at `0x8007e208` had
+returned before its epilogue and left `sp` 24 bytes low, so
+`F_8007a628` restored the RAM fill into `s2`. Fall-through dispatch
+to the next start restores that frame. See
+[catalog split fall-through](research/re/catalog-split-fallthrough.md).
+Native `SysDeqIntRP` and `SysEnqIntRP` keep the four priority
+chains and walk them on VBlank. I_STAT accepts word access like
+I_MASK. See [native-int-rp.md](research/re/native-int-rp.md).
+The original `CdControl` path now positions the native drive through
+`CD_cw`. It runs all 17 original file command cases. The
+[digital pad serial path](research/re/native-pad-serial.md) gets past
+the first controller exchange in a startup run. Native `ReadN` keeps
+one file-backed sector pending and copies it through the original
+`CdGetSector`. After each copy, DMA channel 3 completion runs
+`startIntrDMA` at `0x80085fc8`, so the original data callback at
+`0x8007490c` can take the 2,048-byte payload. The latest cold run
+copies 132 header and payload pairs from LBA 20497 (`LEGAL.BG`).
+The probe hits the 5,000,000 step cap inside `strlen` at
+`0x80080140` after `ResetGraph` twice and 13 `CdRead` sectors. See
+[native CD command dispatch](research/re/native-cd-command-dispatch.md).
+
+With `AM3D_RECOMP_BOOT_STEPS=200000000`, cold entry passes the
+[empty-slot card probe](research/re/native-card-startup.md#empty-slot-response),
+CD flush and SeekL. Interrupt polling on translated backward branches
+lets the CD data callback at [0x8007b370](research/re/call-8007b370.md)
+clear the original tight wait. DMA2 then submits the original
+61,440-word image upload to GP0. See [DMA2 block upload](research/re/native-gpu-block-dma.md).
+The latest confirmed stop is
+`DecDCTReset` at `0x8009108c` writing `0x1f801824`. That is the
+startup movie path. The probe runs 106,060,335 instructions and
+records 273 `CdGetSector` calls and 13 `CdRead` sectors.
+
+Trace the original route to `0x80025e64`, the call into the scenario
+loader at `0x8004c124`. The startup movie calls at `0x8002564c` and
+`0x80025664` precede that route. Establish which initialization and
+mission selection state the loader reads. Use the smallest original
+init route that can launch `--mission ALP1`. The first rendered retail
+frame and a fixed input tape are the next gameplay checks. Once the
+mission advances on fixed ticks, record gameplay checkpoints from that
+tape on macOS, Linux and Windows. Use the session's input boundary for
+both local controllers and future remote inputs. Phase 7 still requires
+a complete local two-player match and a resolved gameplay-data hash
+before the private lockstep test.
+
+Grow the shared runtime when the active route needs a service. Keep
+guest memory, DMA, IRQs, timers, CD transport, pad snapshots and GP0
+independent of the OS host. Use the existing SDL2 adapter and disc-free
+tests. Keep the device clock deterministic. Keep the input tape,
+gameplay checkpoints and resource overrides at the game session
+boundary so the same simulation can use them during multiplayer.
 Do not resume the parked boot lane at `0x80061fe4` or extend the
 diagnostic Alpine mover.
 
@@ -68,7 +117,7 @@ The GTE leading-bit result now drives original `MatrixNormal`. Depth is
 `0x386b` on both sides. The allocator at `0x80073df8` executes its full
 range. All 200 retained retail watched entries match. The runtime-split
 replay matches all 249 entries from the pre-split translated run and
-reaches the same step limit at `0x8002b67c`. An earlier image run stopped
+reaches the step limit at `0x8002b6a4`. An earlier image run stopped
 on `break` `0x1c00`. That handler jumps to BIOS ROM at `0xbfc002f8`.
 Do not implement that ROM. Replace the library or kernel path that
 reaches the break, or boot from the entry with native kernel calls.
@@ -168,10 +217,11 @@ Do not repeat these.
 
 ## Blockers
 
-1. Most PsyQ paths still use I/O stand-ins. The current captured-image
-   comparison with the native clear stops at a step limit on
-   `0x8002b678`.
-2. Original initialization from `0x8007f9f8` is not the launch path.
+1. The cold probe reaches the MDEC reset in the original movie path.
+   The captured-image replay matches all 249 watched entries and reaches
+   its step limit on `0x8002b680` with 19,945 GP0 writes.
+2. The CLI still needs to launch original Alpine initialization from
+   fresh state.
 3. The native Alpine window still uses a diagnostic mover and camera.
 
 ## Objectives
