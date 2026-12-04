@@ -7,23 +7,19 @@ pointers. Any other value returns 1. The data pointer is the ring base
 plus the sector count at `0x800e1c54` shifted by 5, plus the index
 times 2016.
 
-With `AM3D_RECOMP_BOOT_STEPS=200000000`, cold entry after native
-`ReadS` hits the step cap at `0x80084934` inside that wait. `CdGetSector`
-stays at 273 calls from LBA 20497. The movie ring does not use that
-copy.
+Native `StCdInterrupt` copies 32 user bytes into that slot and 2016
+bytes into the data area from offset 24 of the pending raw sector. It
+then stores 2 in the slot halfword and advances the write index at
+`0x800e1c34`. `ReadS` INT1 calls this fill when the ring base is set.
+The GAME jal at `0x8007b69c` hits the same body.
 
-`StCdInterrupt` at `0x800849ac` is the tagged libcd body. It is 2332
-bytes. The GAME site at `0x8007b69c` is the ready-callback
-registration, not the fill. The handler calls `CD_ready` at
-`0x80081a20`, copies eight words through `0x800852c8`, and starts DMA
-channel 3 through `0x800852f4`. After the DMA it checks the copied
-halfword against `0x160`, the STR video type. See
-[movie files](../../formats/movie.md).
+The disc-free test plants a two-slot ring, issues `ReadS`, and checks
+the ready halfword plus one payload byte. With
+`AM3D_RECOMP_BOOT_STEPS=200000000`, the owner-disc probe leaves
+`StGetNext` and hits the step cap at `0x8007bf04` after 200,000,001
+instructions. That loop waits while bit `0x8` stays set in the word at
+`0x800e181c`. `DecDCTin` at `0x80090f00` set the bit. `CdGetSector`
+stays at 273 calls from LBA 20497.
 
-`CD_ready` at `0x80082828` is also tagged libcd. It always samples
-`VSync(-1)` and then polls the drive. Original `StCdInterrupt` re-reads
-that cause. It does not use the `a0` interrupt code from
-`CdReadyCallback`. Native `ReadS` currently delivers `CdlDataReady`
-through the callback slot at `0x800b5fb4`. That is not enough for this
-handler until `CD_ready` or a native `StCdInterrupt` body fills the
-ring.
+DMA1 output completion and `DecDCToutCallback` at `0x80091038` remain
+open.

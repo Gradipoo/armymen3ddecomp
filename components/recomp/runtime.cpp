@@ -1824,6 +1824,8 @@ static void dispatch_cd_callback(CPU *c, uint32_t slot, uint32_t intr, uint32_t 
   });
 }
 
+static bool fill_stream_ring(CPU *c);
+
 static void dispatch_cd_sync(CPU *c) {
   cd_sync_due = 0;
   dispatch_cd_callback(c, 0x800b5fb0u, 2u, 2u);
@@ -1832,6 +1834,7 @@ static void dispatch_cd_sync(CPU *c) {
 static void dispatch_cd_ready(CPU *c) {
   cd_data_due = 0;
   cd_sector_ready = true;
+  fill_stream_ring(c);
   dispatch_cd_callback(c, 0x800b5fb4u, 1u, 0x22u);
 }
 
@@ -2034,6 +2037,51 @@ static void advance_cd_sector() {
   if (!cd_reading) return;
   if (load_pending_sector()) cd_data_due = clock_now() + 256u;
   else stop_cd_read();
+}
+
+static uint32_t peek_ram_word(uint32_t addr) {
+  const uint32_t phys = addr & 0x1fffffffu;
+  if ((phys & 3u) != 0u || phys >= AM3D_RAM) return 0;
+  return uint32_t(ram[phys]) | uint32_t(ram[phys + 1]) << 8u | uint32_t(ram[phys + 2]) << 16u |
+         uint32_t(ram[phys + 3]) << 24u;
+}
+
+static uint32_t peek_ram_half(uint32_t addr) {
+  const uint32_t phys = addr & 0x1fffffffu;
+  if ((phys & 1u) != 0u || phys >= AM3D_RAM) return 0;
+  return uint32_t(ram[phys]) | uint32_t(ram[phys + 1]) << 8u;
+}
+
+static bool fill_stream_ring(CPU *c) {
+  constexpr uint32_t header_bytes = 32u;
+  constexpr uint32_t data_bytes = 2016u;
+  constexpr uint32_t user_offset = 24u;
+  if (!cd_sector_ready) return false;
+  const uint32_t ring = peek_ram_word(0x800e1c50u);
+  const uint32_t count = peek_ram_word(0x800e1c54u);
+  const uint32_t index = peek_ram_word(0x800e1c34u);
+  if (ring == 0u || count == 0u || index >= count) return false;
+  const uint32_t slot = ring + index * header_bytes;
+  const uint32_t data = ring + count * header_bytes + index * data_bytes;
+  const uint32_t slot_phys = slot & 0x1fffffffu;
+  const uint32_t data_phys = data & 0x1fffffffu;
+  if ((slot & 3u) != 0u || (data & 3u) != 0u || slot_phys >= AM3D_RAM || data_phys >= AM3D_RAM ||
+      header_bytes > AM3D_RAM - slot_phys || data_bytes > AM3D_RAM - data_phys) {
+    return false;
+  }
+  if (peek_ram_half(slot) != 0u) {
+    cd_data_due = clock_now() + 256u;
+    return false;
+  }
+  const uint8_t *src = cd_pending_raw.data() + user_offset;
+  std::memcpy(ram + slot_phys, src, header_bytes);
+  std::memcpy(ram + data_phys, src + header_bytes, data_bytes);
+  mark_covered(slot_phys, header_bytes);
+  mark_covered(data_phys, data_bytes);
+  am3d_sh(c, slot, 2u);
+  am3d_sw(c, 0x800e1c34u, index + 1u == count ? 0u : index + 1u);
+  advance_cd_sector();
+  return true;
 }
 
 static void flush_cd(CPU *c) {
@@ -2309,6 +2357,13 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   if (config.retail_startup && addr == 0x80082f84u) {
     note_enter(addr);
     flush_cd(c);
+    note_return(addr);
+    override_hits++;
+    return;
+  }
+  if (config.retail_startup && addr == 0x800849acu) {
+    note_enter(addr);
+    fill_stream_ring(c);
     note_return(addr);
     override_hits++;
     return;

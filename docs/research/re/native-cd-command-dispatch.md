@@ -84,10 +84,6 @@ as `ReadN`: one pending raw sector, `CdlComplete` then `CdlDataReady`,
 [PSX-SPX CD-ROM read commands](https://psx-spx.consoledev.net/cdromdrive/#cdrom-read-commands).
 
 The disc-free test issues `ReadS` after `Pause`, then copies the same
-12-byte MODE2 header through `CdGetSector`. With
-`AM3D_RECOMP_BOOT_STEPS=200000000`, the owner-disc probe leaves
-`ReadS` and hits the step cap inside `StGetNext` at `0x80084934`.
-`StGetNext` returns 1 unless the current ring slot halfword is 2.
-`CdGetSector` stays at 273 calls from LBA 20497. The movie ring does
-not use that copy path. `StCdInterrupt` at `0x800849ac` has to mark
-the slot.
+12-byte MODE2 header through `CdGetSector`. Native `StCdInterrupt`
+now marks the movie ring. See
+[native StCdInterrupt](native-st-cd-interrupt.md).

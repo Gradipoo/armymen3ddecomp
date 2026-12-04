@@ -793,6 +793,8 @@ bool transfers_mounted_cd_sectors(CPU *cpu, const std::filesystem::path &path) {
     std::vector<char> image(19 * raw_size);
     std::memcpy(image.data() + descriptor, "\x01" "CD001" "\x01", 7);
     image[descriptor + raw_size] = 0x5a;
+    image[descriptor + raw_size + 2] = static_cast<char>(0xcd);
+    image[descriptor + raw_size + 32] = static_cast<char>(0xab);
     const uint32_t lba16_raw = (data_start + 16) * raw_size;
     image[lba16_raw + 12] = 0x00;
     image[lba16_raw + 13] = 0x02;
@@ -999,7 +1001,31 @@ bool transfers_mounted_cd_sectors(CPU *cpu, const std::filesystem::path &path) {
     cpu->r[5] = 0;
     cpu->r[6] = result;
     am3d_dispatch(cpu, 0x80081cd8);
-    return cpu->r[2] == 1 && am3d_lbu(cpu, result) == 2;
+    if (cpu->r[2] != 1 || am3d_lbu(cpu, result) != 2) return false;
+
+    constexpr uint32_t ring = 0x80006000;
+    constexpr uint32_t ring_count = 2;
+    if (setloc(0x00170200, 0x80081cd8) != 1) return false;
+    am3d_sw(cpu, 0x800e1c50, ring);
+    am3d_sw(cpu, 0x800e1c54, ring_count);
+    am3d_sw(cpu, 0x800e1c34, 0);
+    am3d_sw(cpu, 0x800e1c3c, 0);
+    am3d_sw(cpu, ring, 0);
+    am3d_sw(cpu, ring + 32, 0);
+    am3d_mtc0(cpu, 12, 0x401);
+    am3d_sh(cpu, interrupt_mask, cd_irq);
+    cpu->r[4] = 0x1b;
+    cpu->r[5] = 0;
+    cpu->r[6] = 0;
+    am3d_dispatch(cpu, 0x80082af0);
+    if (cpu->r[2] != 0) return false;
+    for (int index = 0; index < 256; ++index) am3d_step(cpu, translated_entry);
+    am3d_dispatch(cpu, translated_entry);
+    for (int index = 0; index < 256; ++index) am3d_step(cpu, translated_entry);
+    am3d_dispatch(cpu, translated_entry);
+    am3d_dispatch(cpu, 0x800849ac);
+    return am3d_lhu(cpu, ring) == 2 && am3d_lbu(cpu, ring + 2) == 0xcd &&
+           am3d_lbu(cpu, ring + ring_count * 32) == 0xab;
 }
 
 } // namespace

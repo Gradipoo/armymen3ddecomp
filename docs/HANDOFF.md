@@ -72,15 +72,16 @@ See [native MDEC reset](research/re/native-mdec-reset.md). Native
 `CD_cw` accepts movie `ReadS` (`0x1b`) on the same pending-sector
 stream as `ReadN`. See
 [native CD command dispatch](research/re/native-cd-command-dispatch.md).
-With `AM3D_RECOMP_BOOT_STEPS=200000000`, the probe then hits the step
-cap inside `StGetNext` at `0x80084934` after 200,000,001 instructions,
-273 `CdGetSector` calls and 13 `CdRead` sectors. That wait is the
-startup movie ring. `StCdInterrupt` has not marked a slot ready.
-See [movie files](formats/movie.md).
+Native `StCdInterrupt` copies each `ReadS` sector into the movie ring.
+See [native StCdInterrupt](research/re/native-st-cd-interrupt.md).
+With `AM3D_RECOMP_BOOT_STEPS=200000000`, the probe leaves `StGetNext`
+and hits the step cap at `0x8007bf04` after 200,000,001 instructions,
+273 `CdGetSector` calls and 13 `CdRead` sectors. That loop waits for
+bit `0x8` of `0x800e181c` after `DecDCTin`. See
+[movie files](formats/movie.md).
 
-Continue with native `StCdInterrupt` so `ReadS` sectors fill the
-stream ring. See
-[native StCdInterrupt](research/re/native-st-cd-interrupt.md). Then trace the original route to
+Continue with native MDEC output DMA so `DecDCToutCallback` can clear
+that bit. Then trace the original route to
 `0x80025e64`, the call into the scenario loader at `0x8004c124`.
 Establish which initialization and
 mission selection state the loader reads. Use the smallest original
@@ -222,7 +223,7 @@ Do not repeat these.
 
 ## Blockers
 
-1. The cold probe waits in `StGetNext` for a movie ring sector.
+1. The cold probe waits for MDEC output after the first movie sector.
    The captured-image replay matches all 249 watched entries and reaches
    its step limit on `0x8002b680` with 19,945 GP0 writes.
 2. The CLI still needs to launch original Alpine initialization from

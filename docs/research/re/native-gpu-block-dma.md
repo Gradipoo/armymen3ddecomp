@@ -14,7 +14,8 @@ synthetic test checks the word order, all three register effects and
 an invalid transfer with no partial submission. See
 [the DMA registers](https://psx-spx.consoledev.net/dmachannels/#dma-registers).
 
-The next cold run passes the GPU wait, native `DecDCTReset`, and
-`ReadS`. It then waits in `StGetNext` for a movie ring sector.
+The next cold run passes the GPU wait, native `DecDCTReset`,
+`ReadS`, and `StCdInterrupt`. It then waits at `0x8007bf04` for
+MDEC output after `DecDCTin`.
 The GPU stream has yet to be presented and compared against a
 retail screen.
