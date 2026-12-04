@@ -148,6 +148,7 @@ static const uint32_t DMA2_CHCR_SYNC_LIST = 0x00000400u;
 static const uint32_t DMA0_ENABLE = 1u << 3;
 static const uint32_t DMA1_ENABLE = 1u << 7;
 static const uint32_t DMA2_ENABLE = 1u << 11;
+static const uint32_t DMA4_ENABLE = 1u << 19;
 static const uint32_t DMA6_MANUAL_START = 0x11000000u;
 static const uint32_t DMA6_ENABLE = 0x08000000u;
 static const uint32_t IRQ_LINES = 0x07ffu;
@@ -213,6 +214,9 @@ static uint32_t dma0_chcr;
 static uint32_t dma1_madr;
 static uint32_t dma1_bcr;
 static uint32_t dma1_chcr;
+static uint32_t dma4_madr;
+static uint32_t dma4_bcr;
+static uint32_t dma4_chcr;
 static uint32_t mdec_status = 0x80040000u;
 static uint32_t mdec_control;
 static uint32_t mdec_words;
@@ -491,7 +495,7 @@ static bool spu_store(uint32_t offset, uint16_t value) {
     spu_transfer_word = uint32_t(value) * 4u;
   } else if (offset == SPU_CONTROL) {
     const unsigned transfer_mode = (value >> 4u) & 3u;
-    if (transfer_mode >= 2u || (value & 0x40u) != 0u) return false;
+    if ((value & 0x40u) != 0u) return false;
     if (transfer_mode == 1u && spu_fifo_size != 0u) {
       if (spu_regs[SPU_TRANSFER_CONTROL / 2u] != 4u) return false;
       for (unsigned index = 0; index < spu_fifo_size; ++index) {
@@ -806,6 +810,45 @@ static void dma1_chcr_store(uint32_t value) {
   finish_dma_irq(1);
 }
 
+static void dma4_chcr_store(uint32_t value) {
+  dma4_chcr = value;
+  if ((value & DMA2_CHCR_BUSY) == 0u) return;
+  if ((value & DMA2_CHCR_SYNC_MASK) != DMA2_CHCR_SYNC_BLOCK || (value & 0x102u) != 0u) return;
+  const uint32_t phys = dma4_madr & 0x1fffffffu;
+  const uint32_t block_words = dma4_bcr & 0xffffu;
+  const uint32_t encoded_blocks = dma4_bcr >> 16u;
+  if ((dicr_word & DMA4_ENABLE) == 0u || (dma4_madr & 3u) != 0u || phys >= AM3D_RAM ||
+      block_words == 0u) {
+    return;
+  }
+  const uint32_t blocks = encoded_blocks == 0u ? 0x10000u : encoded_blocks;
+  const uint32_t words = blocks * block_words;
+  if (words > (AM3D_RAM - phys) / 4u) return;
+  const bool to_ram = (value & 1u) == 0u;
+  for (uint32_t index = 0; index < words; ++index) {
+    const uint32_t dest = phys + index * 4u;
+    const uint32_t lo = spu_transfer_word;
+    const uint32_t hi = (spu_transfer_word + 1u) & 0x3ffffu;
+    if (to_ram) {
+      const uint32_t sample = uint32_t(spu_ram[lo]) | (uint32_t(spu_ram[hi]) << 16u);
+      ram[dest] = uint8_t(sample);
+      ram[dest + 1u] = uint8_t(sample >> 8u);
+      ram[dest + 2u] = uint8_t(sample >> 16u);
+      ram[dest + 3u] = uint8_t(sample >> 24u);
+    } else {
+      const uint32_t sample = dma_ram_word(dest / 4u);
+      spu_ram[lo] = uint16_t(sample);
+      spu_ram[hi] = uint16_t(sample >> 16u);
+    }
+    spu_transfer_word = (spu_transfer_word + 2u) & 0x3ffffu;
+  }
+  if (to_ram) mark_covered(phys, words * 4u);
+  dma4_madr = phys + words * 4u;
+  dma4_bcr = block_words;
+  dma4_chcr = value & ~DMA2_CHCR_BUSY;
+  finish_dma_irq(4);
+}
+
 static bool upload_dma2_blocks(uint32_t address) {
   const uint32_t block_words = dma2_bcr & 0xffffu;
   const uint32_t encoded_blocks = dma2_bcr >> 16u;
@@ -1003,6 +1046,12 @@ uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const char *
       value = dma2_madr;
     } else if (size == 4u && iophys == 0x1f8010a4u) {
       value = dma2_bcr;
+    } else if (size == 4u && iophys == 0x1f8010c0u) {
+      value = dma4_madr;
+    } else if (size == 4u && iophys == 0x1f8010c4u) {
+      value = dma4_bcr;
+    } else if (size == 4u && iophys == 0x1f8010c8u) {
+      value = dma4_chcr;
     } else if (config.native_interrupts && (size == 2u || size == 4u) && iophys == 0x1f801070u) {
       value = irq_status;
     } else if ((size == 2u || size == 4u) && iophys == 0x1f801074u) {
@@ -1137,6 +1186,21 @@ void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char *op) {
     }
     if (size == 4u && iophys == 0x1f8010a4u) {
       dma2_bcr = value;
+      note_store(addr, value);
+      return;
+    }
+    if (size == 4u && iophys == 0x1f8010c0u) {
+      dma4_madr = value;
+      note_store(addr, value);
+      return;
+    }
+    if (size == 4u && iophys == 0x1f8010c4u) {
+      dma4_bcr = value;
+      note_store(addr, value);
+      return;
+    }
+    if (size == 4u && iophys == 0x1f8010c8u) {
+      dma4_chcr_store(value);
       note_store(addr, value);
       return;
     }
@@ -2327,6 +2391,13 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   if (config.retail_startup && addr == 0x8008457cu) {
     note_enter(addr);
     unset_stream_ring(c);
+    note_return(addr);
+    override_hits++;
+    return;
+  }
+  if (config.retail_startup && (addr == 0x80092d7cu || addr == 0x80092da4u)) {
+    note_enter(addr);
+    dicr_word |= DMA4_ENABLE;
     note_return(addr);
     override_hits++;
     return;

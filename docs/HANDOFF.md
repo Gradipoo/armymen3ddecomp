@@ -80,9 +80,10 @@ wait at `0x8007bf04`. See
 Native `StUnSetRing` skips the CD index port so the movie closer can
 return. See [native StUnSetRing](research/re/native-st-unset-ring.md).
 The file opener callback at `0x8007728c` is in the catalog. See
-[call-8007728c.md](research/re/call-8007728c.md).
+[call-8007728c.md](research/re/call-8007728c.md). Native SPU DMA4
+completes `_spu_t`. See [native SPU DMA](research/re/native-spu-dma.md).
 
-Continue from the next native stop after that `jalr`, then trace to
+Continue from the next native stop after `_spu_t`, then trace to
 `0x80025e64`, the call into the scenario loader at `0x8004c124`.
 Establish which initialization and
 mission selection state the loader reads. Use the smallest original

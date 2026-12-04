@@ -632,10 +632,48 @@ bool transfers_spu_startup_samples(CPU *cpu) {
     am3d_sh(cpu, control, 0x10);
     if (spu_ram[0] != 5 || spu_ram[1] != 6) return false;
     am3d_sh(cpu, control, 0xc000);
-    const int old_failures = failures;
     am3d_sh(cpu, control, 0xc020);
-    return failures == old_failures + 1 && am3d_lhu(cpu, control) == 0xc000 &&
-           am3d_lhu(cpu, status) == 0;
+    if (am3d_lhu(cpu, control) != 0xc020 || am3d_lhu(cpu, status) != 0x20) return false;
+    const int old_failures = failures;
+    am3d_sh(cpu, control, 0xc040);
+    return failures == old_failures + 1 && am3d_lhu(cpu, control) == 0xc020;
+}
+
+bool transfers_spu_dma_blocks(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t dma4_madr = 0x1f8010c0;
+    constexpr uint32_t dma4_bcr = 0x1f8010c4;
+    constexpr uint32_t dma4_chcr = 0x1f8010c8;
+    constexpr uint32_t dpcr = 0x1f8010f0;
+    constexpr uint32_t transfer_address = 0x1f801da6;
+    constexpr uint32_t source = 0x80000500;
+
+    am3d_sw(cpu, source, 0x00020001);
+    am3d_sw(cpu, source + 4, 0x00040003);
+    am3d_sh(cpu, transfer_address, 0);
+    am3d_sw(cpu, dpcr, 0);
+    cpu->r[31] = 0;
+    am3d_dispatch(cpu, 0x80092d7c);
+    if ((am3d_lw(cpu, dpcr) & (1u << 19)) == 0) return false;
+    am3d_sw(cpu, dma4_madr, source);
+    am3d_sw(cpu, dma4_bcr, 0x00010002);
+    am3d_sw(cpu, dma4_chcr, 0x01000201);
+    if (am3d_lw(cpu, dma4_chcr) != 0x201 || spu_ram[0] != 1 || spu_ram[1] != 2 ||
+        spu_ram[2] != 3 || spu_ram[3] != 4 || am3d_lw(cpu, dma4_madr) != 0x508) {
+        return false;
+    }
+
+    am3d_sw(cpu, source, 0xdeadbeef);
+    am3d_sw(cpu, source + 4, 0xdeadbeef);
+    am3d_sh(cpu, transfer_address, 0);
+    am3d_sw(cpu, dma4_madr, source);
+    am3d_sw(cpu, dma4_bcr, 0x00010002);
+    am3d_sw(cpu, dma4_chcr, 0x01000200);
+    const bool copied = am3d_lw(cpu, source) == 0x00020001 && am3d_lw(cpu, source + 4) == 0x00040003 &&
+        am3d_lw(cpu, dma4_chcr) == 0x200;
+    am3d_sw(cpu, dma4_chcr, 0);
+    am3d_sw(cpu, dpcr, 0);
+    return copied;
 }
 
 bool delivers_bios_events(CPU *cpu) {
@@ -1139,6 +1177,7 @@ int main(int argc, char **argv) {
     if (!reads_gpu_information(&cpu)) return 13;
     if (!initializes_gte_without_bios_patch(&cpu)) return 14;
     if (!transfers_spu_startup_samples(&cpu)) return 15;
+    if (!transfers_spu_dma_blocks(&cpu)) return 31;
     if (!delivers_bios_events(&cpu)) return 16;
     if (!configures_spu_reverb(&cpu)) return 17;
     if (!initializes_card_service(&cpu)) return 18;
