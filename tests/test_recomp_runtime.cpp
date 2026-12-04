@@ -301,6 +301,45 @@ bool sends_bios_gpu_commands(CPU *cpu) {
     return failures == old_failures + 1 && gpu_data_words.size() == first_word + 2;
 }
 
+bool uploads_dma2_blocks_in_order(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t madr = 0x1f8010a0;
+    constexpr uint32_t bcr = 0x1f8010a4;
+    constexpr uint32_t chcr = 0x1f8010a8;
+    constexpr uint32_t dpcr = 0x1f8010f0;
+    constexpr uint32_t dicr = 0x1f8010f4;
+    constexpr uint32_t interrupt_status = 0x1f801070;
+    constexpr uint32_t interrupt_enable = (1u << 23) | (1u << 18);
+    constexpr uint32_t interrupt_flags = (1u << 31) | (1u << 26);
+    constexpr uint32_t upload = 0x01000201;
+    constexpr uint32_t source = 0x80000400;
+    constexpr uint32_t data[] = {0x12345678, 0xabcd1234, 0x01020304, 0x05060708};
+    const auto first = gpu_data_words.size();
+    for (unsigned index = 0; index < 4; ++index) am3d_sw(cpu, source + index * 4u, data[index]);
+    am3d_sw(cpu, dpcr, 1u << 11);
+    am3d_sw(cpu, dicr, 0x7f000000 | interrupt_enable);
+    am3d_sw(cpu, madr, source);
+    am3d_sw(cpu, bcr, 0x00020002);
+    am3d_sw(cpu, chcr, upload);
+    if (gpu_data_words.size() != first + 4 || am3d_lw(cpu, madr) != 0x410 ||
+        am3d_lw(cpu, bcr) != 2 || am3d_lw(cpu, chcr) != 0x201 ||
+        am3d_lw(cpu, dicr) != (interrupt_enable | interrupt_flags) ||
+        (am3d_lhu(cpu, interrupt_status) & 8u) == 0u) return false;
+    for (unsigned index = 0; index < 4; ++index) {
+        if (gpu_data_words[first + index] != data[index]) return false;
+    }
+
+    am3d_sw(cpu, dicr, 1u << 26);
+    am3d_sh(cpu, interrupt_status, 0xfff7);
+    am3d_sw(cpu, madr, 0x801ffffc);
+    am3d_sw(cpu, bcr, 0x00010002);
+    am3d_sw(cpu, chcr, upload);
+    const bool rejected = am3d_lw(cpu, chcr) == upload && gpu_data_words.size() == first + 4;
+    am3d_sw(cpu, chcr, 0);
+    am3d_sw(cpu, dpcr, 0);
+    return rejected;
+}
+
 bool reads_gpu_information(CPU *cpu) {
     using namespace am3d::recomp::detail;
     constexpr uint32_t gp1 = 0x1f801814;
@@ -581,6 +620,7 @@ int main(int argc, char **argv) {
     if (!removes_bios_cd_handlers(&cpu)) return 10;
     if (!switches_critical_sections(&cpu)) return 11;
     if (!sends_bios_gpu_commands(&cpu)) return 12;
+    if (!uploads_dma2_blocks_in_order(&cpu)) return 27;
     if (!reads_gpu_information(&cpu)) return 13;
     if (!initializes_gte_without_bios_patch(&cpu)) return 14;
     if (!transfers_spu_startup_samples(&cpu)) return 15;

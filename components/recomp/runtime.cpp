@@ -116,20 +116,8 @@ static std::optional<uint32_t> gpu_info_latch;
    the ninth load. The same direct caller of VSync, called again while its
    own caller is still in the frame, stops when that direct caller has
    returned four times. The cap stays 8.
-   DMA2 CHCR bit 24 is the published
-   start/busy flag (1 = start/busy). No store has started a transfer, so a read
-   is 0. Bits 9-10 are the sync mode. Mode 2 is linked list. A store that sets
-   bit 24 in that mode, when MADR points at one word inside the 2MB image,
-   reads that header word and clears bit 24. The read does not follow the next
-   pointer and does not write 0x1f801810. The clear is a host completion. It is
-   not a retail transfer and it is not a decoded primitive. A later read
-   returns the word with bit 24 clear. Any other sync mode leaves bit 24 set.
-   The ninth busy read stops.
-   DMA2 MADR at 0x1f8010a0 and BCR at 0x1f8010a4 each remember one word.
-   A word load returns that word. The first read is 0. A word store does
-   not read or copy the bytes at the stored address. Byte and halfword
-   accesses of these two addresses still stop. The check is the address
-   and the width, not pc 0x800882e4.
+   DMA2 sends linked lists and upload blocks to the ordered GP0 stream.
+   Unsupported transfers leave CHCR busy. The ninth busy read stops.
    The original I_MASK fixture stores and reads a full halfword. The
    native interrupt controller uses the 11 physical interrupt lines.
    0x1f8010f0 is the DMA control register. Published bit 27 (0x08000000)
@@ -148,7 +136,9 @@ static std::optional<uint32_t> gpu_info_latch;
 static const uint32_t GPUSTAT_WORD = 0x84000000u;
 static const uint32_t DMA2_CHCR_BUSY = 0x01000000u;
 static const uint32_t DMA2_CHCR_SYNC_MASK = 0x00000600u;
+static const uint32_t DMA2_CHCR_SYNC_BLOCK = 0x00000200u;
 static const uint32_t DMA2_CHCR_SYNC_LIST = 0x00000400u;
+static const uint32_t DMA2_ENABLE = 1u << 11;
 static const uint32_t DMA6_MANUAL_START = 0x11000000u;
 static const uint32_t DMA6_ENABLE = 0x08000000u;
 static const uint32_t IRQ_LINES = 0x07ffu;
@@ -528,26 +518,47 @@ static void finish_dma_irq(unsigned channel) {
   }
 }
 
-/* Channel 2 sends RAM-to-GPU linked-list payloads to the GP0 stream.
-   Clear busy only once the whole list has been accepted. */
+static uint32_t dma_ram_word(size_t index) {
+  const uint8_t *bytes = ram + index * 4u;
+  return uint32_t(bytes[0]) | (uint32_t(bytes[1]) << 8u) |
+         (uint32_t(bytes[2]) << 16u) | (uint32_t(bytes[3]) << 24u);
+}
+
+static bool upload_dma2_blocks(uint32_t address) {
+  const uint32_t block_words = dma2_bcr & 0xffffu;
+  const uint32_t encoded_blocks = dma2_bcr >> 16u;
+  if (block_words == 0u || block_words > 16u || (dicr_word & DMA2_ENABLE) == 0u) return false;
+  const uint32_t blocks = encoded_blocks == 0u ? 0x10000u : encoded_blocks;
+  const uint32_t words = blocks * block_words;
+  if (words > (AM3D_RAM - address) / 4u) return false;
+  gpu_info_latch.reset();
+  gpu_data_words.reserve(gpu_data_words.size() + words);
+  for (uint32_t index = 0; index < words; ++index) {
+    gpu_data_words.push_back(dma_ram_word(address / 4u + index));
+  }
+  dma2_madr = address + words * 4u;
+  dma2_bcr = block_words;
+  return true;
+}
+
 static void dma2_chcr_store(uint32_t value) {
   dma2_chcr = value;
   dma2_chcr_busy_reads = 0;
-  if ((value & DMA2_CHCR_BUSY) == 0u) return;
-  if ((value & DMA2_CHCR_SYNC_MASK) != DMA2_CHCR_SYNC_LIST) return;
-  if ((value & 1u) == 0u) return;
-  uint32_t phys = dma2_madr & 0x1fffffffu;
+  if ((value & DMA2_CHCR_BUSY) == 0u || (value & 1u) == 0u) return;
+  const uint32_t mode = value & DMA2_CHCR_SYNC_MASK;
+  const uint32_t phys = dma2_madr & 0x1fffffffu;
   if ((dma2_madr & 3u) != 0u || phys > (uint32_t)AM3D_RAM - 4u) return;
-  const auto read_word = [](size_t index) {
-    const uint8_t* bytes = ram + index * 4u;
-    return (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8) |
-           ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
-  };
-  dma2_header = read_word(phys / 4u);
-  std::vector<uint32_t> payload;
-  if (!am3d::platform::read_ordering_table(phys, AM3D_RAM / 4u, read_word, payload)) return;
-  if (!payload.empty()) gpu_info_latch.reset();
-  gpu_data_words.insert(gpu_data_words.end(), payload.begin(), payload.end());
+  if (mode == DMA2_CHCR_SYNC_BLOCK && config.native_libgpu) {
+    if ((value & 0x102u) != 0u || !upload_dma2_blocks(phys)) return;
+  } else if (mode == DMA2_CHCR_SYNC_LIST) {
+    dma2_header = dma_ram_word(phys / 4u);
+    std::vector<uint32_t> payload;
+    if (!am3d::platform::read_ordering_table(phys, AM3D_RAM / 4u, dma_ram_word, payload)) return;
+    if (!payload.empty()) gpu_info_latch.reset();
+    gpu_data_words.insert(gpu_data_words.end(), payload.begin(), payload.end());
+  } else {
+    return;
+  }
   dma2_chcr = value & ~DMA2_CHCR_BUSY;
   finish_dma_irq(2);
 }
