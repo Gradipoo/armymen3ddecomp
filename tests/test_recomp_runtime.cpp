@@ -489,6 +489,31 @@ bool uploads_dma2_blocks_in_order(CPU *cpu) {
     return rejected;
 }
 
+bool completes_a_long_dma2_list(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t madr = 0x1f8010a0;
+    constexpr uint32_t chcr = 0x1f8010a8;
+    constexpr uint32_t start = 0x80001000;
+    constexpr uint32_t nodes = 5000;
+    constexpr uint32_t packet = start + nodes * 4u;
+    constexpr uint32_t list = 0x01000401;
+    const auto first = gpu_data_words.size();
+    for (unsigned index = 0; index < nodes; ++index) {
+        const uint32_t addr = start + index * 4u;
+        const uint32_t next = index + 1u == nodes ? packet : addr + 4u;
+        am3d_sw(cpu, addr, next & 0x00ffffffu);
+    }
+    am3d_sw(cpu, packet, (1u << 24) | 0x00ffffffu);
+    am3d_sw(cpu, packet + 4u, 0x12345678u);
+    am3d_sw(cpu, madr, start);
+    am3d_sw(cpu, chcr, list);
+    const bool done = am3d_lw(cpu, chcr) == 0x00000401u &&
+                      gpu_data_words.size() == first + 1 &&
+                      gpu_data_words[first] == 0x12345678u;
+    am3d_sw(cpu, chcr, 0);
+    return done;
+}
+
 bool resets_mdec_through_dec_dct_reset(CPU *cpu) {
     using namespace am3d::recomp::detail;
     constexpr uint32_t mdec_data = 0x1f801820;
@@ -1213,6 +1238,7 @@ int main(int argc, char **argv) {
     if (!switches_critical_sections(&cpu)) return 11;
     if (!sends_bios_gpu_commands(&cpu)) return 12;
     if (!uploads_dma2_blocks_in_order(&cpu)) return 27;
+    if (!completes_a_long_dma2_list(&cpu)) return 34;
     if (!resets_mdec_through_dec_dct_reset(&cpu)) return 28;
     if (!completes_mdec_output_dma(&cpu)) return 29;
     if (!unsets_the_movie_ring(&cpu)) return 30;

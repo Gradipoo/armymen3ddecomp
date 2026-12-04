@@ -14,8 +14,11 @@ synthetic test checks the word order, all three register effects and
 an invalid transfer with no partial submission. See
 [the DMA registers](https://psx-spx.consoledev.net/dmachannels/#dma-registers).
 
-The next cold run passes the GPU wait, native `DecDCTReset`,
-`ReadS`, `StCdInterrupt`, and MDEC output DMA. It then stops in
-`StUnSetRing` at `0x800845d4` writing CD index `0x1f801800`.
+A linked-list store at CHCR `0x01000401` now walks more than 4,096
+nodes and 16,384 payload words. The disc-free test chains 5,000 empty
+tags plus one packet and checks that busy clears. The owner-disc
+`DrawSync` at `0x80088a38` then returns. The next cold run hits the
+step cap inside `FUN_8006f19c` with command `3MDL`. See
+[native ALP1 boot select](native-alp1-boot-select.md).
 The GPU stream has yet to be presented and compared against a
 retail screen.

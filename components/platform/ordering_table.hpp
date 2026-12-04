@@ -15,8 +15,8 @@ inline constexpr std::uint32_t ordering_table_end = 0x00ffffffu;
 template <typename ReadWord>
 bool read_ordering_table(std::uint32_t link, std::size_t ram_words, ReadWord read_word,
                          std::vector<std::uint32_t>& stream) {
-    constexpr std::size_t max_nodes = 4096u;
-    constexpr std::size_t max_payload_words = 16384u;
+    constexpr std::size_t max_nodes = 65536u;
+    constexpr std::size_t max_payload_words = 262144u;
     std::unordered_set<std::uint32_t> seen;
     std::vector<std::uint32_t> payload;
     while (link != ordering_table_end) {

@@ -95,11 +95,14 @@ Direct ALP1 skips `0x8005d374` when INI parse misses, so
 and [native ALP1 boot select](research/re/native-alp1-boot-select.md).
 With `AM3D_RECOMP_BOOT_STEPS=200000000`, the probe enters the scenario
 loader at `0x8004c124` and the frame dispatcher at `0x80023c18`. The
-path buffer holds `alp1.vab`.
+path buffer holds `alp1.vab`. Linked-list DMA2 now walks a 5,000-node
+table, so `DrawSync` at `0x80088a38` returns. See
+[DMA2 block upload](research/re/native-gpu-block-dma.md).
+A 1,000,000,000-step run stays in original `FUN_8006f19c` with
+11,788,126 GP0 words and `a0` in guest RAM at `0x8015fe34`.
 
 Do not reconstruct the next rendering command by hand. Continue Phase 5
-by completing DMA2 lists so `DrawSync` can return, then present the
-GPU stream from original submit. The first rendered retail
+by presenting that GPU stream from original submit. The first rendered retail
 frame and a fixed input tape are the next gameplay checks. Once the
 mission advances on fixed ticks, record gameplay checkpoints from that
 tape on macOS, Linux and Windows. Use the session's input boundary for
@@ -237,8 +240,8 @@ Do not repeat these.
 
 ## Blockers
 
-1. Complete DMA2 linked lists so `DrawSync` returns. Do not reconstruct
-   commands.
+1. Original `FUN_8006f19c` is still walking ALP1 packets at the step
+   cap. Present the GPU stream. Do not reconstruct commands.
    The captured-image replay matches all 249 watched entries and reaches
    its step limit on `0x8002b680` with 19,945 GP0 writes.
 2. The native session CLI still uses the diagnostic ALP1 entry. The

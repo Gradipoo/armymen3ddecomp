@@ -18,4 +18,5 @@ suffix walk. See [alpine-slice-deps.md](alpine-slice-deps.md).
 
 The catalog includes the `jalr` comparator at `0x80075eec`. Cold entry
 then enters `0x8004c124` and `0x80023c18`. The path buffer holds
-`alp1.vab`.
+`alp1.vab`. After linked-list DMA2 clears busy, `DrawSync` returns and
+the original walker submits ALP1 packets from guest RAM.
