@@ -33,9 +33,10 @@ It passes [CD handler removal and the critical section exit](research/re/native-
 and [the GPU command and version query inside `ResetGraph`](research/re/native-gpu-startup.md).
 It runs [GTE initialization](research/re/native-gte-startup.md) and
 [the SPU startup transfer](research/re/native-spu-startup.md). It
-stops at BIOS `B(08h)` `OpenEvent` from `0x8007fbe4`. Continue with
-the kernel event group. Do not resume the parked boot lane at
-`0x80061fe4` or extend the diagnostic Alpine mover.
+[opens and enables the SPU event](research/re/native-bios-events.md)
+and stops at the SPU reverb work area start at `0x80092c1c`. Continue
+with the native SPU startup path. Do not resume the parked boot lane
+at `0x80061fe4` or extend the diagnostic Alpine mover.
 
 December 3, 2026 owner decisions:
 

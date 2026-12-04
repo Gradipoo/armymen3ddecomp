@@ -12,6 +12,7 @@ constexpr uint32_t guest_address = 0x80000100;
 constexpr uint32_t clear_otag_r_dma = 0x80087a80;
 constexpr uint32_t startup_byte_compare = 0x8007fb1c;
 constexpr uint32_t interrupt_callback = 0x800856fc;
+constexpr uint32_t event_callback = 0x80010020;
 
 void read_guest_word(CPU *cpu) {
     cpu->r[2] = am3d_lw(cpu, guest_address);
@@ -26,6 +27,11 @@ void record_interrupt_callback(CPU *cpu) {
     am3d_sw(cpu, guest_address + 8, cpu->r[5]);
 }
 
+void record_event_callback(CPU *cpu) {
+    am3d_sw(cpu, guest_address + 12, 1);
+    cpu->r[31] = 0;
+}
+
 am3d::recomp::CompiledFunction lookup(uint32_t address) {
     switch (address) {
     case translated_entry:
@@ -36,6 +42,8 @@ am3d::recomp::CompiledFunction lookup(uint32_t address) {
         return read_guest_halfword;
     case interrupt_callback:
         return record_interrupt_callback;
+    case event_callback:
+        return record_event_callback;
     default:
         return nullptr;
     }
@@ -356,6 +364,42 @@ bool transfers_spu_startup_samples(CPU *cpu) {
            am3d_lhu(cpu, status) == 0;
 }
 
+bool delivers_bios_events(CPU *cpu) {
+    constexpr uint32_t event_class = 0xf0000009;
+    constexpr uint32_t spec = 0x20;
+    const auto call = [cpu](uint32_t selector, uint32_t a0, uint32_t a1 = 0) {
+        cpu->r[9] = selector;
+        cpu->r[4] = a0;
+        cpu->r[5] = a1;
+        am3d_bios(cpu, 0xb0);
+        return cpu->r[2];
+    };
+    cpu->r[6] = 0x2000;
+    cpu->r[7] = 0;
+    const uint32_t event = call(0x08, event_class, spec);
+    if (event != 0xf1000000) return false;
+    call(0x07, event_class, spec);
+    if (call(0x0b, event) != 0 || call(0x0c, event) != 1) return false;
+    call(0x07, event_class, 0x10);
+    if (call(0x0b, event) != 0) return false;
+    call(0x07, event_class, spec);
+    if (call(0x0b, event) != 1 || call(0x0b, event) != 0) return false;
+    call(0x07, event_class, spec);
+    call(0x20, event_class, spec);
+    if (call(0x0b, event) != 0 || call(0x0d, event) != 1) return false;
+    call(0x07, event_class, spec);
+    if (call(0x0b, event) != 0 || call(0x09, event) != 1) return false;
+
+    cpu->r[6] = 0x1000;
+    cpu->r[7] = event_callback;
+    if (call(0x08, event_class, spec) != event) return false;
+    call(0x0c, event);
+    am3d_sw(cpu, guest_address + 12, 0);
+    const uint32_t ra = cpu->r[31];
+    call(0x07, event_class, spec);
+    return am3d_lw(cpu, guest_address + 12) == 1 && cpu->r[31] == ra && call(0x0b, event) == 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -395,5 +439,6 @@ int main(int argc, char **argv) {
     if (!sends_bios_gpu_commands(&cpu)) return 12;
     if (!reads_gpu_information(&cpu)) return 13;
     if (!initializes_gte_without_bios_patch(&cpu)) return 14;
-    return transfers_spu_startup_samples(&cpu) ? 0 : 15;
+    if (!transfers_spu_startup_samples(&cpu)) return 15;
+    return delivers_bios_events(&cpu) ? 0 : 16;
 }

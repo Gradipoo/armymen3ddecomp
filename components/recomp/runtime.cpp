@@ -51,6 +51,18 @@ static std::array<uint16_t, 0x1b8 / 2> spu_regs;
 static std::array<uint16_t, 32> spu_fifo;
 static unsigned spu_fifo_size;
 static uint32_t spu_transfer_word;
+enum class EventStatus { free, disabled, active, ready };
+struct BiosEvent {
+  EventStatus status;
+  uint32_t type;
+  uint32_t spec;
+  uint32_t mode;
+  uint32_t callback;
+};
+static std::array<BiosEvent, 16> bios_events;
+static constexpr uint32_t EVENT_HANDLE_BASE = 0xf1000000u;
+static constexpr uint32_t EVENT_CALLBACK = 0x1000u;
+static constexpr uint32_t EVENT_LATCH = 0x2000u;
 int hi_defined;
 int lo_defined;
 int fp_defined;
@@ -1502,8 +1514,80 @@ static void write_console(CPU *c) {
   c->r[2] = written == 0 && std::ferror(stdout) ? 0xffffffffu : (uint32_t)written;
 }
 
+static uint32_t open_event(const CPU *c) {
+  if (c->r[6] != EVENT_CALLBACK && c->r[6] != EVENT_LATCH) return 0xffffffffu;
+  for (size_t slot = 0; slot < bios_events.size(); ++slot) {
+    if (bios_events[slot].status == EventStatus::free) {
+      bios_events[slot] = {EventStatus::disabled, c->r[4], c->r[5], c->r[6], c->r[7]};
+      return EVENT_HANDLE_BASE + static_cast<uint32_t>(slot);
+    }
+  }
+  return 0xffffffffu;
+}
+
+static BiosEvent *find_event(uint32_t handle) {
+  const uint32_t slot = handle - EVENT_HANDLE_BASE;
+  if (slot >= bios_events.size() || bios_events[slot].status == EventStatus::free) return nullptr;
+  return &bios_events[slot];
+}
+
+static void deliver_event(CPU *c) {
+  const uint32_t type = c->r[4];
+  const uint32_t spec = c->r[5];
+  const uint32_t ra = c->r[31];
+  for (auto &event : bios_events) {
+    if (event.status != EventStatus::active || event.type != type || event.spec != spec) continue;
+    if (event.mode == EVENT_LATCH) {
+      event.status = EventStatus::ready;
+    } else if (event.callback != 0u) {
+      am3d_dispatch(c, event.callback);
+      c->r[31] = ra;
+    }
+  }
+}
+
+static bool dispatch_bios_event(CPU *c, uint32_t selector) {
+  switch (selector) {
+    case 0x07u:
+      deliver_event(c);
+      return true;
+    case 0x08u:
+      c->r[2] = open_event(c);
+      return true;
+    case 0x09u:
+      if (auto *event = find_event(c->r[4])) event->status = EventStatus::free;
+      c->r[2] = 1;
+      return true;
+    case 0x0bu: {
+      auto *event = find_event(c->r[4]);
+      const bool ready = event && event->status == EventStatus::ready;
+      if (ready) event->status = EventStatus::active;
+      c->r[2] = ready;
+      return true;
+    }
+    case 0x0cu:
+      if (auto *event = find_event(c->r[4])) event->status = EventStatus::active;
+      c->r[2] = 1;
+      return true;
+    case 0x0du:
+      if (auto *event = find_event(c->r[4])) event->status = EventStatus::disabled;
+      c->r[2] = 1;
+      return true;
+    case 0x20u:
+      for (auto &event : bios_events) {
+        if (event.status == EventStatus::ready && event.type == c->r[4] && event.spec == c->r[5]) {
+          event.status = EventStatus::active;
+        }
+      }
+      return true;
+    default:
+      return false;
+  }
+}
+
 extern "C" void am3d_bios(CPU *c, uint32_t table) {
   const uint32_t selector = c->r[9] & 0xffu;
+  if (config.native_interrupts && table == 0xb0u && dispatch_bios_event(c, selector)) return;
   if (config.native_libgpu && table == 0xa0u && selector == 0x49u) {
     // GPU_cw synchronizes DMA before writing into the ordered GP0 stream.
     // Supported DMA submissions drain synchronously. A busy channel here
