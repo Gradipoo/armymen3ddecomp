@@ -117,6 +117,15 @@ def validate_direct_targets(translator, image, ranges, starts: set[int],
                 raise ValueError(f"unresolved direct target 0x{target:08x} at 0x{site:08x}")
 
 
+def usa_cd_command_cases(image) -> set[int]:
+    # The check at 0x800751d8 bounds the table used at 0x800751fc.
+    targets = {image.word(0x800c3f10 + index * 4) for index in range(17)}
+    if any(not image.in_text(addr) or not 0x80075204 <= addr < 0x80075424
+           for addr in targets):
+        raise ValueError("unexpected USA CD command table")
+    return targets
+
+
 def dispatch_source(starts: list[int], usa_release: bool) -> str:
     cases = "\n".join(f"    case 0x{addr:08x}u: return F_{addr:08x};" for addr in starts)
     return f"""#include "program.hpp"
@@ -156,6 +165,7 @@ def generate(exe: Path, catalog: Path, out: Path, shard_count: int) -> None:
     image = translator.Image(pc, load, text)
     tagged = read_catalog(catalog, image)
     leads = []
+    cd_cases = set()
     image_hash = hashlib.sha256(executable).hexdigest()
     usa_release = image_hash == USA_SHA256
     if usa_release:
@@ -165,6 +175,11 @@ def generate(exe: Path, catalog: Path, out: Path, shard_count: int) -> None:
         leads = translator.read_lead_sizes(translator.TSV)
         seeds.update(start for start, _ in leads)
         seeds.update(translator.usa_startup_callbacks(image))
+        cd_cases = usa_cd_command_cases(image)
+        # Entries beyond the first split need their own dispatch targets.
+        # Earlier entries remain local labels in the command dispatcher.
+        first_split = min(start for start in seeds if start > 0x80075198)
+        seeds.update(addr for addr in cd_cases if addr >= first_split)
     starts = translator.discover(image, sorted(seeds), translator.tsv_bodies(image, leads))
     ranges = translator.ranges_for(image, starts)
     entries = {start for start, _ in ranges}
@@ -173,6 +188,8 @@ def generate(exe: Path, catalog: Path, out: Path, shard_count: int) -> None:
         raise ValueError(f"no translation range for 0x{missing:08x}")
     tables = {start: inline_jump_tables(translator, image, start, end) for start, end in ranges}
     table_entries = {start: set().union(*sites.values()) for start, sites in tables.items()}
+    if cd_cases:
+        table_entries[0x80075198].update(cd_cases)
     validate_direct_targets(translator, image, ranges, entries, table_entries)
 
     refs = translator.referenced_insns(image)
