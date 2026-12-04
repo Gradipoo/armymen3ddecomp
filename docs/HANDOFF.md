@@ -30,9 +30,10 @@ gets fresh startup past the I_STAT acknowledge under `ResetCallback`.
 Fresh startup passes [exception hook registration](research/re/native-exception-hook.md)
 and [VSync and DMA callback setup](research/re/native-vsync-startup.md).
 It passes [CD handler removal and the critical section exit](research/re/native-critical-section.md)
-and stops at BIOS `A(49h)` `GPU_cw` from `0x80089184` inside `ResetGraph`.
-Continue with the GPU command path. Do not resume the parked boot
-lane at `0x80061fe4` or extend the diagnostic Alpine mover.
+and [the GPU command and version query inside `ResetGraph`](research/re/native-gpu-startup.md).
+It stops at BIOS `B(56h)` from `0x8008d9f8`. Identify the SDK routine
+that asks for the kernel table. Do not resume the parked boot lane
+at `0x80061fe4` or extend the diagnostic Alpine mover.
 
 December 3, 2026 owner decisions:
 

@@ -270,6 +270,44 @@ bool switches_critical_sections(CPU *cpu) {
     return failures == old_failures + 1;
 }
 
+bool sends_bios_gpu_commands(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t gp0 = 0x1f801810;
+    const auto first_word = gpu_data_words.size();
+    am3d_sw(cpu, gp0, 0xe3000000);
+    cpu->r[4] = 0xe4000000;
+    cpu->r[9] = 0x49;
+    cpu->r[2] = 0xffffffff;
+    am3d_bios(cpu, 0xa0);
+    if (cpu->r[2] != 0 || gpu_data_words.size() != first_word + 2 ||
+        gpu_data_words[first_word] != 0xe3000000 ||
+        gpu_data_words[first_word + 1] != 0xe4000000) return false;
+
+    const int old_failures = failures;
+    am3d_sw(cpu, 0x1f8010a8, 0x01000201);
+    am3d_bios(cpu, 0xa0);
+    am3d_sw(cpu, 0x1f8010a8, 0);
+    return failures == old_failures + 1 && gpu_data_words.size() == first_word + 2;
+}
+
+bool reads_gpu_information(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t gp1 = 0x1f801814;
+    constexpr uint32_t gpu_read = 0x1f801810;
+    am3d_sw(cpu, gp1, 0x10000007);
+    if (am3d_lw(cpu, gpu_read) != 2 || am3d_lw(cpu, gpu_read) != 2) return false;
+    am3d_sw(cpu, gp1, 0x10000006);
+    if (am3d_lw(cpu, gpu_read) != 2) return false;
+    am3d_sw(cpu, gp1, 0x1f000018);
+    if (am3d_lw(cpu, gpu_read) != 0) return false;
+
+    am3d_sw(cpu, gp1, 0x10000007);
+    am3d_sw(cpu, gp1, 0x10000004);
+    const int old_failures = failures;
+    am3d_lw(cpu, gpu_read);
+    return failures == old_failures + 1;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -305,5 +343,7 @@ int main(int argc, char **argv) {
     if (!starts_vsync_interrupt(&cpu)) return 8;
     if (!sets_interrupt_ack_policy(&cpu)) return 9;
     if (!removes_bios_cd_handlers(&cpu)) return 10;
-    return switches_critical_sections(&cpu) ? 0 : 11;
+    if (!switches_critical_sections(&cpu)) return 11;
+    if (!sends_bios_gpu_commands(&cpu)) return 12;
+    return reads_gpu_information(&cpu) ? 0 : 13;
 }

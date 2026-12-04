@@ -4,6 +4,7 @@
 #include "ordering_table.hpp"
 
 #include <cstdlib>
+#include <optional>
 
 namespace am3d::recomp::detail {
 uint8_t ram[AM3D_RAM];
@@ -74,12 +75,14 @@ uint32_t slot_clobber_value;
 uint32_t slot_clobber_width;
 std::vector<uint32_t> gpu_data_words;
 int gpu_ctrl_stores;
+static std::optional<uint32_t> gpu_info_latch;
 /* GPU status is a host stand-in, not a retail capture. Bit 31 is the published
    even/odd field (1 = odd). Bit 22 stays clear. Bit 26 is the published
    ready-to-receive-command flag. No command has been stored, so the idle GPU
-   is ready and that bit is set. A word store to 0x1f801814 is counted and does
-   not change this word. It is not decoded as a command. The VSync bne does not
-   test this word. Timer 1 is a host stand-in: two loads share one count, then
+   is ready and that bit is set. Control writes do not change this status
+   word. The native startup profile decodes GPU information requests.
+   The VSync bne does not test this word.
+   Timer 1 is a host stand-in: two loads share one count, then
    the count advances. Eight loads in one wait succeed. The ninth stops.
    A VSync return after bne at 0x800854d8 falls through clears that count.
    The next wait starts at zero. A wait that never matches still stops on
@@ -397,6 +400,26 @@ int gpu_data_count() {
   return static_cast<int>(gpu_data_words.size());
 }
 
+static void latch_gpu_info(uint32_t command) {
+  const uint32_t opcode = command >> 24u;
+  if (opcode < 0x10u || opcode > 0x1fu) return;
+
+  switch (command & 0x0fu) {
+    case 2: case 3: case 4: case 5:
+      // These replies need drawing environment state from the GP0 decoder.
+      gpu_info_latch.reset();
+      break;
+    case 7:
+      gpu_info_latch = 2; // Retail v2 GPU profile.
+      break;
+    case 8:
+      gpu_info_latch = 0;
+      break;
+    default:
+      break; // No reply. Keep the previous readback value.
+  }
+}
+
 static void update_dma_irq() {
   const bool previous = (dma_interrupt & DMA_IRQ_MASTER_FLAG) != 0;
   const bool pending = (dma_interrupt & DMA_IRQ_FORCE) != 0 ||
@@ -440,6 +463,7 @@ static void dma2_chcr_store(uint32_t value) {
   dma2_header = read_word(phys / 4u);
   std::vector<uint32_t> payload;
   if (!am3d::platform::read_ordering_table(phys, AM3D_RAM / 4u, read_word, payload)) return;
+  if (!payload.empty()) gpu_info_latch.reset();
   gpu_data_words.insert(gpu_data_words.end(), payload.begin(), payload.end());
   dma2_chcr = value & ~DMA2_CHCR_BUSY;
   finish_dma_irq(2);
@@ -568,7 +592,9 @@ uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const char *
   if (io != 0) {
     if (io < 0) { io_stop(c, addr, op, "unimplemented"); return 0; }
     uint32_t value = 0;
-    if (size == 4u && iophys == 0x1f801814u) value = GPUSTAT_WORD;
+    if (config.retail_startup && config.native_libgpu && size == 4u &&
+        iophys == 0x1f801810u && gpu_info_latch) value = *gpu_info_latch;
+    else if (size == 4u && iophys == 0x1f801814u) value = GPUSTAT_WORD;
     else if (size == 4u && iophys == 0x1f801110u) {
       if (!timer1_load(c, addr, op, &value)) return 0;
     } else if (size == 4u && iophys == 0x1f8010a8u) {
@@ -635,11 +661,14 @@ void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char *op) {
   if (io != 0) {
     if (io < 0) { io_stop(active_cpu, addr, op, "unimplemented"); return; }
     if (size == 4u && iophys == 0x1f801810u) {
+      // A new GP0 command may start a VRAM read, which needs the decoder.
+      gpu_info_latch.reset();
       gpu_data_words.push_back(value);
       note_store(addr, value);
       return;
     }
     if (size == 4u && iophys == 0x1f801814u) {
+      if (config.retail_startup && config.native_libgpu) latch_gpu_info(value);
       gpu_ctrl_stores++;
       note_store(addr, value);
       return;
@@ -1398,6 +1427,18 @@ static void write_console(CPU *c) {
 
 extern "C" void am3d_bios(CPU *c, uint32_t table) {
   const uint32_t selector = c->r[9] & 0xffu;
+  if (config.native_libgpu && table == 0xa0u && selector == 0x49u) {
+    // GPU_cw synchronizes DMA before writing into the ordered GP0 stream.
+    // Supported DMA submissions drain synchronously. A busy channel here
+    // is an unfinished transfer the host cannot complete.
+    if ((dma2_chcr & DMA2_CHCR_BUSY) != 0u) {
+      note_fail("gpu-cw-dma", dma2_chcr);
+      return;
+    }
+    store_bytes(0x1f801810u, 4, c->r[4], "gpu-cw");
+    c->r[2] = 0;
+    return;
+  }
   if (config.native_interrupts && table == 0xb0u && selector == 0x19u) {
     // A HookEntryInt buffer uses the guest setjmp layout (12 words).
     const uint32_t address = c->r[4];
