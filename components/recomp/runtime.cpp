@@ -41,6 +41,8 @@ int cover_on;
 uint8_t covered[AM3D_RAM];
 int strict_missing;
 uint32_t exception_hook;
+bool pad_irq_auto_ack;
+static uint32_t counter_irq_auto_ack[4];
 int hi_defined;
 int lo_defined;
 int fp_defined;
@@ -1280,6 +1282,32 @@ static bool is_development_unit_query(const CPU &cpu) {
   }
 }
 
+static void start_vsync_interrupt(CPU *c) {
+  // startIntrVSync selects Timer 1's HBlank clock, clears its tick count
+  // and callback slots, then installs the dispatcher for interrupt zero.
+  constexpr uint32_t callback_slots = 0x800b7508u;
+  constexpr uint32_t tick_count = 0x800b7528u;
+  const uint32_t sp = c->r[29];
+  const uint32_t ra = c->r[31];
+  c->r[29] -= 0x18u;
+  am3d_sw(c, c->r[29] + 0x10u, ra);
+  timer1_count = 0;
+  timer1_pair = 0;
+  timer1_reads = 0;
+  timer1_matched = 0;
+  am3d_sw(c, tick_count, 0);
+  for (unsigned index = 0; index < 8u; ++index) {
+    am3d_sw(c, callback_slots + index * 4u, 0);
+  }
+  c->r[4] = 0;
+  c->r[5] = 0x80085eb4u;
+  c->r[31] = 0x80085e9cu;
+  am3d_dispatch(c, 0x800856fcu);
+  c->r[2] = 0x80085f20u;
+  c->r[29] = sp;
+  c->r[31] = ra;
+}
+
 extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   if (config.dispatch_limit > 0 && call_depth >= config.dispatch_limit) {
     note_fail("dispatch-limit", addr);
@@ -1300,6 +1328,13 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
     c->r[2] = 0;
     c->r[4]++;
     c->r[5]++;
+    note_return(addr);
+    override_hits++;
+    return;
+  }
+  if (config.retail_startup && config.native_interrupts && addr == 0x80085e5cu) {
+    note_enter(addr);
+    start_vsync_interrupt(c);
     note_return(addr);
     override_hits++;
     return;
@@ -1371,6 +1406,16 @@ extern "C" void am3d_bios(CPU *c, uint32_t table) {
       return;
     }
     exception_hook = address;
+    return;
+  }
+  if (config.native_interrupts && table == 0xb0u && selector == 0x5bu) {
+    pad_irq_auto_ack = c->r[4] != 0;
+    return;
+  }
+  if (config.native_interrupts && table == 0xc0u && selector == 0x0au && c->r[4] < 4u) {
+    uint32_t &flag = counter_irq_auto_ack[c->r[4]];
+    c->r[2] = flag;
+    flag = c->r[5];
     return;
   }
   if ((table == 0xa0u && selector == 0x03u) ||

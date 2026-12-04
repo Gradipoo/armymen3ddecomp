@@ -11,6 +11,7 @@ constexpr uint32_t overridden_entry = 0x80010004;
 constexpr uint32_t guest_address = 0x80000100;
 constexpr uint32_t clear_otag_r_dma = 0x80087a80;
 constexpr uint32_t startup_byte_compare = 0x8007fb1c;
+constexpr uint32_t interrupt_callback = 0x800856fc;
 
 void read_guest_word(CPU *cpu) {
     cpu->r[2] = am3d_lw(cpu, guest_address);
@@ -18,6 +19,11 @@ void read_guest_word(CPU *cpu) {
 
 void read_guest_halfword(CPU *cpu) {
     cpu->r[2] = am3d_lhu(cpu, guest_address + 2);
+}
+
+void record_interrupt_callback(CPU *cpu) {
+    am3d_sw(cpu, guest_address + 4, cpu->r[4]);
+    am3d_sw(cpu, guest_address + 8, cpu->r[5]);
 }
 
 am3d::recomp::CompiledFunction lookup(uint32_t address) {
@@ -28,6 +34,8 @@ am3d::recomp::CompiledFunction lookup(uint32_t address) {
     case clear_otag_r_dma:
     case startup_byte_compare:
         return read_guest_halfword;
+    case interrupt_callback:
+        return record_interrupt_callback;
     default:
         return nullptr;
     }
@@ -175,6 +183,54 @@ bool registers_exception_hook(CPU *cpu) {
     return failures == old_failures + 1 && exception_hook == buffer;
 }
 
+bool starts_vsync_interrupt(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t callbacks = 0x800b7508;
+    constexpr uint32_t tick_count = 0x800b7528;
+    constexpr uint32_t stack = 0x80001000;
+    constexpr uint32_t return_address = 0x80010010;
+    for (uint32_t offset = 0; offset <= 32; offset += 4) {
+        am3d_sw(cpu, callbacks + offset, 0xdeadbeef);
+    }
+    am3d_sw(cpu, guest_address + 4, 0xffffffff);
+    timer1_count = 42;
+    cpu->r[29] = stack;
+    cpu->r[31] = return_address;
+    am3d_dispatch(cpu, 0x80085e5c);
+
+    for (uint32_t offset = 0; offset < 32; offset += 4) {
+        if (am3d_lw(cpu, callbacks + offset) != 0) return false;
+    }
+    return am3d_lw(cpu, tick_count) == 0 && timer1_count == 0 &&
+           am3d_lw(cpu, guest_address + 4) == 0 &&
+           am3d_lw(cpu, guest_address + 8) == 0x80085eb4 &&
+           cpu->r[2] == 0x80085f20 && cpu->r[29] == stack &&
+           cpu->r[31] == return_address;
+}
+
+bool sets_interrupt_ack_policy(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    cpu->r[9] = 0x5b;
+    cpu->r[4] = 1;
+    am3d_bios(cpu, 0xb0);
+    if (!pad_irq_auto_ack) return false;
+    cpu->r[4] = 0;
+    am3d_bios(cpu, 0xb0);
+    if (pad_irq_auto_ack) return false;
+
+    cpu->r[9] = 0x0a;
+    cpu->r[4] = 3;
+    cpu->r[5] = 1;
+    am3d_bios(cpu, 0xc0);
+    cpu->r[4] = 2;
+    cpu->r[5] = 0;
+    am3d_bios(cpu, 0xc0);
+    if (cpu->r[2] != 0) return false;
+    cpu->r[4] = 3;
+    am3d_bios(cpu, 0xc0);
+    return cpu->r[2] == 1;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -206,5 +262,7 @@ int main(int argc, char **argv) {
     config.native_interrupts = true;
     am3d::recomp::configure_runtime(config);
     if (!latches_dma_interrupt(&cpu)) return 6;
-    return registers_exception_hook(&cpu) ? 0 : 7;
+    if (!registers_exception_hook(&cpu)) return 7;
+    if (!starts_vsync_interrupt(&cpu)) return 8;
+    return sets_interrupt_ack_policy(&cpu) ? 0 : 9;
 }

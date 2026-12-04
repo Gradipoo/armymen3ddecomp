@@ -28,10 +28,10 @@ to select startup work. The USA EXE finishes its fills and passes the
 [native interrupt controller](research/re/native-interrupt-controller.md)
 gets fresh startup past the I_STAT acknowledge under `ResetCallback`.
 Fresh startup passes [exception hook registration](research/re/native-exception-hook.md)
-and reaches the timer setup in `startIntrVSync` at `0x80085e78`.
-Continue with native VSync and DMA callback setup. Do not resume
-the parked boot lane at `0x80061fe4` or extend the diagnostic Alpine
-mover.
+and [VSync and DMA callback setup](research/re/native-vsync-startup.md).
+It stops at BIOS `A(72h)` `_96_remove` from `0x80085d9c`.
+Continue with the cold-entry kernel calls. Do not resume the parked
+boot lane at `0x80061fe4` or extend the diagnostic Alpine mover.
 
 December 3, 2026 owner decisions:
 
