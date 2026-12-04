@@ -35,10 +35,11 @@ It runs [GTE initialization](research/re/native-gte-startup.md) and
 [the SPU startup transfer](research/re/native-spu-startup.md). It
 [opens and enables the SPU event](research/re/native-bios-events.md)
 and [sets the reverb work area](research/re/native-spu-startup.md#reverb-configuration).
-It stops at BIOS `B(4Ah)` `InitCARD2` from `0x80090784` in `InitCARD`.
-Use the [retail card observations](research/re/first-screen-observation.md)
-to choose the native memory card startup behavior. Do not resume the
-parked boot lane at `0x80061fe4` or extend the diagnostic Alpine mover.
+It completes [memory card initialization](research/re/native-card-startup.md)
+and reaches `CD_init`. It stops at the CD controller port at
+`0x80083210`. Continue with native CD initialization and sector reads.
+Do not resume the parked boot lane at `0x80061fe4` or extend the
+diagnostic Alpine mover.
 
 December 3, 2026 owner decisions:
 

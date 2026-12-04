@@ -413,6 +413,30 @@ bool configures_spu_reverb(CPU *cpu) {
     return am3d_lhu(cpu, work_area) == 0xff00;
 }
 
+bool initializes_card_service(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t init_card = 0x8009023c;
+    constexpr uint32_t start_card = 0x800902a8;
+    const int old_failures = failures;
+    am3d_dispatch(cpu, start_card);
+    if (failures != old_failures + 1) return false;
+
+    am3d_mtc0(cpu, 12, 0);
+    pad_irq_auto_ack = true;
+    cpu->r[4] = 0;
+    am3d_dispatch(cpu, init_card);
+    if (pad_irq_auto_ack || am3d_mfc0(cpu, 12) != 0x401) return false;
+    cpu->r[9] = 0x70;
+    am3d_bios(cpu, 0xa0);
+    if (failures != old_failures + 2) return false;
+
+    am3d_dispatch(cpu, start_card);
+    am3d_bios(cpu, 0xa0);
+    cpu->r[9] = 0x55;
+    am3d_bios(cpu, 0xa0);
+    return failures == old_failures + 2;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -454,5 +478,6 @@ int main(int argc, char **argv) {
     if (!initializes_gte_without_bios_patch(&cpu)) return 14;
     if (!transfers_spu_startup_samples(&cpu)) return 15;
     if (!delivers_bios_events(&cpu)) return 16;
-    return configures_spu_reverb(&cpu) ? 0 : 17;
+    if (!configures_spu_reverb(&cpu)) return 17;
+    return initializes_card_service(&cpu) ? 0 : 18;
 }

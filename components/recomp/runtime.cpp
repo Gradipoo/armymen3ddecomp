@@ -63,6 +63,8 @@ static std::array<BiosEvent, 16> bios_events;
 static constexpr uint32_t EVENT_HANDLE_BASE = 0xf1000000u;
 static constexpr uint32_t EVENT_CALLBACK = 0x1000u;
 static constexpr uint32_t EVENT_LATCH = 0x2000u;
+enum class CardStatus { inactive, initialized, started, backup_ready };
+static CardStatus card_status;
 int hi_defined;
 int lo_defined;
 int fp_defined;
@@ -1419,6 +1421,25 @@ static void start_vsync_interrupt(CPU *c) {
   c->r[31] = ra;
 }
 
+static void start_memory_card(CPU *c, uint32_t address) {
+  if (address == 0x8009023cu) {
+    if (c->r[4] != 0u) {
+      note_fail("card-pad-mode", c->r[4]);
+      return;
+    }
+    card_status = CardStatus::initialized;
+  } else if (card_status == CardStatus::inactive) {
+    note_fail("card-start-order", address);
+    return;
+  } else if (card_status == CardStatus::initialized) {
+    card_status = CardStatus::started;
+  }
+  // The SDK wrappers disable pad auto-ack and leave their critical section.
+  pad_irq_auto_ack = false;
+  c->r[4] = 2;
+  am3d_syscall(c, 0);
+}
+
 extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   if (config.dispatch_limit > 0 && call_depth >= config.dispatch_limit) {
     note_fail("dispatch-limit", addr);
@@ -1457,6 +1478,14 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
     am3d_sw(c, 0x800e3638u, c->r[31]);
     c->r[4] = 2;
     am3d_syscall(c, 0); // The original patch always exits its critical section.
+    note_return(addr);
+    override_hits++;
+    return;
+  }
+  if (config.retail_startup && config.native_interrupts &&
+      (addr == 0x8009023cu || addr == 0x800902a8u)) {
+    note_enter(addr);
+    start_memory_card(c, addr);
     note_return(addr);
     override_hits++;
     return;
@@ -1591,6 +1620,16 @@ static bool dispatch_bios_event(CPU *c, uint32_t selector) {
 extern "C" void am3d_bios(CPU *c, uint32_t table) {
   const uint32_t selector = c->r[9] & 0xffu;
   if (config.native_interrupts && table == 0xb0u && dispatch_bios_event(c, selector)) return;
+  if (config.retail_startup && config.native_interrupts && table == 0xa0u &&
+      (selector == 0x55u || selector == 0x70u)) {
+    // _bu_init makes the backup device available after InitCARD and StartCARD.
+    if (card_status == CardStatus::started || card_status == CardStatus::backup_ready) {
+      card_status = CardStatus::backup_ready;
+    } else {
+      note_fail("card-backup-order", selector);
+    }
+    return;
+  }
   if (config.native_libgpu && table == 0xa0u && selector == 0x49u) {
     // GPU_cw synchronizes DMA before writing into the ordered GP0 stream.
     // Supported DMA submissions drain synchronously. A busy channel here
