@@ -29,9 +29,10 @@ to select startup work. The USA EXE finishes its fills and passes the
 gets fresh startup past the I_STAT acknowledge under `ResetCallback`.
 Fresh startup passes [exception hook registration](research/re/native-exception-hook.md)
 and [VSync and DMA callback setup](research/re/native-vsync-startup.md).
-It stops at BIOS `A(72h)` `_96_remove` from `0x80085d9c`.
-Continue with the cold-entry kernel calls. Do not resume the parked
-boot lane at `0x80061fe4` or extend the diagnostic Alpine mover.
+It passes [CD handler removal and the critical section exit](research/re/native-critical-section.md)
+and stops at BIOS `A(49h)` `GPU_cw` from `0x80089184` inside `ResetGraph`.
+Continue with the GPU command path. Do not resume the parked boot
+lane at `0x80061fe4` or extend the diagnostic Alpine mover.
 
 December 3, 2026 owner decisions:
 

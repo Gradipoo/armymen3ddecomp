@@ -43,6 +43,7 @@ int strict_missing;
 uint32_t exception_hook;
 bool pad_irq_auto_ack;
 static uint32_t counter_irq_auto_ack[4];
+static uint32_t cop0_status = 0x0000ff01u;
 int hi_defined;
 int lo_defined;
 int fp_defined;
@@ -1418,6 +1419,10 @@ extern "C" void am3d_bios(CPU *c, uint32_t table) {
     flag = c->r[5];
     return;
   }
+  if (config.native_interrupts && table == 0xa0u && (selector == 0x56u || selector == 0x72u)) {
+    // _96_remove dequeues BIOS CD handlers. The native kernel installs none.
+    return;
+  }
   if ((table == 0xa0u && selector == 0x03u) ||
       (table == 0xb0u && selector == 0x35u)) {
     if (c->r[4] == 1u) {
@@ -1528,7 +1533,22 @@ extern "C" void am3d_set_fp(CPU *c, uint32_t value) {
   c->r[30] = value;
   fp_defined = 1;
 }
-extern "C" void am3d_syscall(CPU *c, uint32_t code) { (void)c; note_fail("syscall", code); }
+extern "C" void am3d_syscall(CPU *c, uint32_t code) {
+  const uint32_t selector = c->r[4];
+  if (config.native_interrupts && (selector == 1u || selector == 2u)) {
+    constexpr uint32_t irq_enable = (1u << 10) | 1u;
+    // The exception entry and return copy the previous mode to the old mode.
+    cop0_status = (cop0_status & ~0x30u) | ((cop0_status & 0x0cu) << 2u);
+    if (selector == 1u) {
+      c->r[2] = (cop0_status & irq_enable) == irq_enable;
+      cop0_status &= ~irq_enable;
+    } else {
+      cop0_status |= irq_enable;
+    }
+    return;
+  }
+  note_fail("syscall", config.native_interrupts ? selector : code);
+}
 extern "C" void am3d_break(CPU *c, uint32_t code) { (void)c; note_fail("break", code); }
 extern "C" void am3d_cop(CPU *c, uint32_t word) {
   uint32_t op = (word >> 26) & 0x3fu;
@@ -1644,13 +1664,21 @@ extern "C" void am3d_swr(CPU *c, int rt, uint32_t addr) {
 }
 extern "C" uint32_t am3d_mfc0(CPU *c, int rd) {
   (void)c;
+  if (config.native_interrupts && rd == 12) return cop0_status;
   if (config.native_interrupts && rd == 13) return (irq_status & imask_half) != 0 ? 1u << 10 : 0;
   /* Register 14 is EPC. No exception was taken, so the read is 0. */
   if (rd == 14) return 0;
   note_fail("mfc0", (uint32_t)rd);
   return 0;
 }
-extern "C" void am3d_mtc0(CPU *c, int rd, uint32_t value) { (void)c; (void)rd; note_fail("mtc0", value); }
+extern "C" void am3d_mtc0(CPU *c, int rd, uint32_t value) {
+  (void)c;
+  if (config.native_interrupts && rd == 12) {
+    cop0_status = value;
+    return;
+  }
+  note_fail("mtc0", value);
+}
 extern "C" void am3d_rfe(CPU *c) { (void)c; note_fail("rfe", 0); }
 
 uint32_t read32(uint32_t addr) {

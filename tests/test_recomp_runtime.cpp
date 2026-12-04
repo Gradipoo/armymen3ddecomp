@@ -231,6 +231,45 @@ bool sets_interrupt_ack_policy(CPU *cpu) {
     return cpu->r[2] == 1;
 }
 
+bool removes_bios_cd_handlers(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    const int old_failures = failures;
+    const uint32_t pending = am3d_lhu(cpu, 0x1f801070);
+    cpu->r[2] = 0xdeadbeef;
+    cpu->r[9] = 0x72;
+    am3d_bios(cpu, 0xa0);
+    cpu->r[9] = 0x56;
+    am3d_bios(cpu, 0xa0);
+    return failures == old_failures && cpu->r[2] == 0xdeadbeef &&
+           am3d_lhu(cpu, 0x1f801070) == pending;
+}
+
+bool switches_critical_sections(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t cop2_enabled = 1u << 30;
+    constexpr uint32_t irq_enable = (1u << 10) | 1u;
+    constexpr uint32_t previous_irq_enable = 1u << 2;
+    constexpr uint32_t old_irq_enable = 1u << 4;
+    const uint32_t cause = am3d_mfc0(cpu, 13);
+    am3d_mtc0(cpu, 12, cop2_enabled | irq_enable | previous_irq_enable);
+    cpu->r[4] = 1;
+    am3d_syscall(cpu, 0);
+    const uint32_t disabled = cop2_enabled | previous_irq_enable | old_irq_enable;
+    if (cpu->r[2] != 1 || am3d_mfc0(cpu, 12) != disabled) return false;
+    am3d_syscall(cpu, 0);
+    if (cpu->r[2] != 0 || am3d_mfc0(cpu, 12) != disabled) return false;
+    cpu->r[4] = 2;
+    cpu->r[2] = 0xdeadbeef;
+    am3d_syscall(cpu, 0);
+    if (cpu->r[2] != 0xdeadbeef || am3d_mfc0(cpu, 12) != (disabled | irq_enable) ||
+        am3d_mfc0(cpu, 13) != cause) return false;
+
+    const int old_failures = failures;
+    cpu->r[4] = 3;
+    am3d_syscall(cpu, 0);
+    return failures == old_failures + 1;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -264,5 +303,7 @@ int main(int argc, char **argv) {
     if (!latches_dma_interrupt(&cpu)) return 6;
     if (!registers_exception_hook(&cpu)) return 7;
     if (!starts_vsync_interrupt(&cpu)) return 8;
-    return sets_interrupt_ack_policy(&cpu) ? 0 : 9;
+    if (!sets_interrupt_ack_policy(&cpu)) return 9;
+    if (!removes_bios_cd_handlers(&cpu)) return 10;
+    return switches_critical_sections(&cpu) ? 0 : 11;
 }
