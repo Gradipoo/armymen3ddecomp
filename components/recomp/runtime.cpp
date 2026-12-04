@@ -1533,15 +1533,8 @@ static bool set_cd_location(CPU *c) {
   return true;
 }
 
-static void control_cd(CPU *c, uint32_t command) {
-  if (!cd_motor_on) {
-    c->r[2] = 0;
-    return;
-  }
-  if (command == 2u && !set_cd_location(c)) {
-    c->r[2] = 0;
-    return;
-  }
+static bool control_cd(CPU *c, uint32_t command) {
+  if (!cd_motor_on || (command == 2u && !set_cd_location(c))) return false;
   constexpr uint8_t status = 2; // Motor on, with a closed lid and no transfer.
   uint8_t response[8] = {status};
   if (command == 0x13u) {
@@ -1549,8 +1542,7 @@ static void control_cd(CPU *c, uint32_t command) {
     response[2] = cd_last_track_bcd();
   } else if (command == 0x14u) {
     if (c->r[5] == 0u || !cd_track_time(uint8_t(am3d_lbu(c, c->r[5])), response[1], response[2])) {
-      c->r[2] = 0;
-      return;
+      return false;
     }
   }
   am3d_sb(c, 0x800b5fbcu, status);
@@ -1558,7 +1550,7 @@ static void control_cd(CPU *c, uint32_t command) {
   if (result != 0u) {
     for (unsigned index = 0; index < 8; ++index) am3d_sb(c, result + index, response[index]);
   }
-  c->r[2] = 1;
+  return true;
 }
 
 static bool transfer_cd_sectors(uint32_t lba, uint32_t count, uint32_t address) {
@@ -1684,10 +1676,11 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
     return;
   }
   const uint32_t cd_command = c->r[4] & 0xffu;
-  if (config.retail_startup && addr == 0x80081cd8u &&
+  if (config.retail_startup && (addr == 0x80081cd8u || addr == 0x80082af0u) &&
       (cd_command == 1u || cd_command == 2u || cd_command == 0x13u || cd_command == 0x14u)) {
     note_enter(addr);
-    control_cd(c, cd_command);
+    const bool accepted = control_cd(c, cd_command);
+    c->r[2] = addr == 0x80081cd8u ? uint32_t(accepted) : (accepted ? 0u : 0xffffffffu);
     note_return(addr);
     override_hits++;
     return;

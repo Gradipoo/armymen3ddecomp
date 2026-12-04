@@ -511,15 +511,17 @@ bool transfers_mounted_cd_sectors(CPU *cpu, const std::filesystem::path &path) {
     if (gettd(2) != 1 || am3d_lw(cpu, result) != 0x00400702 ||
         gettd(0) != 1 || am3d_lw(cpu, result) != 0x00432602 || gettd(3) != 0) return false;
 
-    const auto setloc = [cpu](uint32_t bcd_location) {
+    const auto setloc = [cpu](uint32_t bcd_location, uint32_t entry) {
         am3d_sw(cpu, location, bcd_location);
         cpu->r[4] = 2;
         cpu->r[5] = location;
         cpu->r[6] = 0;
-        am3d_dispatch(cpu, 0x80081cd8);
+        am3d_dispatch(cpu, entry);
         return cpu->r[2];
     };
-    if (setloc(0x00160200) != 1 || setloc(0x00750200) != 0) return false;
+    if (setloc(0x00160200, 0x80082af0) != 0 ||
+        setloc(0x00750200, 0x80082af0) != 0xffffffff ||
+        setloc(0x00750200, 0x80081cd8) != 0) return false;
     am3d_sw(cpu, dest + 4096, 0xfeedface);
     cpu->r[4] = 2;
     cpu->r[5] = dest;
@@ -534,7 +536,7 @@ bool transfers_mounted_cd_sectors(CPU *cpu, const std::filesystem::path &path) {
     am3d_dispatch(cpu, 0x800840a8);
     if (cpu->r[2] != 0 || am3d_lw(cpu, result) != 2 || am3d_lw(cpu, result + 4) != 0) return false;
 
-    if (setloc(0x00170200) != 1) return false;
+    if (setloc(0x00170200, 0x80081cd8) != 1) return false;
     cpu->r[4] = 2;
     cpu->r[5] = dest;
     cpu->r[6] = 0x80;
