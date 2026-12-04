@@ -13,7 +13,9 @@
   Capture B matches. Files `tests/reference_local/alpine-a.bin` and
   `alpine-b.bin`. Display `0 240 512 240`. Do not commit.
 - `compare_vram.py` vs `build/phase2-catalog/boot1e9.vram` first pixel
-  `0,240` reference `0441` candidate `0020`.
+  `510,243` reference `8000` candidate `41ee`. Display match 85.42%
+  with rounded texture UVs. Pixel-center UVs 62.75%. Rounded
+  modulation 82.38%. Those two were reverted.
 
 ## Session 2026-11-27 (Alpine savestate is the mission)
 

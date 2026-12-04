@@ -119,6 +119,32 @@ bool write_vram(const am3d::platform::FillVram& vram, const char *path) {
     return std::fclose(file) == 0 && written;
 }
 
+bool write_gp0(const char *path) {
+    using namespace am3d::recomp::detail;
+    if (!path) return true;
+    std::FILE *file = std::fopen(path, "wb");
+    if (!file) return false;
+    const std::size_t bytes = gpu_data_words.size() * sizeof(std::uint32_t);
+    const bool written =
+        bytes == 0 || std::fwrite(gpu_data_words.data(), 1, bytes, file) == bytes;
+    return std::fclose(file) == 0 && written;
+}
+
+bool write_gp1(const char *path) {
+    using namespace am3d::recomp::detail;
+    if (!path) return true;
+    std::FILE *file = std::fopen(path, "w");
+    if (!file) return false;
+    bool written = true;
+    for (const auto& control : gpu_control_words) {
+        if (std::fprintf(file, "%zu 0x%08" PRIx32 "\n", control.gp0_offset, control.word) < 0) {
+            written = false;
+            break;
+        }
+    }
+    return std::fclose(file) == 0 && written;
+}
+
 bool report_frame(const char *vram_path, const char *frame_path, bool show) {
     using namespace am3d::recomp::detail;
     using namespace am3d::platform;
@@ -133,6 +159,14 @@ bool report_frame(const char *vram_path, const char *frame_path, bool show) {
                  view.x, view.y, view.width, view.height, view.enabled, view.rgb24, view.interlaced);
     if (vram_path && !write_vram(vram, vram_path)) {
         std::fputs("could not write VRAM capture\n", stderr);
+        return false;
+    }
+    if (!write_gp0(std::getenv("AM3D_RECOMP_GP0_OUT"))) {
+        std::fputs("could not write GP0 capture\n", stderr);
+        return false;
+    }
+    if (!write_gp1(std::getenv("AM3D_RECOMP_GP1_OUT"))) {
+        std::fputs("could not write GP1 capture\n", stderr);
         return false;
     }
     if (!frame_path && !show) return true;

@@ -25,5 +25,9 @@ Owner dumps from PCSX-Redux `7637751d` plus
 match (`9e46a0e3c3e45cd25395159f3a9936e3946f7a253e77aa70ab04e5232d840d45`).
 Do not commit them. Interpreter, OpenBIOS, `-safe`, no pad, empty
 portable memory cards. Display 512 by 240 at `(0, 240)`.
-`compare_vram.py` against `build/phase2-catalog/boot1e9.vram` first
-differs at `(0, 240)`: retail `0441`, native `0020`.
+Texture UVs round to nearest when interpolating. That raises the 512
+by 240 match to 85.42%. `compare_vram.py` first differs at `(510, 243)`:
+retail `8000`, native `41ee`. Sampling UVs at the pixel center dropped
+the match to 62.75%. Rounding 5-bit modulation dropped it to 82.38%.
+Both of those were reverted. Replay a saved stream with
+`am3d_rasterize_gp0`. Do not commit the GP0 dump.

@@ -163,14 +163,20 @@ struct Raster {
                 const auto interpolate = [=](int i, int j, int k) {
                     return (wa * i + wb * j + wc * k) / area;
                 };
+                const auto interpolate_uv = [=](int i, int j, int k) {
+                    const long long num =
+                        static_cast<long long>(wa) * i + static_cast<long long>(wb) * j +
+                        static_cast<long long>(wc) * k;
+                    return int((num + (num >= 0 ? area : -area) / 2) / area);
+                };
                 Color rgb = a.color;
                 if (gouraud) {
                     rgb = {interpolate(a.color.r, b.color.r, c.color.r),
                            interpolate(a.color.g, b.color.g, c.color.g),
                            interpolate(a.color.b, b.color.b, c.color.b)};
                 }
-                shade(x, y, rgb, textured ? interpolate(a.u, b.u, c.u) : 0,
-                      textured ? interpolate(a.v, b.v, c.v) : 0, clut, op, dither);
+                shade(x, y, rgb, textured ? interpolate_uv(a.u, b.u, c.u) : 0,
+                      textured ? interpolate_uv(a.v, b.v, c.v) : 0, clut, op, dither);
             }
         }
     }
