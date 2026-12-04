@@ -15,7 +15,7 @@ an invalid transfer with no partial submission. See
 [the DMA registers](https://psx-spx.consoledev.net/dmachannels/#dma-registers).
 
 The next cold run passes the GPU wait, native `DecDCTReset`,
-`ReadS`, and `StCdInterrupt`. It then waits at `0x8007bf04` for
-MDEC output after `DecDCTin`.
+`ReadS`, `StCdInterrupt`, and MDEC output DMA. It then stops in
+`StUnSetRing` at `0x800845d4` writing CD index `0x1f801800`.
 The GPU stream has yet to be presented and compared against a
 retail screen.

@@ -508,6 +508,42 @@ bool resets_mdec_through_dec_dct_reset(CPU *cpu) {
     return rejected;
 }
 
+bool completes_mdec_output_dma(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t dma1_madr = 0x1f801090;
+    constexpr uint32_t dma1_bcr = 0x1f801094;
+    constexpr uint32_t dma1_chcr = 0x1f801098;
+    constexpr uint32_t dpcr = 0x1f8010f0;
+    constexpr uint32_t dest = 0x80000500;
+
+    am3d_sw(cpu, dest, 0xdeadbeef);
+    am3d_sw(cpu, dest + 4, 0xdeadbeef);
+    am3d_sw(cpu, dest + 8, 0xdeadbeef);
+    am3d_sw(cpu, dest + 12, 0xdeadbeef);
+    am3d_sw(cpu, dpcr, 0x80);
+    am3d_sw(cpu, dma1_madr, dest);
+    am3d_sw(cpu, dma1_bcr, 0x00010004);
+    am3d_sw(cpu, dma1_chcr, 0x01000200);
+    if (am3d_lw(cpu, dma1_chcr) != 0x200 || am3d_lw(cpu, dma1_madr) != 0x510 ||
+        am3d_lw(cpu, dma1_bcr) != 4 || am3d_lw(cpu, dest) != 0 ||
+        am3d_lw(cpu, dest + 12) != 0) {
+        return false;
+    }
+
+    am3d_sw(cpu, dma1_madr, dest);
+    am3d_sw(cpu, dma1_bcr, 0x00010004);
+    am3d_sw(cpu, dma1_chcr, 0x01000201);
+    if (am3d_lw(cpu, dma1_chcr) != 0x01000201) return false;
+
+    am3d_sw(cpu, dma1_madr, 0x801ffffc);
+    am3d_sw(cpu, dma1_bcr, 0x00010004);
+    am3d_sw(cpu, dma1_chcr, 0x01000200);
+    const bool rejected = am3d_lw(cpu, dma1_chcr) == 0x01000200;
+    am3d_sw(cpu, dma1_chcr, 0);
+    am3d_sw(cpu, dpcr, 0);
+    return rejected;
+}
+
 bool reads_gpu_information(CPU *cpu) {
     using namespace am3d::recomp::detail;
     constexpr uint32_t gp1 = 0x1f801814;
@@ -1070,6 +1106,7 @@ int main(int argc, char **argv) {
     if (!sends_bios_gpu_commands(&cpu)) return 12;
     if (!uploads_dma2_blocks_in_order(&cpu)) return 27;
     if (!resets_mdec_through_dec_dct_reset(&cpu)) return 28;
+    if (!completes_mdec_output_dma(&cpu)) return 29;
     if (!reads_gpu_information(&cpu)) return 13;
     if (!initializes_gte_without_bios_patch(&cpu)) return 14;
     if (!transfers_spu_startup_samples(&cpu)) return 15;

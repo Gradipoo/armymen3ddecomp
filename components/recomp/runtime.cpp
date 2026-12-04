@@ -146,6 +146,7 @@ static const uint32_t DMA2_CHCR_SYNC_MASK = 0x00000600u;
 static const uint32_t DMA2_CHCR_SYNC_BLOCK = 0x00000200u;
 static const uint32_t DMA2_CHCR_SYNC_LIST = 0x00000400u;
 static const uint32_t DMA0_ENABLE = 1u << 3;
+static const uint32_t DMA1_ENABLE = 1u << 7;
 static const uint32_t DMA2_ENABLE = 1u << 11;
 static const uint32_t DMA6_MANUAL_START = 0x11000000u;
 static const uint32_t DMA6_ENABLE = 0x08000000u;
@@ -783,6 +784,28 @@ static void dma0_chcr_store(uint32_t value) {
   finish_dma_irq(0);
 }
 
+static void dma1_chcr_store(uint32_t value) {
+  dma1_chcr = value;
+  if ((value & DMA2_CHCR_BUSY) == 0u || (value & 1u) != 0u) return;
+  if ((value & DMA2_CHCR_SYNC_MASK) != DMA2_CHCR_SYNC_BLOCK || (value & 0x102u) != 0u) return;
+  const uint32_t phys = dma1_madr & 0x1fffffffu;
+  const uint32_t block_words = dma1_bcr & 0xffffu;
+  const uint32_t encoded_blocks = dma1_bcr >> 16u;
+  if ((dicr_word & DMA1_ENABLE) == 0u || (dma1_madr & 3u) != 0u || phys >= AM3D_RAM ||
+      block_words == 0u) {
+    return;
+  }
+  const uint32_t blocks = encoded_blocks == 0u ? 0x10000u : encoded_blocks;
+  const uint32_t words = blocks * block_words;
+  if (words > (AM3D_RAM - phys) / 4u) return;
+  std::memset(ram + phys, 0, words * 4u);
+  mark_covered(phys, words * 4u);
+  dma1_madr = phys + words * 4u;
+  dma1_bcr = block_words;
+  dma1_chcr = value & ~DMA2_CHCR_BUSY;
+  finish_dma_irq(1);
+}
+
 static bool upload_dma2_blocks(uint32_t address) {
   const uint32_t block_words = dma2_bcr & 0xffffu;
   const uint32_t encoded_blocks = dma2_bcr >> 16u;
@@ -1098,7 +1121,7 @@ void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char *op) {
       return;
     }
     if (size == 4u && iophys == 0x1f801098u) {
-      dma1_chcr = value;
+      dma1_chcr_store(value);
       note_store(addr, value);
       return;
     }
@@ -1840,9 +1863,9 @@ static void dispatch_cd_ready(CPU *c) {
 
 static void drain_cd_dma(CPU *c) {
   for (int guard = 0; guard < 8; ++guard) {
-    if ((dma_interrupt & DMA3_FLAG) == 0u || !interrupt_enabled(IRQ_DMA)) return;
+    if ((dma_interrupt & DMA_IRQ_FLAGS) == 0u || !interrupt_enabled(IRQ_DMA)) return;
     dispatch_interrupt(c, IRQ_DMA, [c](const CPU &) {
-      c->r[5] = cd_dma_bcr;
+      if ((dma_interrupt & DMA3_FLAG) != 0u) c->r[5] = cd_dma_bcr;
       am3d_dispatch(c, DMA_DISPATCH);
     });
   }

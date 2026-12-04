@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-12-04 | coordinator | Native DMA1 MDEC-out so `DecDCToutCallback` can leave `0x8007bf04`. | Disc-free DMA1 fill and rejected transfers pass. Cold entry stops in `StUnSetRing` at `0x800845d4` writing `0x1f801800` after 107,584,232 steps. Note [native-mdec-output.md](../research/re/native-mdec-output.md). | Native `StUnSetRing` at `0x8008457c`. |
 | 2026-12-04 | coordinator | Native `StCdInterrupt` so `ReadS` sectors fill the movie ring. | Disc-free ring header and payload pass. Cold entry leaves `StGetNext` and waits at `0x8007bf04` after `DecDCTin`. | Native MDEC output DMA / `DecDCToutCallback`. |
 | 2026-12-04 | coordinator | Native `ReadS` (`0x1b`) on the same pending-sector stream as `ReadN`. | Disc-free header copy after `Pause` passes. Cold entry hits the 200,000,000 step cap in `StGetNext` at `0x80084934`. | Native `StCdInterrupt` so the movie ring receives `ReadS` sectors. |
 | 2026-12-04 | coordinator | Native MDEC control/status and DMA0/DMA1 so `DecDCTReset` can complete. | Disc-free reset and DMA0 block copy pass. Cold entry reaches CD command `0x1b` after 106,062,095 steps. Note [native-mdec-reset.md](../research/re/native-mdec-reset.md). | Native `ReadS` from `CdControl` at `0x80081b4c`. |

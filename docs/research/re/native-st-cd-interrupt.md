@@ -21,5 +21,6 @@ instructions. That loop waits while bit `0x8` stays set in the word at
 `0x800e181c`. `DecDCTin` at `0x80090f00` set the bit. `CdGetSector`
 stays at 273 calls from LBA 20497.
 
-DMA1 output completion and `DecDCToutCallback` at `0x80091038` remain
-open.
+Native DMA1 output completion now lets `DecDCToutCallback` at
+`0x80091038` leave that wait. See
+[native MDEC output](native-mdec-output.md).
