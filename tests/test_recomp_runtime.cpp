@@ -185,6 +185,26 @@ bool selects_retail_startup(CPU *cpu) {
     return cpu->r[2] == 0x1234;
 }
 
+bool selects_alp1_mission_fields(CPU *cpu) {
+    constexpr uint32_t table = 0x8009f820;
+    am3d_sw(cpu, table + 4u, 0);
+    am3d_sw(cpu, table + 8u, 7);
+    cpu->r[17] = table;
+    am3d_step(cpu, 0x80025858);
+    if (am3d_lw(cpu, table + 4u) != 1 || am3d_lw(cpu, table + 8u) != 0) return false;
+    am3d_sw(cpu, table + 4u, 0);
+    am3d_sw(cpu, table + 8u, 7);
+    am3d_step(cpu, 0x800259fc);
+    return am3d_lw(cpu, table + 4u) == 1 && am3d_lw(cpu, table + 8u) == 0;
+}
+
+bool skips_the_ini_fallback_scene(CPU *cpu) {
+    cpu->r[2] = 0x1234;
+    cpu->r[31] = 0x800257e8;
+    am3d_dispatch(cpu, 0x8005d374);
+    return cpu->r[2] == 0 && cpu->r[31] == 0x800257e8;
+}
+
 bool latches_dma_interrupt(CPU *cpu) {
     constexpr uint32_t status = 0x1f801070;
     constexpr uint32_t mask = 0x1f801074;
@@ -1177,6 +1197,8 @@ int main(int argc, char **argv) {
     if (!native_clear_matches_dma(&cpu)) return 3;
     if (!writes_guest_console(&cpu)) return 4;
     if (!selects_retail_startup(&cpu)) return 5;
+    if (!selects_alp1_mission_fields(&cpu)) return 32;
+    if (!skips_the_ini_fallback_scene(&cpu)) return 33;
 
     config.native_interrupts = true;
     am3d::recomp::configure_runtime(config);

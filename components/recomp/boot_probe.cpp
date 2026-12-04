@@ -145,5 +145,68 @@ int main() {
     std::fprintf(stderr, "boot stopped steps=%d pc=0x%08" PRIx32
                  " target=0x%08" PRIx32 " kind=%s why=%s\n",
                  steps, stop_caller, stop_target, stop_kind, stop_why);
+    std::fprintf(stderr, "boot regs a0=0x%08" PRIx32 " t7=0x%08" PRIx32
+                 " t9=0x%08" PRIx32 " ra=0x%08" PRIx32 " sp=0x%08" PRIx32 "\n",
+                 cpu.r[4], cpu.r[15], cpu.r[25], cpu.r[31], cpu.r[29]);
+    auto peek = [](uint32_t addr) -> uint32_t {
+        const uint32_t physical = addr & 0x1fffffffu;
+        if (physical + 4u > AM3D_RAM) return 0;
+        return read_word(ram + physical);
+    };
+    const uint32_t sp = cpu.r[29];
+    std::fprintf(stderr, "boot dma2 chcr=0x%08" PRIx32 " madr=0x%08" PRIx32
+                 " header=0x%08" PRIx32 "\n",
+                 dma2_chcr, dma2_madr, peek(dma2_madr));
+    std::fprintf(stderr, "boot stack 32(sp)=0x%08" PRIx32 " 88(sp)=0x%08" PRIx32
+                 " cmd=0x%08" PRIx32 "\n",
+                 peek(sp + 32u), peek(sp + 88u), peek(cpu.r[4]));
+    char path[32];
+    std::memset(path, 0, sizeof path);
+    const uint32_t path_phys = 0x8009f82cu & 0x1fffffffu;
+    if (path_phys + sizeof path <= AM3D_RAM) {
+        std::memcpy(path, ram + path_phys, sizeof path - 1u);
+        for (char &ch : path) {
+            if (ch < 32 || ch > 126) ch = 0;
+        }
+    }
+    std::fprintf(stderr, "boot mission terrain=0x%08" PRIx32 " index=0x%08" PRIx32
+                 " path=%s s1=0x%08" PRIx32 "\n",
+                 peek(0x8009f824u), peek(0x8009f828u), path, cpu.r[17]);
+    std::fprintf(stderr, "boot walk enters=%" PRIu32 " fetches=%" PRIu32
+                 " waits=%" PRIu32 " a0=0x%08" PRIx32 "..0x%08" PRIx32
+                 " gpu=%d depth=%d entered=%d\n",
+                 walk_enters, walk_fetches, wait_enters, walk_a0_min, walk_a0_max,
+                 gpu_data_count(), call_depth, entered_count);
+    const uint32_t marks[] = {
+        0x80063668u, 0x80063780u, 0x80025a44u, 0x80025e64u, 0x8004c124u,
+        0x80023c18u, 0x8001d508u, 0x80086bbcu, 0x80023848u,
+    };
+    std::fputs("boot entered", stderr);
+    for (uint32_t addr : marks) {
+        bool seen = false;
+        for (int index = 0; index < entered_count; ++index) {
+            if (entered_addrs[index] == addr) {
+                seen = true;
+                break;
+            }
+        }
+        std::fprintf(stderr, " 0x%08" PRIx32 "=%d", addr, seen ? 1 : 0);
+    }
+    std::fputc('\n', stderr);
+    std::fprintf(stderr, "boot xxx=%" PRIu32 " loader_jal=%" PRIu32 "\n",
+                 hit_xxx_sprintf, hit_loader_jal);
+    std::fputs("boot stack", stderr);
+    for (int index = 0; index < call_depth && index < 128; ++index) {
+        std::fprintf(stderr, " 0x%08" PRIx32, call_stack[index]);
+    }
+    std::fputc('\n', stderr);
+    for (unsigned index = 0; index < 8; ++index) {
+        const uint32_t prefix = peek(0x8009f820u + 196u + index * 4u);
+        char name[8];
+        std::memset(name, 0, sizeof name);
+        const uint32_t phys = prefix & 0x1fffffffu;
+        if (phys + 4u <= AM3D_RAM) std::memcpy(name, ram + phys, 3);
+        std::fprintf(stderr, "boot prefix[%u]=0x%08" PRIx32 " %s\n", index, prefix, name);
+    }
     return 1;
 }

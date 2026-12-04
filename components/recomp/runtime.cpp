@@ -62,6 +62,13 @@ uint32_t cd_first_read_lba, cd_first_read_address;
 uint32_t cd_getsector_calls;
 uint32_t cd_getsector_words;
 uint32_t cd_readn_first_lba;
+uint32_t walk_enters;
+uint32_t walk_fetches;
+uint32_t wait_enters;
+uint32_t walk_a0_min = 0xffffffffu;
+uint32_t walk_a0_max;
+uint32_t hit_xxx_sprintf;
+uint32_t hit_loader_jal;
 enum class EventStatus { free, disabled, active, ready };
 struct BiosEvent {
   EventStatus status;
@@ -197,7 +204,7 @@ uint32_t timer1_count;
 int timer1_pair;
 int timer1_reads;
 int timer1_matched;
-static uint32_t call_stack[128];
+uint32_t call_stack[128];
 int call_depth;
 int vsync_armed;
 uint32_t vsync_parent;
@@ -1970,7 +1977,22 @@ extern "C" void am3d_step(CPU *c, uint32_t pc) {
   } else if (clock_now() >= next_vblank) {
     raise_vblank();
   }
+  if (pc == 0x8006f19cu) walk_enters++;
+  if (pc == 0x80025a44u) hit_xxx_sprintf++;
+  if (pc == 0x80025e64u) hit_loader_jal++;
+  if (pc == 0x8007d40cu) wait_enters++;
+  if (pc == 0x8006f798u) {
+    walk_fetches++;
+    const uint32_t a0 = c->r[4];
+    if (a0 < walk_a0_min) walk_a0_min = a0;
+    if (a0 > walk_a0_max) walk_a0_max = a0;
+  }
   if (pc == 0x8007d45cu) counter3_between(c);
+  if (config.retail_startup && (pc == 0x80025858u || pc == 0x800259fcu)) {
+    // Direct ALP1: terrain 1, mission 0 formats alp1.pad. See alpine-slice-deps.md.
+    am3d_sw(c, c->r[17] + 4u, 1u);
+    am3d_sw(c, c->r[17] + 8u, 0u);
+  }
   if (steps > config.instruction_limit) note_fail("step-limit", pc);
 }
 
@@ -2405,6 +2427,22 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
     note_return(addr);
     override_hits++;
     return;
+  }
+  if (config.retail_startup && addr == 0x8005d374u) {
+    // Direct ALP1 skips the INI-miss frontend at 0x800257e0.
+    note_enter(addr);
+    c->r[2] = 0;
+    note_return(addr);
+    override_hits++;
+    return;
+  }
+  if (config.retail_startup && addr == 0x80080c6cu &&
+      (c->r[5] == 0x800bfdccu || c->r[5] == 0x800bfeccu)) {
+    const uint32_t prefix = am3d_lw(c, c->r[17] + 200u);
+    if (prefix != 0u) {
+      c->r[6] = prefix;
+      c->r[7] = 1u;
+    }
   }
   if (config.retail_startup && (addr == 0x80092d7cu || addr == 0x80092da4u)) {
     note_enter(addr);

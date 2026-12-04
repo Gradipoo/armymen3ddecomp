@@ -7,12 +7,16 @@ one-word I/O stand-in. `wip/primary-local-edits` stays parked.
 
 ## Continuation
 
-The current phase is **phase 3**. The CMake runtime, synthetic pilot,
+The current phase is **phase 5**. Phase 4 original ALP1 init is
+reached: a fresh launch from `0x8007f9f8` formats `alp1.pad` through
+original `sprintf`. See
+[native ALP1 boot select](research/re/native-alp1-boot-select.md).
+The CMake runtime, synthetic pilot,
 CTest and SDL2 checks passed on macOS, Linux and Windows in the
 [Phase 1 verification run](https://github.com/Gradipoo/armymen3ddecomp/actions/runs/47207096236).
 
-The opt-in whole-program library includes 2,116 catalog entries and
-127 entries from the inventory, startup descriptors and discovery.
+The opt-in whole-program library includes 2,118 catalog entries and
+126 entries from the inventory, startup descriptors and discovery.
 It links on macOS and detects both inline Alpine jump tables. The
 capture replay matches all 249 watched entries through the existing
 step limit. The first three DMA submissions match retail. The fourth
@@ -84,12 +88,18 @@ The file opener callback at `0x8007728c` is in the catalog. See
 completes `_spu_t`. See [native SPU DMA](research/re/native-spu-dma.md).
 Native `CdControl` accepts `Play` (`0x03`). The counter-3 wait at
 `0x8007d40c` ticks while the host VBlank clock is running.
+Direct ALP1 skips `0x8005d374` when INI parse misses, so
+`FUN_800251f8` continues the suffix walk. The catalog includes the
+`jalr` comparator at `0x80075eec`. See
+[call-80075eec.md](research/re/call-80075eec.md)
+and [native ALP1 boot select](research/re/native-alp1-boot-select.md).
+With `AM3D_RECOMP_BOOT_STEPS=200000000`, the probe enters the scenario
+loader at `0x8004c124` and the frame dispatcher at `0x80023c18`. The
+path buffer holds `alp1.vab`.
 
-Continue from original ALP1 init after `Play`, then trace to
-`0x80025e64`, the call into the scenario loader at `0x8004c124`.
-Establish which initialization and
-mission selection state the loader reads. Use the smallest original
-init route that can launch `--mission ALP1`. The first rendered retail
+Do not reconstruct the next rendering command by hand. Continue Phase 5
+by completing DMA2 lists so `DrawSync` can return, then present the
+GPU stream from original submit. The first rendered retail
 frame and a fixed input tape are the next gameplay checks. Once the
 mission advances on fixed ticks, record gameplay checkpoints from that
 tape on macOS, Linux and Windows. Use the session's input boundary for
@@ -227,11 +237,12 @@ Do not repeat these.
 
 ## Blockers
 
-1. Translate remaining native stops after `0x8007728c`.
+1. Complete DMA2 linked lists so `DrawSync` returns. Do not reconstruct
+   commands.
    The captured-image replay matches all 249 watched entries and reaches
    its step limit on `0x8002b680` with 19,945 GP0 writes.
-2. The CLI still needs to launch original Alpine initialization from
-   fresh state.
+2. The native session CLI still uses the diagnostic ALP1 entry. The
+   cold probe now formats `alp1.pad` from `0x8007f9f8`.
 3. The native Alpine window still uses a diagnostic mover and camera.
 
 ## Objectives

@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-12-04 | coordinator | Direct ALP1 pad name, INI-miss skip, and `jalr` `0x80075eec`. | Disc-free tests pass. Cold entry enters `0x8004c124` and `0x80023c18` with `alp1.vab`. Notes [native-alp1-boot-select.md](../research/re/native-alp1-boot-select.md) and [call-80075eec.md](../research/re/call-80075eec.md). | Complete DMA2 lists so `DrawSync` returns. |
 | 2026-12-04 | coordinator | Native `Play` and the counter-3 wait tick. | Disc-free Getstat `0x82` until `Pause` passes. Cold entry can leave `_spu_t`. | Direct ALP1 pad name. |
 | 2026-12-04 | coordinator | Native SPU DMA4 so `_spu_t` can finish. | Disc-free two-word copy both ways and rejected IRQ bit pass. Note [native-spu-dma.md](../research/re/native-spu-dma.md). | Native `Play` and remaining ALP1 services. |
 | 2026-12-04 | coordinator | Translate `0x8007728c` so the movie opener `jalr` can run. | Catalog and inventory include the 148-byte body. Note [call-8007728c.md](../research/re/call-8007728c.md). | Native SPU DMA4. |

@@ -14,8 +14,9 @@ stand-ins. Records: [native-alp1-entry.md](native-alp1-entry.md),
 [alp1-mission-startup-trigger.md](alp1-mission-startup-trigger.md).
 
 The retail scenario reader cited for `DATA/ALP1.SCN` starts at
-`0x8004c124`. No hybrid run has entered it. The post-legal probe does
-not open any `DATA/ALP1.*` file.
+`0x8004c124`. Cold entry from `0x8007f9f8` now enters it. The path
+buffer then holds `alp1.vab`. See
+[native-alp1-boot-select.md](native-alp1-boot-select.md).
 
 ## Retail files, not yet loaded by the hybrid
 
@@ -72,7 +73,7 @@ Shared by a mission frame, still guest code unless noted:
 
 | Need | Address | State |
 | --- | --- | --- |
-| Scenario record walk | `0x8004c124` | Identified. Not entered at runtime. |
+| Scenario record walk | `0x8004c124` | Entered from cold boot. |
 | Movie and front-end opener | `0x8006411c` | Hybrid reached it. Intro returned through the mask check. Not native. |
 | Menu music queue | `0x800759f4` | Hybrid loops track 2. Not native. |
 | Counter wait between large reads | `0x8005e1e0` | Hybrid spends the post-AM3DPAL budget here. Not native. |

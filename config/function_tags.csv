@@ -1419,6 +1419,7 @@ address,name,tag,library,confidence,evidence
 0x80075c90,func_80075C90,GAME,,med,"rule 5: direct call from 0x80046404, reached from 0x800251f8."
 0x80075d38,func_80075D38,GAME,,med,"rule 5: direct call from 0x8005f928, reached from 0x800251f8."
 0x80075e10,func_80075E10,GAME,,med,rule 5: jalr target in the stage-1 trace.
+0x80075eec,func_80075EEC,GAME,,med,rule 5: jalr target from 0x80079348 while loading ALP1.OBJ.
 0x80075f3c,func_80075f3c,UNKNOWN,,low,rule 5: not a library helper and not reached from 0x800251f8 by a direct call or a callback registration.
 0x80075fdc,func_80075FDC,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x80076020,func_80076020,GAME,,med,rule 5: jalr target in the stage-1 trace.
