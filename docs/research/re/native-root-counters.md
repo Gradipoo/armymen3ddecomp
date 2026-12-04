@@ -33,4 +33,8 @@ sector reads. Native `0x80085614` waits no longer print
 `VSync: timeout`. The `s2` fill at `lw` `0x8002541c` was a catalog
 split that returned before its epilogue. See
 [catalog split fall-through](catalog-split-fallthrough.md).
+The wait at `FUN_8007d40c` ticks `FUN_8007cc18` once per entry at
+`0x8007d45c` while the host VBlank clock is running. Direct ALP1
+needs that tick after `Play`.
+
 Clocked DMA waits and full exception entry remain open.

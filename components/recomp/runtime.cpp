@@ -175,6 +175,7 @@ static uint64_t cd_sync_due;
 static uint64_t cd_data_due;
 static uint8_t cd_mode;
 static bool cd_reading;
+static bool cd_playing;
 static bool cd_sector_ready;
 static CdRawSector cd_pending_raw;
 static uint32_t cd_pending_base;
@@ -1966,10 +1967,10 @@ extern "C" void am3d_step(CPU *c, uint32_t pc) {
   if (pc == 0x80024984u) reached_24984 = 1;
   if (next_vblank == 0) {
     if (pc == VSYNC_FALL) timer1_matched = 1;
-    if (pc == 0x8007d45cu) counter3_between(c);
   } else if (clock_now() >= next_vblank) {
     raise_vblank();
   }
+  if (pc == 0x8007d45cu) counter3_between(c);
   if (steps > config.instruction_limit) note_fail("step-limit", pc);
 }
 
@@ -2238,6 +2239,7 @@ static bool native_cd_command(uint32_t command) {
   switch (command) {
     case 1u:
     case 2u:
+    case 3u:
     case 6u:
     case 9u:
     case 0x0eu:
@@ -2255,7 +2257,10 @@ static bool cd_stream_command(uint32_t command) { return command == 6u || comman
 
 static bool control_cd(CPU *c, uint32_t command) {
   if (!cd_motor_on || (command == 2u && !set_cd_location(c))) return false;
-  if (command == 2u) stop_cd_read();
+  if (command == 2u) {
+    stop_cd_read();
+    cd_playing = false;
+  }
   if (command == 0x0eu) {
     if (c->r[5] == 0u) return false;
     cd_mode = uint8_t(am3d_lbu(c, c->r[5]));
@@ -2267,8 +2272,14 @@ static bool control_cd(CPU *c, uint32_t command) {
     cd_data_due = 0;
     cd_sync_due = clock_now() + 256u;
   }
+  if (command == 3u) {
+    stop_cd_read();
+    cd_playing = true;
+    cd_sync_due = clock_now() + 256u;
+  }
   if (command == 9u) {
     stop_cd_read();
+    cd_playing = false;
     cd_sync_due = clock_now() + 256u;
   }
   if (command == 0x15u) {
@@ -2277,7 +2288,7 @@ static bool control_cd(CPU *c, uint32_t command) {
     if (!cd_next_lba || !read_cd_raw_sector(*cd_next_lba, sector)) return false;
     stop_cd_read();
   }
-  const uint8_t status = uint8_t(cd_reading ? 0x22u : 2u);
+  const uint8_t status = uint8_t(cd_reading ? 0x22u : (cd_playing ? 0x82u : 2u));
   uint8_t response[8] = {cd_stream_command(command) || command == 9u ? uint8_t(2u) : status};
   if (command == 0x13u) {
     response[1] = 1;

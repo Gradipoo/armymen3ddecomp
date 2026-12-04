@@ -86,4 +86,5 @@ as `ReadN`: one pending raw sector, `CdlComplete` then `CdlDataReady`,
 The disc-free test issues `ReadS` after `Pause`, then copies the same
 12-byte MODE2 header through `CdGetSector`. Native `StCdInterrupt`
 now marks the movie ring. See
-[native StCdInterrupt](native-st-cd-interrupt.md).
+[native StCdInterrupt](native-st-cd-interrupt.md). Native `Play`
+(`0x03`) reports Getstat `0x82` until `Pause`.

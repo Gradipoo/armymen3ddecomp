@@ -1105,6 +1105,26 @@ bool transfers_mounted_cd_sectors(CPU *cpu, const std::filesystem::path &path) {
     am3d_dispatch(cpu, 0x80081cd8);
     if (cpu->r[2] != 1 || am3d_lbu(cpu, result) != 2) return false;
 
+    cpu->r[4] = 3;
+    cpu->r[5] = 0;
+    cpu->r[6] = 0;
+    am3d_dispatch(cpu, 0x80082af0);
+    if (cpu->r[2] != 0) return false;
+    cpu->r[4] = 1;
+    cpu->r[5] = 0;
+    cpu->r[6] = result;
+    am3d_dispatch(cpu, 0x80081cd8);
+    if (cpu->r[2] != 1 || am3d_lbu(cpu, result) != 0x82) return false;
+    cpu->r[4] = 9;
+    cpu->r[5] = 0;
+    cpu->r[6] = 0;
+    am3d_dispatch(cpu, 0x80082af0);
+    cpu->r[4] = 1;
+    cpu->r[5] = 0;
+    cpu->r[6] = result;
+    am3d_dispatch(cpu, 0x80081cd8);
+    if (cpu->r[2] != 1 || am3d_lbu(cpu, result) != 2) return false;
+
     constexpr uint32_t ring = 0x80006000;
     constexpr uint32_t ring_count = 2;
     if (setloc(0x00170200, 0x80081cd8) != 1) return false;

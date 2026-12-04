@@ -82,8 +82,10 @@ return. See [native StUnSetRing](research/re/native-st-unset-ring.md).
 The file opener callback at `0x8007728c` is in the catalog. See
 [call-8007728c.md](research/re/call-8007728c.md). Native SPU DMA4
 completes `_spu_t`. See [native SPU DMA](research/re/native-spu-dma.md).
+Native `CdControl` accepts `Play` (`0x03`). The counter-3 wait at
+`0x8007d40c` ticks while the host VBlank clock is running.
 
-Continue from the next native stop after `_spu_t`, then trace to
+Continue from original ALP1 init after `Play`, then trace to
 `0x80025e64`, the call into the scenario loader at `0x8004c124`.
 Establish which initialization and
 mission selection state the loader reads. Use the smallest original
