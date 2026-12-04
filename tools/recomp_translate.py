@@ -514,9 +514,31 @@ def translate_function(
             after_delay.add(continuation)
         addr += 4
     if end in after_delay:
-        lines.extend([f"AfterDelay_{end:08x}:", "  return;"])
+        lines.append(f"AfterDelay_{end:08x}:")
+        lines.extend(emit_chunk_fallthrough(end, starts, True))
+    else:
+        last = end - 4
+        while last >= start and last in consumed:
+            last -= 4
+        if last >= start and not control_terminates(image.word(last)):
+            lines.extend(emit_chunk_fallthrough(end, starts, False))
     lines.append("}")
     return "\n".join(lines) + "\n"
+
+
+def control_terminates(word: int) -> bool:
+    op = op_of(word)
+    return op == 0x02 or (op == 0 and (word & 0x3F) == 0x08)
+
+
+def emit_chunk_fallthrough(end: int, starts: set[int], after_delay: bool) -> list[str]:
+    # A catalog split is not a MIPS return. Continue at the next start.
+    if end in starts:
+        lines = [f"  am3d_dispatch(c, 0x{end:08x}u);"]
+        if after_delay:
+            lines.append("  return;")
+        return lines
+    return ["  return;"] if after_delay else []
 
 
 def delay_lines(

@@ -86,6 +86,22 @@ class RecompProgramTest(unittest.TestCase):
         self.assertIn("case 0x8001001cu: goto L_8001001c;", source)
         self.assertIn("case 0x80010024u: goto L_80010024;", source)
 
+    def test_split_chunk_dispatches_to_the_next_start(self):
+        result = self.generate(
+            (0x27BDFFE8, 0x24020001, 0x27BD0018, 0x03E00008, 0),
+            (BASE, BASE + 8),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        source = "".join(
+            path.read_text(encoding="utf-8")
+            for path in sorted((self.work / "gen").glob("functions_*.cpp"))
+        )
+        self.assertIn("am3d_dispatch(c, 0x80010008u);", source)
+        prefix, _, tail = source.partition("void F_80010008")
+        self.assertTrue(tail)
+        self.assertIn("am3d_dispatch(c, 0x80010008u);", prefix)
+        self.assertNotIn("am3d_dispatch(c, 0x80010008u);", tail)
+
     def test_cold_probe_uses_header_entry_and_registers(self):
         gp, stack, offset = 0x01234567, 0x801fff00, 0x98
         # The entry adds gp and sp, stores at sp, and reads it back in the

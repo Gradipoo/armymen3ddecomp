@@ -147,6 +147,52 @@ int main() {
         result = PILOT.run_bin(binary, [])
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_split_chunk_falls_through(self):
+        translator = PILOT.load_translator()
+        start = 0x80010000
+        nxt = 0x80010008
+        words = (
+            0x27BDFFE8,  # addiu sp, sp, -24
+            0x24020001,  # addiu v0, zero, 1
+            0x27BD0018,  # addiu sp, sp, 24
+            0x03E00008,  # jr ra
+            0,
+        )
+        data = struct.pack(f"<{len(words)}I", *words)
+        image = translator.Image(start, start, data)
+        starts = {start, nxt}
+        first = translator.translate_function(
+            image, start, nxt, starts, set(), [], [], [],
+        )
+        second = translator.translate_function(
+            image, nxt, start + len(data), starts, set(), [], [], [],
+        )
+        self.assertIn("am3d_dispatch(c, 0x80010008u);", first)
+        self.assertNotIn("am3d_dispatch(c, 0x80010008u);", second)
+        directory = PILOT.prepare_dir("split-fallthrough")
+        sources = [
+            PILOT.write_fn(directory, start, first),
+            PILOT.write_fn(directory, nxt, second),
+        ]
+        main = """
+int main() {
+  CPU cpu = {};
+  cpu.r[29] = 0x80010c64u;
+  cpu.r[31] = 0x800252acu;
+  F_80010000(&cpu);
+  if (cpu.r[2] != 1) return 1;
+  if (cpu.r[29] != 0x80010c64u) return 2;
+  return cpu.r[31] == 0x800252acu ? 0 : 3;
+}
+"""
+        binary = PILOT.compile_driver(
+            directory, "split-fallthrough", PILOT.render_runtime([], [start, nxt], ""),
+            main, sources, [],
+        )
+        self.assertIsNotNone(binary)
+        result = PILOT.run_bin(binary, [])
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_driver_directories_differ(self):
         first = PILOT.driver_dir("probe")
         second = PILOT.driver_dir("probe")
@@ -834,9 +880,9 @@ int main() {
         self.assertIn("header=0x06ffffff", text)
         self.assertIn("chcr=0x00000401 madr=0x800e160c", text)
         self.assertIn(
-            "step image pass entered=239 returned=1 stop=step-limit why=fail target=0x8002b67c "
-            "pc=0x8002b67c planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b1c "
-            "stores=79566 store=0x80010b48 last=0x80073726 scratch=1 back=15980 bug=0 "
+            "step image pass entered=239 returned=1 stop=step-limit why=fail target=0x8002b6a4 "
+            "pc=0x8002b6a4 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b1c "
+            "stores=79570 store=0x80010b48 last=0x80073726 scratch=1 back=15982 bug=0 "
             "gpu_data=19945 gpu_ctrl=18 timer_reads=0 timer=0x0000000f chcr=0x00000401 "
             "madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 dicr=0x08000000 otc_madr=0x800ca914 "
             "otc_bcr=0x00000900 otc_chcr=0x10000002 otc_start=0x11000002 otc_cleared=1 otc_ram=6912 "
@@ -906,7 +952,7 @@ int main() {
         self.assertFalse(any(line == "0x8007d45c 0x8007d45c same-sample" for line in lines))
         self.assertNotIn("0x80072060 0x80072060 add", lines)
         self.assertNotIn("0x80072884 0x4a280030 cop", lines)
-        self.assertIn("0x8002b67c 0x8002b67c step-limit", lines)
+        self.assertIn("0x8002b6a4 0x8002b6a4 step-limit", lines)
         self.assertFalse(any(line == "0x8001f6a8 0x8001f6a8 div" for line in lines))
         self.assertFalse(any(line == "0x80087ab8 0x1f8010e8 sw" for line in lines))
         self.assertFalse(any(line == "0x80087a9c 0x1f8010f0 lw" for line in lines))
