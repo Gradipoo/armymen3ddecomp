@@ -32,8 +32,9 @@ and [VSync and DMA callback setup](research/re/native-vsync-startup.md).
 It passes [CD handler removal and the critical section exit](research/re/native-critical-section.md)
 and [the GPU command and version query inside `ResetGraph`](research/re/native-gpu-startup.md).
 It runs [GTE initialization](research/re/native-gte-startup.md) and
-stops at the SPU main-volume write at `0x80092340`. Identify the
-owning SPU startup routine. Do not resume the parked boot lane at
+[the SPU startup transfer](research/re/native-spu-startup.md). It
+stops at BIOS `B(08h)` `OpenEvent` from `0x8007fbe4`. Continue with
+the kernel event group. Do not resume the parked boot lane at
 `0x80061fe4` or extend the diagnostic Alpine mover.
 
 December 3, 2026 owner decisions:

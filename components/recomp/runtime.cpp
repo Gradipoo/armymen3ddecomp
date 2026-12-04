@@ -3,6 +3,7 @@
 
 #include "ordering_table.hpp"
 
+#include <array>
 #include <cstdlib>
 #include <optional>
 
@@ -45,6 +46,11 @@ uint32_t exception_hook;
 bool pad_irq_auto_ack;
 static uint32_t counter_irq_auto_ack[4];
 static uint32_t cop0_status = 0x0000ff01u;
+uint16_t spu_ram[0x40000];
+static std::array<uint16_t, 0x1b8 / 2> spu_regs;
+static std::array<uint16_t, 32> spu_fifo;
+static unsigned spu_fifo_size;
+static uint32_t spu_transfer_word;
 int hi_defined;
 int lo_defined;
 int fp_defined;
@@ -369,6 +375,55 @@ static void io_stop(CPU *c, uint32_t addr, const char *op, const char *why) {
   missing_stop(c, addr, op, why);
 }
 
+static constexpr uint32_t SPU_BASE = 0x1f801c00u;
+static constexpr uint32_t SPU_TRANSFER_ADDRESS = 0x1a6u;
+static constexpr uint32_t SPU_TRANSFER_FIFO = 0x1a8u;
+static constexpr uint32_t SPU_CONTROL = 0x1aau;
+static constexpr uint32_t SPU_TRANSFER_CONTROL = 0x1acu;
+static constexpr uint32_t SPU_STATUS = 0x1aeu;
+
+static bool spu_config_register(uint32_t offset) {
+  return offset <= 0x19au || offset == SPU_TRANSFER_ADDRESS ||
+      offset == SPU_CONTROL || offset == SPU_TRANSFER_CONTROL ||
+      (offset >= 0x1b0u && offset <= 0x1b6u);
+}
+
+static bool spu_load(uint32_t offset, uint16_t &value) {
+  if (offset == SPU_STATUS) {
+    // Manual transfers finish in the host call. Low status bits follow SPUCNT.
+    value = spu_regs[SPU_CONTROL / 2u] & 0x3fu;
+    return true;
+  }
+  if (!spu_config_register(offset)) return false;
+  value = spu_regs[offset / 2u];
+  return true;
+}
+
+static bool spu_store(uint32_t offset, uint16_t value) {
+  if (offset == SPU_TRANSFER_FIFO) {
+    if (spu_fifo_size == spu_fifo.size()) return false;
+    spu_fifo[spu_fifo_size++] = value;
+    return true;
+  }
+  if (!spu_config_register(offset)) return false;
+  if (offset == SPU_TRANSFER_ADDRESS) {
+    spu_transfer_word = uint32_t(value) * 4u;
+  } else if (offset == SPU_CONTROL) {
+    const unsigned transfer_mode = (value >> 4u) & 3u;
+    if (transfer_mode >= 2u || (value & 0x40u) != 0u) return false;
+    if (transfer_mode == 1u && spu_fifo_size != 0u) {
+      if (spu_regs[SPU_TRANSFER_CONTROL / 2u] != 4u) return false;
+      for (unsigned index = 0; index < spu_fifo_size; ++index) {
+        spu_ram[spu_transfer_word] = spu_fifo[index];
+        spu_transfer_word = (spu_transfer_word + 1u) & 0x3ffffu;
+      }
+      spu_fifo_size = 0;
+    }
+  }
+  spu_regs[offset / 2u] = value;
+  return true;
+}
+
 static int timer1_load(CPU *c, uint32_t addr, const char *op, uint32_t *out) {
   if (timer1_reads >= TIMER1_READ_CAP) {
     io_stop(c, addr, op, "timer-cap");
@@ -592,6 +647,12 @@ uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const char *
   if (io != 0) {
     if (io < 0) { io_stop(c, addr, op, "unimplemented"); return 0; }
     uint32_t value = 0;
+    if (config.retail_startup && size == 2u && iophys >= SPU_BASE && iophys <= 0x1f801db6u) {
+      uint16_t sample;
+      if (spu_load(iophys - SPU_BASE, sample)) {
+        return sign && (sample & 0x8000u) ? 0xffff0000u | sample : sample;
+      }
+    }
     if (config.retail_startup && config.native_libgpu && size == 4u &&
         iophys == 0x1f801810u && gpu_info_latch) value = *gpu_info_latch;
     else if (size == 4u && iophys == 0x1f801814u) value = GPUSTAT_WORD;
@@ -660,6 +721,11 @@ void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char *op) {
   int io = io_phys(addr, size, &iophys);
   if (io != 0) {
     if (io < 0) { io_stop(active_cpu, addr, op, "unimplemented"); return; }
+    if (config.retail_startup && size == 2u && iophys >= SPU_BASE && iophys <= 0x1f801db6u &&
+        spu_store(iophys - SPU_BASE, uint16_t(value))) {
+      note_store(addr, uint16_t(value));
+      return;
+    }
     if (size == 4u && iophys == 0x1f801810u) {
       // A new GP0 command may start a VRAM read, which needs the decoder.
       gpu_info_latch.reset();

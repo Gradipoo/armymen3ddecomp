@@ -324,6 +324,38 @@ bool initializes_gte_without_bios_patch(CPU *cpu) {
            am3d_lw(cpu, 0x800e3638) == return_address && cpu->r[31] == return_address;
 }
 
+bool transfers_spu_startup_samples(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t transfer_address = 0x1f801da6;
+    constexpr uint32_t fifo = 0x1f801da8;
+    constexpr uint32_t control = 0x1f801daa;
+    constexpr uint32_t transfer_control = 0x1f801dac;
+    constexpr uint32_t status = 0x1f801dae;
+    am3d_sh(cpu, 0x1f801d80, 0xa123);
+    if (am3d_lh(cpu, 0x1f801d80) != 0xffffa123) return false;
+
+    am3d_sh(cpu, transfer_control, 4);
+    am3d_sh(cpu, transfer_address, 0xffff);
+    am3d_sh(cpu, fifo, 1);
+    am3d_sh(cpu, fifo, 2);
+    am3d_sh(cpu, fifo, 3);
+    am3d_sh(cpu, fifo, 4);
+    am3d_sh(cpu, fifo, 5);
+    if (spu_ram[0x3fffc] != 0) return false;
+    am3d_sh(cpu, control, 0x10);
+    if (spu_ram[0x3fffc] != 1 || spu_ram[0x3ffff] != 4 || spu_ram[0] != 5 ||
+        am3d_lhu(cpu, status) != 0x10 || am3d_lhu(cpu, transfer_address) != 0xffff) return false;
+
+    am3d_sh(cpu, fifo, 6);
+    am3d_sh(cpu, control, 0x10);
+    if (spu_ram[0] != 5 || spu_ram[1] != 6) return false;
+    am3d_sh(cpu, control, 0xc000);
+    const int old_failures = failures;
+    am3d_sh(cpu, control, 0xc020);
+    return failures == old_failures + 1 && am3d_lhu(cpu, control) == 0xc000 &&
+           am3d_lhu(cpu, status) == 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -362,5 +394,6 @@ int main(int argc, char **argv) {
     if (!switches_critical_sections(&cpu)) return 11;
     if (!sends_bios_gpu_commands(&cpu)) return 12;
     if (!reads_gpu_information(&cpu)) return 13;
-    return initializes_gte_without_bios_patch(&cpu) ? 0 : 14;
+    if (!initializes_gte_without_bios_patch(&cpu)) return 14;
+    return transfers_spu_startup_samples(&cpu) ? 0 : 15;
 }

@@ -49,6 +49,7 @@ extern int cover_on;
 extern uint8_t covered[AM3D_RAM];
 extern int strict_missing;
 extern uint32_t exception_hook;
+extern uint16_t spu_ram[0x40000];
 extern bool pad_irq_auto_ack;
 extern int hi_defined;
 extern int lo_defined;
