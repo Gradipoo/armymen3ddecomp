@@ -1369,6 +1369,17 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
     override_hits++;
     return;
   }
+  if (config.retail_startup && config.native_interrupts && addr == 0x8008d9dcu) {
+    note_enter(addr);
+    // _patch_gte fixes the early BIOS handler's missing Cause read.
+    // Native interrupt state already reports Cause without that handler.
+    am3d_sw(c, 0x800e3638u, c->r[31]);
+    c->r[4] = 2;
+    am3d_syscall(c, 0); // The original patch always exits its critical section.
+    note_return(addr);
+    override_hits++;
+    return;
+  }
   // The USA ClearOTagR wrapper delegates the reverse-chain write here.
   if (config.native_libgpu && addr == 0x80087a80u) {
     const uint32_t count = c->r[5];

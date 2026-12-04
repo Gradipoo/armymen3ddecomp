@@ -308,6 +308,22 @@ bool reads_gpu_information(CPU *cpu) {
     return failures == old_failures + 1;
 }
 
+bool initializes_gte_without_bios_patch(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t irq_enable = (1u << 10) | 1u;
+    constexpr uint32_t return_address = 0x8008b4c4;
+    constexpr uint32_t bios_vector = 0x80000080;
+    const int old_failures = failures;
+    const uint32_t cause = am3d_mfc0(cpu, 13);
+    am3d_mtc0(cpu, 12, 0);
+    am3d_sw(cpu, bios_vector, 0xdeadbeef);
+    cpu->r[31] = return_address;
+    am3d_dispatch(cpu, 0x8008d9dc);
+    return failures == old_failures && am3d_mfc0(cpu, 12) == irq_enable &&
+           am3d_mfc0(cpu, 13) == cause && am3d_lw(cpu, bios_vector) == 0xdeadbeef &&
+           am3d_lw(cpu, 0x800e3638) == return_address && cpu->r[31] == return_address;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -345,5 +361,6 @@ int main(int argc, char **argv) {
     if (!removes_bios_cd_handlers(&cpu)) return 10;
     if (!switches_critical_sections(&cpu)) return 11;
     if (!sends_bios_gpu_commands(&cpu)) return 12;
-    return reads_gpu_information(&cpu) ? 0 : 13;
+    if (!reads_gpu_information(&cpu)) return 13;
+    return initializes_gte_without_bios_patch(&cpu) ? 0 : 14;
 }
