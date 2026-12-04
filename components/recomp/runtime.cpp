@@ -40,6 +40,7 @@ uint32_t last_store_addr;
 int cover_on;
 uint8_t covered[AM3D_RAM];
 int strict_missing;
+uint32_t exception_hook;
 int hi_defined;
 int lo_defined;
 int fp_defined;
@@ -1361,6 +1362,17 @@ static void write_console(CPU *c) {
 
 extern "C" void am3d_bios(CPU *c, uint32_t table) {
   const uint32_t selector = c->r[9] & 0xffu;
+  if (config.native_interrupts && table == 0xb0u && selector == 0x19u) {
+    // A HookEntryInt buffer uses the guest setjmp layout (12 words).
+    const uint32_t address = c->r[4];
+    const uint32_t physical = address & 0x1fffffffu;
+    if ((physical & 3u) != 0 || physical > AM3D_RAM - 12u * 4u) {
+      note_fail("exception-hook", address);
+      return;
+    }
+    exception_hook = address;
+    return;
+  }
   if ((table == 0xa0u && selector == 0x03u) ||
       (table == 0xb0u && selector == 0x35u)) {
     if (c->r[4] == 1u) {
@@ -1368,7 +1380,7 @@ extern "C" void am3d_bios(CPU *c, uint32_t table) {
       return;
     }
   }
-  note_fail("bios", table);
+  note_fail("bios", (table << 8u) | selector);
 }
 extern "C" void am3d_mult(CPU *c, uint32_t rs, uint32_t rt) {
   int64_t prod = (int64_t)(int32_t)rs * (int64_t)(int32_t)rt;

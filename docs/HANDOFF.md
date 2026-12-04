@@ -27,8 +27,9 @@ to select startup work. The USA EXE finishes its fills and passes the
 [retail startup checks](research/re/native-retail-startup.md). The
 [native interrupt controller](research/re/native-interrupt-controller.md)
 gets fresh startup past the I_STAT acknowledge under `ResetCallback`.
-The next stop is `HookEntryInt`, BIOS B(19h), at `0x80085dd4`.
-Continue with exception and callback setup as a group. Do not resume
+Fresh startup passes [exception hook registration](research/re/native-exception-hook.md)
+and reaches the timer setup in `startIntrVSync` at `0x80085e78`.
+Continue with native VSync and DMA callback setup. Do not resume
 the parked boot lane at `0x80061fe4` or extend the diagnostic Alpine
 mover.
 

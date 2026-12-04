@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "runtime.hpp"
+#include "runtime_internal.hpp"
 
 #include <cstring>
 
@@ -158,6 +159,22 @@ bool latches_dma_interrupt(CPU *cpu) {
     return am3d_lhu(cpu, status) == dma_line && am3d_mfc0(cpu, 13) == (1u << 10);
 }
 
+bool registers_exception_hook(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t buffer = 0x80000700;
+    constexpr uint32_t marker = 0x12345678;
+    am3d_sw(cpu, buffer, marker);
+    cpu->r[4] = buffer;
+    cpu->r[9] = 0x19;
+    am3d_bios(cpu, 0xb0);
+    if (exception_hook != buffer || am3d_lw(cpu, buffer) != marker) return false;
+
+    const int old_failures = failures;
+    cpu->r[4] = 0x801ffffc;
+    am3d_bios(cpu, 0xb0);
+    return failures == old_failures + 1 && exception_hook == buffer;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -188,5 +205,6 @@ int main(int argc, char **argv) {
 
     config.native_interrupts = true;
     am3d::recomp::configure_runtime(config);
-    return latches_dma_interrupt(&cpu) ? 0 : 6;
+    if (!latches_dma_interrupt(&cpu)) return 6;
+    return registers_exception_hook(&cpu) ? 0 : 7;
 }
