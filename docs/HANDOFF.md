@@ -77,14 +77,12 @@ See [native StCdInterrupt](research/re/native-st-cd-interrupt.md).
 Native DMA1 completes `DecDCTout` so `DecDCToutCallback` can leave the
 wait at `0x8007bf04`. See
 [native MDEC output](research/re/native-mdec-output.md).
-With `AM3D_RECOMP_BOOT_STEPS=200000000`, the probe stops on `sb` to
-`0x1f801800` at `0x800845d4` after 107,584,232 steps, 273
-`CdGetSector` calls and 13 `CdRead` sectors. That store sits in
-`StUnSetRing` at `0x8008457c`. See
-[movie files](formats/movie.md).
+Native `StUnSetRing` skips the CD index port so the movie closer can
+return. See [native StUnSetRing](research/re/native-st-unset-ring.md).
+With `AM3D_RECOMP_BOOT_STEPS=200000000`, the probe stops on `jalr`
+`0x8007728c` from `0x80062f04` after 110,975,159 steps.
 
-Continue with native `StUnSetRing` so the movie closer can leave the
-CD index port. Then trace the original route to
+Continue by translating `0x8007728c`, then trace the original route to
 `0x80025e64`, the call into the scenario loader at `0x8004c124`.
 Establish which initialization and
 mission selection state the loader reads. Use the smallest original
@@ -226,7 +224,7 @@ Do not repeat these.
 
 ## Blockers
 
-1. The cold probe stops in `StUnSetRing` writing CD index `0x1f801800`.
+1. The cold probe stops on `jalr` `0x8007728c` from `0x80062f04`.
    The captured-image replay matches all 249 watched entries and reaches
    its step limit on `0x8002b680` with 19,945 GP0 writes.
 2. The CLI still needs to launch original Alpine initialization from

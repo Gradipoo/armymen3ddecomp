@@ -19,3 +19,5 @@ start, and a rejected transfer past the guest image. With
 wait at `0x8007bf04` and stops on `sb` to `0x1f801800` at `0x800845d4`
 after 107,584,232 steps. That store sits in `StUnSetRing` at
 `0x8008457c`. `CdGetSector` stays at 273 calls from LBA 20497.
+Native `StUnSetRing` now leaves that store. See
+[native StUnSetRing](native-st-unset-ring.md).

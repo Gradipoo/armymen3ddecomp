@@ -544,6 +544,34 @@ bool completes_mdec_output_dma(CPU *cpu) {
     return rejected;
 }
 
+bool unsets_the_movie_ring(CPU *cpu) {
+    constexpr uint32_t ready_slot = 0x800b5fb4;
+    constexpr uint32_t ds_slot = 0x800e1c94;
+    constexpr uint32_t mode_slot = 0x800b5fd0;
+
+    am3d_sw(cpu, mode_slot, 0);
+    am3d_sw(cpu, ready_slot, 0x80010028);
+    am3d_sw(cpu, ds_slot, 0x8001002c);
+    cpu->r[31] = 0;
+    am3d_dispatch(cpu, 0x8008457c);
+    if (am3d_lw(cpu, ready_slot) != 0 || am3d_lw(cpu, ds_slot) != 0x8001002c ||
+        cpu->r[2] != 0x80010028) {
+        return false;
+    }
+
+    am3d_sw(cpu, mode_slot, 1);
+    am3d_sw(cpu, ready_slot, 0x80010028);
+    am3d_sw(cpu, ds_slot, 0x8001002c);
+    cpu->r[31] = 0;
+    am3d_dispatch(cpu, 0x8008457c);
+    const bool cleared = am3d_lw(cpu, ds_slot) == 0 && am3d_lw(cpu, ready_slot) == 0x80010028 &&
+        cpu->r[2] == 0x8001002c;
+    am3d_sw(cpu, mode_slot, 0);
+    am3d_sw(cpu, ready_slot, 0);
+    am3d_sw(cpu, ds_slot, 0);
+    return cleared;
+}
+
 bool reads_gpu_information(CPU *cpu) {
     using namespace am3d::recomp::detail;
     constexpr uint32_t gp1 = 0x1f801814;
@@ -1107,6 +1135,7 @@ int main(int argc, char **argv) {
     if (!uploads_dma2_blocks_in_order(&cpu)) return 27;
     if (!resets_mdec_through_dec_dct_reset(&cpu)) return 28;
     if (!completes_mdec_output_dma(&cpu)) return 29;
+    if (!unsets_the_movie_ring(&cpu)) return 30;
     if (!reads_gpu_information(&cpu)) return 13;
     if (!initializes_gte_without_bios_patch(&cpu)) return 14;
     if (!transfers_spu_startup_samples(&cpu)) return 15;

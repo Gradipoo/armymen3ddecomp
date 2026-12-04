@@ -2075,6 +2075,20 @@ static uint32_t peek_ram_half(uint32_t addr) {
   return uint32_t(ram[phys]) | uint32_t(ram[phys + 1]) << 8u;
 }
 
+static void unset_stream_ring(CPU *c) {
+  // Skip CD index and interrupt-enable ports. The closer restores the
+  // previous SDK callbacks after this return.
+  if (peek_ram_word(0x800b5fd0u) == 1u) {
+    const uint32_t previous = peek_ram_word(0x800e1c94u);
+    am3d_sw(c, 0x800e1c94u, 0);
+    c->r[2] = previous;
+    return;
+  }
+  const uint32_t previous = peek_ram_word(0x800b5fb4u);
+  am3d_sw(c, 0x800b5fb4u, 0);
+  c->r[2] = previous;
+}
+
 static bool fill_stream_ring(CPU *c) {
   constexpr uint32_t header_bytes = 32u;
   constexpr uint32_t data_bytes = 2016u;
@@ -2309,6 +2323,13 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
       override_hits++;
       return;
     }
+  }
+  if (config.retail_startup && addr == 0x8008457cu) {
+    note_enter(addr);
+    unset_stream_ring(c);
+    note_return(addr);
+    override_hits++;
+    return;
   }
   if (config.retail_startup && addr == 0x8007fb1cu && is_development_unit_query(*c)) {
     // The three checks fail on retail hardware. See entry-compare-result.md.
