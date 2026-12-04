@@ -11,8 +11,8 @@ The current phase is **phase 3**. The CMake runtime, synthetic pilot,
 CTest and SDL2 checks passed on macOS, Linux and Windows in the
 [Phase 1 verification run](https://github.com/Gradipoo/armymen3ddecomp/actions/runs/47207096236).
 
-The opt-in whole-program library includes all 2,117 catalog addresses
-and 126 entries from the inventory, startup descriptors and discovery.
+The opt-in whole-program library includes 2,116 catalog entries and
+123 entries from the inventory, startup descriptors and discovery.
 It links on macOS and detects both inline Alpine jump tables. The
 capture replay matches all 249 watched entries through the existing
 step limit. The first three DMA submissions match retail. The fourth
@@ -40,12 +40,10 @@ and [mounts the original CD data track](research/re/native-cd-startup.md)
 when launched with `AM3D_DISC`. It passes
 [CD volume setup and the drive-ready check](research/re/native-cd-startup.md#drive-ready-check).
 The original game has [requested and received 13 sectors](research/re/native-cd-startup.md#original-sector-requests)
-starting at LBA 16. The next part of startup reads the cue's track
-times. Translation returns early from `CdGetToc2` and the caller
-fails at `0x80075520`. Correct the split at `0x80081640`.
-Cold startup also logs
-`VSync: timeout` before its first read. Deliver native VSync on the
-way to the first visible frame.
+starting at LBA 16. The [corrected `CdGetToc2` translation](research/re/cd-toc-translation.md)
+passes track enumeration. It stops at `ResetRCnt(1)` at `0x8007fdb8`.
+The earlier startup `VSync` waits still time out. Continue with
+the native counter and VSync behavior needed for the first frame.
 Do not resume the parked boot lane at `0x80061fe4` or extend the
 diagnostic Alpine mover.
 

@@ -67,8 +67,6 @@ prior [CD observations](post-am3dpal-cd.md). `GetTD` reports BCD
 minutes and seconds, truncating the frame.
 [CD track commands](https://psx-spx.consoledev.net/psx-spx.pdf#page=150).
 
-The next macOS stop is an invalid load at `0x80075520` after
-3,452,190 steps. The catalog contains a start at `0x80081640` inside
-`CdGetToc2`. Its generated entry ends before the original epilogue.
-The translated caller reaches the load with `s2` equal to 1 instead
-of the address it loaded before the SDK call.
+The first macOS probe with track times stopped at `0x80075520`.
+The [translation boundary correction](cd-toc-translation.md) records
+the cause and the next startup stop.

@@ -10,6 +10,11 @@ from pathlib import Path
 from recomp_pilot import ROOT, USA_SHA256, decl_source, load_translator, write_if_changed
 
 
+# The catalog's string-reference rule found this block inside CdGetToc2.
+# The inventory body at 0x80081540 includes the block and its epilogue.
+USA_INTERNAL_BLOCKS = {0x80081640}
+
+
 def read_catalog(path: Path, image) -> list[int]:
     starts = set()
     with path.open(encoding="utf-8-sig", newline="") as handle:
@@ -150,10 +155,12 @@ def generate(exe: Path, catalog: Path, out: Path, shard_count: int) -> None:
         raise ValueError(str(exc)) from exc
     image = translator.Image(pc, load, text)
     tagged = read_catalog(catalog, image)
-    seeds = set(tagged)
     leads = []
     image_hash = hashlib.sha256(executable).hexdigest()
     usa_release = image_hash == USA_SHA256
+    if usa_release:
+        tagged = [address for address in tagged if address not in USA_INTERNAL_BLOCKS]
+    seeds = set(tagged)
     if usa_release:
         leads = translator.read_lead_sizes(translator.TSV)
         seeds.update(start for start, _ in leads)
