@@ -52,6 +52,8 @@ extern uint32_t exception_hook;
 extern uint16_t spu_ram[0x40000];
 extern uint8_t cd_audio_matrix[4];
 extern bool cd_motor_on;
+extern uint32_t cd_sectors_read;
+extern uint32_t cd_first_read_lba, cd_first_read_address;
 extern bool pad_irq_auto_ack;
 extern int hi_defined;
 extern int lo_defined;

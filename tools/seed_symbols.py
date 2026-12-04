@@ -20,7 +20,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 NAMES = ROOT / "tools" / "sdk_names.txt"
 CUE = ROOT / "Army Men 3D (USA)" / "Army Men 3D (USA).cue"
-LEAD_IN = 150
 
 
 def load_disc():
@@ -68,15 +67,9 @@ def write_disc(disc) -> None:
         raise disc.DiscError(f"cue not found: {cue}")
     tracks = disc.parse_cue(cue)
     cdda = ["track\tmode\tindex01_frames\tabsolute_lba"]
-    cursor = LEAD_IN
-    opened: dict[Path, int] = {}
+    positions = disc.cue_track_positions(tracks)
     for track in tracks:
-        if track.path not in opened:
-            opened[track.path] = cursor
-            sectors = track.path.stat().st_size // disc.MODE2_RAW
-            cursor += sectors
-        index01 = track.indexes.get(1, 0)
-        cdda.append(f"{track.number}\t{track.mode}\t{index01}\t{opened[track.path] + index01}")
+        cdda.append(f"{track.number}\t{track.mode}\t{track.indexes[1]}\t{positions[track.number]}")
     (ROOT / "config" / "cdda_tracks.txt").write_text("\n".join(cdda) + "\n", encoding="utf-8", newline="\n")
 
     track1 = next(item for item in tracks if item.number == 1)

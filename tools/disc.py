@@ -36,14 +36,16 @@ class Track:
         self.path = path
         self.file_type = file_type
         self.indexes: dict[int, int] = {}
+        self.pregap = 0
+        self.postgap = 0
 
 
 class Mode2Image:
-    def __init__(self, path: Path, start: int, end: int, last_track: int = 1) -> None:
+    def __init__(self, path: Path, start: int, end: int) -> None:
         self.path = path
         self.start = start
         self.count = end - start
-        self.last_track = last_track
+        self.track_positions: list[int] = []
         self._fh = path.open("rb")
 
     def close(self) -> None:
@@ -157,6 +159,16 @@ def parse_cue(path: Path) -> list[Track]:
                 raise DiscError(f"bad INDEX line: {line}") from exc
             current.indexes[which] = parse_msf(parts[2])
             continue
+        if head in {"PREGAP", "POSTGAP"}:
+            parts = line.split()
+            if current is None or len(parts) != 2:
+                raise DiscError(f"bad cue gap: {line}")
+            frames = parse_msf(parts[1])
+            if head == "PREGAP":
+                current.pregap = frames
+            else:
+                current.postgap = frames
+            continue
         # Cue sheets carry metadata lines (REM, FLAGS, CATALOG) we do not need.
     if not tracks:
         raise DiscError(f"no tracks in {path}")
@@ -189,7 +201,7 @@ def _open_track(track: Track, tracks: list[Track]) -> Mode2Image:
             raise DiscError(f"track {nxt.number} has no index")
     if start < 0 or end < start or end > file_sectors or end == start:
         raise DiscError("track 1 extent is outside the bin")
-    return Mode2Image(track.path, start, end, max(item.number for item in tracks))
+    return Mode2Image(track.path, start, end)
 
 
 def _extent_fits(image: Mode2Image, lba: int, length: int) -> bool:
@@ -366,12 +378,45 @@ def extract_iso(image: Mode2Image, out: Path) -> list[str]:
     return found
 
 
-def open_data_track(cue_path: Path) -> Mode2Image:
+def cue_track_positions(tracks: list[Track]) -> list[int]:
+    """Return absolute INDEX 01 positions with the lead-out at index zero."""
+    positions = [0]
+    cursor = 150
+    added_gaps = 0
+    files: dict[Path, tuple[int, int]] = {}
+    for track in tracks:
+        if track.number != len(positions) or track.file_type != "BINARY" or 1 not in track.indexes:
+            raise DiscError("table of contents needs contiguous indexed BINARY tracks")
+        if track.path not in files:
+            size = track.path.stat().st_size
+            if size % MODE2_RAW:
+                raise DiscError(f"bin size is not a multiple of {MODE2_RAW}: {track.path}")
+            sectors = size // MODE2_RAW
+            files[track.path] = (cursor, sectors)
+            cursor += sectors
+        start, length = files[track.path]
+        index = track.indexes[1]
+        if index >= length:
+            raise DiscError(f"track {track.number} starts past the end of its file")
+        added_gaps += track.pregap
+        position = start + index + added_gaps
+        if position <= positions[-1]:
+            raise DiscError("cue track positions are out of order")
+        positions.append(position)
+        added_gaps += track.postgap
+    positions[0] = cursor + added_gaps
+    return positions
+
+
+def open_data_track(cue_path: Path, *, include_toc: bool = False) -> Mode2Image:
     tracks = parse_cue(cue_path)
     track1 = next((item for item in tracks if item.number == 1), None)
     if track1 is None:
         raise DiscError("cue has no track 1")
-    return _open_track(track1, tracks)
+    positions = cue_track_positions(tracks) if include_toc else []
+    image = _open_track(track1, tracks)
+    image.track_positions = positions
+    return image
 
 
 def extract_cue(cue_path: Path, out: Path) -> list[str]:

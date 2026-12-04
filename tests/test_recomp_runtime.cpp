@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "runtime.hpp"
 #include "runtime_internal.hpp"
+#include "cd_track.hpp"
+
+#include <fstream>
 
 #include <cstring>
 
@@ -477,6 +480,68 @@ bool reads_mounted_cd_status(CPU *cpu) {
     return cpu->r[2] == 1;
 }
 
+bool transfers_mounted_cd_sectors(CPU *cpu, const std::filesystem::path &path) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t raw_size = 2352;
+    constexpr uint32_t data_offset = 24;
+    constexpr uint32_t data_start = 1;
+    constexpr uint32_t descriptor = (data_start + 16) * raw_size + data_offset;
+    constexpr uint32_t location = guest_address + 0x40;
+    constexpr uint32_t result = guest_address + 0x48;
+    constexpr uint32_t dest = 0x80002000;
+
+    std::vector<char> image(19 * raw_size);
+    std::memcpy(image.data() + descriptor, "\x01" "CD001" "\x01", 7);
+    image[descriptor + raw_size] = 0x5a;
+    if (!std::ofstream(path, std::ios::binary).write(image.data(), image.size())) return false;
+    if (!mount_cd_track(path, data_start, 18, {120250, 151, 34572})) return false;
+
+    cpu->r[4] = 0x13;
+    cpu->r[6] = result;
+    am3d_dispatch(cpu, 0x80081cd8);
+    if (cpu->r[2] != 1 || am3d_lw(cpu, result) != 0x00020102) return false;
+    const auto gettd = [cpu](uint8_t track_number) {
+        am3d_sb(cpu, location, track_number);
+        cpu->r[4] = 0x14;
+        cpu->r[5] = location;
+        cpu->r[6] = result;
+        am3d_dispatch(cpu, 0x80081cd8);
+        return cpu->r[2];
+    };
+    if (gettd(2) != 1 || am3d_lw(cpu, result) != 0x00400702 ||
+        gettd(0) != 1 || am3d_lw(cpu, result) != 0x00432602 || gettd(3) != 0) return false;
+
+    const auto setloc = [cpu](uint32_t bcd_location) {
+        am3d_sw(cpu, location, bcd_location);
+        cpu->r[4] = 2;
+        cpu->r[5] = location;
+        cpu->r[6] = 0;
+        am3d_dispatch(cpu, 0x80081cd8);
+        return cpu->r[2];
+    };
+    if (setloc(0x00160200) != 1 || setloc(0x00750200) != 0) return false;
+    am3d_sw(cpu, dest + 4096, 0xfeedface);
+    cpu->r[4] = 2;
+    cpu->r[5] = dest;
+    cpu->r[6] = 0x80;
+    am3d_dispatch(cpu, 0x80083f0c);
+    if (cpu->r[2] != 1 || am3d_lw(cpu, dest) != 0x30444301 ||
+        am3d_lbu(cpu, dest + 2048) != 0x5a || am3d_lw(cpu, dest + 4096) != 0xfeedface ||
+        cd_sectors_read != 2 || cd_first_read_lba != 16 || cd_first_read_address != dest) return false;
+
+    cpu->r[4] = 0;
+    cpu->r[5] = result;
+    am3d_dispatch(cpu, 0x800840a8);
+    if (cpu->r[2] != 0 || am3d_lw(cpu, result) != 2 || am3d_lw(cpu, result + 4) != 0) return false;
+
+    if (setloc(0x00170200) != 1) return false;
+    cpu->r[4] = 2;
+    cpu->r[5] = dest;
+    cpu->r[6] = 0x80;
+    am3d_dispatch(cpu, 0x80083f0c);
+    return cpu->r[2] == 0 && cd_sectors_read == 2 && am3d_lw(cpu, dest) == 0x30444301;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -521,5 +586,7 @@ int main(int argc, char **argv) {
     if (!configures_spu_reverb(&cpu)) return 17;
     if (!initializes_card_service(&cpu)) return 18;
     if (!initializes_cd_audio(&cpu)) return 19;
-    return reads_mounted_cd_status(&cpu) ? 0 : 20;
+    if (!reads_mounted_cd_status(&cpu)) return 20;
+    if (argc == 2 && !transfers_mounted_cd_sectors(&cpu, argv[1])) return 21;
+    return 0;
 }

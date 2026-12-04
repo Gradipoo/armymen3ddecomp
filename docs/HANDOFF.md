@@ -39,8 +39,13 @@ It completes [memory card initialization](research/re/native-card-startup.md)
 and [mounts the original CD data track](research/re/native-cd-startup.md)
 when launched with `AM3D_DISC`. It passes
 [CD volume setup and the drive-ready check](research/re/native-cd-startup.md#drive-ready-check).
-The next command is `Setloc` from `0x80081db4`. Continue with
-native positioning and sector reads.
+The original game has [requested and received 13 sectors](research/re/native-cd-startup.md#original-sector-requests)
+starting at LBA 16. The next part of startup reads the cue's track
+times. Translation returns early from `CdGetToc2` and the caller
+fails at `0x80075520`. Correct the split at `0x80081640`.
+Cold startup also logs
+`VSync: timeout` before its first read. Deliver native VSync on the
+way to the first visible frame.
 Do not resume the parked boot lane at `0x80061fe4` or extend the
 diagnostic Alpine mover.
 

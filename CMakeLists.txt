@@ -965,7 +965,7 @@ include(CTest)
 if(BUILD_TESTING)
     add_executable(test_recomp_runtime tests/test_recomp_runtime.cpp)
     target_link_libraries(test_recomp_runtime PRIVATE am3d_recomp_runtime)
-    add_test(NAME recomp_runtime COMMAND test_recomp_runtime)
+    add_test(NAME recomp_runtime COMMAND test_recomp_runtime "${CMAKE_CURRENT_BINARY_DIR}/recomp-runtime-track.bin")
     add_test(NAME recomp_runtime_unresolved COMMAND test_recomp_runtime --unresolved)
     set_tests_properties(recomp_runtime_unresolved PROPERTIES WILL_FAIL TRUE)
 

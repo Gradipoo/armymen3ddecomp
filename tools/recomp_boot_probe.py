@@ -25,11 +25,11 @@ def main() -> int:
         env = os.environ.copy()
         cue = env.get("AM3D_DISC")
         if cue:
-            with open_data_track(Path(cue)) as track:
+            with open_data_track(Path(cue), include_toc=True) as track:
                 env["AM3D_RECOMP_TRACK_FILE"] = str(track.path.resolve())
                 env["AM3D_RECOMP_TRACK_FIRST"] = str(track.start)
                 env["AM3D_RECOMP_TRACK_COUNT"] = str(track.count)
-                env["AM3D_RECOMP_TRACK_LAST"] = str(track.last_track)
+                env["AM3D_RECOMP_TRACK_TOC"] = ",".join(map(str, track.track_positions))
         return subprocess.run([str(args.probe.resolve())], input=image, check=False, env=env).returncode
     except (DiscError, OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)

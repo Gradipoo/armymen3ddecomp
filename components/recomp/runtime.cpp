@@ -54,6 +54,10 @@ static unsigned spu_fifo_size;
 static uint32_t spu_transfer_word;
 uint8_t cd_audio_matrix[4];
 bool cd_motor_on;
+static std::optional<uint32_t> cd_next_lba;
+static uint32_t cd_read_result;
+uint32_t cd_sectors_read;
+uint32_t cd_first_read_lba, cd_first_read_address;
 enum class EventStatus { free, disabled, active, ready };
 struct BiosEvent {
   EventStatus status;
@@ -1474,6 +1478,8 @@ static void initialize_cd(CPU *c) {
 
   // The file-backed drive has completed the initialization command.
   cd_motor_on = true;
+  cd_next_lba.reset();
+  cd_read_result = 0;
   am3d_sb(c, 0x800b628cu, 2);
   am3d_sb(c, 0x800b628du, 0);
   am3d_sb(c, 0x800b628eu, 0);
@@ -1508,23 +1514,109 @@ static void initialize_cd_volume(CPU *c) {
   c->r[2] = 0;
 }
 
-static void read_cd_status(CPU *c, uint32_t command) {
+static bool set_cd_location(CPU *c) {
+  const uint32_t address = c->r[5];
+  if (address == 0u) return false;
+  uint32_t fields[3];
+  for (unsigned index = 0; index < 3; ++index) {
+    fields[index] = am3d_lbu(c, address + index);
+    if ((fields[index] >> 4u) > 9u || (fields[index] & 0x0fu) > 9u) return false;
+  }
+  const auto decimal = [](uint32_t bcd) { return (bcd >> 4u) * 10u + (bcd & 0x0fu); };
+  const uint32_t seconds = decimal(fields[1]);
+  const uint32_t frames = decimal(fields[2]);
+  if (seconds >= 60u || frames >= 75u) return false;
+  const uint32_t sector = (decimal(fields[0]) * 60u + seconds) * 75u + frames;
+  if (sector < 150u) return false;
+  cd_next_lba = sector - 150u;
+  for (unsigned index = 0; index < 3; ++index) am3d_sb(c, 0x800b5fc8u + index, fields[index]);
+  return true;
+}
+
+static void control_cd(CPU *c, uint32_t command) {
   if (!cd_motor_on) {
     c->r[2] = 0;
     return;
   }
+  if (command == 2u && !set_cd_location(c)) {
+    c->r[2] = 0;
+    return;
+  }
   constexpr uint8_t status = 2; // Motor on, with a closed lid and no transfer.
+  uint8_t response[8] = {status};
+  if (command == 0x13u) {
+    response[1] = 1;
+    response[2] = cd_last_track_bcd();
+  } else if (command == 0x14u) {
+    if (c->r[5] == 0u || !cd_track_time(uint8_t(am3d_lbu(c, c->r[5])), response[1], response[2])) {
+      c->r[2] = 0;
+      return;
+    }
+  }
   am3d_sb(c, 0x800b5fbcu, status);
   const uint32_t result = c->r[6];
   if (result != 0u) {
-    uint8_t response[8] = {status};
-    if (command == 0x13u) {
-      response[1] = 1;
-      response[2] = cd_last_track_bcd();
-    }
     for (unsigned index = 0; index < 8; ++index) am3d_sb(c, result + index, response[index]);
   }
   c->r[2] = 1;
+}
+
+static bool transfer_cd_sectors(uint32_t lba, uint32_t count, uint32_t address) {
+  constexpr uint32_t sector_size = CdSector{}.size();
+  const uint32_t physical = address & 0x1fffffffu;
+  if ((physical & 3u) != 0u || physical >= AM3D_RAM || count == 0u ||
+      count > (AM3D_RAM - physical) / sector_size) return false;
+
+  std::vector<uint8_t> payload(size_t(count) * sector_size);
+  for (uint32_t index = 0; index < count; ++index) {
+    CdSector sector;
+    if (!read_cd_sector(lba + index, sector)) return false;
+    std::memcpy(payload.data() + index * sector_size, sector.data(), sector_size);
+  }
+  std::memcpy(ram + physical, payload.data(), payload.size());
+  mark_covered(physical, static_cast<uint32_t>(payload.size()));
+  return true;
+}
+
+static void read_cd_data(CPU *c) {
+  const uint32_t count = c->r[4];
+  const uint32_t address = c->r[5];
+  if ((c->r[6] & ~0x80u) != 0u) {
+    note_fail("cd-read-mode", c->r[6]);
+    return;
+  }
+  const uint32_t callback = am3d_lw(c, 0x800b5f18u);
+  if (callback != 0u && callback != 0x80081888u) {
+    note_fail("cd-read-callback", callback);
+    return;
+  }
+  const bool transferred = cd_next_lba && transfer_cd_sectors(*cd_next_lba, count, address);
+  cd_read_result = transferred ? 0u : 0xffffffffu;
+  c->r[2] = transferred;
+  if (!transferred) return;
+
+  if (cd_sectors_read == 0u) {
+    cd_first_read_lba = *cd_next_lba;
+    cd_first_read_address = address;
+  }
+  cd_sectors_read += count;
+  *cd_next_lba += count;
+  am3d_sb(c, 0x800b5fccu, c->r[6]);
+  if (callback != 0u) {
+    const uint32_t ra = c->r[31];
+    am3d_dispatch(c, callback); // The startup callback delivers the CD event.
+    c->r[31] = ra;
+    c->r[2] = 1;
+  }
+}
+
+static void synchronize_cd_read(CPU *c) {
+  const uint32_t result = c->r[5];
+  if (result != 0u) {
+    am3d_sb(c, result, cd_read_result == 0u ? 2u : 3u);
+    for (unsigned index = 1; index < 8; ++index) am3d_sb(c, result + index, 0);
+  }
+  c->r[2] = cd_read_result;
 }
 
 extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
@@ -1592,15 +1684,24 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
     return;
   }
   const uint32_t cd_command = c->r[4] & 0xffu;
-  if (config.retail_startup && addr == 0x80081cd8u && (cd_command == 1u || cd_command == 0x13u)) {
+  if (config.retail_startup && addr == 0x80081cd8u &&
+      (cd_command == 1u || cd_command == 2u || cd_command == 0x13u || cd_command == 0x14u)) {
     note_enter(addr);
-    read_cd_status(c, cd_command);
+    control_cd(c, cd_command);
     note_return(addr);
     override_hits++;
     return;
   }
   if (config.retail_startup && addr == 0x80082af0u) {
     note_fail("cd-command", cd_command);
+    return;
+  }
+  if (config.retail_startup && (addr == 0x80083f0cu || addr == 0x800840a8u)) {
+    note_enter(addr);
+    if (addr == 0x80083f0cu) read_cd_data(c);
+    else synchronize_cd_read(c);
+    note_return(addr);
+    override_hits++;
     return;
   }
   // The USA ClearOTagR wrapper delegates the reverse-chain write here.

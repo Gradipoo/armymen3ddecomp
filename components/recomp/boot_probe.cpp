@@ -7,6 +7,7 @@
 #include <cinttypes>
 #include <cstdio>
 #include <cstring>
+#include <string_view>
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -60,11 +61,31 @@ bool mount_track() {
     const char *path = std::getenv("AM3D_RECOMP_TRACK_FILE");
 #endif
     if (!path) return true;
-    uint32_t first, count, last_track;
+    const char *raw_positions = std::getenv("AM3D_RECOMP_TRACK_TOC");
+    if (!raw_positions) return false;
+    std::vector<uint32_t> positions;
+    std::string_view remaining(raw_positions);
+    while (!remaining.empty() && positions.size() < 100) {
+        const auto index = remaining.find(',');
+        const auto field = remaining.substr(0, index);
+        uint32_t position;
+        const char *end = field.data() + field.size();
+        const auto parsed = std::from_chars(field.data(), end, position);
+        if (parsed.ec != std::errc{} || parsed.ptr != end) return false;
+        positions.push_back(position);
+        remaining.remove_prefix(field.size() + (index != std::string_view::npos));
+    }
+    uint32_t first, count;
     return read_track_number("AM3D_RECOMP_TRACK_FIRST", first) &&
            read_track_number("AM3D_RECOMP_TRACK_COUNT", count) &&
-           read_track_number("AM3D_RECOMP_TRACK_LAST", last_track) &&
-           am3d::recomp::detail::mount_cd_track(path, first, count, last_track);
+           remaining.empty() && am3d::recomp::detail::mount_cd_track(path, first, count, positions);
+}
+
+void report_cd_reads() {
+    using namespace am3d::recomp::detail;
+    if (cd_sectors_read == 0) return;
+    std::printf("boot CD sectors=%" PRIu32 " first_lba=%" PRIu32 " first_address=0x%08" PRIx32 "\n",
+                cd_sectors_read, cd_first_read_lba, cd_first_read_address);
 }
 
 } // namespace
@@ -102,9 +123,11 @@ int main() {
     std::fflush(stdout);
     if (setjmp(stop_jump) == 0) {
         am3d_dispatch(&cpu, cpu.pc);
+        report_cd_reads();
         std::printf("boot entry returned steps=%d v0=0x%08" PRIx32 "\n", steps, cpu.r[2]);
         return 0;
     }
+    report_cd_reads();
     std::fprintf(stderr, "boot stopped steps=%d pc=0x%08" PRIx32
                  " target=0x%08" PRIx32 " kind=%s why=%s\n",
                  steps, stop_caller, stop_target, stop_kind, stop_why);
