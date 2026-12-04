@@ -7,6 +7,7 @@
 #include <cinttypes>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <string_view>
 
 #ifdef _WIN32
@@ -46,7 +47,7 @@ bool load_image(CPU &cpu) {
     return true;
 }
 
-bool read_track_number(const char *name, uint32_t &result) {
+bool read_environment_number(const char *name, uint32_t &result) {
     const char *value = std::getenv(name);
     if (!value) return false;
     const char *end = value + std::strlen(value);
@@ -76,8 +77,8 @@ bool mount_track() {
         remaining.remove_prefix(field.size() + (index != std::string_view::npos));
     }
     uint32_t first, count;
-    return read_track_number("AM3D_RECOMP_TRACK_FIRST", first) &&
-           read_track_number("AM3D_RECOMP_TRACK_COUNT", count) &&
+    return read_environment_number("AM3D_RECOMP_TRACK_FIRST", first) &&
+           read_environment_number("AM3D_RECOMP_TRACK_COUNT", count) &&
            remaining.empty() && am3d::recomp::detail::mount_cd_track(path, first, count, positions);
 }
 
@@ -112,7 +113,14 @@ int main() {
 
     auto config = program_runtime_config();
     // Startup writes the scratchpad and a large part of guest RAM.
-    config.instruction_limit = 5000000;
+    uint32_t instruction_limit = 5000000;
+    if (std::getenv("AM3D_RECOMP_BOOT_STEPS") &&
+        (!read_environment_number("AM3D_RECOMP_BOOT_STEPS", instruction_limit) ||
+         instruction_limit == 0 || instruction_limit >= std::numeric_limits<int>::max())) {
+        std::fputs("invalid AM3D_RECOMP_BOOT_STEPS\n", stderr);
+        return 2;
+    }
+    config.instruction_limit = static_cast<int>(instruction_limit);
     config.dispatch_limit = 256;
     configure_runtime(config);
     active_cpu = &cpu;

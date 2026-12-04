@@ -105,6 +105,7 @@ class RecompProgramTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         env = os.environ.copy()
         env.pop("AM3D_DISC", None)
+        env.pop("AM3D_RECOMP_BOOT_STEPS", None)
         result = subprocess.run(
             ["cmake", "--build", str(build), "--config", "Release", "--parallel", "2",
              "--target", "am3d_run_recomp_boot_probe"],
@@ -113,6 +114,13 @@ class RecompProgramTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("boot entry=0x80010008", result.stdout)
         self.assertIn(f"boot entry returned steps=4 v0=0x{gp + stack + offset:08x}", result.stdout)
+
+        run = ["cmake", "--build", str(build), "--config", "Release",
+               "--target", "am3d_run_recomp_boot_probe"]
+        result = subprocess.run(run, cwd=ROOT, capture_output=True, text=True,
+                                env={**env, "AM3D_RECOMP_BOOT_STEPS": "1"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("boot stopped steps=2", result.stderr)
 
         raw_track = bytearray(19 * 2352)
         descriptor = 17 * 2352 + 24
@@ -124,8 +132,6 @@ class RecompProgramTest(unittest.TestCase):
                        '  TRACK 01 MODE2/2352\n'
                        '    INDEX 01 00:00:01\n', encoding="ascii")
         env["AM3D_DISC"] = str(cue)
-        run = ["cmake", "--build", str(build), "--config", "Release",
-               "--target", "am3d_run_recomp_boot_probe"]
         result = subprocess.run(run, cwd=ROOT, capture_output=True, text=True, env=env)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("boot entry returned steps=4", result.stdout)
