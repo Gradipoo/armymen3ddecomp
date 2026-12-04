@@ -400,6 +400,19 @@ bool delivers_bios_events(CPU *cpu) {
     return am3d_lw(cpu, guest_address + 12) == 1 && cpu->r[31] == ra && call(0x0b, event) == 0;
 }
 
+bool configures_spu_reverb(CPU *cpu) {
+    constexpr uint32_t work_area = 0x1f801da2;
+    constexpr uint32_t first_parameter = 0x1f801dc0;
+    am3d_sh(cpu, work_area, 0xff00);
+    for (uint32_t index = 0; index < 32; ++index) {
+        am3d_sh(cpu, first_parameter + index * 2, 0xb000 + index);
+    }
+    for (uint32_t index = 0; index < 32; ++index) {
+        if (am3d_lhu(cpu, first_parameter + index * 2) != 0xb000 + index) return false;
+    }
+    return am3d_lhu(cpu, work_area) == 0xff00;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -440,5 +453,6 @@ int main(int argc, char **argv) {
     if (!reads_gpu_information(&cpu)) return 13;
     if (!initializes_gte_without_bios_patch(&cpu)) return 14;
     if (!transfers_spu_startup_samples(&cpu)) return 15;
-    return delivers_bios_events(&cpu) ? 0 : 16;
+    if (!delivers_bios_events(&cpu)) return 16;
+    return configures_spu_reverb(&cpu) ? 0 : 17;
 }
