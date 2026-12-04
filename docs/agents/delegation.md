@@ -4,6 +4,7 @@ The coordinator updates this after a specialist runs. A row written before the t
 
 | When | Role | Task | Result | Next |
 | --- | --- | --- | --- | --- |
+| 2026-12-04 | coordinator | Translate `0x8007728c` so the movie opener `jalr` can run. | Catalog and inventory include the 148-byte body. Note [call-8007728c.md](../research/re/call-8007728c.md). | Native SPU DMA4. |
 | 2026-12-04 | coordinator | Native `StUnSetRing` so the movie closer can leave `0x1f801800`. | Disc-free Cd and DS slot stores pass. Cold entry stops on `jalr` `0x8007728c` from `0x80062f04` after 110,975,159 steps. Note [native-st-unset-ring.md](../research/re/native-st-unset-ring.md). | Translate `0x8007728c`. |
 | 2026-12-04 | coordinator | Native DMA1 MDEC-out so `DecDCToutCallback` can leave `0x8007bf04`. | Disc-free DMA1 fill and rejected transfers pass. Cold entry stops in `StUnSetRing` at `0x800845d4` writing `0x1f801800` after 107,584,232 steps. Note [native-mdec-output.md](../research/re/native-mdec-output.md). | Native `StUnSetRing` at `0x8008457c`. |
 | 2026-12-04 | coordinator | Native `StCdInterrupt` so `ReadS` sectors fill the movie ring. | Disc-free ring header and payload pass. Cold entry leaves `StGetNext` and waits at `0x8007bf04` after `DecDCTin`. | Native MDEC output DMA / `DecDCToutCallback`. |

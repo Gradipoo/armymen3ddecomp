@@ -79,10 +79,10 @@ wait at `0x8007bf04`. See
 [native MDEC output](research/re/native-mdec-output.md).
 Native `StUnSetRing` skips the CD index port so the movie closer can
 return. See [native StUnSetRing](research/re/native-st-unset-ring.md).
-With `AM3D_RECOMP_BOOT_STEPS=200000000`, the probe stops on `jalr`
-`0x8007728c` from `0x80062f04` after 110,975,159 steps.
+The file opener callback at `0x8007728c` is in the catalog. See
+[call-8007728c.md](research/re/call-8007728c.md).
 
-Continue by translating `0x8007728c`, then trace the original route to
+Continue from the next native stop after that `jalr`, then trace to
 `0x80025e64`, the call into the scenario loader at `0x8004c124`.
 Establish which initialization and
 mission selection state the loader reads. Use the smallest original
@@ -224,7 +224,7 @@ Do not repeat these.
 
 ## Blockers
 
-1. The cold probe stops on `jalr` `0x8007728c` from `0x80062f04`.
+1. Translate remaining native stops after `0x8007728c`.
    The captured-image replay matches all 249 watched entries and reaches
    its step limit on `0x8002b680` with 19,945 GP0 writes.
 2. The CLI still needs to launch original Alpine initialization from

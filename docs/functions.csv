@@ -1453,6 +1453,7 @@ address,name,status,tag,library,confidence,notes
 0x8007705c,func_8007705C,,GAME,,med,"rule 5: direct call from 0x80077194, reached from 0x800251f8."
 0x800770a4,func_800770A4,,LIBRARY,other,med,"rule 5: direct callee of LIBRARY 0x8001b214. Call-graph helper, not a stored callback."
 0x80077194,func_80077194,,GAME,,med,"rule 5: direct call from 0x800251f8, reached from 0x800251f8."
+0x8007728c,func_8007728C,,GAME,,med,rule 5: jalr target from 0x80062e8c.
 0x80077320,func_80077320,,GAME,,med,rule 5: jalr target in the stage-1 trace.
 0x80077384,func_80077384,,GAME,,med,"rule 5: direct call from 0x80077410, reached from 0x800251f8."
 0x80077410,func_80077410,,GAME,,med,"rule 5: direct call from 0x80077878, reached from 0x800251f8."
