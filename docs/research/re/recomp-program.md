@@ -40,6 +40,10 @@ instruction and dispatch-depth limits. A reported stop returns a
 nonzero status. The disc-free round trip checks initial PC, GP and SP
 and rejects a different image before launch.
 
+Set `AM3D_DISC` to the owner's cue file for the run that reaches CD
+initialization. The probe reads the existing data track in place.
+Without it, the USA startup stops with `cd-data-track`.
+
 The USA EXE reaches `0x8007f9f8` from fresh memory and finishes its
 fills. [Native retail startup selection](native-retail-startup.md)
 passes the three development-unit checks without loading BIOS ROM.

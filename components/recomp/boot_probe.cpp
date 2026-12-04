@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "program.hpp"
 #include "runtime_internal.hpp"
+#include "cd_track.hpp"
 
+#include <charconv>
 #include <cinttypes>
 #include <cstdio>
 #include <cstring>
@@ -43,6 +45,27 @@ bool load_image(CPU &cpu) {
     return true;
 }
 
+bool read_track_number(const char *name, uint32_t &result) {
+    const char *value = std::getenv(name);
+    if (!value) return false;
+    const char *end = value + std::strlen(value);
+    const auto parsed = std::from_chars(value, end, result);
+    return parsed.ec == std::errc{} && parsed.ptr == end;
+}
+
+bool mount_track() {
+#ifdef _WIN32
+    const wchar_t *path = _wgetenv(L"AM3D_RECOMP_TRACK_FILE");
+#else
+    const char *path = std::getenv("AM3D_RECOMP_TRACK_FILE");
+#endif
+    if (!path) return true;
+    uint32_t first, count;
+    return read_track_number("AM3D_RECOMP_TRACK_FIRST", first) &&
+           read_track_number("AM3D_RECOMP_TRACK_COUNT", count) &&
+           am3d::recomp::detail::mount_cd_track(path, first, count);
+}
+
 } // namespace
 
 int main() {
@@ -58,6 +81,10 @@ int main() {
     static CPU cpu{};
     if (!load_image(cpu)) {
         std::fputs("could not load PS-X EXE from stdin\n", stderr);
+        return 2;
+    }
+    if (!mount_track()) {
+        std::fputs("could not mount the original data track\n", stderr);
         return 2;
     }
 

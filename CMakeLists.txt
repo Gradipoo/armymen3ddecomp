@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(am3d_recomp_runtime STATIC components/recomp/runtime.cpp)
+add_library(am3d_recomp_runtime STATIC components/recomp/runtime.cpp components/recomp/cd_track.cpp)
 target_include_directories(am3d_recomp_runtime PUBLIC components/recomp PRIVATE components/platform)
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/recomp-runtime-$<CONFIG>.txt"
     CONTENT "$<TARGET_FILE:am3d_recomp_runtime>\n")

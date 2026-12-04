@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "runtime_internal.hpp"
 
+#include "cd_track.hpp"
 #include "ordering_table.hpp"
 
 #include <array>
@@ -1440,6 +1441,40 @@ static void start_memory_card(CPU *c, uint32_t address) {
   am3d_syscall(c, 0);
 }
 
+static void initialize_cd(CPU *c) {
+  CdSector descriptor;
+  if (!read_cd_sector(16u, descriptor)) {
+    note_fail("cd-data-track", 16u);
+    return;
+  }
+
+  const uint32_t sp = c->r[29];
+  const uint32_t ra = c->r[31];
+  c->r[29] -= 0x18u;
+  am3d_sw(c, c->r[29] + 0x10u, ra);
+  // CD_init clears the cached results and callbacks before reset.
+  am3d_sb(c, 0x800b5fccu, 0);
+  am3d_sb(c, 0x800b5fcdu, 0);
+  am3d_sw(c, 0x800b5fb0u, 0);
+  am3d_sw(c, 0x800b5fb4u, 0);
+  am3d_sw(c, 0x800b5fbcu, 0);
+  am3d_sw(c, 0x800b5fc0u, 0);
+  c->r[31] = 0x800831f4u;
+  am3d_dispatch(c, 0x800856ccu);
+  c->r[4] = 2;
+  c->r[5] = 0x800836d4u;
+  c->r[31] = 0x80083204u;
+  am3d_dispatch(c, 0x800856fcu);
+
+  // The file-backed drive has completed the initialization command.
+  am3d_sb(c, 0x800b628cu, 2);
+  am3d_sb(c, 0x800b628du, 0);
+  am3d_sb(c, 0x800b628eu, 0);
+  c->r[2] = 0;
+  c->r[29] = sp;
+  c->r[31] = ra;
+}
+
 extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   if (config.dispatch_limit > 0 && call_depth >= config.dispatch_limit) {
     note_fail("dispatch-limit", addr);
@@ -1486,6 +1521,13 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
       (addr == 0x8009023cu || addr == 0x800902a8u)) {
     note_enter(addr);
     start_memory_card(c, addr);
+    note_return(addr);
+    override_hits++;
+    return;
+  }
+  if (config.retail_startup && config.native_interrupts && addr == 0x80083194u) {
+    note_enter(addr);
+    initialize_cd(c);
     note_return(addr);
     override_hits++;
     return;

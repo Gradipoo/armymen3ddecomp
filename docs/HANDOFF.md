@@ -36,8 +36,9 @@ It runs [GTE initialization](research/re/native-gte-startup.md) and
 [opens and enables the SPU event](research/re/native-bios-events.md)
 and [sets the reverb work area](research/re/native-spu-startup.md#reverb-configuration).
 It completes [memory card initialization](research/re/native-card-startup.md)
-and reaches `CD_init`. It stops at the CD controller port at
-`0x80083210`. Continue with native CD initialization and sector reads.
+and [mounts the original CD data track](research/re/native-cd-startup.md)
+when launched with `AM3D_DISC`. It stops in `CD_initvol` at
+`0x80083064`. Continue with the native CD startup and sector reads.
 Do not resume the parked boot lane at `0x80061fe4` or extend the
 diagnostic Alpine mover.
 

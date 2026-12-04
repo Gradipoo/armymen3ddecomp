@@ -365,16 +365,17 @@ def extract_iso(image: Mode2Image, out: Path) -> list[str]:
     return found
 
 
-def extract_cue(cue_path: Path, out: Path) -> list[str]:
+def open_data_track(cue_path: Path) -> Mode2Image:
     tracks = parse_cue(cue_path)
     track1 = next((item for item in tracks if item.number == 1), None)
     if track1 is None:
         raise DiscError("cue has no track 1")
-    image = _open_track(track1, tracks)
-    try:
+    return _open_track(track1, tracks)
+
+
+def extract_cue(cue_path: Path, out: Path) -> list[str]:
+    with open_data_track(cue_path) as image:
         return extract_iso(image, out)
-    finally:
-        image.close()
 
 
 def main(argv: list[str] | None = None) -> int:

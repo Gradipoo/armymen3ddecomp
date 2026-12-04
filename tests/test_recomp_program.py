@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import os
 import shutil
 import struct
 import subprocess
@@ -102,14 +103,38 @@ class RecompProgramTest(unittest.TestCase):
             configure.extend(["-G", "Ninja"])
         result = subprocess.run(configure, cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        env = os.environ.copy()
+        env.pop("AM3D_DISC", None)
         result = subprocess.run(
             ["cmake", "--build", str(build), "--config", "Release", "--parallel", "2",
              "--target", "am3d_run_recomp_boot_probe"],
-            cwd=ROOT, capture_output=True, text=True,
+            cwd=ROOT, capture_output=True, text=True, env=env,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("boot entry=0x80010008", result.stdout)
         self.assertIn(f"boot entry returned steps=4 v0=0x{gp + stack + offset:08x}", result.stdout)
+
+        raw_track = bytearray(19 * 2352)
+        descriptor = 17 * 2352 + 24
+        raw_track[descriptor:descriptor + 7] = b"\x01CD001\x01"
+        track = self.work / "local track.bin"
+        track.write_bytes(raw_track)
+        cue = self.work / "local.cue"
+        cue.write_text('FILE "local track.bin" BINARY\n'
+                       '  TRACK 01 MODE2/2352\n'
+                       '    INDEX 01 00:00:01\n', encoding="ascii")
+        env["AM3D_DISC"] = str(cue)
+        run = ["cmake", "--build", str(build), "--config", "Release",
+               "--target", "am3d_run_recomp_boot_probe"]
+        result = subprocess.run(run, cwd=ROOT, capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("boot entry returned steps=4", result.stdout)
+
+        raw_track[descriptor] = 0
+        track.write_bytes(raw_track)
+        result = subprocess.run(run, cwd=ROOT, capture_output=True, text=True, env=env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("could not mount the original data track", result.stdout + result.stderr)
 
         exe.write_bytes(exe.read_bytes() + b"changed")
         result = subprocess.run(
