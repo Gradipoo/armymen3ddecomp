@@ -102,7 +102,16 @@ A 1,000,000,000-step run stays in original `FUN_8006f19c` with
 11,788,126 GP0 words and `a0` in guest RAM at `0x8015fe34`.
 
 Do not reconstruct the next rendering command by hand. Continue Phase 5
-by presenting that GPU stream from original submit. The first rendered retail
+by comparing that presented frame against retail. Native GP0 now paints
+fills, uploads, copies, polygons, lines, and rectangles into `FillVram`.
+A 200,000,000-step run parsed 755,204 words with leftover 0 and skipped
+0. SDL2 presents the tracked 512 by 240 view at `(0, 240)`. A
+1,000,000,000-step run shows the Alpine field, the player soldier, and
+the HUD. See [native GP0 raster](research/re/native-gp0-raster.md).
+Owner dumps `tests/reference_local/alpine-a.bin` and `alpine-b.bin`
+match (`9e46a0e3…2d840d45`). They stay gitignored. `compare_vram.py`
+against the 1e9 native dump first differs at display pixel `(0, 240)`:
+retail `0441`, native `0020`. The first rendered retail
 frame and a fixed input tape are the next gameplay checks. Once the
 mission advances on fixed ticks, record gameplay checkpoints from that
 tape on macOS, Linux and Windows. Use the session's input boundary for
@@ -241,7 +250,9 @@ Do not repeat these.
 ## Blockers
 
 1. Original `FUN_8006f19c` is still walking ALP1 packets at the step
-   cap. Present the GPU stream. Do not reconstruct commands.
+   cap. SDL2 presents the original GP0 stream. `compare_vram.py` ran
+   on the owner Alpine dump. The 512 by 240 view first differs at
+   `(0, 240)`. Do not reconstruct commands by hand.
    The captured-image replay matches all 249 watched entries and reaches
    its step limit on `0x8002b680` with 19,945 GP0 writes.
 2. The native session CLI still uses the diagnostic ALP1 entry. The

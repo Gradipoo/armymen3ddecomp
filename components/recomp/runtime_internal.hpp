@@ -2,6 +2,7 @@
 #pragma once
 
 #include "runtime.hpp"
+#include "../platform/gpu_control_write.hpp"
 
 #include <setjmp.h>
 #include <stdio.h>
@@ -92,6 +93,7 @@ extern uint32_t slot_clobber_pc;
 extern uint32_t slot_clobber_value;
 extern uint32_t slot_clobber_width;
 extern std::vector<uint32_t> gpu_data_words;
+extern std::vector<platform::GpuControlWrite> gpu_control_words;
 extern int gpu_ctrl_stores;
 extern uint32_t timer1_count;
 extern int timer1_pair;

@@ -2,11 +2,18 @@
 #include "program.hpp"
 #include "runtime_internal.hpp"
 #include "cd_track.hpp"
+#include "gp0_raster.hpp"
+#ifdef AM3D_RECOMP_SDL2
+#include "sdl_platform.hpp"
+#endif
 
 #include <charconv>
+#include <chrono>
 #include <cinttypes>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <limits>
 #include <string_view>
 
@@ -95,6 +102,65 @@ void report_cd_reads() {
     }
 }
 
+bool write_vram(const am3d::platform::FillVram& vram, const char *path) {
+    using am3d::platform::FillVram;
+    std::FILE *file = std::fopen(path, "wb");
+    if (!file) return false;
+    bool written = true;
+    unsigned char row[FillVram::width * 2];
+    for (unsigned y = 0; y < FillVram::height && written; ++y) {
+        for (unsigned x = 0; x < FillVram::width; ++x) {
+            const std::uint16_t pixel = vram.pixel(x, y);
+            row[x * 2] = static_cast<unsigned char>(pixel);
+            row[x * 2 + 1] = static_cast<unsigned char>(pixel >> 8);
+        }
+        written = std::fwrite(row, 1, sizeof row, file) == sizeof row;
+    }
+    return std::fclose(file) == 0 && written;
+}
+
+bool report_frame(const char *vram_path, const char *frame_path, bool show) {
+    using namespace am3d::recomp::detail;
+    using namespace am3d::platform;
+    if (gpu_data_words.empty()) return !(vram_path || frame_path || show);
+    FillVram vram;
+    const auto gp0 = rasterize_gp0_stream(vram, gpu_data_words, gpu_control_words);
+    const auto& view = gp0.display;
+    std::fprintf(stderr, "boot gp0 fills=%zu uploads=%zu copies=%zu env=%zu polygons=%zu lines=%zu"
+                " rectangles=%zu skipped=%zu leftover=%zu\n", gp0.fills, gp0.uploads, gp0.copies,
+                gp0.env, gp0.polygons, gp0.lines, gp0.rectangles, gp0.skipped, gp0.leftover);
+    std::fprintf(stderr, "boot display x=%u y=%u width=%u height=%u enabled=%d rgb24=%d interlaced=%d\n",
+                 view.x, view.y, view.width, view.height, view.enabled, view.rgb24, view.interlaced);
+    if (vram_path && !write_vram(vram, vram_path)) {
+        std::fputs("could not write VRAM capture\n", stderr);
+        return false;
+    }
+    if (!frame_path && !show) return true;
+#ifdef AM3D_RECOMP_SDL2
+    if (!view.enabled || view.rgb24 || view.interlaced || view.width == 0 || view.height == 0) {
+        std::fputs("no enabled 15-bit progressive display in the captured stream\n", stderr);
+        return false;
+    }
+    try {
+        SdlPlatform window("Army Men 3D translated frame", 640, 480, !show);
+        window.present(vram, view.x, view.y, view.width, view.height);
+        if (frame_path) window.save_frame(frame_path);
+        while (show && !window.poll().quit) {
+            window.wait_next_frame(std::chrono::milliseconds(16));
+            window.present(vram, view.x, view.y, view.width, view.height);
+        }
+        std::fputs("boot SDL2 frame presented\n", stderr);
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "could not present captured frame: %s\n", e.what());
+        return false;
+    }
+    return true;
+#else
+    std::fputs("frame presentation requires AM3D_WITH_SDL2\n", stderr);
+    return false;
+#endif
+}
+
 } // namespace
 
 int main() {
@@ -118,6 +184,11 @@ int main() {
     }
 
     auto config = program_runtime_config();
+    const char *vram_path = std::getenv("AM3D_RECOMP_VRAM_OUT");
+    const char *frame_path = std::getenv("AM3D_RECOMP_FRAME_OUT");
+    const char *show_setting = std::getenv("AM3D_RECOMP_SHOW_FRAME");
+    const bool show = show_setting && std::strcmp(show_setting, "1") == 0;
+    config.trace_gpu_display = vram_path || frame_path || show;
     // Startup writes the scratchpad and a large part of guest RAM.
     uint32_t instruction_limit = 5000000;
     if (std::getenv("AM3D_RECOMP_BOOT_STEPS") &&
@@ -138,6 +209,7 @@ int main() {
     if (setjmp(stop_jump) == 0) {
         am3d_dispatch(&cpu, cpu.pc);
         report_cd_reads();
+        if (config.trace_gpu_display && !report_frame(vram_path, frame_path, show)) return 2;
         std::printf("boot entry returned steps=%d v0=0x%08" PRIx32 "\n", steps, cpu.r[2]);
         return 0;
     }
@@ -208,5 +280,6 @@ int main() {
         if (phys + 4u <= AM3D_RAM) std::memcpy(name, ram + phys, 3);
         std::fprintf(stderr, "boot prefix[%u]=0x%08" PRIx32 " %s\n", index, prefix, name);
     }
+    if (config.trace_gpu_display && !report_frame(vram_path, frame_path, show)) return 2;
     return 1;
 }

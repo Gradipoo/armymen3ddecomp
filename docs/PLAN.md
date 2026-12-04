@@ -115,7 +115,7 @@ Reassessed December 3, 2026, from `agent/decomp`. Use
 | Alpine movement | Owner-data forward clip and 12-bit heading in the diagnostic session | Original update over several frames, including release and ground contact. |
 | Soldier and camera | Original model slots identified. A captured-image run reaches soldier submit. The native camera is still diagnostic. | Match packet submission and camera on a real frame started from original init. |
 | Static translation | The local build links all 2,117 catalog entries and 126 other entries. The Alpine capture matches all 249 watched entries and the first three retail DMA payloads. The fourth list diverges at word 378. | Use the replay to check runtime changes. Move startup from an isolated `ResetGraph` probe to the executable entry. |
-| Native services | Cold entry enters `0x8004c124` and `0x80023c18`. `DrawSync` returns. Original `FUN_8006f19c` submits ALP1 packets. | Present the GPU stream. Do not reconstruct commands by hand. |
+| Native services | Cold entry enters `0x8004c124` and `0x80023c18`. `DrawSync` returns. Original GP0 paints an Alpine view through SDL2. Owner Alpine dumps match each other. | The 512 by 240 view first differs at `(0, 240)` (`0441` vs `0020`). Do not reconstruct commands by hand. |
 | Cross-platform checks | The Phase 1 runtime and SDL2 matrix passed on macOS ARM64, Linux x86-64 and Windows x86-64 at `a3c26beb`. Whole-program and Phase 3 checks are local to macOS. | Run a disc-free generated entry probe on all three hosts when the changes reach CI. |
 
 The diagnostic Alpine session is a retained fixture. It is not the

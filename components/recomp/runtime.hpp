@@ -27,6 +27,7 @@ struct RuntimeConfig {
   int dispatch_limit = 0;
   bool retail_startup = false;
   bool native_interrupts = false;
+  bool trace_gpu_display = false;
 };
 
 // The pilot runs one guest per process. The tables and path outlive the guest.

@@ -7,7 +7,7 @@
 
 namespace am3d::platform {
 
-// The known display-fill packet sink. Other GPU commands fail explicitly.
+// 16-bit guest VRAM, including each pixel's mask or texture transparency bit.
 class FillVram final : public exe::DisplayFillGpu {
 public:
     static constexpr unsigned width = 1024;

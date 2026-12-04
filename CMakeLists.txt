@@ -35,7 +35,7 @@ if(AM3D_RECOMP_EXE)
     add_library(am3d_recomp_program STATIC ${recomp_sources})
     target_link_libraries(am3d_recomp_program PUBLIC am3d_recomp_runtime)
     add_executable(am3d_recomp_boot_probe components/recomp/boot_probe.cpp)
-    target_link_libraries(am3d_recomp_boot_probe PRIVATE am3d_recomp_program)
+    target_link_libraries(am3d_recomp_boot_probe PRIVATE am3d_recomp_program am3d_platform_core)
     add_custom_target(am3d_run_recomp_boot_probe
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/recomp_boot_probe.py"
             "${AM3D_RECOMP_EXE}" "${recomp_image_hash}" "$<TARGET_FILE:am3d_recomp_boot_probe>"
@@ -910,6 +910,7 @@ add_library(am3d_platform_core STATIC
     components/platform/native_session.cpp
     components/platform/pad_state.cpp
     components/platform/fill_vram.cpp
+    components/platform/gp0_raster.cpp
     components/platform/front_tim.cpp
     components/platform/menu_pad_get_state.cpp
     components/platform/menu_submit_frame.cpp
@@ -923,6 +924,10 @@ if(AM3D_WITH_SDL2)
     add_library(am3d_platform_sdl2 STATIC components/platform/sdl_platform.cpp)
     target_compile_definitions(am3d_platform_sdl2 PUBLIC SDL_MAIN_HANDLED)
     target_link_libraries(am3d_platform_sdl2 PUBLIC am3d_platform_core SDL2::SDL2)
+    if(TARGET am3d_recomp_boot_probe)
+        target_link_libraries(am3d_recomp_boot_probe PRIVATE am3d_platform_sdl2)
+        target_compile_definitions(am3d_recomp_boot_probe PRIVATE AM3D_RECOMP_SDL2)
+    endif()
     add_executable(am3d_platform_smoke src/platform_smoke.cpp)
     add_executable(am3d_native_session src/native_session.cpp)
     target_link_libraries(am3d_native_session PRIVATE am3d_platform_sdl2)
@@ -3636,6 +3641,9 @@ if(BUILD_TESTING)
     add_executable(test_fill_vram tests/test_fill_vram.cpp)
     target_link_libraries(test_fill_vram PRIVATE am3d_platform_core)
     add_test(NAME fill_vram COMMAND test_fill_vram)
+    add_executable(test_gp0_raster tests/test_gp0_raster.cpp)
+    target_link_libraries(test_gp0_raster PRIVATE am3d_platform_core)
+    add_test(NAME gp0_raster COMMAND test_gp0_raster)
     add_executable(test_front_tim tests/test_front_tim.cpp)
     target_link_libraries(test_front_tim PRIVATE am3d_platform_core)
     add_test(NAME front_tim COMMAND test_front_tim)

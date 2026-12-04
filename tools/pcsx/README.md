@@ -52,6 +52,11 @@ under `build/`. Do not commit it.
 
 ## Scripts
 
+`capture_vram.lua` loads `PCSX_STATE`, waits `PCSX_WAIT` vsyncs (default
+2), and writes a 1024 by 512 little-endian 16-bit dump plus a display
+PPM. Set `PCSX_OUT` and `PCSX_DUMP`. Output belongs in
+`tests/reference_local/`. Do not commit it.
+
 `capture_at_pc.lua` sets an execution breakpoint. On each hit it reads the
 PC and `ra`, `v0`, `v1`, and `a0`, plus the RAM words in its table, and
 appends one JSON line. `gpu_beq_800883c4.lua` is the preset for PC

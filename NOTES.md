@@ -1,5 +1,20 @@
 # NOTES
 
+## Session 2026-12-04 (owner Alpine VRAM dump)
+
+- [C1] PCSX-Redux `7637751d` (`7637751dc246876ee658e94825d9c91129fef820`),
+  interpreter, OpenBIOS, `-safe -no-ui`, empty portable memory cards,
+  no pad. Savestate
+  `build/research/behavior/alpine-control/after-cross.sstate`. Cue
+  `Army Men 3D (USA)/Army Men 3D (USA).cue`. Two vsyncs after load.
+  Software VRAM via `PCSX.GPU.getVRAM()`, first 1024 by 512 rows.
+- Capture A hash
+  `9e46a0e3c3e45cd25395159f3a9936e3946f7a253e77aa70ab04e5232d840d45`.
+  Capture B matches. Files `tests/reference_local/alpine-a.bin` and
+  `alpine-b.bin`. Display `0 240 512 240`. Do not commit.
+- `compare_vram.py` vs `build/phase2-catalog/boot1e9.vram` first pixel
+  `0,240` reference `0441` candidate `0020`.
+
 ## Session 2026-11-27 (Alpine savestate is the mission)
 
 - `run_alpine_probe.sh` loads `before-input.sstate`. The picture is the

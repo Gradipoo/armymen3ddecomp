@@ -51,6 +51,11 @@ sprites, and dithered gradients. Pick them from the first menu screens
 once this build reaches those screens, using the GP0 commands the trace
 shows. Do not capture them yet.
 
+This machine also dumps Alpine VRAM with PCSX-Redux and
+`tools/pcsx/capture_vram.lua`. That path writes
+`tests/reference_local/alpine-a.bin` and `alpine-b.bin`. Record the
+emulator identity in `NOTES.md`. Do not commit the dumps.
+
 ## Compare
 
 ```

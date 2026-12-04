@@ -73,7 +73,7 @@ Shared by a mission frame, still guest code unless noted:
 
 | Need | Address | State |
 | --- | --- | --- |
-| Scenario record walk | `0x8004c124` | Entered from cold boot. `DrawSync` returns. Original `FUN_8006f19c` is still walking ALP1 packets. |
+| Scenario record walk | `0x8004c124` | Entered from cold boot. `DrawSync` returns. Original GP0 presents an Alpine view through SDL2. `FUN_8006f19c` is still walking at the step cap. |
 | Movie and front-end opener | `0x8006411c` | Hybrid reached it. Intro returned through the mask check. Not native. |
 | Menu music queue | `0x800759f4` | Hybrid loops track 2. Not native. |
 | Counter wait between large reads | `0x8005e1e0` | Hybrid spends the post-AM3DPAL budget here. Not native. |

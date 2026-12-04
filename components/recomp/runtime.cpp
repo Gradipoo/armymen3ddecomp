@@ -116,6 +116,7 @@ uint32_t slot_clobber_pc;
 uint32_t slot_clobber_value;
 uint32_t slot_clobber_width;
 std::vector<uint32_t> gpu_data_words;
+std::vector<platform::GpuControlWrite> gpu_control_words;
 int gpu_ctrl_stores;
 static std::optional<uint32_t> gpu_info_latch;
 /* GPU status is a host stand-in, not a retail capture. Bit 31 is the published
@@ -1135,6 +1136,9 @@ void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char *op) {
     }
     if (size == 4u && iophys == 0x1f801814u) {
       if (config.retail_startup && config.native_libgpu) latch_gpu_info(value);
+      if (config.trace_gpu_display && (value >> 24u) <= 8u) {
+        gpu_control_words.push_back({gpu_data_words.size(), value});
+      }
       gpu_ctrl_stores++;
       note_store(addr, value);
       return;
