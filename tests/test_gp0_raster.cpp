@@ -34,7 +34,7 @@ bool draws_flat_gouraud_and_polyline() {
     return stats.polygons == 2 && stats.lines == 1 && stats.rectangles == 1 && stats.env == 3 &&
         stats.leftover == 0 && stats.skipped == 0 && vram.pixel(2, 2) == 31 &&
         vram.pixel(5, 5) == 31 && vram.pixel(6, 6) == 0 && vram.pixel(10, 10) == 31 &&
-        vram.pixel(12, 12) == (15 | (7 << 5) | (7 << 10)) &&
+        vram.pixel(12, 12) == (16 | (8 << 5) | (8 << 10)) &&
         vram.pixel(10, 24) == 0x7c00 && vram.pixel(18, 22) == 0x03e0;
 }
 

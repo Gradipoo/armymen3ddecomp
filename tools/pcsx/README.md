@@ -57,6 +57,11 @@ under `build/`. Do not commit it.
 PPM. Set `PCSX_OUT` and `PCSX_DUMP`. Output belongs in
 `tests/reference_local/`. Do not commit it.
 
+`capture_gpd_frame.lua` loads `PCSX_STATE` and records a
+`PSXGPUDUMPv1r1` file with `PCSX.GPU.startDump`. `gpd_to_gp0.py` writes
+GP0 words, GP1 lines, and start VRAM for `am3d_rasterize_gp0`. Do not
+commit those dumps.
+
 `capture_at_pc.lua` sets an execution breakpoint. On each hit it reads the
 PC and `ra`, `v0`, `v1`, and `a0`, plus the RAM words in its table, and
 appends one JSON line. `gpu_beq_800883c4.lua` is the preset for PC

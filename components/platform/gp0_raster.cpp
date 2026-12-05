@@ -51,6 +51,16 @@ int mix_channel(int background, int foreground, unsigned mode) {
     }
 }
 
+int mix_channel8(int background, int foreground, unsigned mode) {
+    const int back = background * 8;
+    switch (mode) {
+    case 0: return back / 2 + foreground / 2;
+    case 1: return back + foreground;
+    case 2: return back - foreground;
+    default: return back + foreground / 4;
+    }
+}
+
 int transfer_size(Word encoded, unsigned mask) {
     return int(((encoded - 1) & mask) + 1);
 }
@@ -123,15 +133,30 @@ struct Raster {
         }
         const int bias = dither ? dither_matrix[y & 3][x & 3] : 0;
         const auto quantize = [bias](int value) { return std::clamp(value + bias, 0, 255) / 8; };
-        int r = raw ? source & 31 : quantize(rgb.r);
-        int g = raw ? (source >> 5) & 31 : quantize(rgb.g);
-        int b = raw ? (source >> 10) & 31 : quantize(rgb.b);
-        if ((op & 2) != 0 && (!textured || source_mask != 0)) {
-            const Pixel background = read(x, y);
-            const unsigned mode = (page >> 5) & 3u;
-            r = mix_channel(background & 31, r, mode);
-            g = mix_channel((background >> 5) & 31, g, mode);
-            b = mix_channel((background >> 10) & 31, b, mode);
+        const bool blend = (op & 2) != 0 && (!textured || source_mask != 0);
+        int r, g, b;
+        if (raw) {
+            r = source & 31;
+            g = (source >> 5) & 31;
+            b = (source >> 10) & 31;
+            if (blend) {
+                const Pixel background = read(x, y);
+                const unsigned mode = (page >> 5) & 3u;
+                r = mix_channel(background & 31, r, mode);
+                g = mix_channel((background >> 5) & 31, g, mode);
+                b = mix_channel((background >> 10) & 31, b, mode);
+            }
+        } else {
+            if (blend) {
+                const Pixel background = read(x, y);
+                const unsigned mode = (page >> 5) & 3u;
+                rgb.r = mix_channel8(background & 31, rgb.r, mode);
+                rgb.g = mix_channel8((background >> 5) & 31, rgb.g, mode);
+                rgb.b = mix_channel8((background >> 10) & 31, rgb.b, mode);
+            }
+            r = quantize(rgb.r);
+            g = quantize(rgb.g);
+            b = quantize(rgb.b);
         }
         store(x, y, Pixel(source_mask | r | (g << 5) | (b << 10)));
     }
@@ -161,9 +186,6 @@ struct Raster {
                 const int wc = edge(a, b, x, y);
                 if (wa < bc || wb < ca || wc < ab) continue;
                 const auto interpolate = [=](int i, int j, int k) {
-                    return (wa * i + wb * j + wc * k) / area;
-                };
-                const auto interpolate_uv = [=](int i, int j, int k) {
                     const long long num =
                         static_cast<long long>(wa) * i + static_cast<long long>(wb) * j +
                         static_cast<long long>(wc) * k;
@@ -175,8 +197,8 @@ struct Raster {
                            interpolate(a.color.g, b.color.g, c.color.g),
                            interpolate(a.color.b, b.color.b, c.color.b)};
                 }
-                shade(x, y, rgb, textured ? interpolate_uv(a.u, b.u, c.u) : 0,
-                      textured ? interpolate_uv(a.v, b.v, c.v) : 0, clut, op, dither);
+                shade(x, y, rgb, textured ? interpolate(a.u, b.u, c.u) : 0,
+                      textured ? interpolate(a.v, b.v, c.v) : 0, clut, op, dither);
             }
         }
     }

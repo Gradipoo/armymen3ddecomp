@@ -13,9 +13,14 @@
   Capture B matches. Files `tests/reference_local/alpine-a.bin` and
   `alpine-b.bin`. Display `0 240 512 240`. Do not commit.
 - `compare_vram.py` vs `build/phase2-catalog/boot1e9.vram` first pixel
-  `510,243` reference `8000` candidate `41ee`. Display match 85.42%
-  with rounded texture UVs. Pixel-center UVs 62.75%. Rounded
-  modulation 82.38%. Those two were reverted.
+  `510,243` reference `8000` candidate `41ee`. Display match 89.04%
+  with rounded UVs, rounded Gouraud colors, and 8-bit blend-then-dither.
+  A 2e9-step probe stopped at `0x8008af3c` and matched 85.44%.
+- After-cross `startDump` plus `tools/pcsx/gpd_to_gp0.py`: first dumped
+  frame matches 97.68% of `alpine-a.bin` (sky 100%, trees 98.7%, HUD
+  93.1%). Do not retry pixel-center UVs, rounded modulation, transposed
+  dither, PCSX threshold dither, disabled dither, pixel-center coverage,
+  scanline DDA coverage, or quad split `0-2-3`.
 
 ## Session 2026-11-27 (Alpine savestate is the mission)
 

@@ -66,9 +66,26 @@ bool write_vram(const FillVram& vram, const char *path) {
 
 }
 
+bool load_vram(FillVram& vram, const char *path) {
+    std::FILE *file = std::fopen(path, "rb");
+    if (!file) return false;
+    unsigned char row[FillVram::width * 2];
+    bool ok = true;
+    for (unsigned y = 0; y < FillVram::height && ok; ++y) {
+        ok = std::fread(row, 1, sizeof row, file) == sizeof row;
+        for (unsigned x = 0; x < FillVram::width && ok; ++x) {
+            const std::uint16_t pixel =
+                static_cast<std::uint16_t>(row[x * 2] | (row[x * 2 + 1] << 8));
+            vram.write_pixel(x, y, pixel);
+        }
+    }
+    std::fclose(file);
+    return ok;
+}
+
 int main(int argc, char **argv) {
     if (argc < 3) {
-        std::fputs("usage: am3d_rasterize_gp0 GP0.bin OUT.vram [GP1.txt]\n", stderr);
+        std::fputs("usage: am3d_rasterize_gp0 GP0.bin OUT.vram [GP1.txt [START.vram]]\n", stderr);
         return 2;
     }
     const auto words = load_words(argv[1]);
@@ -78,6 +95,10 @@ int main(int argc, char **argv) {
     }
     const auto controls = load_controls(argc > 3 ? argv[3] : nullptr);
     FillVram vram;
+    if (argc > 4 && !load_vram(vram, argv[4])) {
+        std::fputs("could not read start VRAM\n", stderr);
+        return 2;
+    }
     const auto stats = am3d::platform::rasterize_gp0_stream(vram, words, controls);
     std::fprintf(stderr, "gp0 fills=%zu uploads=%zu copies=%zu env=%zu polygons=%zu lines=%zu "
                  "rectangles=%zu skipped=%zu leftover=%zu\n",
