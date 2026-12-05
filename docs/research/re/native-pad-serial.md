@@ -16,6 +16,7 @@ port. Public register and protocol references are
 
 The owner-disc probe passed the controller routine and reached the
 file command poll at `0x800751f0` in the run preceding native CD
-completion. The host SDL2 input snapshot still needs to be wired to
-the gameplay session. This exchange has no retail input-transition
-or on-screen acceptance result yet.
+completion. `apply_host_pad` now copies the SDL2 snapshot into those
+button bytes. A live `--translated` session credits one VBlank per
+host frame. See [native-host-vsync.md](native-host-vsync.md). This
+exchange still has no retail input-transition result.

@@ -3,6 +3,9 @@
 #include "sdl_platform.hpp"
 #include "display_clear.hpp"
 #include "disc_front_tim_load.hpp"
+#ifdef AM3D_RECOMP_SESSION
+#include "host_session.hpp"
+#endif
 #include <chrono>
 #include <filesystem>
 #include <iostream>
@@ -13,13 +16,14 @@
 int main(int argc, char** argv) {
     try {
         std::uint64_t frame_limit = 0;
-        bool hidden = false, capture = false, alp1 = false, synthetic = false;
+        bool hidden = false, capture = false, alp1 = false, synthetic = false, translated = false;
         std::filesystem::path disc_root;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             if (arg == "--hidden") hidden = true;
             else if (arg == "--capture") capture = true;
             else if (arg == "--synthetic") synthetic = true;
+            else if (arg == "--translated") translated = true;
             else if (arg == "--disc-root" && i + 1 < argc) disc_root = argv[++i];
             else if (arg == "--mission" && i + 1 < argc) {
                 if (std::string(argv[++i]) != "ALP1")
@@ -34,12 +38,31 @@ int main(int argc, char** argv) {
                 if (frame_limit < 1 || frame_limit > 36000)
                     throw std::invalid_argument("frames must be 1 through 36000");
             } else throw std::invalid_argument(
-                "use --mission ALP1, --disc-root PATH, --synthetic, --frames NUMBER, --hidden, or --capture");
+                "use --mission ALP1, --disc-root PATH, --synthetic, --translated, --frames NUMBER, --hidden, or --capture");
         }
         if (hidden && frame_limit == 0)
             throw std::invalid_argument("hidden sessions require --frames NUMBER");
         if (synthetic && !disc_root.empty())
             throw std::invalid_argument("choose --synthetic or --disc-root, not both");
+        if (translated && synthetic)
+            throw std::invalid_argument("choose --translated or --synthetic, not both");
+        if (translated) {
+#ifdef AM3D_RECOMP_SESSION
+            std::filesystem::path exe = disc_root / "SLUS_004.91";
+            if (!std::filesystem::is_regular_file(exe)) exe = "build/disc/SLUS_004.91";
+            if (!std::filesystem::is_regular_file(exe)) {
+#ifdef AM3D_RECOMP_EXE_PATH
+                exe = AM3D_RECOMP_EXE_PATH;
+#endif
+            }
+            if (!std::filesystem::is_regular_file(exe))
+                throw std::invalid_argument("translated ALP1 needs the local PS-X EXE");
+            return am3d::recomp::run_translated_session(
+                "Army Men 3D translated ALP1", hidden, frame_limit, capture, exe);
+#else
+            throw std::invalid_argument("translated session requires AM3D_RECOMP_EXE at configure time");
+#endif
+        }
         if (!disc_root.empty() && !std::filesystem::is_directory(disc_root))
             throw std::invalid_argument("disc root does not exist: " + disc_root.string());
         if (!synthetic && disc_root.empty()) {

@@ -62,6 +62,11 @@ PPM. Set `PCSX_OUT` and `PCSX_DUMP`. Output belongs in
 GP0 words, GP1 lines, and start VRAM for `am3d_rasterize_gp0`. Do not
 commit those dumps.
 
+`replay_pad_tape.lua` reads one active-low hex controller word per
+VSync from `PCSX_INPUT`, starting at `PCSX_STATE`. `PCSX_WATCH` lists
+aligned RAM words as hex addresses. `PCSX_OUT` is the TSV path. Keep
+all inputs from the owner disc and all traces under `build/`.
+
 `capture_at_pc.lua` sets an execution breakpoint. On each hit it reads the
 PC and `ra`, `v0`, `v1`, and `a0`, plus the RAM words in its table, and
 appends one JSON line. `gpu_beq_800883c4.lua` is the preset for PC

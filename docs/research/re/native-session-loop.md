@@ -5,6 +5,9 @@ before presenting its result. Each iteration polls SDL, calls
 `step_native_session`, calls `draw_native_session`, advances the display
 buffers and presents. Visible sessions use the existing host frame pacer.
 This is an interactive diagnostic, not a reconstructed Army Men game loop.
+`am3d_native_session --translated` is the original path: it loads the EXE
+entry, applies pad snapshots, and credits one VBlank per host frame.
+See [native-host-vsync.md](native-host-vsync.md).
 
 The state and step live in `components/platform/native_session.cpp`.
 D-pad holds move a marker within the 512 by 240 diagnostic viewport.

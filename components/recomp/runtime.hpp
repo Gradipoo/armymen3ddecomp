@@ -28,9 +28,26 @@ struct RuntimeConfig {
   bool retail_startup = false;
   bool native_interrupts = false;
   bool trace_gpu_display = false;
+  // When set, each VBlank waits for a host credit. A nonzero entry lets
+  // startup use the autonomous clock until that function is dispatched.
+  bool host_paced_vsync = false;
+  uint32_t host_pacing_entry = 0;
 };
 
 // The pilot runs one guest per process. The tables and path outlive the guest.
 void configure_runtime(const RuntimeConfig& options);
+
+// Apply active-low input before starting the guest or while it is parked at
+// an uncredited frame boundary. A credit begins the next guest interval.
+void apply_host_pad(bool connected, uint16_t buttons);
+void credit_host_vsync(unsigned frames = 1);
+bool host_vsync_wait_pending();
+bool host_guest_stopped();
+void mark_host_guest_stopped();
+void request_host_stop();
+// Returns true when the guest is waiting for a new credit, has stopped, or
+// the host asked to stop. A credited wait is no longer an observable boundary.
+// timeout_ms 0 waits without a deadline.
+bool wait_host_frame_boundary(unsigned timeout_ms = 0);
 
 } // namespace am3d::recomp

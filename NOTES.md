@@ -1,5 +1,15 @@
 # NOTES
 
+## Session 2026-12-05 (Phase 6 host VSync)
+
+- Host-paced VSync and pad snapshots live in `am3d_recomp_runtime`.
+  `--translated` on `am3d_native_session` uses them when
+  `AM3D_RECOMP_EXE` is set. Diagnostic `--mission ALP1` is unchanged.
+- Two 209-frame cold-start runs agree on macOS. The same held Up and
+  release sequence in retail exposes a two-VBlank native update versus
+  three in retail. Collision, combat, AI, and victory checks stay open.
+  See `docs/research/re/native-host-vsync.md`.
+
 ## Session 2026-12-04 (owner Alpine VRAM dump)
 
 - [C1] PCSX-Redux `7637751d` (`7637751dc246876ee658e94825d9c91129fef820`),

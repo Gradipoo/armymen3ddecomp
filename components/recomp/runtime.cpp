@@ -5,8 +5,12 @@
 #include "ordering_table.hpp"
 
 #include <array>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <optional>
 
 namespace am3d::recomp::detail {
@@ -14,7 +18,7 @@ uint8_t ram[AM3D_RAM];
 uint32_t cop2[32];
 uint32_t cop2c[32];
 int failures;
-int steps;
+int64_t steps;
 int have_jump;
 int record_on;
 int override_hits;
@@ -238,6 +242,13 @@ uint32_t dicr_word;
 static uint32_t irq_status;
 uint16_t digital_pad_buttons = 0xffff;
 bool digital_pad_connected = true;
+static std::mutex host_clock_mutex;
+static std::condition_variable host_clock_cv;
+static unsigned host_vsync_credits;
+static bool host_vsync_waiting;
+static bool host_pacing_active;
+static std::atomic<bool> host_stop{false};
+static bool guest_stopped;
 struct PadSerial {
   uint16_t control;
   uint16_t mode;
@@ -632,12 +643,19 @@ static uint64_t counter_ticks(unsigned timer, uint16_t mode, uint64_t cycles) {
   return cycles;
 }
 
-static void raise_vblank() {
+static bool take_host_vsync_credit();
+
+static bool raise_vblank() {
   while (next_vblank != 0 && clock_now() >= next_vblank) {
+    if (host_pacing_active && !take_host_vsync_credit()) {
+      if (have_jump) longjmp(stop_jump, 1);
+      return false;
+    }
     next_vblank += CYCLES_PER_FRAME;
     gpustat_word ^= 0x80000000u;
     irq_status |= IRQ_VBLANK;
   }
+  return true;
 }
 
 static int timer1_load(CPU *c, uint32_t addr, const char *op, uint32_t *out) {
@@ -1947,6 +1965,26 @@ static void drain_cd_dma(CPU *c) {
   }
 }
 
+static void reset_host_clock() {
+  std::lock_guard<std::mutex> lock(host_clock_mutex);
+  host_vsync_credits = 0;
+  host_vsync_waiting = false;
+  host_pacing_active = config.host_paced_vsync && config.host_pacing_entry == 0;
+  host_stop = false;
+  guest_stopped = false;
+}
+
+static bool take_host_vsync_credit() {
+  std::unique_lock<std::mutex> lock(host_clock_mutex);
+  host_vsync_waiting = true;
+  host_clock_cv.notify_all();
+  host_clock_cv.wait(lock, [] { return host_stop || guest_stopped || host_vsync_credits > 0; });
+  host_vsync_waiting = false;
+  if (host_stop || guest_stopped) return false;
+  host_vsync_credits--;
+  return true;
+}
+
 static void wait_for_vblank(CPU *c) {
   constexpr uint32_t tick_address = 0x800b7528u;
   const int32_t target = int32_t(c->r[4]);
@@ -1957,13 +1995,16 @@ static void wait_for_vblank(CPU *c) {
     return;
   }
   for (int64_t frame = 0; frame < remaining; ++frame) {
-    clock_offset += next_vblank - clock_now();
-    raise_vblank();
+    if (clock_now() < next_vblank) clock_offset += next_vblank - clock_now();
+    if (!raise_vblank()) return;
     dispatch_vblank(c);
   }
 }
 
 extern "C" void am3d_step(CPU *c, uint32_t pc) {
+  if (config.host_paced_vsync && host_stop.load(std::memory_order_relaxed) && have_jump) {
+    longjmp(stop_jump, 1);
+  }
   cop_move_tick(c);
   lzcr_tick();
   active_cpu = c;
@@ -1991,13 +2032,15 @@ extern "C" void am3d_step(CPU *c, uint32_t pc) {
     if (a0 < walk_a0_min) walk_a0_min = a0;
     if (a0 > walk_a0_max) walk_a0_max = a0;
   }
-  if (pc == 0x8007d45cu) counter3_between(c);
+  // Keep the startup shortcut on the unpaced probe. During play, only the
+  // registered VBlank callback can advance the original counter wait.
+  if (pc == 0x8007d45cu && !host_pacing_active) counter3_between(c);
   if (config.retail_startup && (pc == 0x80025858u || pc == 0x800259fcu)) {
     // Direct ALP1: terrain 1, mission 0 formats alp1.pad. See alpine-slice-deps.md.
     am3d_sw(c, c->r[17] + 4u, 1u);
     am3d_sw(c, c->r[17] + 8u, 0u);
   }
-  if (steps > config.instruction_limit) note_fail("step-limit", pc);
+  if (config.instruction_limit > 0 && steps > config.instruction_limit) note_fail("step-limit", pc);
 }
 
 static bool is_development_unit_query(const CPU &cpu) {
@@ -2415,6 +2458,7 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
     note_fail("dispatch-limit", addr);
     return;
   }
+  if (config.host_paced_vsync && config.host_pacing_entry == addr) host_pacing_active = true;
   am3d_poll_interrupts(c);
   for (size_t i = 0; i < config.override_count; ++i) {
     if (config.overrides[i].address == addr) {
@@ -3105,4 +3149,52 @@ void print_measure(const char *phase) {
 
 void am3d::recomp::configure_runtime(const RuntimeConfig& options) {
   detail::config = options;
+  detail::reset_host_clock();
+}
+
+void am3d::recomp::apply_host_pad(bool connected, uint16_t buttons) {
+  detail::digital_pad_connected = connected;
+  detail::digital_pad_buttons = connected ? buttons : uint16_t(0xffff);
+}
+
+void am3d::recomp::credit_host_vsync(unsigned frames) {
+  if (frames == 0) return;
+  std::lock_guard<std::mutex> lock(detail::host_clock_mutex);
+  detail::host_vsync_credits += frames;
+  detail::host_clock_cv.notify_all();
+}
+
+bool am3d::recomp::host_vsync_wait_pending() {
+  std::lock_guard<std::mutex> lock(detail::host_clock_mutex);
+  return detail::host_vsync_waiting && detail::host_vsync_credits == 0;
+}
+
+bool am3d::recomp::host_guest_stopped() {
+  std::lock_guard<std::mutex> lock(detail::host_clock_mutex);
+  return detail::guest_stopped;
+}
+
+void am3d::recomp::mark_host_guest_stopped() {
+  std::lock_guard<std::mutex> lock(detail::host_clock_mutex);
+  detail::guest_stopped = true;
+  detail::host_clock_cv.notify_all();
+}
+
+void am3d::recomp::request_host_stop() {
+  std::lock_guard<std::mutex> lock(detail::host_clock_mutex);
+  detail::host_stop = true;
+  detail::host_clock_cv.notify_all();
+}
+
+bool am3d::recomp::wait_host_frame_boundary(unsigned timeout_ms) {
+  std::unique_lock<std::mutex> lock(detail::host_clock_mutex);
+  const auto ready = [] {
+    return (detail::host_vsync_waiting && detail::host_vsync_credits == 0) ||
+           detail::guest_stopped || detail::host_stop;
+  };
+  if (timeout_ms == 0) {
+    detail::host_clock_cv.wait(lock, ready);
+    return true;
+  }
+  return detail::host_clock_cv.wait_for(lock, std::chrono::milliseconds(timeout_ms), ready);
 }

@@ -344,9 +344,27 @@ std::size_t command_words(const Word* words, std::size_t remaining, unsigned op)
 }
 
 Gp0RasterStats rasterize_gp0_stream(FillVram& vram, const Word* words, std::size_t count,
-                                    const std::vector<GpuControlWrite>& controls) {
+                                    const std::vector<GpuControlWrite>& controls,
+                                    Gp0RasterContext* context) {
     Raster raster{vram};
     DisplayControl display;
+    if (context) {
+        raster.left = context->left;
+        raster.top = context->top;
+        raster.right = context->right;
+        raster.bottom = context->bottom;
+        raster.offset_x = context->offset_x;
+        raster.offset_y = context->offset_y;
+        raster.page = context->page;
+        raster.texture_window = context->texture_window;
+        raster.mask = context->mask;
+        display.x = context->display_x;
+        display.y = context->display_y;
+        display.horizontal = context->display_horizontal;
+        display.vertical = context->display_vertical;
+        display.mode = context->display_mode;
+        display.enabled = context->display_enabled;
+    }
     Gp0RasterStats stats;
     std::size_t i = 0;
     std::size_t control = 0;
@@ -392,7 +410,25 @@ Gp0RasterStats rasterize_gp0_stream(FillVram& vram, const Word* words, std::size
     }
     consume_controls();
     stats.leftover = count - i;
+    stats.controls_consumed = control;
     stats.display = display.view();
+    if (context) {
+        context->left = raster.left;
+        context->top = raster.top;
+        context->right = raster.right;
+        context->bottom = raster.bottom;
+        context->offset_x = raster.offset_x;
+        context->offset_y = raster.offset_y;
+        context->page = raster.page;
+        context->texture_window = raster.texture_window;
+        context->mask = raster.mask;
+        context->display_x = display.x;
+        context->display_y = display.y;
+        context->display_horizontal = display.horizontal;
+        context->display_vertical = display.vertical;
+        context->display_mode = display.mode;
+        context->display_enabled = display.enabled;
+    }
     return stats;
 }
 

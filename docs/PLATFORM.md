@@ -78,6 +78,19 @@ Direct mission development entry reuses the owner PAD spawn loader:
 ./build/host-sdl/am3d_native_session --mission ALP1 --disc-root build/disc
 ```
 
+When CMake has `AM3D_RECOMP_EXE`, the original path is:
+
+```
+./build/host-sdl/am3d_native_session --translated --hidden --frames 120
+```
+
+Set `AM3D_RECOMP_TRACK_*` as the cold probe does. After original mission
+initialization, each host frame applies the pad snapshot and credits one
+VBlank. `AM3D_RECOMP_INPUT_TAPE` can supply one hexadecimal pad word per
+frame. `AM3D_RECOMP_WATCH_WORDS` and `AM3D_RECOMP_CHECKPOINT_LOG` select
+guest words and the local TSV output. See
+[native-host-vsync.md](research/re/native-host-vsync.md).
+
 Use `--mission ALP1 --synthetic` for a disc-free zero spawn. An explicit
 owner root with missing or unreadable ALP1.PAD fails instead of falling back.
 The console reports starting and final X, Z and heading. The viewport shows

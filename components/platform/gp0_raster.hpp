@@ -28,16 +28,31 @@ struct Gp0RasterStats {
     std::size_t rectangles = 0;
     std::size_t skipped = 0;
     std::size_t leftover = 0;
+    std::size_t controls_consumed = 0;
     GpuDisplay display;
+};
+
+// Drawing and display registers that survive across stream slices.
+struct Gp0RasterContext {
+    int left = 0, top = 0, right = 0, bottom = 0;
+    int offset_x = 0, offset_y = 0;
+    std::uint32_t page = 0, texture_window = 0, mask = 0;
+    unsigned display_x = 0, display_y = 0;
+    std::uint32_t display_horizontal = 0xc00200u;
+    std::uint32_t display_vertical = 0x40010u;
+    std::uint32_t display_mode = 0;
+    bool display_enabled = false;
 };
 
 Gp0RasterStats rasterize_gp0_stream(FillVram& vram, const std::uint32_t* words,
                                     std::size_t count,
-                                    const std::vector<GpuControlWrite>& controls = {});
+                                    const std::vector<GpuControlWrite>& controls = {},
+                                    Gp0RasterContext* context = nullptr);
 
 inline Gp0RasterStats rasterize_gp0_stream(FillVram& vram, const std::vector<std::uint32_t>& words,
-                                           const std::vector<GpuControlWrite>& controls = {}) {
-    return rasterize_gp0_stream(vram, words.data(), words.size(), controls);
+                                           const std::vector<GpuControlWrite>& controls = {},
+                                           Gp0RasterContext* context = nullptr) {
+    return rasterize_gp0_stream(vram, words.data(), words.size(), controls, context);
 }
 
 }

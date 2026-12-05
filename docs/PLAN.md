@@ -111,12 +111,12 @@ Reassessed December 3, 2026, from `agent/decomp`. Use
 
 | Area | Local evidence | Remaining gate |
 | --- | --- | --- |
-| Native host | Disc reader, SDL2 window and input, and direct `--mission ALP1` session. Cold entry formats `alp1.pad`. | Link the translated runtime into that session. |
-| Alpine movement | Owner-data forward clip and 12-bit heading in the diagnostic session | Original update over several frames, including release and ground contact. |
+| Native host | Cold entry formats `alp1.pad`. `--translated` applies host pad snapshots per VBlank and produces repeatable checkpoint logs during original play. | Verify the full mission on all three hosts. |
+| Alpine movement | Original actor and camera respond to held Up and settle on release from a cold boot. | Match retail simulation cadence and verify collision. |
 | Soldier and camera | Original model slots identified. A captured-image run reaches soldier submit. The native camera is still diagnostic. | Match packet submission and camera on a real frame started from original init. |
 | Static translation | The local build links all 2,117 catalog entries and 126 other entries. The Alpine capture matches all 249 watched entries and the first three retail DMA payloads. The fourth list diverges at word 378. | Use the replay to check runtime changes. Move startup from an isolated `ResetGraph` probe to the executable entry. |
-| Native services | Cold entry enters `0x8004c124` and `0x80023c18`. `DrawSync` returns. Original GP0 paints Alpine through SDL2. Phase 5 passes on macOS. `compare_vram.py` matches all 122,880 visible pixels against two SwanStation renders of the same retail stream. | Drive translated original update across host ticks and compare the first input sequence. |
-| Cross-platform checks | The Phase 1 runtime and SDL2 matrix passed on macOS ARM64, Linux x86-64 and Windows x86-64 at `a3c26beb`. Whole-program and Phase 3 checks are local to macOS. | Run a disc-free generated entry probe on all three hosts when the changes reach CI. |
+| Native services | Cold entry enters `0x8004c124` and `0x80023c18`. `DrawSync` returns. Original GP0 paints Alpine through SDL2. Phase 5 passes on macOS. The first movement tape exposes a two-VBlank native update where retail uses three. | Compare renderer and GPU synchronization timing before changing the frame wait. |
+| Cross-platform checks | Phase 1 passed on macOS ARM64, Linux x86-64 and Windows x86-64 at `a3c26beb`. The Phase 6 owner-disc movement tape is identical on macOS ARM64 and Linux x86-64 in Docker. | Verify Windows and run the same full mission tape on all three hosts. |
 
 The diagnostic Alpine session is a retained fixture. It is not the
 gameplay target. Do not extend its hand-written mover.

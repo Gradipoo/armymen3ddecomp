@@ -82,6 +82,34 @@ bool quantizes_texture_gradients_before_sampling() {
     return stats.polygons == 1 && stats.leftover == 0 && vram.pixel(3, 11) == 0x5678;
 }
 
+bool keeps_drawing_environment_across_calls() {
+    FillVram full, split;
+    const std::uint32_t commands[] = {
+        0xe3000000, 0xe4008000 | 32, 0xe5001002,
+        0x280000ff, 0x00000000, 0x00000004, 0x00040000, 0x00040004,
+        0x6800ff00, 0x00140010,
+    };
+    rasterize_gp0_stream(full, commands, std::size(commands));
+    Gp0RasterContext context;
+    rasterize_gp0_stream(split, commands, 3, {}, &context);
+    rasterize_gp0_stream(split, commands + 3, std::size(commands) - 3, {}, &context);
+    return split.pixel(2, 2) == full.pixel(2, 2) && split.pixel(5, 5) == full.pixel(5, 5) &&
+           split.pixel(18, 22) == full.pixel(18, 22);
+}
+
+bool consumes_only_controls_at_complete_packet_boundaries() {
+    FillVram vram;
+    Gp0RasterContext context;
+    const std::vector<GpuControlWrite> controls{{0, 0x03000000}, {1, 0x0503c000}};
+    const std::uint32_t fill[]{0x020000ff, 0, 0x00100010};
+    const auto partial = rasterize_gp0_stream(vram, fill, 1, controls, &context);
+    const auto complete = rasterize_gp0_stream(vram, fill, 3, {controls.back()}, &context);
+    const auto control_only = rasterize_gp0_stream(vram, nullptr, 0, {{0, 0x05000000}}, &context);
+    return partial.leftover == 1 && partial.controls_consumed == 1 && partial.display.enabled &&
+           complete.leftover == 0 && complete.controls_consumed == 1 && complete.display.y == 240 &&
+           control_only.controls_consumed == 1 && control_only.display.y == 0;
+}
+
 bool dithers_foreground_before_subtracting() {
     FillVram vram;
     vram.write_pixel(0, 0, 0x4210);
@@ -108,5 +136,7 @@ int main() {
     if (rasterize_gp0_stream(vram, truncated, std::size(truncated)).leftover != 3) return 5;
     if (!quantizes_texture_gradients_before_sampling()) return 6;
     if (!dithers_foreground_before_subtracting()) return 7;
+    if (!keeps_drawing_environment_across_calls()) return 8;
+    if (!consumes_only_controls_at_complete_packet_boundaries()) return 9;
     return 0;
 }

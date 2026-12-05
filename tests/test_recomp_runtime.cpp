@@ -6,6 +6,7 @@
 #include <fstream>
 
 #include <cstring>
+#include <thread>
 
 namespace {
 
@@ -927,6 +928,64 @@ bool exchanges_a_digital_pad_packet(CPU *cpu) {
     return am3d_lbu(cpu, data) == 0xff && (am3d_lhu(cpu, interrupt_status) & pad_irq) == 0;
 }
 
+bool applies_host_pad_snapshots() {
+    using namespace am3d::recomp;
+    using namespace am3d::recomp::detail;
+    apply_host_pad(true, 0xffef);
+    if (digital_pad_buttons != 0xffef || !digital_pad_connected) return false;
+    apply_host_pad(false, 0);
+    if (digital_pad_buttons != 0xffff || digital_pad_connected) return false;
+    apply_host_pad(true, 0xffff);
+    return digital_pad_connected && digital_pad_buttons == 0xffff;
+}
+
+bool consumes_precredited_host_vsyncs(CPU *cpu) {
+    using namespace am3d::recomp;
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t tick = 0x800b7528;
+    const int old_failures = failures;
+    am3d_sh(cpu, 0x1f801074, 1);
+    am3d_mtc0(cpu, 12, 0x401);
+    const uint32_t start = am3d_lw(cpu, tick);
+    credit_host_vsync(2);
+    cpu->r[4] = start + 2;
+    am3d_dispatch(cpu, 0x80085614);
+    return failures == old_failures && am3d_lw(cpu, tick) == start + 2 &&
+           !host_vsync_wait_pending();
+}
+
+bool paces_vblank_from_the_host(CPU *cpu) {
+    using namespace am3d::recomp;
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t tick = 0x800b7528;
+    const int old_failures = failures;
+    am3d_sh(cpu, 0x1f801074, 1);
+    am3d_mtc0(cpu, 12, 0x401);
+    const uint32_t start = am3d_lw(cpu, tick);
+    std::thread waiter([cpu, start] {
+        cpu->r[4] = start + 2;
+        am3d_dispatch(cpu, 0x80085614);
+        mark_host_guest_stopped();
+    });
+    const bool first = wait_host_frame_boundary(2000) && host_vsync_wait_pending();
+    bool second = false;
+    if (first) {
+        apply_host_pad(true, 0xffef);
+        credit_host_vsync(1);
+        second = wait_host_frame_boundary(2000) && host_vsync_wait_pending() &&
+                 am3d_lw(cpu, tick) == start + 1 && digital_pad_buttons == 0xffef;
+    }
+    if (second) {
+        apply_host_pad(true, 0xffff);
+        credit_host_vsync(1);
+    } else {
+        request_host_stop();
+    }
+    waiter.join();
+    apply_host_pad(true, 0xffff);
+    return first && second && failures == old_failures && am3d_lw(cpu, tick) == start + 2;
+}
+
 bool transfers_mounted_cd_sectors(CPU *cpu, const std::filesystem::path &path) {
     using namespace am3d::recomp::detail;
     constexpr uint32_t raw_size = 2352;
@@ -1253,6 +1312,14 @@ int main(int argc, char **argv) {
     if (!initializes_cd_audio(&cpu)) return 19;
     if (!reads_mounted_cd_status(&cpu)) return 20;
     if (!exchanges_a_digital_pad_packet(&cpu)) return 25;
+    if (!applies_host_pad_snapshots()) return 35;
+    config.host_paced_vsync = true;
+    am3d::recomp::configure_runtime(config);
+    if (!consumes_precredited_host_vsyncs(&cpu)) return 36;
+    am3d::recomp::configure_runtime(config);
+    if (!paces_vblank_from_the_host(&cpu)) return 37;
+    config.host_paced_vsync = false;
+    am3d::recomp::configure_runtime(config);
     if (argc == 2 && !transfers_mounted_cd_sectors(&cpu, argv[1])) return 21;
     return 0;
 }

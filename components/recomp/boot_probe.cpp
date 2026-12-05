@@ -244,11 +244,11 @@ int main() {
         am3d_dispatch(&cpu, cpu.pc);
         report_cd_reads();
         if (config.trace_gpu_display && !report_frame(vram_path, frame_path, show)) return 2;
-        std::printf("boot entry returned steps=%d v0=0x%08" PRIx32 "\n", steps, cpu.r[2]);
+        std::printf("boot entry returned steps=%" PRId64 " v0=0x%08" PRIx32 "\n", steps, cpu.r[2]);
         return 0;
     }
     report_cd_reads();
-    std::fprintf(stderr, "boot stopped steps=%d pc=0x%08" PRIx32
+    std::fprintf(stderr, "boot stopped steps=%" PRId64 " pc=0x%08" PRIx32
                  " target=0x%08" PRIx32 " kind=%s why=%s\n",
                  steps, stop_caller, stop_target, stop_kind, stop_why);
     std::fprintf(stderr, "boot regs a0=0x%08" PRIx32 " t7=0x%08" PRIx32

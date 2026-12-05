@@ -5,6 +5,7 @@
 #include "../platform/gpu_control_write.hpp"
 
 #include <setjmp.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,7 +21,7 @@ extern uint8_t ram[AM3D_RAM];
 extern uint32_t cop2[32];
 extern uint32_t cop2c[32];
 extern int failures;
-extern int steps;
+extern int64_t steps;
 extern int have_jump;
 extern int record_on;
 extern int override_hits;

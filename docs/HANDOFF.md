@@ -7,7 +7,7 @@ one-word I/O stand-in. `wip/primary-local-edits` stays parked.
 
 ## Continuation
 
-The current phase is **phase 5**. Phase 4 original ALP1 init is
+The current phase is **phase 6**. Phase 4 original ALP1 init is
 reached: a fresh launch from `0x8007f9f8` formats `alp1.pad` through
 original `sprintf`. See
 [native ALP1 boot select](research/re/native-alp1-boot-select.md).
@@ -115,16 +115,21 @@ software renderer still differs on 3,827 visible pixels. The references,
 negative trials and replay commands are in
 [native GP0 raster](research/re/native-gp0-raster.md).
 
-Phase 6 starts by keeping translated original Alpine alive across host
-frames in the native session. Connect controller snapshots and VSync
-to that runtime. Verify one no-input, held-direction and release sequence
-against retail through the original actor and camera updates. Keep the
-diagnostic mover as a fixture. Once the mission advances on fixed
-ticks, record gameplay checkpoints from the fixed input tape on macOS,
-Linux and Windows. Use the session's input boundary for
-both local controllers and future remote inputs. Phase 7 still requires
-a complete local two-player match and a resolved gameplay-data hash
-before the private lockstep test.
+Phase 6: `am3d_native_session --translated` starts the original EXE and
+takes one host credit per VBlank after the frame routine starts.
+The 209-frame and 706-frame owner-disc tapes produce byte-identical
+checkpoints on macOS ARM64 and Ubuntu x86-64 in Docker. The original actor and camera
+respond to Up and settle after release. The first moving checkpoint
+differs from retail because the native update takes two VBlanks at a
+point where retail takes three. The startup counter shortcut is now
+out of the gameplay path. Breakpoint timing puts the gap before the
+final `DrawSync`. Compare CPU and device timing during the rendering
+traversal. A longer Up hold reaches the fence and stays blocked in both
+runs at slightly different coordinates. See the traces summarized in
+[native-host-vsync.md](research/re/native-host-vsync.md).
+Phase 6 still needs the complete mission through victory on all three
+hosts. Keep the diagnostic `--mission ALP1` path as a fixture. Use the
+same session input boundary for controllers and future remote input.
 
 Grow the shared runtime when the active route needs a service. Keep
 guest memory, DMA, IRQs, timers, CD transport, pad snapshots and GP0
@@ -256,17 +261,12 @@ Do not repeat these.
 
 ## Blockers
 
-1. SDL2 presents the original GP0 stream. `compare_vram.py` matches
-   89.04% of the 512 by 240 view on the 1e9 native stream. A captured
-   after-cross GP0 frame matches 97.68%. Sky on that frame is 100%.
-   Remaining dumped-frame diffs are mostly HUD 1 LSB. Do not
-   reconstruct commands by hand. Do not retry the reverted raster
-   methods in [native-gp0-raster.md](research/re/native-gp0-raster.md).
-   The captured-image replay matches all 249 watched entries and reaches
-   its step limit on `0x8002b680` with 19,945 GP0 writes.
-2. The native session CLI still uses the diagnostic ALP1 entry. The
-   cold probe now formats `alp1.pad` from `0x8007f9f8`.
-3. The native Alpine window still uses a diagnostic mover and camera.
+1. The first moving checkpoint diverges four VBlanks after Up.
+   Native measures two VBlanks per update during the first hold, while
+   the retail renderer occupies a third. Locate the first timing
+   difference before changing the timer or sim-step arithmetic.
+2. Verify collision, combat, enemy AI, objectives, failure and victory
+   in the original session. Record the same mission tape on all three hosts.
 
 ## Objectives
 
