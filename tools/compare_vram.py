@@ -89,14 +89,22 @@ def main() -> int:
                 if pixel(ref, x, y) != pixel(cand, x, y):
                     diffs += 1
         print(f"region {index} y {y0}-{y0 + band - 1} diffs {diffs}")
+    display_diffs = 0
+    first_diff = None
     for y in range(args.y, args.y + args.h):
         for x in range(args.x, args.x + args.w):
             a = pixel(ref, x, y)
             b = pixel(cand, x, y)
             if a != b:
-                print(f"first pixel {x},{y} reference {a:04x} candidate {b:04x}")
-                print(f"primitive {primitive_at(rows, x, y)}")
-                return 1
+                display_diffs += 1
+                if first_diff is None:
+                    first_diff = x, y, a, b
+    print(f"display pixels differing: {display_diffs}/{args.w * args.h}")
+    if first_diff is not None:
+        x, y, a, b = first_diff
+        print(f"first pixel {x},{y} reference {a:04x} candidate {b:04x}")
+        print(f"primitive {primitive_at(rows, x, y)}")
+        return 1
     print("display rectangle matches")
     return 0
 

@@ -66,6 +66,34 @@ bool tracks_the_original_display() {
         view.enabled && !view.rgb24 && !view.interlaced;
 }
 
+bool quantizes_texture_gradients_before_sampling() {
+    FillVram vram;
+    vram.write_pixel(64 + 61, 0, 0x1234);
+    vram.write_pixel(64 + 62, 0, 0x5678);
+    const std::uint32_t commands[] = {
+        0xe3000000, 0xe400fc3f,
+        0x25000000, 0x00000000, 63,
+                    0x00310000, 0x01010000 | 95,
+                    0x00300010, 48,
+    };
+    const auto stats = rasterize_gp0_stream(vram, commands, std::size(commands));
+    // At (3, 11), the tied left vertices give different results after
+    // quantizing the gradients. The second vertex anchors texel 62.
+    return stats.polygons == 1 && stats.leftover == 0 && vram.pixel(3, 11) == 0x5678;
+}
+
+bool dithers_foreground_before_subtracting() {
+    FillVram vram;
+    vram.write_pixel(0, 0, 0x4210);
+    const std::uint32_t commands[] = {
+        0xe3000000, 0xe400fc3f, 0xe1000240,
+        0x32000000, 0x00000000, 0, 0x00000004, 0, 0x00040000,
+    };
+    const auto stats = rasterize_gp0_stream(vram, commands, std::size(commands));
+    // Dither at (0, 0) is negative. The foreground clamps to black first.
+    return stats.polygons == 1 && stats.leftover == 0 && vram.pixel(0, 0) == 0x4210;
+}
+
 }
 
 int main() {
@@ -78,5 +106,7 @@ int main() {
     FillVram vram;
     const std::uint32_t truncated[] = {0x4c000000, 0, 0};
     if (rasterize_gp0_stream(vram, truncated, std::size(truncated)).leftover != 3) return 5;
+    if (!quantizes_texture_gradients_before_sampling()) return 6;
+    if (!dithers_foreground_before_subtracting()) return 7;
     return 0;
 }

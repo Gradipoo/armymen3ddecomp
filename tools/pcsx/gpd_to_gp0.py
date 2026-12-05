@@ -3,7 +3,7 @@
 """Convert a PCSX-Redux PSXGPUDUMPv1r1 file into GP0, GP1, and start VRAM.
 
 Packet type 0 is GP0 (the first large packet is the initial VRAM blit).
-Packet type 1 is GP1. Other types are skipped. Output stays in build/.
+Packet type 1 is GP1. Packet type 2 marks a VSync. Output stays in build/.
 Do not commit dumps.
 """
 
@@ -34,10 +34,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("gpd", type=Path)
     parser.add_argument("out", type=Path, help="prefix for .gp0, .gp1, and -start.vram")
+    parser.add_argument("--through-vsync", type=int,
+                        help="stop at this one-based VSync in the dump")
     args = parser.parse_args()
+    if args.through_vsync is not None and args.through_vsync < 1:
+        parser.error("--through-vsync must be positive")
     gp0 = bytearray()
     gp1: list[tuple[int, int]] = []
     start = None
+    vsync = 0
     for kind, payload in packets(args.gpd.read_bytes()):
         if kind == 0 and len(payload) >= VRAM_BYTES + 12 and start is None:
             start = payload[12 : 12 + VRAM_BYTES]
@@ -48,6 +53,12 @@ def main() -> int:
             offset = len(gp0) // 4
             for index in range(0, len(payload), 4):
                 gp1.append((offset, struct.unpack_from("<I", payload, index)[0]))
+        elif kind == 2:
+            vsync += 1
+            if vsync == args.through_vsync:
+                break
+    if args.through_vsync is not None and vsync < args.through_vsync:
+        raise SystemExit(f"dump contains only {vsync} VSync records")
     if start is None:
         raise SystemExit("dump has no initial VRAM packet")
     args.out.with_suffix(".gp0").write_bytes(gp0)
@@ -55,7 +66,7 @@ def main() -> int:
     args.out.with_suffix(".gp1").write_text(
         "".join(f"{offset} 0x{word:08x}\n" for offset, word in gp1)
     )
-    print(f"gp0 words {len(gp0) // 4} gp1 {len(gp1)}")
+    print(f"gp0 words {len(gp0) // 4} gp1 {len(gp1)} vsync {vsync}")
     return 0
 
 

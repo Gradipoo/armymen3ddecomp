@@ -34,6 +34,16 @@ struct Vertex {
     int u = 0, v = 0;
 };
 
+constexpr std::int64_t attribute_scale = 1 << 12;
+
+struct AttributePlane {
+    std::int64_t origin = 0, step_x = 0, step_y = 0;
+
+    int sample(int x, int y) const {
+        return int((origin + x * step_x + y * step_y) / attribute_scale);
+    }
+};
+
 int edge(const Vertex& a, const Vertex& b, int x, int y) {
     return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
 }
@@ -48,16 +58,6 @@ int mix_channel(int background, int foreground, unsigned mode) {
     case 1: return std::min(31, background + foreground);
     case 2: return std::max(0, background - foreground);
     default: return std::min(31, background + foreground / 4);
-    }
-}
-
-int mix_channel8(int background, int foreground, unsigned mode) {
-    const int back = background * 8;
-    switch (mode) {
-    case 0: return back / 2 + foreground / 2;
-    case 1: return back + foreground;
-    case 2: return back - foreground;
-    default: return back + foreground / 4;
     }
 }
 
@@ -134,29 +134,15 @@ struct Raster {
         const int bias = dither ? dither_matrix[y & 3][x & 3] : 0;
         const auto quantize = [bias](int value) { return std::clamp(value + bias, 0, 255) / 8; };
         const bool blend = (op & 2) != 0 && (!textured || source_mask != 0);
-        int r, g, b;
-        if (raw) {
-            r = source & 31;
-            g = (source >> 5) & 31;
-            b = (source >> 10) & 31;
-            if (blend) {
-                const Pixel background = read(x, y);
-                const unsigned mode = (page >> 5) & 3u;
-                r = mix_channel(background & 31, r, mode);
-                g = mix_channel((background >> 5) & 31, g, mode);
-                b = mix_channel((background >> 10) & 31, b, mode);
-            }
-        } else {
-            if (blend) {
-                const Pixel background = read(x, y);
-                const unsigned mode = (page >> 5) & 3u;
-                rgb.r = mix_channel8(background & 31, rgb.r, mode);
-                rgb.g = mix_channel8((background >> 5) & 31, rgb.g, mode);
-                rgb.b = mix_channel8((background >> 10) & 31, rgb.b, mode);
-            }
-            r = quantize(rgb.r);
-            g = quantize(rgb.g);
-            b = quantize(rgb.b);
+        int r = raw ? source & 31 : quantize(rgb.r);
+        int g = raw ? (source >> 5) & 31 : quantize(rgb.g);
+        int b = raw ? (source >> 10) & 31 : quantize(rgb.b);
+        if (blend) {
+            const Pixel background = read(x, y);
+            const unsigned mode = (page >> 5) & 3u;
+            r = mix_channel(background & 31, r, mode);
+            g = mix_channel((background >> 5) & 31, g, mode);
+            b = mix_channel((background >> 10) & 31, b, mode);
         }
         store(x, y, Pixel(source_mask | r | (g << 5) | (b << 10)));
     }
@@ -164,6 +150,9 @@ struct Raster {
     void triangle(Vertex a, Vertex b, Vertex c, Word clut, unsigned op) {
         int area = edge(a, b, c.x, c.y);
         if (area == 0) return;
+        // Interpolation starts at the leftmost packet vertex. Ties prefer the
+        // second vertex, then the first, even if coverage reverses the winding.
+        const Vertex anchor = b.x <= a.x && b.x <= c.x ? b : (a.x <= c.x ? a : c);
         if (area < 0) {
             std::swap(b, c);
             area = -area;
@@ -179,26 +168,37 @@ struct Raster {
         const int ab = top_left(a, b) ? 0 : 1;
         const int bc = top_left(b, c) ? 0 : 1;
         const int ca = top_left(c, a) ? 0 : 1;
+        const auto plane = [&](int first, int second, int third, int start) {
+            const int from_b = second - first;
+            const int from_c = third - first;
+            const int dx = from_b * (c.y - a.y) - from_c * (b.y - a.y);
+            const int dy = from_c * (b.x - a.x) - from_b * (c.x - a.x);
+            return AttributePlane{start * attribute_scale + attribute_scale / 2,
+                                  dx * attribute_scale / area, dy * attribute_scale / area};
+        };
+        AttributePlane red, green, blue, u, v;
+        if (gouraud) {
+            red = plane(a.color.r, b.color.r, c.color.r, anchor.color.r);
+            green = plane(a.color.g, b.color.g, c.color.g, anchor.color.g);
+            blue = plane(a.color.b, b.color.b, c.color.b, anchor.color.b);
+        }
+        if (textured) {
+            u = plane(a.u, b.u, c.u, anchor.u);
+            v = plane(a.v, b.v, c.v, anchor.v);
+        }
         for (int y = std::max(top, y0); y <= std::min(bottom, y1); ++y) {
             for (int x = std::max(left, x0); x <= std::min(right, x1); ++x) {
                 const int wa = edge(b, c, x, y);
                 const int wb = edge(c, a, x, y);
                 const int wc = edge(a, b, x, y);
                 if (wa < bc || wb < ca || wc < ab) continue;
-                const auto interpolate = [=](int i, int j, int k) {
-                    const long long num =
-                        static_cast<long long>(wa) * i + static_cast<long long>(wb) * j +
-                        static_cast<long long>(wc) * k;
-                    return int((num + (num >= 0 ? area : -area) / 2) / area);
-                };
+                const int dx = x - anchor.x;
+                const int dy = y - anchor.y;
                 Color rgb = a.color;
                 if (gouraud) {
-                    rgb = {interpolate(a.color.r, b.color.r, c.color.r),
-                           interpolate(a.color.g, b.color.g, c.color.g),
-                           interpolate(a.color.b, b.color.b, c.color.b)};
+                    rgb = {red.sample(dx, dy), green.sample(dx, dy), blue.sample(dx, dy)};
                 }
-                shade(x, y, rgb, textured ? interpolate(a.u, b.u, c.u) : 0,
-                      textured ? interpolate(a.v, b.v, c.v) : 0, clut, op, dither);
+                shade(x, y, rgb, u.sample(dx, dy), v.sample(dx, dy), clut, op, dither);
             }
         }
     }

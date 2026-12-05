@@ -1,16 +1,20 @@
 -- Capture one Alpine GPU dump after PCSX_STATE for rasterizer compare.
 -- Uses PCSX.GPU.startDump when present. Writes under PCSX_OUT.
+-- Set PCSX_CAPTURE_VSYNC (1 through 10) to also capture live VRAM at that
+-- dump marker. Pass the same index to gpd_to_gp0.py --through-vsync.
 -- Do not commit the dumps.
 
 local STATE = os.getenv("PCSX_STATE")
 local OUT = os.getenv("PCSX_OUT") or "tests/reference_local"
 local NAME = os.getenv("PCSX_DUMP") or "alpine-gpd"
+local CHECKPOINT = os.getenv("PCSX_CAPTURE_VSYNC")
 local ffi = require("ffi")
 
 local loaded = false
 local frame = 0
 local done = false
 local dump_path = OUT .. "/" .. NAME .. ".gpd"
+local checkpoint_written = false
 
 local function ensure_dir(path)
     os.execute("mkdir -p " .. string.format("%q", path))
@@ -52,6 +56,16 @@ vsyncListener = PCSX.Events.createEventListener("GPU::Vsync", function()
             if not STATE then
                 error("PCSX_STATE is missing")
             end
+            if CHECKPOINT then
+                local index = tonumber(CHECKPOINT)
+                if not index or index % 1 ~= 0 or index < 1 or index > 10 then
+                    error("PCSX_CAPTURE_VSYNC must be an integer from 1 to 10")
+                end
+                if type(PCSX.GPU.getDumpFrames) ~= "function" then
+                    error("PCSX.GPU.getDumpFrames is missing")
+                end
+                CHECKPOINT = index
+            end
             loaded = true
             ensure_dir(OUT)
             write_keys(OUT .. "/" .. NAME .. "-gpu-keys.txt", PCSX.GPU)
@@ -70,7 +84,15 @@ vsyncListener = PCSX.Events.createEventListener("GPU::Vsync", function()
             PCSX.GPU.startDump(dump_path)
             return
         end
+        if CHECKPOINT and not checkpoint_written and PCSX.GPU.getDumpFrames() == CHECKPOINT then
+            local path = string.format("%s/%s-vsync-%d.bin", OUT, NAME, CHECKPOINT)
+            write_vram(path, PCSX.GPU.getVRAM())
+            checkpoint_written = true
+        end
         if frame == 12 then
+            if CHECKPOINT and not checkpoint_written then
+                error("requested live VRAM checkpoint was not reached")
+            end
             if type(PCSX.GPU.stopDump) == "function" then
                 PCSX.GPU.stopDump()
             end

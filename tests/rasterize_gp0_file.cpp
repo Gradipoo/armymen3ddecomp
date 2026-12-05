@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "gp0_raster.hpp"
+#ifdef AM3D_RASTERIZE_SDL2
+#include "sdl_platform.hpp"
+#endif
 
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <string>
 #include <vector>
 
@@ -64,6 +68,30 @@ bool write_vram(const FillVram& vram, const char *path) {
     return std::fclose(file) == 0 && written;
 }
 
+bool save_frame(const FillVram& vram, const am3d::platform::GpuDisplay& view, const char *path) {
+#ifdef AM3D_RASTERIZE_SDL2
+    if (!view.enabled || view.rgb24 || view.interlaced || view.width == 0 || view.height == 0) {
+        std::fputs("no enabled 15-bit progressive display in the captured stream\n", stderr);
+        return false;
+    }
+    try {
+        am3d::platform::SdlPlatform window("Army Men 3D GPU replay", 640, 480, true);
+        window.present(vram, view.x, view.y, view.width, view.height);
+        window.save_frame(path);
+        return true;
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "could not save SDL2 frame: %s\n", error.what());
+        return false;
+    }
+#else
+    (void)vram;
+    (void)view;
+    (void)path;
+    std::fputs("frame presentation requires AM3D_WITH_SDL2\n", stderr);
+    return false;
+#endif
+}
+
 }
 
 bool load_vram(FillVram& vram, const char *path) {
@@ -84,8 +112,9 @@ bool load_vram(FillVram& vram, const char *path) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3) {
-        std::fputs("usage: am3d_rasterize_gp0 GP0.bin OUT.vram [GP1.txt [START.vram]]\n", stderr);
+    if (argc < 3 || argc > 6) {
+        std::fputs("usage: am3d_rasterize_gp0 GP0.bin OUT.vram [GP1.txt [START.vram [FRAME.bmp]]]\n",
+                   stderr);
         return 2;
     }
     const auto words = load_words(argv[1]);
@@ -104,9 +133,13 @@ int main(int argc, char **argv) {
                  "rectangles=%zu skipped=%zu leftover=%zu\n",
                  stats.fills, stats.uploads, stats.copies, stats.env, stats.polygons, stats.lines,
                  stats.rectangles, stats.skipped, stats.leftover);
+    const auto& view = stats.display;
+    std::fprintf(stderr, "gp1 display x=%u y=%u width=%u height=%u enabled=%d rgb24=%d interlaced=%d\n",
+                 view.x, view.y, view.width, view.height, view.enabled, view.rgb24, view.interlaced);
     if (!write_vram(vram, argv[2])) {
         std::fputs("could not write VRAM\n", stderr);
         return 2;
     }
-    return stats.leftover == 0 ? 0 : 1;
+    if (stats.leftover != 0) return 1;
+    return argc == 6 && !save_frame(vram, view, argv[5]) ? 2 : 0;
 }

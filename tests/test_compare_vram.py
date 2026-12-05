@@ -46,7 +46,8 @@ def main() -> int:
         if bad.returncode != 1:
             print(bad.stdout)
             return 1
-        if "first pixel 3,4" not in bad.stdout or "primitive A0 0 0 16 16" not in bad.stdout:
+        if ("display pixels differing: 1/256" not in bad.stdout or
+                "first pixel 3,4" not in bad.stdout or "primitive A0 0 0 16 16" not in bad.stdout):
             print(bad.stdout)
             return 1
         mismatch = subprocess.run(

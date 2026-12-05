@@ -101,26 +101,27 @@ table, so `DrawSync` at `0x80088a38` returns. See
 A 1,000,000,000-step run stays in original `FUN_8006f19c` with
 11,788,126 GP0 words and `a0` in guest RAM at `0x8015fe34`.
 
-Do not reconstruct the next rendering command by hand. Continue Phase 5
-by comparing that presented frame against retail. Native GP0 now paints
+Phase 5 passed on macOS. Native GP0 paints
 fills, uploads, copies, polygons, lines, and rectangles into `FillVram`.
 A 200,000,000-step run parsed 755,204 words with leftover 0 and skipped
 0. SDL2 presents the tracked 512 by 240 view at `(0, 240)`. A
 1,000,000,000-step run shows the Alpine field, the player soldier, and
 the HUD. See [native GP0 raster](research/re/native-gp0-raster.md).
-Owner dumps `tests/reference_local/alpine-a.bin` and `alpine-b.bin`
-match (`9e46a0e3…2d840d45`). They stay gitignored. A 1e9-step native
-stream matches 89.04% of that dump. A 2e9-step run leaves
-`FUN_8006f19c` and drops to 85.44%. `PCSX.GPU.startDump` on
-`after-cross.sstate` plus `tools/pcsx/gpd_to_gp0.py` gives the real
-Alpine lists. Replaying the first dumped frame matches 97.68% of
-`alpine-a.bin`, with sky 100%. Remaining diffs are mostly HUD 1 LSB.
-Do not retry the reverted raster methods in
-[native-gp0-raster.md](research/re/native-gp0-raster.md). The first
-rendered retail frame and a fixed input tape are the next gameplay
-checks. Once the
-mission advances on fixed ticks, record gameplay checkpoints from that
-tape on macOS, Linux and Windows. Use the session's input boundary for
+At VSync 5, SDL2 presents the first newly drawn display from the
+retail after-Cross GPU stream. `compare_vram.py` matches both independent
+SwanStation reference runs across all 122,880 visible pixels and the
+entire VRAM image. Live PCSX-Redux captures locate the checkpoint. Its
+software renderer still differs on 3,827 visible pixels. The references,
+negative trials and replay commands are in
+[native GP0 raster](research/re/native-gp0-raster.md).
+
+Phase 6 starts by keeping translated original Alpine alive across host
+frames in the native session. Connect controller snapshots and VSync
+to that runtime. Verify one no-input, held-direction and release sequence
+against retail through the original actor and camera updates. Keep the
+diagnostic mover as a fixture. Once the mission advances on fixed
+ticks, record gameplay checkpoints from the fixed input tape on macOS,
+Linux and Windows. Use the session's input boundary for
 both local controllers and future remote inputs. Phase 7 still requires
 a complete local two-player match and a resolved gameplay-data hash
 before the private lockstep test.
