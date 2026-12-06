@@ -16,6 +16,47 @@ Three ways in, once the matching piece exists:
 
 A gap is a named hole in our code, marked `// gap:`. One gap per change.
 
+## Play the native build
+
+You need SDL2, CMake, Python 3, and your own disc. Extract it once, then
+build the translated session from your executable. Nothing from the
+disc enters the repo.
+
+```sh
+python3 tools/disc.py "/path/to/Army Men 3D (USA).cue"
+cmake -S . -B build/program -DAM3D_WITH_SDL2=ON -DAM3D_RECOMP_EXE="$PWD/build/disc/SLUS_004.91"
+cmake --build build/program -j8 --target am3d_native_session
+```
+
+Start a two-player MUL1 match from the original menus. The same command
+records both pads, so the match can be replayed and checked later.
+
+```sh
+AM3D_DISC="/path/to/Army Men 3D (USA).cue" python3 tools/mul1_native.py record --frontend build/mul1-frontend
+```
+
+```sh
+AM3D_DISC="/path/to/Army Men 3D (USA).cue" python3 tools/mul1_native.py check build/mul1-frontend
+```
+
+What the native window adds on top of the original game:
+
+| Convenience | What it does | Where to change it |
+| --- | --- | --- |
+| Keyboard and mouse | WASD or arrows, Space, F, Q, E and the rest map to PS1 buttons. The mouse steers with short d-pad taps, so movement keeps the original tank-style feel. Click to capture the mouse, Esc to release. | `[keys]` and `[mouse]` |
+| Smooth motion | The window draws 60 to 360 pictures per second. Extra pictures blend each 3D scene from the previous one. The game still runs at its original rate, so replays and online play are unchanged. | `fps`, `interpolate`, `--fps`, `--interpolate` |
+| Output size | Window size, display, fullscreen and scaling (`nearest`, `linear`, `integer`). The picture stays 4:3. F11 or Alt+Enter toggles fullscreen. | `[video]`, `--width`, `--height`, `--fullscreen`, `--scaling` |
+| Settings file | Written with defaults on first run. On macOS it is `~/Library/Application Support/am3d/native/settings.ini`. `--config PATH` or `AM3D_CONFIG` picks another. | |
+| Original frontend | `AM3D_FRONTEND=1` starts at the original memory card screen and main menu instead of jumping into the map. | `record --frontend` sets it |
+| Fast default build | A build with no build type is optimized. An unoptimized session ran about four times slower. | `CMAKE_BUILD_TYPE` |
+| Replays | Every run can record the two pad words per frame. `check` replays twice from a cold start and compares the flag return and winner. | `tools/mul1_native.py` |
+
+Details and the evidence for each are in
+[docs/PLATFORM.md](docs/PLATFORM.md#keyboard-mouse-and-output-settings)
+and [docs/research/re/frame-blend.md](docs/research/re/frame-blend.md).
+Screenshots are not committed, because they would be pictures of the
+game's own art.
+
 ## Platforms
 
 Linux, macOS, and Windows. Our Python tools use the standard library. The default CMake build has no third-party runtime libraries. An optional SDL2 platform test is described in [docs/PLATFORM.md](docs/PLATFORM.md).
@@ -64,6 +105,70 @@ Reuse candidates and their adoption checks are listed in [docs/REUSE.md](docs/RE
 ## Roadmap
 
 [docs/PLAN.md](docs/PLAN.md) is the roadmap. Agents read it. A normal gap change leaves it alone.
+[docs/HANDOFF.md](docs/HANDOFF.md) has the current state and the next task.
+This section is a summary as of December 6, 2026.
+
+### Product stages
+
+```mermaid
+flowchart LR
+    A["A. Native dispatch and a verified frame"]:::done
+    B["B. Playable Alpine"]:::parked
+    C["C. Local MUL1 match, recorded and replayed"]:::done
+    C2["C2. Modern controls, output settings, original frontend, online entry"]:::active
+    D["D. Online match on two computers"]:::todo
+    E["E. Repeatable launch on three systems"]:::todo
+    F["F. Extra modes and presentation"]:::todo
+    A --> B
+    A --> C --> C2 --> D --> E --> F
+    classDef done fill:#2e7d32,color:#fff,stroke:#1b5e20
+    classDef active fill:#f9a825,color:#000,stroke:#f57f17
+    classDef parked fill:#9e9e9e,color:#000,stroke:#616161
+    classDef todo fill:#fff,color:#000,stroke:#9e9e9e
+```
+
+Green is done on macOS. Yellow is in progress. Gray is parked at the
+owner's request. White has not started. Stage A and C still need their
+Windows replays. Stage C has an owner-played MUL1 win that replays from
+a cold start and through a localhost lockstep pair.
+
+### Stage C2
+
+| Step | Status |
+| --- | --- |
+| 1. Keyboard and mouse controls | Done. The owner's keyboard and mouse win replayed frame for frame. A later GPU timing fix needs a new recording. |
+| 2. Output resolution, fullscreen and scaling | Done. 4:3 only. |
+| 3. Start from the original frontend | Done. Menus reach MUL1 with no translated stop. Waiting on an owner recording. |
+| Smooth motion at 60 to 360 Hz | Done. Presentation only. |
+| 4. Online entry in the original two-player menu | Next |
+
+### Implementation phases
+
+| Phase | Outcome | Status |
+| --- | --- | --- |
+| 1 | Runtime as a library | Passed on macOS, Linux and Windows |
+| 2 | Whole-program translation | Runs Alpine and the MUL1 match |
+| 3 | Native PsyQ layer | Covers the routes that run today |
+| 4 | Boot from the executable entry | Passed on macOS |
+| 5 | First retail frame | Passed on macOS |
+| 6 | Playable Alpine | Parked |
+| 7 | Full-screen online play and a gameplay override | In progress |
+| 8 | Readable decompilation | Started, six same-RAM checks pass |
+
+### Function evidence
+
+From `python tools/progress.py`. Translated code runs the game today.
+These counts are only the functions with readable code or research
+behind them.
+
+```mermaid
+pie showData
+    title Functions by evidence (1,873 inventoried)
+    "Inventoried only" : 1849
+    "Researched" : 3
+    "Implemented" : 16
+    "Verified" : 5
+```
 
 The local two-player test can load an optional loose-file override. The
 next multiplayer milestone is a complete match with a full-screen view
