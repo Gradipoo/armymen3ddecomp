@@ -1,5 +1,16 @@
 # NOTES
 
+## Session 2026-12-06 (native human MUL1 win)
+
+- Owner win tape `build/mul1-human-win1.pads`, 8,362 frames. Event 4
+  at frame 8064, screen 5 at frame 8068. `tools/mul1_native.py check`
+  passed: two cold replays match each other and the live log.
+- The carrier walked the last leg on foot. GreenTank2 stayed at
+  `(85.4, 195.0)`.
+- Scripted play: control pipes work and replay. The route script
+  mounts at frame 834 but stalls near `(68, 167)` on a map object not
+  in the height map. Do not retry height-only routing there.
+
 ## Session 2026-12-06 (GTE SZ width fixes MUL1 view)
 
 - Zebra ground, transparent terrain chunks and short pop-in share one

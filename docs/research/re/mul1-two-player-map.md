@@ -114,6 +114,23 @@ and `0x8009fda8`. A hit stores 4 at `0x8009f860` for carry slot 0, else
 [call-8004232c.md](call-8004232c.md). This is the original path. It is
 not a live retail recording.
 
+### Native human win
+
+On December 6, 2026 the owner played one MUL1 match in the translated
+window with `tools/mul1_native.py record`. Pad 1 was a live
+controller. Pad 2 stayed neutral. The tape is 8,362 frames
+(`build/mul1-human-win1.pads`, sha256 `d58c99fb...6d52`, local only).
+GreenTank2 first moves at frame 1497. Past the y=122 ridge the tank
+reached about `(28.7, 110)` by frame 4000. GreenSarge was on foot near
+`(32..34, 102..103)` between frames 4000 and 6000, then drove back. The
+sarge walked the last leg through `(87, 197)`. At frame 8064 it stood
+at `(92.3, 198.1)` inside the Flag1 window and `0x8009f860` became 4.
+At frame 8068 `0x800a0200` became 5, the Player 1 win screen.
+`tools/mul1_native.py check` replayed the tape twice from cold entry
+without a window. Both checkpoint logs matched each other and the live
+log, with the same two frames. This is native evidence for the
+original flag return and match end. It is not a retail comparison.
+
 A 60-frame idle tape keeps `0x8009f860` at 6 and `0x800a0200` at 0.
 Flag1 words are `0x5d, 0xc7` (93, 199). Flag2 words are `0x23, 0x75`
 (35, 117). Player records at `0x800a8408` / `0x800a840c` point at

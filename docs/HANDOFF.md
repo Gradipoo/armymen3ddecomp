@@ -11,8 +11,16 @@ The owner resumed Phase 7 on December 6, 2026. The two-pad recorder is
 in place. Disc-free `pad_tape` round-trips a short press, hold, and
 release on each slot. Native `AM3D_RECOMP_INPUT_PADS`,
 `AM3D_RECOMP_RECORD_PADS`, and the checkpoint TSV carry both applied
-words. The owner will author the human test in native MUL1 so the test
-can start at a chosen location.
+words. The owner recorded a native human MUL1 win on December 6.
+The 8,362-frame tape reaches the flag return (event 4) at frame 8064
+and the Player 1 win screen at frame 8068. Two cold replays match each
+other and the live log. Keep `build/mul1-human-win1.pads` as the Stage
+C regression tape. Rerun `python3 tools/mul1_native.py check
+build/mul1-human-win1` after any runtime change that can alter guest
+behavior. A change in its milestones is a regression unless a note
+explains it and the owner records a new tape. Next for Stage C:
+replay the same tape on Linux x86-64 and Windows x86-64. See
+[mul1-two-player-map.md](research/re/mul1-two-player-map.md#native-human-win).
 
 ### Reproduce MUL1 pop-in
 
@@ -387,9 +395,9 @@ Do not repeat these.
    `FUN_800656f4` then `FUN_8005ecb0` hangs in `FUN_80065b94`, so
    that skip stays unused. SDL 1280x720 nearest 4:3 in 16:9 makes the tank and
    infantry identifiable. The VRAM snow noise was the GTE SZ width.
-   Positions above predate that fix. Record the win in
-   native and replay through event 4 or 5, then screen 5 or 6. The
-   two-pad recorder is ready. The native scored tape is still open.
+   Positions above predate that fix. The owner's native win tape
+   reaches event 4 at frame 8064 and screen 5 at frame 8068, and two
+   cold replays match. Linux and Windows replays of it remain open.
 2. Stage D localhost views and transport are on the smoke tape.
    Handshake version 1, map index, and gameplay hash reject mismatches.
    Listen binds `host:port`. A dropped peer prints `lockstep disconnect`.
