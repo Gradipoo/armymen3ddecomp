@@ -11,9 +11,10 @@ constexpr int kLeftBit = 7;
 // A pulse fires once the accumulated turn reaches half a pulse, so a
 // small flick still turns once. A pulse never carries the remainder
 // past zero, so one direction cannot trigger the other. At most this
-// much turn is banked.
+// much turn is banked, so a quick flick keeps turning for up to 12
+// frames, about a fifth of a second, at the same rate as a held key.
 constexpr double kPulseThreshold = 0.5;
-constexpr double kMaxBankedTurn = 3.0;
+constexpr double kMaxBankedTurn = 12.0;
 // With no motion the leftover fraction fades, so the turn stops soon
 // after the mouse stops.
 constexpr double kIdleDecay = 0.5;

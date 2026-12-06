@@ -92,13 +92,13 @@ int main() {
     map.mouse_motion(10);
     if (map.frame_mask() != (1u << 5)) return fail(15, "one right pulse");
     if (map.frame_mask() != 0) return fail(16, "no carry past zero");
-    // A fast move turns on consecutive frames, capped at three banked pulses.
+    // A fast move turns on consecutive frames, capped at twelve banked pulses.
     map.mouse_motion(-200);
     int lefts = 0;
-    for (int frame = 0; frame < 10; ++frame) {
+    for (int frame = 0; frame < 20; ++frame) {
         if (map.frame_mask() == (1u << 7)) ++lefts;
     }
-    if (lefts != 3) return fail(17, "banked left pulses");
+    if (lefts != 12) return fail(17, "banked left pulses");
     // A held turn key wins over the mouse and still spends the pulse.
     map.key(4, true);
     map.mouse_motion(10);

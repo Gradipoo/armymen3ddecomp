@@ -29,7 +29,7 @@ struct InputSettings {
     // Mouse button name (left, right, middle, x1, x2) to PS1 button name.
     std::vector<std::pair<std::string, std::string>> mouse_buttons;
     // Turn pulses per mouse count. 0 turns mouse steering off.
-    double mouse_steer = 0.05;
+    double mouse_steer = 0.15;
     bool mouse_capture = true;
 };
 

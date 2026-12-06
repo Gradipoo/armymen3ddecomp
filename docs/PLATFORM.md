@@ -170,7 +170,8 @@ can be changed, so no role is assumed.
 
 Mouse steering turns by sending short left or right presses, at most one
 per frame, as if the d-pad were tapped. The amount of turn per mouse
-count is `steer`. Up to three presses can be banked from a fast move.
+count is `steer`, 0.15 by default. Up to twelve presses can be banked
+from a fast move, about a fifth of a second of turning.
 Leftover motion fades when the mouse stops. A held turn key wins over
 the mouse. Click the window to capture the mouse. That click does not
 reach the game. Esc releases the capture. Losing focus releases every
@@ -210,7 +211,7 @@ W = up
 Left Shift = l1
 
 [mouse]
-steer = 0.05
+steer = 0.15
 capture = on
 left = cross
 ```
