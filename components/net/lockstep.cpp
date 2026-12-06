@@ -65,7 +65,7 @@ int recv_all(int fd, void *data, size_t size) {
 
 }  // namespace
 
-int lockstep_listen(std::uint16_t *port) {
+int lockstep_listen(std::uint16_t *port, const char *bind_host) {
     if (!startup() || !port) return -1;
     const SOCKET fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (fd == INVALID_SOCKET) return -1;
@@ -74,8 +74,15 @@ int lockstep_listen(std::uint16_t *port) {
                sizeof reuse);
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    addr.sin_port = htons(port && *port != 0 ? *port : 0);
+    addr.sin_port = htons(*port != 0 ? *port : 0);
+    if (bind_host != nullptr && bind_host[0] != '\0') {
+        if (inet_pton(AF_INET, bind_host, &addr.sin_addr) != 1) {
+            CLOSESOCK(fd);
+            return -1;
+        }
+    } else {
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    }
     if (bind(fd, reinterpret_cast<sockaddr *>(&addr), sizeof addr) != 0 ||
         listen(fd, 1) != 0) {
         CLOSESOCK(fd);
@@ -112,9 +119,35 @@ int lockstep_connect(const char *host, std::uint16_t port) {
     return static_cast<int>(fd);
 }
 
-int lockstep_handshake(int fd, const std::uint8_t local[32], std::uint8_t remote[32]) {
+int lockstep_handshake(int fd, std::uint32_t version, std::uint32_t map,
+                       const std::uint8_t local[32], std::uint8_t remote[32]) {
     if (fd < 0 || !local || !remote) return -1;
-    if (send_all(fd, local, 32) != 0 || recv_all(fd, remote, 32) != 0) return -1;
+    std::uint8_t local_msg[40];
+    local_msg[0] = static_cast<std::uint8_t>(version);
+    local_msg[1] = static_cast<std::uint8_t>(version >> 8);
+    local_msg[2] = static_cast<std::uint8_t>(version >> 16);
+    local_msg[3] = static_cast<std::uint8_t>(version >> 24);
+    local_msg[4] = static_cast<std::uint8_t>(map);
+    local_msg[5] = static_cast<std::uint8_t>(map >> 8);
+    local_msg[6] = static_cast<std::uint8_t>(map >> 16);
+    local_msg[7] = static_cast<std::uint8_t>(map >> 24);
+    std::memcpy(local_msg + 8, local, 32);
+    std::uint8_t remote_msg[40];
+    if (send_all(fd, local_msg, sizeof local_msg) != 0 ||
+        recv_all(fd, remote_msg, sizeof remote_msg) != 0) {
+        return -1;
+    }
+    const std::uint32_t remote_version = static_cast<std::uint32_t>(remote_msg[0]) |
+                                         (static_cast<std::uint32_t>(remote_msg[1]) << 8) |
+                                         (static_cast<std::uint32_t>(remote_msg[2]) << 16) |
+                                         (static_cast<std::uint32_t>(remote_msg[3]) << 24);
+    const std::uint32_t remote_map = static_cast<std::uint32_t>(remote_msg[4]) |
+                                     (static_cast<std::uint32_t>(remote_msg[5]) << 8) |
+                                     (static_cast<std::uint32_t>(remote_msg[6]) << 16) |
+                                     (static_cast<std::uint32_t>(remote_msg[7]) << 24);
+    std::memcpy(remote, remote_msg + 8, 32);
+    if (remote_version != version) return 2;
+    if (remote_map != map) return 3;
     return std::memcmp(local, remote, 32) == 0 ? 0 : 1;
 }
 

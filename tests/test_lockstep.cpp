@@ -89,7 +89,9 @@ int main() {
             return;
         }
         std::uint8_t remote[32];
-        if (am3d::net::lockstep_handshake(fd, local, remote) != 0) host_status = 9;
+        if (am3d::net::lockstep_handshake(fd, am3d::net::kLockstepVersion, 0u, local, remote) != 0) {
+            host_status = 9;
+        }
         std::uint16_t p1 = 0;
         std::uint16_t p2 = 0;
         if (host_status == 0 &&
@@ -106,7 +108,7 @@ int main() {
         return fail(12, "connect");
     }
     std::uint8_t remote[32];
-    if (am3d::net::lockstep_handshake(client, local, remote) != 0) {
+    if (am3d::net::lockstep_handshake(client, am3d::net::kLockstepVersion, 0u, local, remote) != 0) {
         host.join();
         am3d::net::lockstep_close(client);
         am3d::net::lockstep_close(listen_fd);
@@ -137,7 +139,9 @@ int main() {
             return;
         }
         std::uint8_t remote_hash[32];
-        if (am3d::net::lockstep_handshake(fd, local, remote_hash) != 1) mismatch_status = 18;
+        if (am3d::net::lockstep_handshake(fd, am3d::net::kLockstepVersion, 0u, local, remote_hash) != 1) {
+            mismatch_status = 18;
+        }
         am3d::net::lockstep_close(fd);
     });
     const int client2 = am3d::net::lockstep_connect("127.0.0.1", port2);
@@ -147,12 +151,121 @@ int main() {
         return fail(19, "connect2");
     }
     std::uint8_t remote2[32];
-    const int compared = am3d::net::lockstep_handshake(client2, other, remote2);
+    const int compared =
+        am3d::net::lockstep_handshake(client2, am3d::net::kLockstepVersion, 0u, other, remote2);
     am3d::net::lockstep_close(client2);
     host2.join();
     am3d::net::lockstep_close(listen2);
     if (mismatch_status != 0) return mismatch_status;
     if (compared != 1) return fail(20, "mismatch");
+
+    std::uint16_t port3 = 0;
+    const int listen3 = am3d::net::lockstep_listen(&port3, "127.0.0.1");
+    if (listen3 < 0) return fail(21, "listen3");
+    int version_status = 0;
+    std::thread host3([&] {
+        const int fd = am3d::net::lockstep_accept(listen3);
+        if (fd < 0) {
+            version_status = 22;
+            return;
+        }
+        std::uint8_t remote_hash[32];
+        if (am3d::net::lockstep_handshake(fd, am3d::net::kLockstepVersion, 0u, local, remote_hash) !=
+            2) {
+            version_status = 23;
+        }
+        am3d::net::lockstep_close(fd);
+    });
+    const int client3 = am3d::net::lockstep_connect("127.0.0.1", port3);
+    if (client3 < 0) {
+        host3.join();
+        am3d::net::lockstep_close(listen3);
+        return fail(24, "connect3");
+    }
+    std::uint8_t remote3[32];
+    const int version_cmp =
+        am3d::net::lockstep_handshake(client3, am3d::net::kLockstepVersion + 1u, 0u, local, remote3);
+    am3d::net::lockstep_close(client3);
+    host3.join();
+    am3d::net::lockstep_close(listen3);
+    if (version_status != 0) return version_status;
+    if (version_cmp != 2) return fail(25, "version");
+
+    std::uint16_t port4 = 0;
+    const int listen4 = am3d::net::lockstep_listen(&port4);
+    if (listen4 < 0) return fail(26, "listen4");
+    int map_status = 0;
+    std::thread host4([&] {
+        const int fd = am3d::net::lockstep_accept(listen4);
+        if (fd < 0) {
+            map_status = 27;
+            return;
+        }
+        std::uint8_t remote_hash[32];
+        if (am3d::net::lockstep_handshake(fd, am3d::net::kLockstepVersion, 0u, local, remote_hash) !=
+            3) {
+            map_status = 28;
+        }
+        am3d::net::lockstep_close(fd);
+    });
+    const int client4 = am3d::net::lockstep_connect("127.0.0.1", port4);
+    if (client4 < 0) {
+        host4.join();
+        am3d::net::lockstep_close(listen4);
+        return fail(29, "connect4");
+    }
+    std::uint8_t remote4[32];
+    const int map_cmp =
+        am3d::net::lockstep_handshake(client4, am3d::net::kLockstepVersion, 1u, local, remote4);
+    am3d::net::lockstep_close(client4);
+    host4.join();
+    am3d::net::lockstep_close(listen4);
+    if (map_status != 0) return map_status;
+    if (map_cmp != 3) return fail(30, "map");
+
+    std::uint16_t port5 = 0;
+    const int listen5 = am3d::net::lockstep_listen(&port5);
+    if (listen5 < 0) return fail(31, "listen5");
+    int drop_status = 0;
+    std::thread host5([&] {
+        const int fd = am3d::net::lockstep_accept(listen5);
+        if (fd < 0) {
+            drop_status = 32;
+            return;
+        }
+        std::uint8_t remote_hash[32];
+        if (am3d::net::lockstep_handshake(fd, am3d::net::kLockstepVersion, 0u, local, remote_hash) !=
+            0) {
+            drop_status = 33;
+        }
+        am3d::net::lockstep_close(fd);
+    });
+    const int client5 = am3d::net::lockstep_connect("127.0.0.1", port5);
+    if (client5 < 0) {
+        host5.join();
+        am3d::net::lockstep_close(listen5);
+        return fail(34, "connect5");
+    }
+    std::uint8_t remote5[32];
+    if (am3d::net::lockstep_handshake(client5, am3d::net::kLockstepVersion, 0u, local, remote5) !=
+        0) {
+        host5.join();
+        am3d::net::lockstep_close(client5);
+        am3d::net::lockstep_close(listen5);
+        return fail(35, "handshake5");
+    }
+    host5.join();
+    std::uint16_t d1 = 0;
+    std::uint16_t d2 = 0;
+    if (am3d::net::lockstep_exchange(client5, 0xffff, 0xffff, &d1, &d2) != -1) {
+        am3d::net::lockstep_close(client5);
+        am3d::net::lockstep_close(listen5);
+        return fail(36, "disconnect");
+    }
+    am3d::net::lockstep_close(client5);
+    am3d::net::lockstep_close(listen5);
+    if (drop_status != 0) return drop_status;
+
     std::printf("lockstep ok\n");
     return 0;
 }

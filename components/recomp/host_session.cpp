@@ -176,23 +176,51 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
 
     int lockstep_fd = -1;
     bool lockstep_host = false;
+    std::uint32_t lockstep_map = 0;
+    if (const char *map_env = std::getenv("AM3D_LOCKSTEP_MAP")) {
+        const auto parsed = std::from_chars(map_env, map_env + std::strlen(map_env), lockstep_map);
+        if (parsed.ec != std::errc{} || parsed.ptr != map_env + std::strlen(map_env)) {
+            std::cerr << "invalid AM3D_LOCKSTEP_MAP\n";
+            return 2;
+        }
+    }
+    const auto handshake_fail = [](int result, const char *side) {
+        if (result == 1) std::cerr << "lockstep gameplay hash mismatch\n";
+        else if (result == 2) std::cerr << "lockstep version mismatch\n";
+        else if (result == 3) std::cerr << "lockstep map mismatch\n";
+        else std::cerr << "lockstep " << side << " handshake failed\n";
+    };
     if (const char *listen = std::getenv("AM3D_LOCKSTEP_LISTEN")) {
         const char *hash_hex = std::getenv("AM3D_LOCKSTEP_HASH");
         std::uint8_t local_hash[32];
         std::uint8_t remote_hash[32];
         std::uint16_t port = 0;
-        const auto parsed = std::from_chars(listen, listen + std::strlen(listen), port);
-        if (!hash_hex || parsed.ec != std::errc{} || parsed.ptr != listen + std::strlen(listen) ||
+        const char *bind_host = nullptr;
+        std::string host_storage;
+        const char *colon = std::strrchr(listen, ':');
+        const char *port_text = listen;
+        if (colon && colon != listen) {
+            host_storage.assign(listen, colon);
+            bind_host = host_storage.c_str();
+            port_text = colon + 1;
+        }
+        const auto parsed = std::from_chars(port_text, port_text + std::strlen(port_text), port);
+        if (!hash_hex || parsed.ec != std::errc{} || parsed.ptr != port_text + std::strlen(port_text) ||
             port == 0 || !parse_hash_hex(hash_hex, local_hash)) {
             std::cerr << "invalid AM3D_LOCKSTEP_LISTEN or AM3D_LOCKSTEP_HASH\n";
             return 2;
         }
-        const int listen_fd = am3d::net::lockstep_listen(&port);
+        const int listen_fd = am3d::net::lockstep_listen(&port, bind_host);
         lockstep_fd = listen_fd < 0 ? -1 : am3d::net::lockstep_accept(listen_fd);
         am3d::net::lockstep_close(listen_fd);
-        if (lockstep_fd < 0 || am3d::net::lockstep_handshake(lockstep_fd, local_hash, remote_hash) != 0) {
+        const int compared =
+            lockstep_fd < 0
+                ? -1
+                : am3d::net::lockstep_handshake(lockstep_fd, am3d::net::kLockstepVersion, lockstep_map,
+                                                local_hash, remote_hash);
+        if (compared != 0) {
             am3d::net::lockstep_close(lockstep_fd);
-            std::cerr << "lockstep listen handshake failed\n";
+            handshake_fail(compared, "listen");
             return 2;
         }
         lockstep_host = true;
@@ -211,9 +239,14 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         }
         const std::string host(peer, colon);
         lockstep_fd = am3d::net::lockstep_connect(host.c_str(), port);
-        if (lockstep_fd < 0 || am3d::net::lockstep_handshake(lockstep_fd, local_hash, remote_hash) != 0) {
+        const int compared =
+            lockstep_fd < 0
+                ? -1
+                : am3d::net::lockstep_handshake(lockstep_fd, am3d::net::kLockstepVersion, lockstep_map,
+                                                local_hash, remote_hash);
+        if (compared != 0) {
             am3d::net::lockstep_close(lockstep_fd);
-            std::cerr << "lockstep connect handshake failed\n";
+            handshake_fail(compared, "connect");
             return 2;
         }
     }
