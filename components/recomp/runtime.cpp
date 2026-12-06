@@ -4,6 +4,7 @@
 #include "cd_track.hpp"
 #include "ordering_table.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -1411,7 +1412,13 @@ uint32_t gpr(CPU *c, uint32_t index) {
   return index == 0 ? 0u : c->r[index];
 }
 
+static void flag_set(uint32_t bit);
+static void flag_finish(void);
+
+/* NCLIP clears FLAG like every GTE command. MAC0 keeps the low 32 bits
+   and FLAG bits 16 and 15 record a positive or negative overflow. */
 static void nclip_run(void) {
+  cop2c[31] = 0;
   int32_t sx0 = (int16_t)cop2[12];
   int32_t sy0 = (int16_t)(cop2[12] >> 16);
   int32_t sx1 = (int16_t)cop2[13];
@@ -1420,9 +1427,10 @@ static void nclip_run(void) {
   int32_t sy2 = (int16_t)(cop2[14] >> 16);
   int64_t mac = (int64_t)sx0 * sy1 + (int64_t)sx1 * sy2 + (int64_t)sx2 * sy0
               - (int64_t)sx0 * sy2 - (int64_t)sx1 * sy0 - (int64_t)sx2 * sy1;
-  if (mac > 2147483647LL) mac = 2147483647LL;
-  if (mac < -2147483648LL) mac = -2147483648LL;
-  cop2[24] = (uint32_t)(int32_t)mac;
+  if (mac > 2147483647LL) flag_set(16);
+  if (mac < -2147483648LL) flag_set(15);
+  cop2[24] = (uint32_t)mac;
+  flag_finish();
 }
 
 static int ctrl_half(uint32_t rd) {
@@ -1457,8 +1465,52 @@ static uint32_t count_leading_zeroes(uint32_t bits) {
   return count;
 }
 
+/* GTE data register widths, from the psx-spx GTE register list.
+   VZ0-VZ2 and IR0-IR3 hold a signed halfword. OTZ and SZ0-SZ3 hold an
+   unsigned halfword. A move or lwc2 keeps only those 16 bits, so a read
+   returns the sign or zero extension. The hand-written packet builder at
+   0x8006f19c moves whole words into SZ1-SZ3 and sorts by the largest one.
+   The upper half would put its ordering table index past the table. */
+static bool cop2_signed_half(uint32_t rd) {
+  return rd == 1u || rd == 3u || rd == 5u || (rd >= 8u && rd <= 11u);
+}
+
+static bool cop2_unsigned_half(uint32_t rd) {
+  return rd == 7u || (rd >= 16u && rd <= 19u);
+}
+
+static int32_t orgb_channel(uint32_t ir) {
+  return std::clamp((int32_t)(int16_t)ir >> 7, 0, 0x1f);
+}
+
+/* SXYP reads SXY2. IRGB and ORGB both read IR1-IR3 divided by 0x80,
+   saturated to five bits. */
+static uint32_t cop2_read_data(uint32_t rd) {
+  if (rd == 15u) return cop2[14];
+  if (rd == 28u || rd == 29u) {
+    return (uint32_t)(orgb_channel(cop2[9]) | (orgb_channel(cop2[10]) << 5) |
+                      (orgb_channel(cop2[11]) << 10));
+  }
+  return cop2[rd];
+}
+
 static void cop2_write_data(uint32_t rd, uint32_t value) {
-  if (rd == 31u) return; /* LZCR is read-only. */
+  if (rd == 29u || rd == 31u) return; /* ORGB and LZCR are read-only. */
+  if (cop2_signed_half(rd)) value = (uint32_t)(int32_t)(int16_t)value;
+  if (cop2_unsigned_half(rd)) value &= 0xffffu;
+  if (rd == 15u) {
+    /* A write to SXYP pushes the screen XY FIFO. */
+    cop2[12] = cop2[13];
+    cop2[13] = cop2[14];
+    cop2[14] = value;
+  }
+  if (rd == 28u) {
+    /* IRGB expands three 5-bit fields into IR1-IR3. */
+    value &= 0x7fffu;
+    cop2[9] = (value & 0x1fu) << 7;
+    cop2[10] = ((value >> 5) & 0x1fu) << 7;
+    cop2[11] = ((value >> 10) & 0x1fu) << 7;
+  }
   cop2[rd] = value;
   if (rd == 30u) {
     const uint32_t bits = (value & 0x80000000u) != 0u ? ~value : value;
@@ -3093,7 +3145,7 @@ extern "C" void am3d_cop(CPU *c, uint32_t word) {
     if (cmd == 0x28u) { sqr_run(word); return; }
   }
   if (op == 0x12u && ((word >> 25) & 1u) == 0u && rs == 0u) {
-    cop_move_issue((int)rt, cop2[rd]);
+    cop_move_issue((int)rt, cop2_read_data(rd));
     return;
   }
   if (op == 0x12u && ((word >> 25) & 1u) == 0u && rs == 2u) {
@@ -3112,7 +3164,7 @@ extern "C" void am3d_cop(CPU *c, uint32_t word) {
     int32_t imm = (int16_t)(word & 0xffffu);
     uint32_t addr = gpr(c, rs) + (uint32_t)imm;
     if (op == 0x32u) cop2_write_data(rt, load_bytes(c, addr, 4, 0, "lwc2"));
-    else store_bytes(addr, 4, cop2[rt], "swc2");
+    else store_bytes(addr, 4, cop2_read_data(rt), "swc2");
     return;
   }
   cop_stop(c, word);

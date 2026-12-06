@@ -19,12 +19,50 @@ static int gte_check(void) {
   cop2[1] = 0;
   c.r[4] = 0xa5a5a5a5u;
   am3d_step(&c, 0x20u);
-  am3d_cop(&c, cop_mtc2(4, 5));
+  am3d_cop(&c, cop_mtc2(4, 4));
   am3d_step(&c, 0x24u);
-  am3d_cop(&c, cop_mfc2(5, 5));
+  am3d_cop(&c, cop_mfc2(5, 4));
   cop_gpr_settle(&c);
   uint32_t roundtrip = c.r[5];
   if (roundtrip != 0xa5a5a5a5u || failures != 0) return 1;
+
+  // psx-spx widths: VZ and IR sign-extend a halfword. OTZ and SZ keep an
+  // unsigned halfword. SXYP pushes the FIFO and reads SXY2.
+  const uint32_t widths[][2] = {
+      {1u, 0xffffa5a5u}, {5u, 0xffffa5a5u}, {9u, 0xffffa5a5u},
+      {7u, 0x0000a5a5u}, {17u, 0x0000a5a5u}, {19u, 0x0000a5a5u},
+  };
+  for (const auto &width : widths) {
+    c.r[4] = 0xa5a5a5a5u;
+    am3d_cop(&c, cop_mtc2(4, (int)width[0]));
+    am3d_cop(&c, cop_mfc2(5, (int)width[0]));
+    cop_gpr_settle(&c);
+    if (c.r[5] != width[1] || cop2[width[0]] != width[1]) return 1;
+  }
+  store_bytes(0x80120010u, 4, 0x0303205cu, "gte");
+  c.r[8] = 0x80120000u;
+  am3d_cop(&c, cop_lwc2(8, 18, 0x10));
+  if (cop2[18] != 0x205cu) return 1;
+  cop2[12] = 1u;
+  cop2[13] = 2u;
+  cop2[14] = 3u;
+  c.r[4] = 4u;
+  am3d_cop(&c, cop_mtc2(4, 15));
+  am3d_cop(&c, cop_mfc2(5, 15));
+  cop_gpr_settle(&c);
+  if (cop2[12] != 2u || cop2[13] != 3u || cop2[14] != 4u || c.r[5] != 4u) return 1;
+  // IRGB 0x7fff fills IR1-IR3 with 0xf80. ORGB reads them back.
+  c.r[4] = 0xffffu;
+  am3d_cop(&c, cop_mtc2(4, 28));
+  am3d_cop(&c, cop_mfc2(5, 29));
+  cop_gpr_settle(&c);
+  if (cop2[9] != 0xf80u || cop2[10] != 0xf80u || cop2[11] != 0xf80u || c.r[5] != 0x7fffu) return 1;
+  cop2[9] = 0xffffff00u;
+  cop2[10] = 0x1000u;
+  cop2[11] = 0x0100u;
+  am3d_cop(&c, cop_mfc2(5, 28));
+  cop_gpr_settle(&c);
+  if (c.r[5] != ((2u << 10) | (0x1fu << 5))) return 1;
 
   c.r[4] = 0u;
   c.r[5] = 10u;
@@ -33,11 +71,12 @@ static int gte_check(void) {
   am3d_cop(&c, cop_mtc2(5, 13));
   am3d_cop(&c, cop_mtc2(6, 14));
   cop2[24] = 0x11111111u;
+  cop2c[31] = 0x80004000u;
   am3d_step(&c, 0x28u);
   am3d_cop(&c, 0x4b400006u);
   am3d_cop(&c, cop_mfc2(3, 24));
   cop_gpr_settle(&c);
-  if (c.r[3] != 100u) return 1;
+  if (c.r[3] != 100u || cop2c[31] != 0u) return 1;
   cop2[24] = 0u;
   am3d_cop(&c, 0x4a000006u);
   am3d_cop(&c, cop_mfc2(3, 24));

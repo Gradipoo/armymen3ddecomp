@@ -830,7 +830,8 @@ int main() {
         self.assertIn("screen model=0x8006d530", text)
         self.assertIn("a3=0x00000024", text)
         self.assertIn("vxy0=0xffff0018", text)
-        self.assertIn("vz0=0x0000fffe", text)
+        # VZ0 is a signed halfword. -2 reads back sign extended (psx-spx).
+        self.assertIn("vz0=0xfffffffe", text)
         self.assertIn("rot0=0", text)
         self.assertIn("tr0=0", text)
         self.assertIn("of0=0", text)
@@ -899,14 +900,14 @@ int main() {
         self.assertIn("header=0x06ffffff", text)
         self.assertIn("chcr=0x00000401 madr=0x800e160c", text)
         self.assertIn(
-            "step image pass entered=239 returned=1 stop=step-limit why=fail target=0x8002b6a4 "
-            "pc=0x8002b6a4 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010b1c "
-            "stores=79570 store=0x80010b48 last=0x80073726 scratch=1 back=15982 bug=0 "
-            "gpu_data=19945 gpu_ctrl=18 timer_reads=0 timer=0x0000000f chcr=0x00000401 "
-            "madr=0x800ccd14 bcr=0x00000000 header=0x000e7e28 dicr=0x08000000 otc_madr=0x800ca914 "
-            "otc_bcr=0x00000900 otc_chcr=0x10000002 otc_start=0x11000002 otc_cleared=1 otc_ram=6912 "
-            "busy_reads=0 mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 mask_reads=18 "
-            "mask_stores=18 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 "
+            "step image pass entered=239 returned=1 stop=step-limit why=fail target=0x8008c8f4 "
+            "pc=0x8008c8f4 planted=0 init=0 bytes=2097152 entry=0x80010b4c sp=0x80010a5c "
+            "stores=87677 store=0x80010b48 last=0x80010a7e scratch=1 back=15346 bug=0 "
+            "gpu_data=17973 gpu_ctrl=12 timer_reads=0 timer=0x0000000a chcr=0x00000401 "
+            "madr=0x800ca914 bcr=0x00000000 header=0x00105ff4 dicr=0x08000000 otc_madr=0x800ccd14 "
+            "otc_bcr=0x00000900 otc_chcr=0x10000002 otc_start=0x11000002 otc_cleared=1 otc_ram=4608 "
+            "busy_reads=0 mask_read=0x00000000 mask_write=0x00000000 mask=0x00000000 mask_reads=12 "
+            "mask_stores=12 reload_seen=1 reload=0x80139f54 after=0x80024984 reached=1 "
             "cb_slot=0x800b7518 cb=0x8007cc18 "
             "addrs=0x800216e0,0x8008c46c,0x8007abf8,0x8007acb0,0x8008c7bc,0x8008bfcc,"
             "0x8007b128,0x8007e130,0x8008c4dc,0x8007afa0,0x8008b87c,0x8008b98c,0x8008c43c,"
@@ -971,7 +972,7 @@ int main() {
         self.assertFalse(any(line == "0x8007d45c 0x8007d45c same-sample" for line in lines))
         self.assertNotIn("0x80072060 0x80072060 add", lines)
         self.assertNotIn("0x80072884 0x4a280030 cop", lines)
-        self.assertIn("0x8002b6a4 0x8002b6a4 step-limit", lines)
+        self.assertIn("0x8008c8f4 0x8008c8f4 step-limit", lines)
         self.assertFalse(any(line == "0x8001f6a8 0x8001f6a8 div" for line in lines))
         self.assertFalse(any(line == "0x80087ab8 0x1f8010e8 sw" for line in lines))
         self.assertFalse(any(line == "0x80087a9c 0x1f8010f0 lw" for line in lines))
