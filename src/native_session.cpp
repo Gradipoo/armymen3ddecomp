@@ -7,20 +7,64 @@
 #include "host_session.hpp"
 #endif
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
+
+namespace {
+
+// The settings file is --config, then AM3D_CONFIG, then settings.ini in
+// the per user folder, which is written with the defaults when missing.
+// Hidden runs without --config keep the defaults so tests and tape
+// replays do not depend on the owner's file. Command line options win.
+[[maybe_unused]] am3d::platform::HostSettings session_settings(
+    const std::filesystem::path& config, bool hidden,
+    const std::vector<std::pair<std::string, std::string>>& video_options) {
+    auto settings = am3d::platform::default_host_settings();
+    std::filesystem::path path = config;
+    bool create_missing = false;
+    if (path.empty() && !hidden) {
+        if (const char* env = std::getenv("AM3D_CONFIG"); env && *env) path = env;
+        else {
+            path = am3d::platform::SdlPlatform::default_settings_path();
+            create_missing = true;
+        }
+    }
+    if (!path.empty()) {
+        if (!create_missing && !std::filesystem::is_regular_file(path))
+            throw std::invalid_argument("settings file does not exist: " + path.string());
+        std::vector<std::string> warnings;
+        settings = am3d::platform::load_host_settings(path, create_missing, &warnings);
+        std::cout << "settings: " << path.string() << '\n';
+        for (const auto& warning : warnings) std::cerr << "settings: " << warning << '\n';
+    }
+    for (const auto& [option, value] : video_options) {
+        std::string error;
+        if (!am3d::platform::apply_video_option(settings.video, option, value, error))
+            throw std::invalid_argument(error);
+    }
+    return settings;
+}
+
+}  // namespace
 
 int main(int argc, char** argv) {
     try {
         std::uint64_t frame_limit = 0;
         bool hidden = false, capture = false, alp1 = false, synthetic = false, translated = false;
-        std::filesystem::path disc_root;
+        std::filesystem::path disc_root, config;
+        std::vector<std::pair<std::string, std::string>> video_options;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             if (arg == "--hidden") hidden = true;
+            else if (arg == "--config" && i + 1 < argc) config = argv[++i];
+            else if ((arg == "--width" || arg == "--height" || arg == "--display" ||
+                      arg == "--fullscreen" || arg == "--scaling") && i + 1 < argc)
+                video_options.emplace_back(arg, argv[++i]);
             else if (arg == "--capture") capture = true;
             else if (arg == "--synthetic") synthetic = true;
             else if (arg == "--translated") translated = true;
@@ -38,7 +82,9 @@ int main(int argc, char** argv) {
                 if (frame_limit < 1 || frame_limit > 216000)
                     throw std::invalid_argument("frames must be 1 through 216000");
             } else throw std::invalid_argument(
-                "use --mission ALP1, --disc-root PATH, --synthetic, --translated, --frames NUMBER, --hidden, or --capture");
+                "use --mission ALP1, --disc-root PATH, --synthetic, --translated, --frames NUMBER, "
+                "--hidden, --capture, --config PATH, --width N, --height N, --display N, "
+                "--fullscreen off|desktop|exclusive, or --scaling nearest|linear|integer");
         }
         if (hidden && frame_limit == 0)
             throw std::invalid_argument("hidden sessions require --frames NUMBER");
@@ -58,7 +104,8 @@ int main(int argc, char** argv) {
             if (!std::filesystem::is_regular_file(exe))
                 throw std::invalid_argument("translated ALP1 needs the local PS-X EXE");
             return am3d::recomp::run_translated_session(
-                "Army Men 3D translated ALP1", hidden, frame_limit, capture, exe);
+                "Army Men 3D translated ALP1", hidden, frame_limit, capture, exe,
+                session_settings(config, hidden, video_options));
 #else
             throw std::invalid_argument("translated session requires AM3D_RECOMP_EXE at configure time");
 #endif

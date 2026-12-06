@@ -371,7 +371,8 @@ void print_cell_scan() {
 
 int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                                          std::uint64_t frame_limit, bool capture,
-                                         const std::filesystem::path& exe_path) {
+                                         const std::filesystem::path& exe_path,
+                                         const am3d::platform::HostSettings& settings) {
     using namespace am3d::recomp::detail;
     using am3d::platform::FillVram;
     using am3d::platform::SdlPlatform;
@@ -586,7 +587,7 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     std::size_t scene_gp0_count = 0;
     am3d::platform::GpuDisplay shown;
     try {
-        SdlPlatform window(title.c_str(), 1280, 720, hidden);
+        SdlPlatform window(title.c_str(), settings, hidden);
         FillVram vram;
         FillVram last_start;
         FillVram scene_start;

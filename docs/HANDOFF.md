@@ -24,6 +24,15 @@ localhost pair, and both peers matched. Next for Stage C:
 replay the same tape on Linux x86-64 and Windows x86-64. See
 [mul1-two-player-map.md](research/re/mul1-two-player-map.md#native-human-win).
 
+Stage C2 step 1 and step 2 have host code. The translated session folds
+keyboard keys, mouse buttons and mouse steering into the PS1 pad word,
+and reads window size, fullscreen, display and 4:3 scaling from a
+settings file and the command line. See
+[PLATFORM.md](PLATFORM.md#keyboard-mouse-and-output-settings). Still
+open for step 1: an owner keyboard and mouse recording of MUL1 that
+replays from cold entry. Next for C2 is step 3, the original frontend
+from the executable entry instead of the `0x8005d374` skip.
+
 ### Reproduce MUL1 pop-in
 
 Post-mount pose A (`build/mul1-flag2ai.tape`, 1400 frames) and closest

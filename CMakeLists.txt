@@ -920,6 +920,8 @@ target_link_libraries(am3d_exe PUBLIC am3d_disc_data)
 add_library(am3d_platform_core STATIC
     components/platform/native_session.cpp
     components/platform/pad_state.cpp
+    components/platform/host_settings.cpp
+    components/platform/host_input.cpp
     components/platform/fill_vram.cpp
     components/platform/gp0_raster.cpp
     components/platform/front_tim.cpp
@@ -1748,6 +1750,9 @@ if(BUILD_TESTING)
     add_test(NAME native_session COMMAND test_native_session)
     target_link_libraries(test_pad_state PRIVATE am3d_platform_core)
     add_test(NAME pad_state COMMAND test_pad_state)
+    add_executable(test_host_input tests/test_host_input.cpp)
+    target_link_libraries(test_host_input PRIVATE am3d_platform_core)
+    add_test(NAME host_input COMMAND test_host_input)
     target_link_libraries(test_menu_scan_pad_get_state PRIVATE am3d_platform_core)
     add_test(NAME menu_scan_pad_get_state COMMAND test_menu_scan_pad_get_state)
     add_executable(test_menu_submit_frame tests/test_menu_submit_frame.cpp)

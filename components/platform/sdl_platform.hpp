@@ -4,8 +4,10 @@
 #include "fill_vram.hpp"
 #include "display_buffers.hpp"
 #include "pad_state.hpp"
+#include "host_settings.hpp"
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -15,6 +17,9 @@ namespace am3d::platform {
 class SdlPlatform : public exe::DisplayEnvironmentGpu {
 public:
     SdlPlatform(const char* title, int window_width, int window_height, bool hidden = false);
+    // Window, fullscreen, scaling and keyboard and mouse bindings from the
+    // host settings. A key or button name SDL does not know is skipped.
+    SdlPlatform(const char* title, const HostSettings& settings, bool hidden = false);
     ~SdlPlatform();
     SdlPlatform(const SdlPlatform&) = delete;
     SdlPlatform& operator=(const SdlPlatform&) = delete;
@@ -28,6 +33,10 @@ public:
     void wait_next_frame(std::chrono::nanoseconds period);
     std::vector<std::uint32_t> readback(int& width, int& height) const;
     void save_frame(const std::string& path) const;
+
+    // settings.ini in the per user folder SDL picks for this program, or
+    // an empty path when SDL cannot name one.
+    static std::filesystem::path default_settings_path();
 
 private:
     struct Impl;

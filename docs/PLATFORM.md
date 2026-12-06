@@ -36,7 +36,8 @@ under `build/`. The layout is recorded in
 window presents synthetic color bars.
 A controller's D-pad moves the marker, its cross/A button changes the
 marker color, and Start ends the test. Closing the window also ends it.
-There are no keyboard game bindings. Keyboard play remains a future lane.
+Keyboard and mouse bindings apply to the translated session. See
+[Keyboard, mouse and output settings](#keyboard-mouse-and-output-settings).
 
 PROTOTYPE rows 5 through 9 share a single CTest checklist, optional playable
 SDL capture with the dummy video driver, and owner-disc skip rules. See
@@ -135,6 +136,88 @@ future game renderer may contain assets and must stay local. `--hidden`
 is available for local automation. The CTest integration test uses SDL's
 dummy video driver and a virtual controller. A dummy-driver pass alone
 does not prove a visible window works.
+
+## Keyboard, mouse and output settings
+
+The translated session reads keyboard and mouse input and folds it into
+the same PS1 pad word a controller produces. The guest sees only that
+word, one per VBlank, so recorded tapes, replays and lockstep stay
+deterministic. A connected controller still works, and both can be held
+at once.
+
+The default bindings keep the original controls. Movement is still tank
+style: forward and back move along the current heading, and turning
+rotates it.
+
+| Input | Pad button |
+| --- | --- |
+| W, S, A, D or the arrow keys | up, down, left, right |
+| Space or left mouse button | cross |
+| F or right mouse button | circle |
+| Q or middle mouse button | triangle |
+| E | square (enter or leave a vehicle) |
+| Z, C | L1 (sidestep), R1 |
+| 1, 3 | L2, R2 |
+| Return, Tab | start, select |
+
+Which button fires has not been confirmed in this build. Every binding
+can be changed, so no role is assumed.
+
+Mouse steering turns by sending short left or right presses, at most one
+per frame, as if the d-pad were tapped. The amount of turn per mouse
+count is `steer`. Up to three presses can be banked from a fast move.
+Leftover motion fades when the mouse stops. A held turn key wins over
+the mouse. Click the window to capture the mouse. That click does not
+reach the game. Esc releases the capture. Losing focus releases every
+held input. F11 or Alt+Enter toggles fullscreen.
+
+The picture always keeps the 4:3 shape of the original output. There
+is no widescreen mode. Scaling is `nearest` (sharp, any size),
+`linear` (smooth) or `integer` (whole multiples only, with borders).
+This changes only the window. The internal render resolution is still
+the original one.
+
+Settings come from the first of these that applies:
+
+1. `--config PATH`, which must exist.
+2. The `AM3D_CONFIG` environment variable.
+3. `settings.ini` in the per user folder SDL names for org `am3d` and
+   app `native`. On macOS that is
+   `~/Library/Application Support/am3d/native/settings.ini`. It is
+   written with the defaults when missing.
+
+A `--hidden` run without `--config` keeps the defaults, so tests and
+tape replays do not depend on the owner's file. These command line
+options override the file: `--width N`, `--height N`, `--display N`,
+`--fullscreen off|desktop|exclusive` and
+`--scaling nearest|linear|integer`.
+
+```
+[video]
+width = 1280
+height = 720
+fullscreen = off
+display = 0
+scaling = nearest
+
+[keys]
+W = up
+Left Shift = l1
+
+[mouse]
+steer = 0.05
+capture = on
+left = cross
+```
+
+Key names are SDL scancode names. Button names are `up`, `down`,
+`left`, `right`, `cross`, `circle`, `square`, `triangle`, `l1`, `r1`,
+`l2`, `r2`, `l3`, `r3`, `start` and `select`. A `[keys]` or `[mouse]`
+section replaces all default bindings of that section. Unknown lines
+are reported and skipped. `test_host_input` checks the parser and the
+steering pulses. `test_sdl_platform` checks keys, a mouse click, mouse
+steering and integer scaling under the dummy video driver. Neither
+shows agreement with retail play.
 
 ## Supported behavior and evidence
 

@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace am3d::platform {
+
+// Host presentation and input settings. None of these reach the guest
+// except as the PS1 pad word, so tapes and lockstep stay deterministic.
+enum class FullscreenMode { off, desktop, exclusive };
+enum class ScalingMode { nearest, linear, integer };
+
+struct VideoSettings {
+    int width = 1280;
+    int height = 720;
+    FullscreenMode fullscreen = FullscreenMode::off;
+    int display = 0;
+    ScalingMode scaling = ScalingMode::nearest;
+};
+
+struct InputSettings {
+    // Host key name (SDL scancode name) to PS1 button name.
+    std::vector<std::pair<std::string, std::string>> keys;
+    // Mouse button name (left, right, middle, x1, x2) to PS1 button name.
+    std::vector<std::pair<std::string, std::string>> mouse_buttons;
+    // Turn pulses per mouse count. 0 turns mouse steering off.
+    double mouse_steer = 0.05;
+    bool mouse_capture = true;
+};
+
+struct HostSettings {
+    VideoSettings video;
+    InputSettings input;
+};
+
+HostSettings default_host_settings();
+
+// INI text with [video], [keys] and [mouse] sections. Unknown or invalid
+// lines are skipped and reported in warnings. A [keys] or [mouse]
+// section in the text replaces the default bindings of that section.
+HostSettings parse_host_settings(std::string_view text, std::vector<std::string>* warnings = nullptr);
+std::string format_host_settings(const HostSettings& settings);
+
+// Reads the settings file. When it is missing and create_missing is set,
+// writes the defaults there first so the owner can edit them.
+HostSettings load_host_settings(const std::filesystem::path& path, bool create_missing,
+                                std::vector<std::string>* warnings = nullptr);
+
+// PS1 digital pad bit for a button name (up, cross, l1, start...), or -1.
+int pad_button_bit(std::string_view name);
+const char* pad_button_name(int bit);
+
+// Applies "--width N", "--height N", "--fullscreen MODE", "--display N"
+// and "--scaling MODE". Returns false and sets error on a bad value.
+bool apply_video_option(VideoSettings& video, std::string_view option, std::string_view value,
+                        std::string& error);
+
+}  // namespace am3d::platform

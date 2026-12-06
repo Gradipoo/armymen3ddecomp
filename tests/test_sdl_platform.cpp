@@ -90,6 +90,50 @@ int main() {
         if (width != 1280 || height != 720 || wide_pixels[0] != 0xff000000u ||
             wide_pixels[360 * 1280 + 640] != 0xffff0000u) return 15;
 
+        // Keyboard and mouse from host settings become pad bits.
+        auto settings = platform::default_host_settings();
+        settings.video.width = 1000;
+        settings.video.height = 700;
+        settings.video.scaling = platform::ScalingMode::integer;
+        settings.input.mouse_capture = false;
+        settings.input.mouse_steer = 0.05;
+        platform::SdlPlatform keyed("Keyboard", settings, true);
+        SDL_Event key{};
+        key.type = SDL_KEYDOWN;
+        key.key.windowID = 0;
+        key.key.keysym.scancode = SDL_SCANCODE_W;
+        SDL_PushEvent(&key);
+        key.key.keysym.scancode = SDL_SCANCODE_E;
+        SDL_PushEvent(&key);
+        const auto keys_down = keyed.poll();
+        if (!keys_down.connected || keys_down.buttons != static_cast<std::uint16_t>(~((1u << 4) | (1u << 15))))
+            return 16;
+        key.type = SDL_KEYUP;
+        key.key.keysym.scancode = SDL_SCANCODE_W;
+        SDL_PushEvent(&key);
+        key.key.keysym.scancode = SDL_SCANCODE_E;
+        SDL_PushEvent(&key);
+        SDL_Event motion{};
+        motion.type = SDL_MOUSEMOTION;
+        motion.motion.xrel = 20;
+        SDL_PushEvent(&motion);
+        SDL_Event click{};
+        click.type = SDL_MOUSEBUTTONDOWN;
+        click.button.button = SDL_BUTTON_LEFT;
+        SDL_PushEvent(&click);
+        const auto steered = keyed.poll();
+        if (steered.buttons != static_cast<std::uint16_t>(~((1u << 5) | (1u << 14)))) return 17;
+        click.type = SDL_MOUSEBUTTONUP;
+        SDL_PushEvent(&click);
+        if (keyed.poll().buttons != 0xffff) return 18;
+
+        // Integer scaling: 240 lines fit twice in 700, so the picture is 640 by 480.
+        keyed.present(vram, 0, 0, 512, 240);
+        const auto scaled = keyed.readback(width, height);
+        if (width != 1000 || height != 700 || scaled[350 * 1000 + 170] != 0xff000000u ||
+            scaled[350 * 1000 + 190] != 0xffff0000u || scaled[100 * 1000 + 500] != 0xff000000u ||
+            scaled[120 * 1000 + 500] != 0xffff0000u) return 19;
+
         host.wait_next_frame(std::chrono::milliseconds(1));
         SDL_Event quit{};
         quit.type = SDL_QUIT;
