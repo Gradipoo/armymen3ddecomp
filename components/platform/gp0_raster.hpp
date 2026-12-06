@@ -18,6 +18,21 @@ struct GpuDisplay {
     bool interlaced = false;
 };
 
+// Mode-4 split is two 120-line halves. Slot 0 is the top half. Slot 1
+// is the bottom half. Other slots leave the full display.
+inline GpuDisplay local_slot_display(const GpuDisplay& view, unsigned slot) {
+    GpuDisplay out = view;
+    if (slot > 1u || view.height < 2u) {
+        return out;
+    }
+    const unsigned half = view.height / 2u;
+    if (slot == 1u) {
+        out.y = (view.y + half) & 511u;
+    }
+    out.height = half;
+    return out;
+}
+
 struct Gp0RasterStats {
     std::size_t fills = 0;
     std::size_t uploads = 0;

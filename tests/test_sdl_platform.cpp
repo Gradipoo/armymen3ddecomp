@@ -83,6 +83,13 @@ int main() {
         if (unplugged.buttons != 0xffff || unplugged.connected || unplugged.pressed ||
             unplugged.released != (1u << 14)) return 4;
 
+        exe::fill_display(0x0000ffu, {0, 0, 0, 0, 512, 240}, vram);
+        platform::SdlPlatform wide("Widescreen", 1280, 720, true);
+        wide.present(vram, 0, 0, 512, 240);
+        const auto wide_pixels = wide.readback(width, height);
+        if (width != 1280 || height != 720 || wide_pixels[0] != 0xff000000u ||
+            wide_pixels[360 * 1280 + 640] != 0xffff0000u) return 15;
+
         host.wait_next_frame(std::chrono::milliseconds(1));
         SDL_Event quit{};
         quit.type = SDL_QUIT;

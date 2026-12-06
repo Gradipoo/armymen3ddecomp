@@ -52,6 +52,8 @@ struct SdlPlatform::Impl {
 
     void draw_view(int width, int height) const {
         if (!texture || width <= 0 || height <= 0) throw std::runtime_error("no display frame available");
+        // The active GPU rectangle is a 4:3 TV picture. A 16:9 window
+        // pillarboxes that picture. Do not use square framebuffer pixels.
         SDL_Rect destination{0, 0, width, height};
         if (width * 3 > height * 4) {
             destination.w = height * 4 / 3;
@@ -70,6 +72,7 @@ SdlPlatform::SdlPlatform(const char* title, int width, int height, bool hidden)
     : impl_(std::make_unique<Impl>()) {
     if (width <= 0 || height <= 0) throw std::invalid_argument("invalid window size");
     SDL_SetMainReady();
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     if (SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) throw error("SDL init");
     impl_->initialized = true;
     impl_->window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
