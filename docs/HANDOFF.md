@@ -7,18 +7,23 @@ one-word I/O stand-in. `wip/primary-local-edits` stays parked.
 
 ## Continuation
 
-The current phase is **phase 8 complete** for the starter set.
-Phase 7 Stages C and D are reached. Readable actor `FUN_80011da0`,
+The active milestone is **Phase 7 Stage C**, a complete local MUL1
+match. Observe one retail match through scoring and match end, then
+use that evidence to verify a cold-start two-pad replay. Stage D can
+use the existing localhost fixture to verify one full-screen camera
+and HUD per player. See the [critical path](PLAN.md#critical-path).
+
+The Phase 8 starter set landed. Readable actor `FUN_80011da0`,
 camera `FUN_80018c28`, submit `FUN_800216e0`, intern `FUN_80038b00`,
 clip copy `FUN_80018aec`, and script parse `FUN_80039c44` are in
 `components/exe`. Same-RAM check is `tools/batch_diff.py --tier 8`
-(6 pass). Packet builder `FUN_8006f19c` and the camera look callees
-stay generated. Next is Stage E leftovers.
+(6 pass). Packet builder `FUN_8006f19c` and the camera matrix path
+still use generated code.
 Owner stopped Phase 6 Alpine
 through-victory tapes on December 5, 2026. Phase 6 is not complete.
-Alpine through `greenwins`, the campaign, and Windows tapes stay
-Stage E leftovers. Do not resume overlay-20 walks or Tiny11 cmake as
-the active lane. Phase 4 original ALP1 init is reached: a fresh
+The Alpine victory and campaign lane stays parked along with the
+Tiny11 experiment. Windows x86-64 validation for the active MUL1 path
+is a separate host check. Phase 4 original ALP1 init is reached. A fresh
 launch from `0x8007f9f8` formats `alp1.pad` through original
 `sprintf`. See
 [native ALP1 boot select](research/re/native-alp1-boot-select.md).
@@ -139,19 +144,19 @@ delayed the first step. Leave the charge at 96. Fence contact is now
 including `greenwins`. See
 [native-host-vsync.md](research/re/native-host-vsync.md) and
 [alp1-script-intern.md](research/re/alp1-script-intern.md).
-Phase 6 leftovers: Alpine through victory, the campaign, and the same
-tapes on Windows. Keep the diagnostic `--mission ALP1` path as a
-fixture. Use the same session input boundary for controllers and
-future remote input.
+Phase 6 still needs Alpine through victory and the same tapes on
+Windows. Keep the diagnostic `--mission ALP1` path as a fixture. Use
+the same session input boundary for local and remote controllers.
 
-Phase 7 is complete. Original two-player map 1 loads as `mul1.vab`.
+Phase 7 has a runnable smoke test. Original map 1 loads as `mul1.vab`.
 A 60-frame two-pad idle tape repeats. Pad 1 Up and pad 2 Up diverge.
 A 20-frame localhost lockstep pair matches after hashing
 `DATA/MUL1.TXT` and `DATA/MUL1.MAP`. `AM3D_MODS` overlays ISO user
 bytes. A same-size `MUL1.TXT` overlay raised intern count from 8 to
 9. See [mul1-two-player-map.md](research/re/mul1-two-player-map.md).
-Do not add `--mission MUL1`. MUL1 scoring is a Stage E leftover:
-the script has no `greenwins`. Keep the ALP1 skip of `FUN_8005d374`
+Use `AM3D_TWO_PLAYER=1` for the existing map entry. MUL1 scoring and
+match end still need retail evidence. Follow the two-player rule
+path from the scoring event. Keep the ALP1 skip of `FUN_8005d374`
 when `AM3D_TWO_PLAYER` is unset.
 
 Grow the shared runtime when the active route needs a service. Keep
@@ -175,8 +180,8 @@ December 3, 2026 owner decisions:
 The captured-image replay reaches the soldier packet link at
 `0x8006f738`. It links `0x800f18cc` into `0x800ca938`. The first three
 DMA payloads match retail. The fourth list diverges at payload word
-378. Presentation through the native session and a retail image
-comparison remain open. Detail:
+378. Phase 5 records a separate retail image comparison for the later
+native session. See the earlier packet trace in
 [boundary-compare.md](research/re/boundary-compare.md#dma-payload-after-the-second-submit),
 [static-recomp-pilot.md](research/re/static-recomp-pilot.md).
 
@@ -284,15 +289,21 @@ Do not repeat these.
 
 ## Blockers
 
-1. Stage E leftover: Alpine through `greenwins`, then the campaign,
-   then the same tapes on Windows. Fence contact and later Up-hold
+1. Stage C needs a retail MUL1 scoring event and match end, followed by
+   a complete native two-pad replay. The localhost result covers 20 frames.
+2. Stage D needs a full-window camera and HUD for the local slot on each
+   peer, an opt-in private connection between two computers, and a
+   complete match with matching gameplay checkpoints and resolved data.
+   Run the short replay on Windows x86-64 while the match work proceeds.
+3. The parked Alpine lane still needs `greenwins` and the campaign.
+   Fence contact and later Up-hold
    cadence still differ. Do not change the timer addends. Do not raise
    GPU occupy above 96 cycles per word. Occupancy lives at
    `0x800a84a0` (count `0x800a849c` is 12). `on_rescuepad` is overlay
    byte 20 in `ALP1.AI`. n123 heading `0x7a5` reached `(219, 120)` then
    `(218, 118)`. Overlay-20 tapes and Tiny11 cmake are parked. Combat,
    AI, objectives and failure stay open.
-2. Remaining generated callees on the Phase 8 starters: packet builder
+4. Remaining generated callees on the Phase 8 starters: packet builder
    `FUN_8006f19c` and camera matrix (`ApplyMatrixLV`, `FUN_8007ab9c`).
    Pad look uses readable `rsin`/`rcos`. Same-RAM covers idle camera
    and submit scene skip.
@@ -303,10 +314,10 @@ Long-term: native decompilation of Army Men 3D, USA SLUS-00491, on
 macOS, Linux, and Windows. No MIPS interpreter. No PS1 BIOS image.
 Mods and online multiplayer on that same simulation.
 
-Short-term: Phase 8 starters are in. Next is Stage E leftover Alpine
-through victory, MUL1 scoring, campaign, Windows tapes. Direct
-`--mission ALP1` is enough for the Alpine leftover. Do not invent
-`--mission MUL1`. Packet builder `FUN_8006f19c` stays generated.
+Finish one MUL1 match under the original rules, then run it privately
+between two computers with one full-screen view per player. Use the
+same game state and input slots for both paths. Verify the owner-disc
+match on all three target hosts.
 
 ## Repository
 

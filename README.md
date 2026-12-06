@@ -65,7 +65,10 @@ Reuse candidates and their adoption checks are listed in [docs/REUSE.md](docs/RE
 
 [docs/PLAN.md](docs/PLAN.md) is the roadmap. Agents read it. A normal gap change leaves it alone.
 
-Keyboard, a server browser, and mods are future lanes. They are not started. Mods means a local `mods/` directory searched before the disc. See [docs/research/re/deviations.md](docs/research/re/deviations.md).
+The local two-player test can load an optional loose-file override. The
+next multiplayer milestone is a complete match with a full-screen view
+for each player on a private connection. See
+[docs/research/re/mul1-two-player-map.md](docs/research/re/mul1-two-player-map.md).
 
 ## License
 

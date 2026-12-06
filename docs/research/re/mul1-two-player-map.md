@@ -100,8 +100,8 @@ first changes PC on host frame 2. Direct ALP1 still skips `FUN_8005d374`
 when `AM3D_TWO_PLAYER` is unset.
 
 `MUL1.TXT` has no `greenwins` or `tanwins` trigger. It deploys units
-and drops weapons on `on_power`. Flag cells come from INI keys. Scoring
-is unproven and is a Stage E leftover.
+and drops weapons on `on_power`. Flag cells come from INI keys. Stage C
+still needs a retail scoring event and the original match-end rule.
 
 ## Lockstep
 

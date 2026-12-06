@@ -8,9 +8,10 @@ progress ledger. Boot handoffs belong in AGENTS.md and the research notes.
 
 A public decomp of Army Men 3D, PlayStation USA release, serial SLUS-00491,
 on Linux, macOS, and Windows. The goal is a portable program that reads a
-disc the user owns and reproduces the supported retail behavior. The same
-build must later support mods and online multiplayer without a second
-simulation.
+disc the user owns and reproduces the supported retail behavior. The
+same native runtime supports mods and online multiplayer. Each online
+player has their own full-screen camera and HUD on their own computer.
+All peers agree on one match state.
 
 The repo ships our code and research facts. The user supplies the disc.
 Game files, extracted assets, the executable, the Ghidra project, generated
@@ -19,9 +20,9 @@ with 3DO. Follow [LEGAL.md](../LEGAL.md) and [AGENTS.md](../AGENTS.md).
 
 ## Strategy
 
-Adopted December 3, 2026. It replaces the November 27, 2026 Stage A
-pilot as the execution plan. The original game is still the authority.
-Original behavior stays the default.
+The original game is the authority for retail behavior. Keep retail
+behavior as the default and use the active match to prioritize shared
+runtime work.
 
 Translate the whole executable to host C. Run that generated code in one
 native runtime. Use a bounded run from the executable entry to find
@@ -56,29 +57,28 @@ resume it, and do not unblock hardware one register at a time. When
 translated execution stops, replace the library or kernel service that
 owns that register. Do not add another one-word I/O stand-in.
 
-Original multiplayer is recovered from this revision before any new
-mode. The two-player keys are in
-[multiplayer-entry.md](research/re/multiplayer-entry.md). Online
-Capture the Flag and campaign co-op wait until a deterministic local
-two-player fixture exists.
+Use the existing two-player map, the recorded retail rules, and the
+translated runtime for the first complete match. Keep two player slots
+and the same input boundary in local, replay, and network sessions.
+Each peer selects its own camera and HUD at presentation. Split-screen
+remains useful for the local two-player check. See
+[multiplayer-entry.md](research/re/multiplayer-entry.md).
 
-Modding follows recovered formats. The first boundary is the existing
-resource resolver with optional loose-file overrides. The override table
-in the translator is the later function-level mod API. A scripting SDK
-and multiplayer mod negotiation wait until that resolver and a local
-two-player match exist.
+Use the existing loose-file resolver for the first mod check. Peers use
+the same effective gameplay files for the selected match. Extend the
+existing hash to cover that set before the private match. Broaden mod
+formats and authoring tools after the first matched override works.
 
 Hosts remain macOS ARM64, Linux x86-64, and Windows x86-64. Guest
 pointers stay 32-bit values. Do not cast them to host pointers.
 
 ## Implementation phases
 
-These phases are the work order. Phases 3 and 4 share a feedback loop.
-Build the Phase 4 entry probe now so its first confirmed stop selects
-the next Phase 3 service or Phase 4 kernel call. Rerun that same probe
-before widening scope. Product stages A through F below are the
-user-visible gates. Readable decompilation runs beside this work when
-it has a retail fixture or removes a dependency from the active route.
+Phases describe the implementation work. The critical path below sets
+the current order. Follow the first confirmed stop to the shared
+service or translated function that owns it, then rerun the same
+scenario. Continue readable decompilation with a same-RAM check when
+it helps the active route or deepens a verified replacement.
 
 | Phase | Outcome | Done when |
 | --- | --- | --- |
@@ -87,74 +87,92 @@ it has a retail fixture or removes a dependency from the active route.
 | 3 | Native PsyQ layer | The route to direct Alpine uses native host services for the device operations it reaches. Replace a coherent library subset at a time. libgte may stay translated. Add audio services when the route needs them to advance. |
 | 4 | Boot from the entry | A fresh launch starts at `0x8007f9f8` and reaches original initialization for `--mission ALP1` without a RAM capture. Native kernel calls cover the BIOS functions the route reaches. The host frame loop drives VSync and timer callbacks. |
 | 5 | First retail frame | Our software rasterizer presents the GPU commands needed for a retail Alpine frame through SDL2. Compare it through `compare_vram.py`. Broaden sound, movies and presentation after the first-frame gate. |
-| 6 | Playable Alpine, then the campaign | Original init, environment, soldier, camera, movement, collision, weapons, AI, objectives, failure, and victory run from owner files. Replay the same route on all three hosts and compare gameplay checkpoints. Then add missions that exercise a new shared service. |
-| 7 | Mods and online play | Recover one original two-player map and run a complete local match. Verify one loose-file gameplay data override and hash the resolved gameplay data. Use that same simulation for one private online match with lockstep input. Peers compare the gameplay-data hash before starting. |
+| 6 | Playable Alpine | Original initialization leads through the mission interaction and victory on all three hosts. Compare movement, collision, combat, AI, objectives, failure, and victory where the mission uses them. Keep this as the campaign milestone while Phase 7 proceeds. |
+| 7 | Full-screen online play and a gameplay override | Finish one original two-player match locally. Play it to the same result over a private connection between two computers. Each player controls their own slot and sees their own full-screen camera and HUD. Verify matching gameplay checkpoints, reject mismatched gameplay files, and complete a match with one shared loose-file override. |
 | 8 | Readable decompilation | Replace generated bodies with readable C. Check a replacement by running the old and new body from the same RAM in the same runtime. Start with actor update, camera, split screen, and mission scripts. Byte matching stays optional research. |
 
 ## Product stages
 
-Stages are priorities, not rigid barriers.
+Stage C is the next match milestone. Stage D presentation and transport
+work can begin on the existing smoke test while Stage C scoring is
+verified. Windows validation runs alongside both.
 
 | Stage | Outcome | Reached by |
 | --- | --- | --- |
 | A | Build and exercise native dispatch and a headless input replay on macOS ARM64, Linux x86-64, and Windows x86-64. Verify a complete translated frame against retail locally. | Phases 1 through 5 |
-| B | Playable Alpine from owner files on all three hosts. | Phase 6 |
-| C | Recover one original two-player map and its rules. Run one complete local match and compare its state during two-player input replay. | First half of phase 7 |
-| D | Prove one loose-file gameplay data override via the shared resolver. Run one private online match with that map. Verify that peers resolve matching gameplay data before starting the match. | Second half of phase 7 |
-| E | Expand the original campaign, menus, audiovisual systems, and save/load on all three hosts. Broaden multiplayer maps, campaign co-op, the deployment editor, and custom scenarios from the proven interfaces. | Phase 6 leftovers, then phase 7 widening |
+| B | Playable Alpine from owner files on all three hosts. The full mission remains open on the campaign track. | Phase 6 |
+| C | Complete one local MUL1 match under the observed retail rules. Replay both inputs and verify a scoring event and the final result. | Phase 7, local match |
+| D | Complete one private two-computer match with a full-screen view per player. Verify matched and mismatched data for one loose-file gameplay override. | Phase 7, online match |
+| E | Turn the verified match into a repeatable owner-disc launch on macOS, Linux, and Windows. Expand the campaign, maps, co-op, save/load, and authoring tools once the relevant shared paths work. | Release validation and later widening |
 | F | Extra modes, scripting, and optional presentation. Presentation changes do not alter the simulation. | After stage E |
 
 ## Current position
 
-Reassessed December 5, 2026, from `agent/decomp`. Phase 7 Stages C and
-D are reached. Phase 8 starters are complete: actor `0x80011da0`,
-camera `0x80018c28`, submit `0x800216e0`, intern `0x80038b00`, clip
-copy `0x80018aec`, and script parse `0x80039c44` have readable bodies
-and same-RAM checks. Packet builder `FUN_8006f19c` and the camera look
-callees stay generated. Phase 6 is not complete. Use
-[HANDOFF.md](HANDOFF.md) for the next edit.
+Reassessed December 5, 2026, from `agent/decomp` at `d52dd9d4`. MUL1
+loads through translated cold entry. The Phase 7 localhost test and
+loose-file override are verified components of the match path. The
+complete local match and independent online views remain open. Six
+Phase 8 starters have same-RAM checks. Use [HANDOFF.md](HANDOFF.md)
+for the open dependencies.
 
 | Area | Local evidence | Remaining gate |
 | --- | --- | --- |
-| Native host | Cold entry formats `alp1.pad`. `--translated` applies host pad snapshots per VBlank and produces repeatable checkpoint logs during original play. | Stage E leftover: full Alpine on all three hosts. |
-| Alpine movement | Original actor and camera respond to held Up and settle on release from a cold boot. First 15 Up frames match retail X/Z and scale `0x32`. | Stage E leftover: later hold cadence, fence contact, overlay-20. |
-| Soldier and camera | Original model slots identified. A captured-image run reaches soldier submit. The native camera is still diagnostic. | Match packet submission and camera on a real frame started from original init. |
-| Static translation | The local build links all 2,117 catalog entries and 126 other entries. The Alpine capture matches all 249 watched entries and the first three retail DMA payloads. The fourth list diverges at word 378. | Use the replay to check runtime changes. |
-| Native services | Cold entry enters `0x8004c124` and `0x80023c18`. `DrawSync` returns. Original GP0 paints Alpine through SDL2. Phase 5 passes on macOS. DMA2 still copies in one store. GPUSTAT bit 26 stays clear for 96 cycles per submitted word so `DrawSync` can wait at `0x80088b30`. The first 15 Up frames match retail X/Z and scale `0x32`. | Stage E leftover: fence contact and the later 2-vs-3 VBlank drop. |
-| Two-player map | Owner `MISSION.INI` `2Player_ID=mul` map 1 Tanks a lot!. `AM3D_TWO_PLAYER=1` formats `mul1.vab`. 60-frame two-pad idle tape repeats. Pad 1 Up and pad 2 Up diverge. 20-frame lockstep pair matches. `AM3D_MODS` overlay of `MUL1.TXT` raised intern count 8 to 9. See [mul1-two-player-map.md](research/re/mul1-two-player-map.md). | Stage E leftover: MUL1 scoring. The script has no `greenwins`. |
-| Readable replacements | Actor `0x80011da0` includes reverse and clip end. Camera idle, mode-4 heading, and pad look via `rsin`/`rcos`. Submit scene skip and OFY. Intern, clip copy, and script parse `0x80039c44`. Same-RAM: `batch_diff.py --tier 8` (6 pass). | Packet builder `FUN_8006f19c`. Camera matrix `ApplyMatrixLV`. |
-| Cross-platform checks | Phase 1 passed on macOS ARM64, Linux x86-64 and Windows x86-64 at `a3c26beb`. The Phase 6 209-frame and 706-frame owner-disc tapes after GPU drain match on macOS ARM64 and Linux x86-64. | Stage E leftover: Windows native session. |
+| Native host and graphics | Translated cold entry runs the original update with a host pad snapshot per VBlank. SDL2 presents original GP0. Phase 5 passed on macOS. | Verify which camera and HUD belong to each MUL1 player and present the selected local view. |
+| Alpine | First 15 Up frames match retail position and scale. The 209-frame and 706-frame owner-disc tapes match across macOS and Linux. | Phase 6 campaign work stays parked at the owner’s request. Use the tapes for shared runtime regressions. |
+| Local two-player | `AM3D_TWO_PLAYER=1` selects MUL1. The 60-frame idle tape repeats and each pad changes execution independently. | Observe the retail scoring and match-end rules, then verify a full replay. |
+| Network | The loopback-bound listener exchanged inputs for 20 frames and both TSVs match. | Match from distinct computers with independent full-screen views. |
+| Mods | The resolver overlaid `MUL1.TXT` and the live intern count went from 8 to 9. The handshake hashes resolved `MUL1.TXT` and `MUL1.MAP`. | Cover the selected match’s gameplay inputs and run the shared override through a complete match. |
+| Readable replacements | Actor, camera, submit, intern, clip copy, and script parse have verified subsets. `batch_diff.py --tier 8` passed six cases. | Use generated callees on the active path while verified readable replacements expand. |
+| Cross-platform checks | Phase 1 passed on macOS ARM64, Linux x86-64, and Windows x86-64. Current owner-disc tapes match on macOS and Linux. | The translated owner-disc match still needs Windows x86-64 verification. |
+
+The local two-player, network, and mod evidence is in
+[mul1-two-player-map.md](research/re/mul1-two-player-map.md).
 
 The diagnostic Alpine session is a retained fixture. It is not the
 gameplay target. Do not extend its hand-written mover.
 
 ## Critical path
 
-1. **Phase 1.** Extract the runtime from the Python string in
-   `tools/recomp_pilot.py` into a CMake library. Keep the existing
-   synthetic and retail drivers working. Pass when CI builds that
-   library on all three hosts and `python3 tools/recomp_pilot.py
-   --synthetic` uses it.
-2. **Phase 2.** Translate every tagged function in one build step.
-   Detect jump tables. Unknown targets fail with an address. Pass when
-   the dispatch compiles and no static call target is left untranslated.
-3. **Phases 3 and 4.** Build a disc-free entry test and a local cold
-   boot probe. Start at `0x8007f9f8` with the owner EXE. Use the first
-   confirmed stop to choose each native PsyQ or kernel change. Drive
-   callbacks through the host frame loop when startup reaches them.
-   Pass when the fresh launch reaches original initialization for
-   `--mission ALP1` without a RAM capture.
-4. **Phase 5.** Rasterize the lists needed for the first Alpine frame.
-   Present through SDL2 and compare against retail. Broaden audio,
-   movies and menus as their paths become relevant.
-5. **Phase 6.** Play Alpine from original init through victory on all
-   three hosts. Then widen the campaign.
-6. **Phase 7.** Compare a fixed input tape and gameplay checkpoints in
-   a complete local two-player match. Verify one loose-file override
-   on that fixture. Use the same simulation for one private online
-   match with matching hashes of the resolved gameplay data.
-7. **Phase 8.** Readable replacements, checked against the generated
-   body they replace.
+1. **Close the local match on MUL1.** Record one retail two-player run
+   through an observable scoring event and match end. Watch controller
+   ownership, score, and the original end condition so the capture can
+   answer concrete questions when translation diverges. Replay both pad
+   streams from cold entry. Compare scoring and the final result with
+   retail. Require repeated native runs to agree at the same ticks.
+2. **Prove one view per player and run over a private link.** Start on
+   the existing localhost path. Show player 1’s camera and HUD in one
+   window and player 2’s in the other, each using the full window. A
+   visible turn or movement from each controller must follow the
+   correct player. Compare gameplay checkpoints with both view choices.
+   Then use the existing lockstep
+   transport on an explicitly selected private address. Test on two
+   computers on a LAN, then over a private Internet connection with
+   the compatibility and data check below. A
+   disconnect must end the session cleanly. Replay the full match and
+   compare both peers at initialization, scoring, and match end. Save
+   the first differing tick if a comparison fails.
+3. **Verify the data boundary and finish the host matrix.** Extend the
+   existing handshake with a simulation compatibility version, the map,
+   and the hash of the resolved gameplay inputs. Test a mismatch at
+   join and a complete match with both peers using one shared override.
+   Use local retail files on each machine. Run the same tapes and
+   checkpoints on macOS ARM64, Linux x86-64 in Docker, and Windows
+   x86-64. Start Windows with the short tape and extend the same path
+   through match end. Provide one reproducible configure, launch, and
+   join procedure that starts from owner files on each host.
+4. **Return to breadth after the first match.** Keep Alpine victory as
+   the first campaign milestone. Resume with a known-good retail route
+   when the owner reopens that work. Then add missions that exercise new
+   shared services. Add more maps, campaign co-op, public matchmaking,
+   rollback, and a scripting SDK when a verified use case calls for
+   them. Continue readable replacements in small same-RAM comparisons
+   and rerun the match when the changed body is on that path.
+
+Use the short tape to test presentation, networking, and Windows
+bring-up while the full-match reference is prepared. Keep native
+timing deterministic across hosts.
+Investigate retail timing or collision differences when they change a
+scoring event, match result, or a required campaign interaction.
 
 Retail captures remain differential fixtures. They do not replace
 original initialization after phase 4.
@@ -168,6 +186,7 @@ Report these instead of a function-count percentage:
 - Furthest boot point from `0x8007f9f8`.
 - Frames presented.
 - Retail frame comparisons that passed.
+- Complete matches with matched checkpoints across hosts or peers.
 
 The ledger in [PROGRESS.md](PROGRESS.md) still tracks readable
 reconstruction. Functional chains still track observable behavior in
@@ -214,7 +233,8 @@ holds the current blocker and the next edit. The coordinator and the
 specialist roles are in [AGENTS.md](../AGENTS.md) and, for Cursor, under
 `.cursor/`. Those files do not replace this roadmap.
 
-The seven chains, in priority order:
+The seven Alpine chains, in dependency order. Use the shared portions
+that the active MUL1 match exercises:
 
 1. Player input to movement. Forward walking and heading already run
    from owner data in the native diagnostic session. After phase 4 they
@@ -252,8 +272,9 @@ chain dashboard, integrate what is ready, and continue.
 | Retail compiler calibration | Deferred from the critical path | Reviewed functions provide reproducible evidence for a useful compiler configuration. Mismatches and limits are documented. |
 | Static translation pilot | Complete as a research runtime | The CMake library hosts the synthetic checks and the captured-image replay. The whole-program build links to the same library. |
 | PS1 platform layer | Partial foundation | The SDL2 host supplies display and input. Phase 1 through 5 connect graphics, disc, timing, and kernel services. |
-| First running scene | In progress, acceptance open | A clean build reads the owner's disc, reaches the main loop, and displays one identified scene with documented retail comparisons. |
-| First playable slice | Diagnostic scaffolding only | One defined play sequence supports movement and its required game behavior, with reproducible checks. |
+| First running scene | Verified on macOS | Cold entry reaches the original Alpine update and SDL2 presents commands verified at a retail checkpoint. |
+| First complete local match | In progress | One original MUL1 match scores and ends under verified rules. A two-pad replay reproduces the result. |
+| First full-screen online match | Loopback input exchange verified | Two computers finish the same private match. Each renders its own full-screen player view. Gameplay and resolved-data checks agree. |
 
 A configured CI matrix is not evidence of a successful remote run. Record
 results when they are available. The optional research toolchain currently
@@ -261,10 +282,9 @@ has a tested macOS ARM64 setup. Other host toolchains need their own checks.
 
 ## Prototype priorities
 
-The Alpine mission above is the critical path. The rows below are retained
-diagnostic fixtures. Do not start the next row while the current
-implementation phase is the blocker. Compiler identification is
-useful research, but it is not a prerequisite for a portable prototype.
+The rows below are retained Alpine diagnostic fixtures. Follow the
+Phase 7 match before extending those fixtures. Compiler identification
+remains optional research for the native build.
 Use [PROTOTYPE.md](PROTOTYPE.md) for the source review, ordered work, and
 acceptance checks behind those rows.
 
@@ -406,9 +426,9 @@ sequence hits. Define the sequence before broadening it. Record retail
 comparisons for observable behavior and tests for reconstructed
 calculations.
 
-Stage C proves a local two-player match. Stage D uses that match for
-private online play and an initial data override. Campaign co-op and
-broader mod support follow in Stage E. See
+Stage C proves a local two-player match. Stage D brings that match to
+two computers, with one full-screen player view on each and an initial
+data override. Campaign co-op and broader mod support follow in Stage E. See
 [deviations.md](research/re/deviations.md) and
 [multiplayer-entry.md](research/re/multiplayer-entry.md).
 
