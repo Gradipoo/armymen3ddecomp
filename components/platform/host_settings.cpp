@@ -201,6 +201,12 @@ bool apply_video_option(VideoSettings& video, std::string_view option, std::stri
             return false;
         }
         return true;
+    } else if (option == "--fps") {
+        if (parse_int(value, 30, 360, video.fps)) return true;
+        error = "fps must be 30 to 360";
+    } else if (option == "--interpolate") {
+        if (parse_switch(value, video.interpolate)) return true;
+        error = "interpolate must be on or off";
     } else {
         error = "unknown video setting " + std::string(option.substr(option.rfind('-') + 1));
     }
@@ -219,6 +225,10 @@ std::string format_host_settings(const HostSettings& settings) {
         << "display = " << settings.video.display << '\n'
         << "# nearest, linear or integer. The picture always keeps 4:3.\n"
         << "scaling = " << scaling_name(settings.video.scaling) << '\n'
+        << "# Pictures per second, 30 to 360. The game itself still runs at its own rate.\n"
+        << "fps = " << settings.video.fps << '\n'
+        << "# on blends the last two game frames into the extra pictures.\n"
+        << "interpolate = " << (settings.video.interpolate ? "on" : "off") << '\n'
         << "\n[keys]\n"
            "# Key names are SDL scancode names. Buttons: up down left right cross circle\n"
            "# square triangle l1 r1 l2 r2 l3 r3 start select.\n";

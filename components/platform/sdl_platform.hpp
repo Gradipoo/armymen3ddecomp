@@ -25,6 +25,14 @@ public:
     SdlPlatform& operator=(const SdlPlatform&) = delete;
 
     PadState poll();
+
+    // Handles window, key and mouse events without taking a pad frame, so
+
+    // held keys and mouse motion carry to the next poll. Returns true once
+
+    // the window asked to close; the next poll reports it too.
+
+    bool pump();
     void apply_display(const exe::DisplayEnvironment& environment) override;
     void apply_draw(const exe::DrawEnvironment& environment) override;
     const exe::DrawEnvironment& drawing_environment() const;

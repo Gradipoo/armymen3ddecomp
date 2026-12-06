@@ -70,6 +70,13 @@ int main() {
         return fail(9, "fullscreen option");
     if (apply_video_option(video, "--scaling", "bilinear", error) || error.empty())
         return fail(10, "bad scaling rejected");
+    if (defaults.video.fps != 60 || !defaults.video.interpolate) return fail(23, "presentation defaults");
+    if (!apply_video_option(video, "--fps", "280", error) || video.fps != 280 ||
+        !apply_video_option(video, "--interpolate", "off", error) || video.interpolate ||
+        apply_video_option(video, "--fps", "500", error))
+        return fail(24, "fps and interpolate options");
+    if (parse_host_settings("[video]\nfps = 144\ninterpolate = off\n").video.fps != 144)
+        return fail(25, "fps in the file");
 
     // Keys and mouse buttons fold into held pad bits.
     HostInputMap map;

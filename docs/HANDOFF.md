@@ -57,6 +57,12 @@ longer reach the flag return. The owner chose one timing model. Next:
 an owner recording with `tools/mul1_native.py record --frontend`, then
 step 4, the online entry beside `2 PLAYERS`.
 
+The window can now draw 60 to 360 pictures per second while the game
+keeps its original rate. Extra pictures blend each scene's projected
+positions from the previous scene. Presentation only: hidden runs and
+tapes are unchanged. Single-config builds default to Release. See
+[frame-blend.md](research/re/frame-blend.md).
+
 ### Reproduce MUL1 pop-in
 
 Post-mount pose A (`build/mul1-flag2ai.tape`, 1400 frames) and closest

@@ -16,6 +16,7 @@ std::runtime_error error(const char* operation) {
 }
 
 struct SdlPlatform::Impl {
+    bool quit_pending = false;
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     SDL_Texture* texture = nullptr;
@@ -250,10 +251,19 @@ void SdlPlatform::present(const FillVram& vram) {
         impl_->display.width, impl_->display.height);
 }
 
+bool SdlPlatform::pump() {
+    PadState ignored;
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) impl_->handle(event, ignored);
+    if (ignored.quit) impl_->quit_pending = true;
+    return impl_->quit_pending;
+}
+
 PadState SdlPlatform::poll() {
     PadState state;
     SDL_Event event;
     while (SDL_PollEvent(&event)) impl_->handle(event, state);
+    if (impl_->quit_pending) state.quit = true;
     impl_->open_controller();
     SDL_GameControllerUpdate();
     // Keyboard and mouse share the pad word with a controller.

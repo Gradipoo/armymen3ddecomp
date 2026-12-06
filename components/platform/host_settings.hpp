@@ -21,6 +21,11 @@ struct VideoSettings {
     FullscreenMode fullscreen = FullscreenMode::off;
     int display = 0;
     ScalingMode scaling = ScalingMode::nearest;
+    // Pictures per second the window may draw, 30 to 360.
+    int fps = 60;
+    // Draw extra pictures between game frames by blending the screen
+    // positions of the last two. Presentation only.
+    bool interpolate = true;
 };
 
 struct InputSettings {
@@ -55,8 +60,9 @@ HostSettings load_host_settings(const std::filesystem::path& path, bool create_m
 int pad_button_bit(std::string_view name);
 const char* pad_button_name(int bit);
 
-// Applies "--width N", "--height N", "--fullscreen MODE", "--display N"
-// and "--scaling MODE". Returns false and sets error on a bad value.
+// Applies "--width N", "--height N", "--fullscreen MODE", "--display N",
+// "--scaling MODE", "--fps N" and "--interpolate on|off". Returns false
+// and sets error on a bad value.
 bool apply_video_option(VideoSettings& video, std::string_view option, std::string_view value,
                         std::string& error);
 

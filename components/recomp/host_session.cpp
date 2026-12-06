@@ -4,6 +4,7 @@
 #include "runtime_internal.hpp"
 #include "cd_track.hpp"
 #include "fill_vram.hpp"
+#include "frame_blend.hpp"
 #include "gp0_raster.hpp"
 #include "pad_tape.hpp"
 #include "sdl_platform.hpp"
@@ -15,9 +16,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <iomanip>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
 #include <thread>
@@ -571,6 +574,17 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     if (const char *span_log = std::getenv("AM3D_RECOMP_SPAN_LOG")) {
         config.span_log_path = span_log;
     }
+    if (const char *gte_trace = std::getenv("AM3D_RECOMP_GTE_TRACE")) {
+        config.gte_trace_path = gte_trace;
+        const char *first = std::getenv("AM3D_RECOMP_GTE_TRACE_FIRST");
+        const char *lists = std::getenv("AM3D_RECOMP_GTE_TRACE_LISTS");
+        config.gte_trace_first = first ? unsigned(std::strtoul(first, nullptr, 10)) : 0u;
+        config.gte_trace_lists = lists ? unsigned(std::strtoul(lists, nullptr, 10)) : 4u;
+    }
+    // Frame blending needs each frame's projections. Hidden runs (tests,
+    // replays, captures) present nothing, so they skip it.
+    const bool blending = !hidden && settings.video.interpolate;
+    config.record_projections = blending;
     configure_runtime(config);
     active_cpu = &cpu;
     strict_missing = 1;
@@ -609,9 +623,83 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         const bool do_capture = capture || capture_dir_env != nullptr;
         const auto await_guest = [&] {
             while (!wait_host_frame_boundary(10)) {
-                if (window.poll().quit) return false;
+                if (window.pump()) return false;
             }
             return !host_guest_stopped();
+        };
+
+        // Presentation. The guest still gets one credit and one pad word
+        // per VBlank, paced at 60 per second of wall time. Between
+        // credits the window may draw up to settings.video.fps pictures.
+        // With blending, each picture is the latest game frame B with its
+        // projected screen positions moved back toward frame A. The game
+        // shows B only at its next flip, so the blend from A to B fills
+        // the time B would otherwise wait, without adding a frame of lag.
+        using Clock = std::chrono::steady_clock;
+        const auto vblank_period = std::chrono::nanoseconds(16683333);
+        const auto present_period = std::chrono::nanoseconds(1000000000LL / settings.video.fps);
+        Clock::time_point next_vblank{};
+        bool paced = false;
+        struct GameFrame {
+            FillVram before;
+            am3d::platform::Gp0RasterContext context;
+            std::vector<std::uint32_t> words;
+            std::vector<am3d::platform::GpuControlWrite> controls;
+            std::vector<am3d::platform::GteProjection> projections;
+            am3d::platform::GpuDisplay region;  // the buffer this frame drew
+            Clock::time_point at;
+        };
+        std::optional<GameFrame> frame_a, frame_b;
+        am3d::platform::FrameBlend blend;
+        bool have_blend = false;
+        std::uint64_t blend_frame = 0;  // VBlank when frame B arrived
+        std::vector<std::uint32_t> blended_words;
+        FillVram blended;
+        bool closed = false;
+        // Seconds one blended picture took, smoothed. A picture that would
+        // not finish before the next VBlank shows B as drawn instead, so
+        // a slow host never slows the game.
+        double blend_cost = 0.0;
+        const auto present_blended = [&](Clock::time_point now) {
+            const auto region = local_slot <= 1u
+                                    ? am3d::platform::local_slot_display(frame_b->region, local_slot)
+                                    : frame_b->region;
+            const double span = std::chrono::duration<double>(frame_b->at - frame_a->at).count();
+            const double t = span > 0.0 ? std::chrono::duration<double>(now - frame_b->at).count() / span : 1.0;
+            const auto cost = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(blend_cost));
+            if (t >= 1.0 || now + cost >= next_vblank) {
+                // VRAM still holds B in that buffer until the next batch.
+                // Let the estimate decay so one slow picture does not stop
+                // blending for good.
+                window.present(vram, region.x, region.y, region.width, region.height);
+                if (t < 1.0) blend_cost *= 0.9;
+                return;
+            }
+            am3d::platform::apply_frame_blend(blend, t, blended_words);
+            blended = frame_b->before;
+            auto context = frame_b->context;
+            am3d::platform::rasterize_gp0_stream(blended, blended_words, frame_b->controls, &context);
+            window.present(blended, region.x, region.y, region.width, region.height);
+            const double took = std::chrono::duration<double>(Clock::now() - now).count();
+            blend_cost = blend_cost == 0.0 ? took : blend_cost * 0.75 + took * 0.25;
+        };
+        // Present until the next VBlank is due. Returns false when the
+        // window closed.
+        const auto present_until_next_vblank = [&](const std::function<void(Clock::time_point)> &draw) {
+            const auto start = Clock::now();
+            if (!paced || next_vblank < start - vblank_period * 4) next_vblank = start;
+            paced = true;
+            next_vblank += vblank_period;
+            for (;;) {
+                const auto now = Clock::now();
+                draw(now);
+                if (window.pump()) return false;
+                const auto next_picture = now + present_period;
+                if (next_picture >= next_vblank) break;
+                std::this_thread::sleep_until(next_picture);
+            }
+            std::this_thread::sleep_until(next_vblank);
+            return true;
         };
         while ((frame_limit == 0 || frames < frame_limit) && !host_guest_stopped()) {
             if (!await_guest()) break;
@@ -687,6 +775,13 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                 const bool keep_scene = do_capture && gpu_data_words.size() >= 256u;
                 FillVram scene_before;
                 if (keep_scene) scene_before = vram;
+                const bool new_game_frame = blending && gpu_data_words.size() >= 256u;
+                std::optional<GameFrame> game_frame;
+                if (new_game_frame) {
+                    game_frame.emplace();
+                    game_frame->before = vram;
+                    game_frame->context = gp0;
+                }
                 if (do_capture && (frame_limit == 0 || frames + 1 == frame_limit)) {
                     last_start = vram;
                     have_last_start = true;
@@ -715,17 +810,54 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                 gp0_words_drawn += drawn;
                 gp0_skipped += stats.skipped;
                 gp0_leftover = stats.leftover;
+                if (game_frame && drawn >= 256u) {
+                    // The batch flips the display to the previous frame,
+                    // so this frame drew into the buffer shown before it.
+                    const bool flipped = view.enabled && stats.display.enabled &&
+                                         (view.x != stats.display.x || view.y != stats.display.y);
+                    game_frame->words = last_gp0;
+                    game_frame->controls = last_gp1;
+                    game_frame->projections.swap(gte_list_projections);
+                    gte_list_projections.clear();
+                    game_frame->region = view;
+                    game_frame->at = Clock::now();
+                    frame_a = std::move(frame_b);
+                    frame_b = std::move(game_frame);
+                    have_blend = false;
+                    blend_frame = frames;
+                    if (flipped && frame_a) {
+                        blend = am3d::platform::prepare_frame_blend(
+                            frame_b->words, frame_a->projections, frame_b->projections);
+                        have_blend = true;
+                    }
+                }
                 view = stats.display;
             }
-            if (view.enabled && !view.rgb24 && !view.interlaced && view.width != 0 &&
-                view.height != 0) {
+            const bool can_show = view.enabled && !view.rgb24 && !view.interlaced &&
+                                  view.width != 0 && view.height != 0;
+            if (can_show) {
                 shown = local_slot <= 1u
                             ? am3d::platform::local_slot_display(view, local_slot)
                             : view;
-                window.present(vram, shown.x, shown.y, shown.width, shown.height);
             }
             ++frames;
-            if (!hidden) window.wait_next_frame(std::chrono::nanoseconds(16666667));
+            // A game that stops sending scenes (a loading screen) goes
+            // back to the plain display.
+            if (have_blend && frames - blend_frame > 8u) have_blend = false;
+            if (hidden) {
+                if (can_show) window.present(vram, shown.x, shown.y, shown.width, shown.height);
+            } else if (have_blend && can_show) {
+                if (!present_until_next_vblank(present_blended)) closed = true;
+            } else {
+                bool drawn_once = false;
+                const auto draw = [&](Clock::time_point) {
+                    if (can_show && !drawn_once)
+                        window.present(vram, shown.x, shown.y, shown.width, shown.height);
+                    drawn_once = true;
+                };
+                if (!present_until_next_vblank(draw)) closed = true;
+            }
+            if (closed) break;
         }
         if (do_capture && view.enabled && view.width != 0 &&
             view.height != 0 && !view.rgb24 && !view.interlaced) {

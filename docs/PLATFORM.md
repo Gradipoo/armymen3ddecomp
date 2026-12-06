@@ -193,6 +193,16 @@ is no widescreen mode. Scaling is `nearest` (sharp, any size),
 This changes only the window. The internal render resolution is still
 the original one.
 
+`fps` sets how many pictures the window draws per second, 60 by
+default, from 30 to 360. The game itself still runs at its original
+rate. With `interpolate = on`, the default, the extra pictures move the
+3D positions of the newest scene from where they were in the previous
+scene, so motion looks smooth at 60 to 280 Hz. Menus, the HUD and
+anything that cannot be matched are drawn as the game drew them. Turn
+it off with `interpolate = off` or `--interpolate off`. A host too slow
+to blend in time shows the plain scene instead. See
+[frame-blend.md](research/re/frame-blend.md).
+
 Settings come from the first of these that applies:
 
 1. `--config PATH`, which must exist.
@@ -205,8 +215,9 @@ Settings come from the first of these that applies:
 A `--hidden` run without `--config` keeps the defaults, so tests and
 tape replays do not depend on the owner's file. These command line
 options override the file: `--width N`, `--height N`, `--display N`,
-`--fullscreen off|desktop|exclusive` and
-`--scaling nearest|linear|integer`.
+`--fullscreen off|desktop|exclusive`,
+`--scaling nearest|linear|integer`, `--fps N` and
+`--interpolate on|off`.
 
 ```
 [video]
@@ -215,6 +226,8 @@ height = 720
 fullscreen = off
 display = 0
 scaling = nearest
+fps = 60
+interpolate = on
 
 [keys]
 W = up
