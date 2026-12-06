@@ -2,6 +2,7 @@
 #include "runtime_internal.hpp"
 
 #include "cd_track.hpp"
+#include "gp0_commands.hpp"
 #include "ordering_table.hpp"
 
 #include <algorithm>
@@ -205,6 +206,13 @@ static constexpr uint64_t SCANLINES_PER_FRAME = 263;
 // step by one host frame. A 209-frame hold still drops to scale 0x21
 // after the matched first 15 host frames.
 static constexpr uint64_t CYCLES_PER_GP0_WORD = 96;
+// Pixel data of a CPU to VRAM transfer, by block DMA or inside a linked
+// list, is a copy, not drawing. The original frontend uploads its 512 by
+// 240 backdrop (61,440 data words) every frame. At 96 cycles per word
+// DrawSync waited about ten VBlanks per menu frame and dropped short
+// presses. This rate is not measured on retail. Two cycles per word
+// puts that upload near a fifth of a frame.
+static constexpr uint64_t CYCLES_PER_UPLOAD_WORD = 2;
 struct RootCounter {
   uint16_t count;
   uint16_t mode;
@@ -583,11 +591,12 @@ static uint64_t clock_now() {
   return uint64_t(steps) + clock_offset;
 }
 
-static void occupy_gpu(uint64_t words) {
+static void occupy_gpu(uint64_t words, uint64_t upload_words = 0) {
   if (words == 0) return;
   const uint64_t now = clock_now();
   if (now >= gpu_idle_at) gpu_idle_at = now;
-  gpu_idle_at += words * CYCLES_PER_GP0_WORD;
+  gpu_idle_at += (words - upload_words) * CYCLES_PER_GP0_WORD +
+                 upload_words * CYCLES_PER_UPLOAD_WORD;
   if (span_open) span_dma_words += words;
   if (span_log_fp && words > 16u) {
     fprintf(span_log_fp, "gpu occupy words=%llu now=%llu idle_at=%llu span=%d\n",
@@ -992,7 +1001,9 @@ static bool upload_dma2_blocks(uint32_t address) {
   for (uint32_t index = 0; index < words; ++index) {
     gpu_data_words.push_back(dma_ram_word(address / 4u + index));
   }
-  occupy_gpu(words);
+  // A block transfer carries LoadImage pixel data, so it moves at the
+  // copy rate.
+  occupy_gpu(words, words);
   dma2_madr = address + words * 4u;
   dma2_bcr = block_words;
   return true;
@@ -1013,7 +1024,8 @@ static void dma2_chcr_store(uint32_t value) {
     if (!am3d::platform::read_ordering_table(phys, AM3D_RAM / 4u, dma_ram_word, payload)) return;
     if (!payload.empty()) gpu_info_latch.reset();
     gpu_data_words.insert(gpu_data_words.end(), payload.begin(), payload.end());
-    occupy_gpu(payload.size());
+    occupy_gpu(payload.size(),
+               am3d::platform::gp0_upload_data_words(payload.data(), payload.size()));
   } else {
     return;
   }

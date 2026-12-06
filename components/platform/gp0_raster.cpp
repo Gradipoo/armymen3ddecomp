@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "gp0_raster.hpp"
+#include "gp0_commands.hpp"
 
 #include <algorithm>
 #include <array>
@@ -316,29 +317,8 @@ struct DisplayControl {
     }
 };
 
-std::size_t command_words(const Word* words, std::size_t remaining, unsigned op) {
-    switch (op >> 5) {
-    case 0: return op == 2 ? 3 : 1;
-    case 1: {
-        const unsigned vertices = (op & 8) != 0 ? 4 : 3;
-        return vertices * (1 + ((op & 4) != 0)) + ((op & 16) != 0 ? vertices : 1);
-    }
-    case 2: {
-        const bool gouraud = (op & 16) != 0;
-        const std::size_t fixed = gouraud ? 4 : 3;
-        if ((op & 8) == 0) return fixed;
-        for (std::size_t i = fixed; i < remaining; i += gouraud ? 2 : 1)
-            if ((words[i] & 0xf000f000u) == 0x50005000u) return i + 1;
-        return 0;
-    }
-    case 3: return 2 + ((op & 4) != 0) + ((op & 24) == 0);
-    case 4: return 4;
-    case 5:
-        if (remaining < 3) return 0;
-        return 3 + (transfer_size(words[2], x_mask) * transfer_size(words[2] >> 16, y_mask) + 1) / 2;
-    case 6: return 3;
-    default: return 1;
-    }
+std::size_t command_words(const Word* words, std::size_t remaining, unsigned) {
+    return gp0_command_words(words, remaining);
 }
 
 }

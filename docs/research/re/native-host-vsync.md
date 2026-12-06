@@ -114,3 +114,34 @@ keeps their parallel runs from truncating each other's fixture.
 Original `FUN_80038b00` interned 55 ALP1 names during these sessions.
 `greenwins` is registered. No tape has set it. See
 [alp1-script-intern.md](alp1-script-intern.md).
+
+## Image upload charge
+
+The 96-cycle charge applies to drawing commands. Pixel data of a CPU to
+VRAM transfer is now charged 2 cycles per word. That covers block DMA2
+(`LoadImage`) and `0xa0` data inside a linked list. The original
+frontend uploads its 512 by 240 backdrop, 61,440 data words, every
+frame. At 96 cycles per word `DrawSync` at `0x800889c0` waited about
+ten VBlanks per menu frame: 117 scenes in 1,300 VBlanks. Short presses
+were lost. With the copy rate the menu drew 684 scenes in 700 VBlanks.
+The 2-cycle rate is not measured on retail.
+
+The change moves startup timing, so every owner-disc tape shifts from
+frame 1. The 209-frame and 706-frame Alpine tapes, rebuilt from the
+applied pads of the logs above, now submit 1,365,094 and 3,211,223 GP0
+words. After the same Up edge at native frame 115:
+
+| Check | 96 for uploads | 2 for uploads | Retail |
+| --- | --- | --- | --- |
+| First X/Z change | frame 119 | frame 121 | 4 VBlanks after Up |
+| X/Z at Up + 4 | `0x3b615, 0x1f2c7` | `0x3b640, 0x1f29f` (not moved) | `0x3b615, 0x1f2c7` |
+| Held frames at scale `0x32` before `0x21` | 15 | 32 | stays `0x32` |
+
+The game loop takes two to three VBlanks, so where Up lands in that loop
+can move the first step by a loop. The faster startup changes that
+phase. A retail capture aligned on the same loop phase is needed before
+either first-step result counts as a match or a miss. The owner chose
+one timing model for all paths on December 6, 2026. The MUL1 tapes
+`build/mul1-human-win1.pads` and `build/mul1-keyboard2.pads` replay
+consistently but no longer reach the flag return. They need a new
+owner recording.
