@@ -158,7 +158,9 @@ passes `lh +0` to `FUN_8003852c`.
 `FUN_80076508` hashes intern names: `tolower` of each byte times a
 31-word table at `0x800b5bf4`. Slot 0 is `greenwins` (`0xe5993d64`,
 id `0x186a0`). Slot 3 is `finished`. Slot 44 is `letsgo`. Slot 48 is
-`winbit`. `on_rescuepad` is not interned as a combined string. Pad
+`winbit`. Readable `intern_hash_80076508` and `call_80038b00` match
+those two hashes on the planted table. See
+[call-80038b00.md](call-80038b00.md). `on_rescuepad` is not interned as a combined string. Pad
 occupancy uses a different object.
 
 Type-8 list head `0x800a9ff0` points at the win-condition objects.

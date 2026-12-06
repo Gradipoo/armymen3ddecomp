@@ -34,11 +34,29 @@ class BatchDiffTests(unittest.TestCase):
         for addr in BATCH.TIER3:
             self.assertGreaterEqual(len(BATCH.cases_for(addr)), 1, hex(addr))
 
+    def test_case_catalog_matches_tier8(self):
+        self.assertEqual(
+            list(BATCH.TIER8),
+            [0x80018AEC, 0x80038B00, 0x80011DA0, 0x80039C44, 0x80018C28, 0x800216E0],
+        )
+        for addr in BATCH.TIER8:
+            self.assertGreaterEqual(len(BATCH.cases_for(addr)), 1, hex(addr))
+
     def test_tier3_translator_matches_readable(self):
         if not EXE.is_file():
             self.skipTest("EXE absent")
         results = BATCH.run_tier3(EXE, ROOT / "build" / "batch-tier3-diff" / "pytest")
         self.assertEqual(len(results), 5)
+        for row in results:
+            with self.subTest(address=row.address):
+                self.assertTrue(row.translator_ok, f"0x{row.address:08x} {row.notes}")
+                self.assertEqual(row.cop_insn, 0)
+
+    def test_tier8_translator_matches_readable(self):
+        if not EXE.is_file():
+            self.skipTest("EXE absent")
+        results = BATCH.run_tier8(EXE, ROOT / "build" / "batch-tier8-diff" / "pytest")
+        self.assertEqual(len(results), 6)
         for row in results:
             with self.subTest(address=row.address):
                 self.assertTrue(row.translator_ok, f"0x{row.address:08x} {row.notes}")

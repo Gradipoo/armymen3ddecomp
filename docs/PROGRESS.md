@@ -60,6 +60,7 @@ Their evidence stays here because the function inventory tracks entries.
 | `0x8002190c` | `0x800216e0` | [Model slot selection](research/re/alpine-model-slot.md) | [Implementation](../components/exe/call_8002190c.cpp) | [Test](../tests/test_model_slot.cpp) |
 | `0x8007075c` | `0x8006f19c` | [Command handler](research/re/call-8007075c.md) | [Implementation](../components/exe/call_8007075c.cpp) | [Test](../tests/test_soldier_prim.cpp) |
 | `0x80070c3c` | `0x8006f19c` | [Command handler](research/re/call-8006f798.md) | [Implementation](../components/exe/call_80070c3c.cpp) | [Test](../tests/test_soldier_packet.cpp) |
+| `0x80021874` | `0x800216e0` | [Mode-4 OFY](research/re/call-800216e0-split-ofy.md) | [Implementation](../components/exe/call_800216e0.cpp) | [Test](../tests/test_call_800216e0.cpp) |
 
 ## Functional chains
 
@@ -184,10 +185,10 @@ count the rows below. As of the handoff at `bedd463e`:
 | --- | --- |
 | Inventoried | 1,869 functions in the first export. |
 | Identified | Cited in the handoff and the research notes. Not all are ledger rows. |
-| Completely reconstructed | `0x80030dac` actor place. `0x800272a4` ground height, as a structured port of the listing. `0x80026d04` height-bit scale. The scale function is not called by the view. |
+| Completely reconstructed | `0x80030dac` actor place. `0x800272a4` ground height, as a structured port of the listing. `0x80026d04` height-bit scale. The scale function is not called by the view. `0x80038b00` intern. `0x80018aec` clip-table copy. `0x80011da0` actor update. `0x80039c44` script parse. |
 | Instruction fragments | Scenario coordinate shifts, the cell address at `0x80027060`, and the `greensarge1` model-name choice inside `0x80034210`. |
 | Unit-tested | The functions and fragments above, on synthetic values and owner file fields. |
-| Differentially verified | Leaf executions of `0x80030dac` and `0x80030ba4` match our functions. A leaf match is not gameplay and is not a live frame. |
+| Differentially verified | Leaf executions of `0x80030dac` and `0x80030ba4` match our functions. Tier 8 same-RAM: `0x80018aec`, `0x80038b00`, `0x80011da0`, `0x80039c44`, `0x80018c28` idle, `0x800216e0` scene skip. A leaf match is not gameplay and is not a live frame. |
 | Integrated into native execution | Scenario position, model name, actor place, and ground height, inside `--mission ALP1`. The button step is diagnostic. |
 | Exercised during gameplay | Cold-start translated Alpine follows a held Up tape with the original actor, camera and GPU submit. First 15 Up frames match retail X/Z and scale `0x32`. A long hold reaches the fence at `0x3b856, 0x1fdc0` vs retail `0x3b872, 0x1fdc7`. Original script intern count is 55. [Comparison](research/re/native-host-vsync.md). |
 | Native subsystems | Disc, SDL2, resolver, TIM decode, MAP grid, scenario reader. |

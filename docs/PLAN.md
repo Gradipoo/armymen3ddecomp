@@ -107,8 +107,12 @@ Stages are priorities, not rigid barriers.
 ## Current position
 
 Reassessed December 5, 2026, from `agent/decomp`. Phase 7 Stages C and
-D are reached. Phase 6 is not complete. The next implementation phase
-is 8. Use [HANDOFF.md](HANDOFF.md) for the next edit.
+D are reached. Phase 8 starters are complete: actor `0x80011da0`,
+camera `0x80018c28`, submit `0x800216e0`, intern `0x80038b00`, clip
+copy `0x80018aec`, and script parse `0x80039c44` have readable bodies
+and same-RAM checks. Packet builder `FUN_8006f19c` and the camera look
+callees stay generated. Phase 6 is not complete. Use
+[HANDOFF.md](HANDOFF.md) for the next edit.
 
 | Area | Local evidence | Remaining gate |
 | --- | --- | --- |
@@ -118,6 +122,7 @@ is 8. Use [HANDOFF.md](HANDOFF.md) for the next edit.
 | Static translation | The local build links all 2,117 catalog entries and 126 other entries. The Alpine capture matches all 249 watched entries and the first three retail DMA payloads. The fourth list diverges at word 378. | Use the replay to check runtime changes. |
 | Native services | Cold entry enters `0x8004c124` and `0x80023c18`. `DrawSync` returns. Original GP0 paints Alpine through SDL2. Phase 5 passes on macOS. DMA2 still copies in one store. GPUSTAT bit 26 stays clear for 96 cycles per submitted word so `DrawSync` can wait at `0x80088b30`. The first 15 Up frames match retail X/Z and scale `0x32`. | Stage E leftover: fence contact and the later 2-vs-3 VBlank drop. |
 | Two-player map | Owner `MISSION.INI` `2Player_ID=mul` map 1 Tanks a lot!. `AM3D_TWO_PLAYER=1` formats `mul1.vab`. 60-frame two-pad idle tape repeats. Pad 1 Up and pad 2 Up diverge. 20-frame lockstep pair matches. `AM3D_MODS` overlay of `MUL1.TXT` raised intern count 8 to 9. See [mul1-two-player-map.md](research/re/mul1-two-player-map.md). | Stage E leftover: MUL1 scoring. The script has no `greenwins`. |
+| Readable replacements | Actor `0x80011da0` includes reverse and clip end. Camera idle and mode-4 heading. Submit scene skip and OFY. Intern, clip copy, and script parse `0x80039c44`. Same-RAM: `batch_diff.py --tier 8` (6 pass). | Packet builder `FUN_8006f19c`. Camera look `rsin`/`ApplyMatrixLV` path. |
 | Cross-platform checks | Phase 1 passed on macOS ARM64, Linux x86-64 and Windows x86-64 at `a3c26beb`. The Phase 6 209-frame and 706-frame owner-disc tapes after GPU drain match on macOS ARM64 and Linux x86-64. | Stage E leftover: Windows native session. |
 
 The diagnostic Alpine session is a retained fixture. It is not the

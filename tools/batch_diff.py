@@ -8,6 +8,7 @@ build/batch-tier3-diff/ and does not use build/recomp-pilot/.
 
     python3 tools/batch_diff.py
     python3 tools/batch_diff.py --tier 3 --write-report docs/research/re/tier3-differential.md
+    python3 tools/batch_diff.py --tier 8 --write-report docs/research/re/tier8-differential.md
 """
 
 from __future__ import annotations
@@ -47,6 +48,19 @@ TIER3 = (
     0x8008012C,
 )
 
+TIER8 = (
+    0x80018AEC,
+    0x80038B00,
+    0x80011DA0,
+    0x80039C44,
+    0x80018C28,
+    0x800216E0,
+)
+
+OUT8 = ROOT / "build" / "batch-tier8-diff"
+NATIVE_INTERN_HASH = 0x80076508
+NATIVE_INTERN_ALLOC = 0x80037CF8
+
 SDK_STUBS = (
     0x8008ABBC,
     0x80086DF8,
@@ -57,6 +71,7 @@ SDK_STUBS = (
 NATIVE_RESETRCNT = 0x8007FD94
 REPORT_PATH = ROOT / "docs" / "research" / "re" / "tier2-differential.md"
 REPORT3_PATH = ROOT / "docs" / "research" / "re" / "tier3-differential.md"
+REPORT8_PATH = ROOT / "docs" / "research" / "re" / "tier8-differential.md"
 
 
 @dataclass
@@ -420,6 +435,201 @@ def cases_for(addr: int) -> list[Case]:
                 expect_v0=0xE1000600,
             ),
         ]
+    if addr == 0x80018AEC:
+        entry = 0x8009E948 + 24
+        record = 0x80020000
+        return [
+            Case(
+                "index-one",
+                words={entry: 0x11223344},
+                halves={
+                    entry + 4: 0x5566,
+                    entry + 8: 0x7788,
+                    entry + 0xC: 0x99AA,
+                    entry + 0x10: 0xBBCC,
+                },
+                a0=record,
+                a1=1,
+                checks=[
+                    MemCheck("half", record + 0xC, 1),
+                    MemCheck("word", record + 8, 0x11223344),
+                    MemCheck("half", record + 0xE, 0x5566),
+                    MemCheck("half", record + 0x14, 0x7788),
+                    MemCheck("half", record + 0x12, 0x99AA),
+                    MemCheck("half", record + 0x10, 0xBBCC),
+                ],
+            ),
+        ]
+    if addr == 0x80038B00:
+        factors = {0x800B5BF4 + i * 4: 1 for i in range(31)}
+        name = 0x80101000
+        miss_words = {
+            **factors,
+            0x800ABEAC: 0,
+            0x800A9EA8: 0x186A0,
+        }
+        hit_words = {
+            **factors,
+            0x800ABEAC: 1,
+            0x800AC6C8: 0x61,
+            0x800AC6CC: 0x99,
+            0x800A9EA8: 0x186A0,
+        }
+        return [
+            Case(
+                "intern-miss",
+                words=miss_words,
+                bytes={name: ord("A"), name + 1: 0},
+                a0=name,
+                expect_v0=0x186A0,
+                checks=[
+                    MemCheck("word", 0x800ABEAC, 1),
+                    MemCheck("word", 0x800AC6C8, 0x61),
+                    MemCheck("word", 0x800AC6CC, 0x186A0),
+                    MemCheck("word", 0x800A9EA8, 0x186A1),
+                ],
+            ),
+            Case(
+                "intern-hit",
+                words=hit_words,
+                bytes={name: ord("A"), name + 1: 0},
+                a0=name,
+                expect_v0=0x99,
+                checks=[
+                    MemCheck("word", 0x800ABEAC, 1),
+                    MemCheck("word", 0x800A9EA8, 0x186A0),
+                ],
+            ),
+        ]
+    if addr == 0x80011DA0:
+        obj = 0x80020000
+        table_ptr = 0x80021000
+        table = 0x80022000
+        anim = 0x80023000
+        dur = 0x80024000
+        disp = 0x80025000
+        return [
+            Case(
+                "anim-null",
+                words={
+                    obj: table_ptr,
+                    table_ptr: table,
+                    table + 0x28: 0,
+                    0x8009F874: 0x32,
+                },
+                a0=obj,
+                checks=[
+                    MemCheck("half", obj + 0x14, 0),
+                    MemCheck("half", obj + 0x16, 0),
+                    MemCheck("half", obj + 0x18, 0),
+                ],
+            ),
+            Case(
+                "forward-up",
+                words={
+                    obj: table_ptr,
+                    table_ptr: table,
+                    table + 0x28: anim,
+                    anim + 4: 0,
+                    anim + 0x1C: dur,
+                    anim + 0x20: disp,
+                    0x8009F874: 0x32,
+                },
+                halves={
+                    dur: 66,
+                    disp: 0xFFC8,
+                    disp + 2: 54,
+                    disp + 4: 0,
+                },
+                bytes={anim + 0xC: 10},
+                a0=obj,
+                checks=[
+                    MemCheck("half", obj + 0x14, 0xFFD5),
+                    MemCheck("half", obj + 0x16, 40),
+                    MemCheck("half", obj + 0x1C, 50),
+                    MemCheck("byte", obj + 0x1F, 0),
+                ],
+            ),
+        ]
+    if addr == 0x80039C44:
+        factor_values = (
+            0x01E356E1, 0x00030ACB, 0x004E5757, 0x00064303, 0x00001651, 0x00000EA7,
+            0x000001AF, 0x000024DD, 0x000098D3, 0x000006AF, 0x00000029, 0x000003CB,
+            0x0004DC1B, 0x000006ED, 0x0000032B, 0x001273A3, 0x00000011, 0x0000137F,
+            0x007848F1, 0x01E5850F, 0x00000003, 0x01E356E1, 0x00030AB7, 0x004E5B3F,
+            0x000646EB, 0x00000039, 0x0000015F, 0x00000597, 0x00002609, 0x000098D1,
+            0x00000459,
+        )
+        factors = {0x800B5BF4 + i * 4: factor_values[i] for i in range(31)}
+        name = 0x80101000
+        type_out = 0x80102000
+        value_out = 0x80102004
+        miss = {**factors}
+        return [
+            Case(
+                "token-all",
+                words=miss,
+                bytes={name: ord("a"), name + 1: ord("l"), name + 2: ord("l"), name + 3: 0},
+                a0=name,
+                a1=type_out,
+                a2=value_out,
+                expect_v0=1,
+                checks=[
+                    MemCheck("word", type_out, 8),
+                    MemCheck("word", value_out, 0xFFFFFFFF),
+                ],
+            ),
+            Case(
+                "token-null",
+                words=miss,
+                bytes={
+                    name: ord("n"),
+                    name + 1: ord("u"),
+                    name + 2: ord("l"),
+                    name + 3: ord("l"),
+                    name + 4: 0,
+                },
+                a0=name,
+                a1=type_out,
+                a2=value_out,
+                expect_v0=1,
+                checks=[
+                    MemCheck("word", type_out, 8),
+                    MemCheck("word", value_out, 0xFFFFFFFE),
+                ],
+            ),
+        ]
+    if addr == 0x80018C28:
+        cam = 0x80020000
+        return [
+            Case(
+                "idle-pad",
+                words={
+                    0x8009F820: 3,
+                    cam + 8: 0,
+                    cam + 0x2C: 0x11111111,
+                },
+                halves={0x800DD7C8: 0, cam + 0xE: 0},
+                a0=cam,
+                checks=[MemCheck("word", cam + 0x2C, 0)],
+            ),
+        ]
+    if addr == 0x800216E0:
+        scene = 0x80040000
+        obj = 0x80050000
+        return [
+            Case(
+                "scene-skip",
+                words={
+                    0x800A8468: scene,
+                    scene + 0xC0: 1,
+                    obj: 0xDEADBEEF,
+                },
+                a0=obj,
+                a1=0,
+                checks=[MemCheck("word", obj, 0xDEADBEEF)],
+            ),
+        ]
     raise KeyError(f"no cases for 0x{addr:08x}")
 
 
@@ -475,6 +685,36 @@ def meta_for(addr: int) -> tuple[str, str]:
             "translator-differential",
             "Null and empty return 0. One nonzero byte returns 1. No retail strlen trace.",
         )
+    if addr == 0x80018AEC:
+        return (
+            "translator-differential",
+            "Copies 24-byte table row a1 into the child record. Delay slot stores the last half.",
+        )
+    if addr == 0x80038B00:
+        return (
+            "translator-differential",
+            "Hash and alloc stay native overrides. Table walk miss and hit match.",
+        )
+    if addr == 0x80011DA0:
+        return (
+            "translator-differential",
+            "Null anim clears xyz. Forward budget 0x32 matches the Up sample.",
+        )
+    if addr == 0x80039C44:
+        return (
+            "translator-differential",
+            "Hash shortcuts for all and null. Prefix intern stays a callee.",
+        )
+    if addr == 0x80018C28:
+        return (
+            "translator-differential",
+            "Idle pad 0 stores 0 at camera +0x2c.",
+        )
+    if addr == 0x800216E0:
+        return (
+            "translator-differential",
+            "Scene +0xc0 skip leaves the object word unchanged.",
+        )
     return ("host+translator-differential", "Matches tests/test_call_batch_tier2.cpp boundaries.")
 
 
@@ -504,6 +744,26 @@ static void ov_{NATIVE_RESETRCNT:08x}(CPU *c) {{
         for stub in SDK_STUBS:
             rows.append(f"static void ov_{stub:08x}(CPU *) {{}}\n")
             entries.append(f"  {{0x{stub:08x}u, ov_{stub:08x}}},")
+    if addr == 0x80038B00:
+        rows.append(forward_decls() + f"""
+static void ov_{NATIVE_INTERN_HASH:08x}(CPU *c) {{
+  c->r[2] = am3d::exe::intern_hash_80076508(c->r[4], batch_load_byte, batch_load_word);
+}}
+static void ov_{NATIVE_INTERN_ALLOC:08x}(CPU *c) {{
+  uint32_t word = batch_load_word(0x800a9ea8u);
+  c->r[2] = am3d::exe::call_80037cf8(word);
+  batch_store_word(0x800a9ea8u, word);
+}}
+""")
+        entries.append(f"  {{0x{NATIVE_INTERN_HASH:08x}u, ov_{NATIVE_INTERN_HASH:08x}}},")
+        entries.append(f"  {{0x{NATIVE_INTERN_ALLOC:08x}u, ov_{NATIVE_INTERN_ALLOC:08x}}},")
+    if addr == 0x80039C44:
+        rows.append(forward_decls() + f"""
+static void ov_{NATIVE_INTERN_HASH:08x}(CPU *c) {{
+  c->r[2] = am3d::exe::intern_hash_80076508(c->r[4], batch_load_byte, batch_load_word);
+}}
+""")
+        entries.append(f"  {{0x{NATIVE_INTERN_HASH:08x}u, ov_{NATIVE_INTERN_HASH:08x}}},")
     if not entries:
         return ""
     body = "".join(rows)
@@ -519,6 +779,12 @@ def driver_bindings(addr: int) -> str:
     headers = f'#include "call_{addr:08x}.hpp"\n'
     if addr == 0x8007D2F0:
         headers += '#include "call_8007fd94.hpp"\n'
+    if addr == 0x80038B00:
+        headers += '#include "call_80037cf8.hpp"\n'
+    if addr == 0x80011DA0:
+        headers += '#include "call_8008d44c.hpp"\n#include "call_8001201c.hpp"\n'
+    if addr == 0x80039C44:
+        headers += '#include "call_80038b00.hpp"\n'
     return headers + PILOT.render_bindings([addr], override_block(addr), "")
 
 
@@ -559,6 +825,74 @@ def native_invoke(addr: int) -> str:
         return "am3d::exe::call_80071f54(batch_store_word);"
     if addr == 0x8008012C:
         return "nv = (uint32_t)am3d::exe::call_8008012c(a0, batch_load_byte_signed);"
+    if addr == 0x80018AEC:
+        return (
+            "am3d::exe::call_80018aec(a0, a1, batch_load_word, batch_load_half, "
+            "batch_store_word, batch_store_half);"
+        )
+    if addr == 0x80038B00:
+        return """{
+    auto intern_alloc = []() {
+      uint32_t word = batch_load_word(0x800a9ea8u);
+      uint32_t id = am3d::exe::call_80037cf8(word);
+      batch_store_word(0x800a9ea8u, word);
+      return id;
+    };
+    nv = am3d::exe::call_80038b00(a0, batch_load_word, batch_store_word, batch_load_byte, intern_alloc);
+  }"""
+    if addr == 0x80011DA0:
+        return """{
+    am3d::exe::GuestMem80011da0 mem{
+      batch_load_word, batch_store_word, batch_load_half, batch_store_half,
+      batch_load_byte, batch_load_byte_signed, batch_store_byte};
+    am3d::exe::anim_object_80011da0(a0, mem);
+  }"""
+    if addr == 0x80039C44:
+        return """{
+    auto hash = [](uint32_t name) {
+      return am3d::exe::intern_hash_80076508(name, batch_load_byte, batch_load_word);
+    };
+    auto ncmp = [](uint32_t left, uint32_t right, uint32_t count) -> int32_t {
+      for (uint32_t i = 0; i < count; ++i) {
+        uint8_t a = batch_load_byte(left + i);
+        uint8_t b = batch_load_byte(right + i);
+        if (a != b) return (int32_t)a - (int32_t)b;
+        if (a == 0u) return 0;
+      }
+      return 0;
+    };
+    auto scmp = [](uint32_t left, uint32_t right) -> int32_t {
+      for (uint32_t i = 0;; ++i) {
+        uint8_t a = batch_load_byte(left + i);
+        uint8_t b = batch_load_byte(right + i);
+        if (a != b) return (int32_t)a - (int32_t)b;
+        if (a == 0u) return 0;
+      }
+    };
+    auto slen = [](uint32_t name) -> int32_t {
+      int32_t n = 0;
+      while (batch_load_byte(name + (uint32_t)n) != 0u) n += 1;
+      return n;
+    };
+    auto ident = [](uint32_t name) { return name; };
+    auto pair = [](uint32_t left, uint32_t right) { return left ^ right; };
+    am3d::exe::ScriptParse80039c44 hooks{
+      hash, ncmp, scmp, slen, ident, ident, pair, ident, pair, ident,
+      batch_load_byte, batch_store_byte, batch_load_word, batch_store_word};
+    nv = am3d::exe::call_80039c44(a0, a1, a2, hooks);
+  }"""
+    if addr == 0x80018C28:
+        return """{
+    am3d::exe::GuestMem80018c28 mem{
+      batch_load_word, batch_store_word, batch_load_half,
+      [](uint32_t address) { return (int16_t)batch_load_half(address); }};
+    am3d::exe::call_80018c28(a0, mem);
+  }"""
+    if addr == 0x800216E0:
+        return """{
+    am3d::exe::GuestMem800216e0 mem{batch_load_word, batch_store_word};
+    am3d::exe::call_800216e0(a0, a1, mem, nullptr);
+  }"""
     raise KeyError(addr)
 
 
@@ -756,6 +1090,13 @@ int main(void) {{
     host_cpps = [cpp]
     if addr == 0x8007D2F0:
         host_cpps.append(EXE_INC / "call_8007fd94.cpp")
+    if addr == 0x80038B00:
+        host_cpps.append(EXE_INC / "call_80037cf8.cpp")
+    if addr == 0x80011DA0:
+        host_cpps.append(EXE_INC / "call_8008d44c.cpp")
+        host_cpps.append(EXE_INC / "call_8001201c.cpp")
+    if addr == 0x80039C44:
+        host_cpps.append(EXE_INC / "call_80038b00.cpp")
     binary = PILOT.compile_driver(out_dir, f"diff_{addr:08x}", driver_bindings(addr), main_src, [fn_path], host_cpps)
     return binary
 
@@ -842,6 +1183,10 @@ def run_tier3(exe: Path = EXE, out_dir: Path = OUT3) -> list[DiffResult]:
     return run_addresses(TIER3, exe, out_dir)
 
 
+def run_tier8(exe: Path = EXE, out_dir: Path = OUT8) -> list[DiffResult]:
+    return run_addresses(TIER8, exe, out_dir)
+
+
 def summarize(results: list[DiffResult]) -> dict[str, int]:
     levels: dict[str, int] = {
         "translator-differential": 0,
@@ -863,6 +1208,18 @@ def compared_fields(addr: int) -> list[str]:
         return ["watched words"]
     if addr == 0x8008012C:
         return ["v0"]
+    if addr == 0x80018AEC:
+        return ["watched words", "watched halfwords"]
+    if addr == 0x80038B00:
+        return ["v0", "watched words"]
+    if addr == 0x80011DA0:
+        return ["watched halfwords", "watched bytes"]
+    if addr == 0x80039C44:
+        return ["v0", "watched words"]
+    if addr == 0x80018C28:
+        return ["watched words"]
+    if addr == 0x800216E0:
+        return ["watched words"]
     fields = ["v0", "watched words", "watched halfwords", "watched bytes"]
     if addr == 0x80076164:
         fields.append("buffer swap bytes (SDK calls stubbed)")
@@ -876,6 +1233,13 @@ def render_report(results: list[DiffResult], tier: int = 2) -> str:
         sources = (
             "Sources: `tests/test_call_batch_tier3.cpp`, `tools/batch_diff.py`,\n"
             "`tools/recomp_pilot.py` translator. A translator match is not retail agreement."
+        )
+    elif tier == 8:
+        title = "# Phase 8 differential"
+        sources = (
+            "Sources: `tests/test_call_80018aec.cpp`, `tests/test_call_80038b00.cpp`,\n"
+            "`tools/batch_diff.py`, `tools/recomp_pilot.py` translator. A translator\n"
+            "match is not retail agreement."
         )
     else:
         title = "# Tier 2 differential"
@@ -939,15 +1303,24 @@ def render_report(results: list[DiffResult], tier: int = 2) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Batch translator differential.")
     parser.add_argument("--exe", type=Path, default=EXE)
-    parser.add_argument("--tier", type=int, choices=(2, 3), default=2)
+    parser.add_argument("--tier", type=int, choices=(2, 3, 8), default=2)
     parser.add_argument("--output-dir", type=Path, default=None)
     parser.add_argument("--write-report", nargs="?", default=None, const="default")
     parser.add_argument("--json", type=Path, default=None)
     args = parser.parse_args(argv)
-    out_dir = args.output_dir if args.output_dir is not None else (OUT3 if args.tier == 3 else OUT)
+    if args.output_dir is not None:
+        out_dir = args.output_dir
+    elif args.tier == 3:
+        out_dir = OUT3
+    elif args.tier == 8:
+        out_dir = OUT8
+    else:
+        out_dir = OUT
     try:
         if args.tier == 3:
             results = run_tier3(args.exe, out_dir)
+        elif args.tier == 8:
+            results = run_tier8(args.exe, out_dir)
         else:
             results = run_all(args.exe, out_dir)
     except FileNotFoundError:
@@ -976,7 +1349,12 @@ def main(argv: list[str] | None = None) -> int:
         ]
         args.json.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     if args.write_report is not None:
-        report = REPORT3_PATH if args.tier == 3 else REPORT_PATH
+        if args.tier == 3:
+            report = REPORT3_PATH
+        elif args.tier == 8:
+            report = REPORT8_PATH
+        else:
+            report = REPORT_PATH
         if args.write_report != "default":
             report = Path(args.write_report)
         report.parent.mkdir(parents=True, exist_ok=True)

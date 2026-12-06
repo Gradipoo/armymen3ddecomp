@@ -907,7 +907,12 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/call_80032bec.cpp
     components/exe/call_80037d14.cpp
     components/exe/call_800380c0.cpp
-    components/exe/call_8007fd30.cpp)
+    components/exe/call_8007fd30.cpp
+    components/exe/call_80038b00.cpp
+    components/exe/call_80018aec.cpp
+    components/exe/call_800216e0.cpp
+    components/exe/call_80039c44.cpp
+    components/exe/call_80018c28.cpp)
 target_include_directories(am3d_exe PUBLIC components/exe)
 target_link_libraries(am3d_exe PUBLIC am3d_disc_data)
 
@@ -3481,6 +3486,21 @@ if(BUILD_TESTING)
     add_executable(test_call_batch_tier3 tests/test_call_batch_tier3.cpp)
     target_link_libraries(test_call_batch_tier3 PRIVATE am3d_exe)
     add_test(NAME call_batch_tier3 COMMAND test_call_batch_tier3)
+    add_executable(test_call_80038b00 tests/test_call_80038b00.cpp)
+    target_link_libraries(test_call_80038b00 PRIVATE am3d_exe)
+    add_test(NAME call_80038b00 COMMAND test_call_80038b00)
+    add_executable(test_call_80018aec tests/test_call_80018aec.cpp)
+    target_link_libraries(test_call_80018aec PRIVATE am3d_exe)
+    add_test(NAME call_80018aec COMMAND test_call_80018aec)
+    add_executable(test_call_800216e0 tests/test_call_800216e0.cpp)
+    target_link_libraries(test_call_800216e0 PRIVATE am3d_exe)
+    add_test(NAME call_800216e0 COMMAND test_call_800216e0)
+    add_executable(test_call_80039c44 tests/test_call_80039c44.cpp)
+    target_link_libraries(test_call_80039c44 PRIVATE am3d_exe)
+    add_test(NAME call_80039c44 COMMAND test_call_80039c44)
+    add_executable(test_call_80018c28 tests/test_call_80018c28.cpp)
+    target_link_libraries(test_call_80018c28 PRIVATE am3d_exe)
+    add_test(NAME call_80018c28 COMMAND test_call_80018c28)
     add_executable(test_call_800197fc tests/test_call_800197fc.cpp)
     target_link_libraries(test_call_800197fc PRIVATE am3d_exe)
     add_test(NAME call_800197fc COMMAND test_call_800197fc)

@@ -7,8 +7,14 @@ one-word I/O stand-in. `wip/primary-local-edits` stays parked.
 
 ## Continuation
 
-The current phase is **phase 8**. Phase 7 Stages C and D are
-reached. Owner stopped Phase 6 Alpine
+The current phase is **phase 8 complete** for the starter set.
+Phase 7 Stages C and D are reached. Readable actor `FUN_80011da0`,
+camera `FUN_80018c28`, submit `FUN_800216e0`, intern `FUN_80038b00`,
+clip copy `FUN_80018aec`, and script parse `FUN_80039c44` are in
+`components/exe`. Same-RAM check is `tools/batch_diff.py --tier 8`
+(6 pass). Packet builder `FUN_8006f19c` and the camera look callees
+stay generated. Next is Stage E leftovers.
+Owner stopped Phase 6 Alpine
 through-victory tapes on December 5, 2026. Phase 6 is not complete.
 Alpine through `greenwins`, the campaign, and Windows tapes stay
 Stage E leftovers. Do not resume overlay-20 walks or Tiny11 cmake as
@@ -278,10 +284,7 @@ Do not repeat these.
 
 ## Blockers
 
-1. Phase 8: replace generated bodies with readable C, starting with
-   actor update, camera, split screen, and mission scripts. Check a
-   replacement by running the old and new body from the same RAM.
-2. Phase 6 leftover: Alpine through `greenwins`, then the campaign,
+1. Stage E leftover: Alpine through `greenwins`, then the campaign,
    then the same tapes on Windows. Fence contact and later Up-hold
    cadence still differ. Do not change the timer addends. Do not raise
    GPU occupy above 96 cycles per word. Occupancy lives at
@@ -289,6 +292,9 @@ Do not repeat these.
    byte 20 in `ALP1.AI`. n123 heading `0x7a5` reached `(219, 120)` then
    `(218, 118)`. Overlay-20 tapes and Tiny11 cmake are parked. Combat,
    AI, objectives and failure stay open.
+2. Remaining generated callees on the Phase 8 starters: packet builder
+   `FUN_8006f19c` and the camera look path (`rsin`, `ApplyMatrixLV`).
+   Same-RAM already covers idle camera and submit scene skip.
 
 ## Objectives
 
@@ -296,10 +302,10 @@ Long-term: native decompilation of Army Men 3D, USA SLUS-00491, on
 macOS, Linux, and Windows. No MIPS interpreter. No PS1 BIOS image.
 Mods and online multiplayer on that same simulation.
 
-Short-term: Phase 8 readable replacements. Stage E leftover: Alpine
+Short-term: Phase 8 starters are in. Next is Stage E leftover Alpine
 through victory, MUL1 scoring, campaign, Windows tapes. Direct
 `--mission ALP1` is enough for the Alpine leftover. Do not invent
-`--mission MUL1`.
+`--mission MUL1`. Packet builder `FUN_8006f19c` stays generated.
 
 ## Repository
 

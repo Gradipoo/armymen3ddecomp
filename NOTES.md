@@ -1,5 +1,23 @@
 # NOTES
 
+## Session 2026-12-05 (Phase 8 starters)
+
+- Actor `FUN_80011da0` includes reverse, clip end, and dequeue
+  `FUN_80011cd4`. Script parse `FUN_80039c44`: hash shortcuts `all`
+  `0xd9795199` and `null` `0xf4c4616d`. Camera idle pad 0 stores 0
+  at `+0x2c`. Mode-4 heading is `(half<<16>>17)+(half<<16>>18)`.
+  Submit scene `+0xc0` skip. Same-RAM: `python3 tools/batch_diff.py
+  --tier 8` compared=6 pass. Packet builder `FUN_8006f19c` stays
+  generated. Phase 8 starters complete.
+
+## Session 2026-12-05 (Phase 8 intern and clip)
+
+- Intern `FUN_80038b00` hashes names with the 31-word table at
+  `0x800b5bf4`. `greenwins` is `0xe5993d64`. Camera clip copy
+  `FUN_80018aec` walks `0x8009e948`. Mode 4 OFY is `0x5a` then
+  record Y minus `0x78`. Same-RAM: `python3 tools/batch_diff.py
+  --tier 8`.
+
 ## Session 2026-12-05 (Phase 7 two-player map)
 
 - Owner stopped Phase 6. Active phase is 7. Overlay-20 tapes (n125)
