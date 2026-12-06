@@ -31,6 +31,11 @@ struct RuntimeConfig {
   // sprintf. During those calls the native card kernel reports
   // NewCard on Exist so FUN_80059de4 can return 7.
   bool two_player = false;
+  // When set with retail_startup, the original frontend at 0x8005d374
+  // runs instead of the direct-entry skip. The direct ALP1 name rewrite
+  // and the two-player event and Continue patches are off, because the
+  // frontend makes those choices itself.
+  bool frontend = false;
   bool native_interrupts = false;
   bool trace_gpu_display = false;
   // When set, each VBlank waits for a host credit. A nonzero entry lets

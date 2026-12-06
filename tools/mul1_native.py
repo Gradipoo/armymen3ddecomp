@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Record a native MUL1 match, then check that it replays the same way.
 
-record: opens the translated two-player window. Play with a controller.
-The applied pads go to OUT.pads and the checkpoints to OUT.tsv.
+record: opens the translated two-player window. Play with a controller
+or the keyboard and mouse. The applied pads go to OUT.pads and the
+checkpoints to OUT.tsv. With --frontend the game starts from the
+original frontend at the executable entry, and you choose 2 Players,
+New Game and the map in the original menus. OUT.entry records that, so
+check replays the tape the same way.
 
 check: replays OUT.pads from cold entry twice without a window. Both
 checkpoint logs must match. Reports the flag return (event 4 or 5 at
@@ -36,7 +40,7 @@ WATCH = [EVENT_WORD, SCREEN_WORD, 0x8013A4D0, 0x8013A4D4, 0x80134AAC, 0x80134AB0
 PLAYER_WINS = {4: 1, 5: 2}
 
 
-def session_env(cue: Path, watch_file: Path) -> dict:
+def session_env(cue: Path, watch_file: Path, frontend: bool = False) -> dict:
     env = os.environ.copy()
     with open_data_track(cue, include_toc=True) as track:
         env["AM3D_RECOMP_TRACK_FILE"] = str(track.path.resolve())
@@ -44,6 +48,10 @@ def session_env(cue: Path, watch_file: Path) -> dict:
         env["AM3D_RECOMP_TRACK_COUNT"] = str(track.count)
         env["AM3D_RECOMP_TRACK_TOC"] = ",".join(map(str, track.track_positions))
     env["AM3D_TWO_PLAYER"] = "1"
+    if frontend:
+        env["AM3D_FRONTEND"] = "1"
+    else:
+        env.pop("AM3D_FRONTEND", None)
     env["AM3D_RECOMP_WATCH_WORDS"] = str(watch_file)
     for name in ("AM3D_RECOMP_INPUT_TAPE", "AM3D_RECOMP_INPUT_TAPE2", "AM3D_RECOMP_INPUT_PADS",
                  "AM3D_RECOMP_RECORD_PADS", "AM3D_RECOMP_CONTROL_STATE",
@@ -76,10 +84,20 @@ def milestones(rows: list[list[str]]) -> dict:
     return found
 
 
+def entry_path(out: Path) -> Path:
+    return out.with_suffix(".entry")
+
+
+def recorded_from_frontend(out: Path) -> bool:
+    path = entry_path(out)
+    return path.exists() and path.read_text(encoding="ascii").strip() == "frontend"
+
+
 def record(args) -> int:
     out = args.out
     out.parent.mkdir(parents=True, exist_ok=True)
-    env = session_env(args.disc, write_watch(out))
+    entry_path(out).write_text("frontend\n" if args.frontend else "direct\n", encoding="ascii")
+    env = session_env(args.disc, write_watch(out), args.frontend)
     env["AM3D_RECOMP_RECORD_PADS"] = str(out.with_suffix(".pads"))
     env["AM3D_RECOMP_CHECKPOINT_LOG"] = str(out.with_suffix(".tsv"))
     print(f"recording to {out.with_suffix('.pads')}. Close the window to stop.")
@@ -111,9 +129,12 @@ def check(args) -> int:
         print(f"error: {pads} is empty", file=sys.stderr)
         return 2
     watch = write_watch(out)
+    frontend = recorded_from_frontend(out)
+    if frontend:
+        print("entry: original frontend")
     logs = []
     for run in (1, 2):
-        env = session_env(args.disc, watch)
+        env = session_env(args.disc, watch, frontend)
         env["AM3D_RECOMP_INPUT_PADS"] = str(pads)
         log = out.with_name(f"{out.name}.replay{run}.tsv")
         env["AM3D_RECOMP_CHECKPOINT_LOG"] = str(log)
@@ -156,6 +177,10 @@ def lockstep(args) -> int:
               file=sys.stderr)
         return 2
     out = args.out
+    if recorded_from_frontend(out):
+        print("error: lockstep does not replay frontend tapes yet. The online entry is Stage C2 step 4.",
+              file=sys.stderr)
+        return 2
     pads_path = out.with_suffix(".pads")
     pairs = [line.split() for line in pads_path.read_text(encoding="ascii").splitlines() if line.strip()]
     if not pairs:
@@ -227,6 +252,9 @@ def main() -> int:
         command.add_argument("out", type=Path, nargs="?", default=REPO / "build" / "mul1-human",
                              help="output stem, default build/mul1-human")
         command.set_defaults(func=func)
+        if name == "record":
+            command.add_argument("--frontend", action="store_true",
+                                 help="start from the original frontend instead of the direct MUL1 entry")
         if name == "lockstep":
             command.add_argument("--port", type=int, default=47391, help="loopback port")
     args = parser.parse_args()

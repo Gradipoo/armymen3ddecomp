@@ -44,8 +44,18 @@ keeps pad 1 plugged in on every frame. It reaches the flag return
 cold replays match each other, and every frame of the live log matches
 the replay. The tape has 22 one-frame turns, which fits mouse
 steering, but it cannot tell a mouse turn from a tapped key. Step 1 is
-done on macOS. Next for C2 is step 3, the original frontend from the
-executable entry instead of the `0x8005d374` skip.
+done on macOS.
+
+Stage C2 step 3 runs. `AM3D_FRONTEND=1` lets `FUN_8005d374` run from
+the executable entry. The original memory card screen, main menu,
+2 Players menu and map list lead to MUL1 unit placement with no
+translated stop. See
+[frontend-entry.md](research/re/frontend-entry.md). The menus needed
+image uploads charged as a copy, not as drawing. That moved all
+startup timing, so both MUL1 tapes above replay consistently but no
+longer reach the flag return. The owner chose one timing model. Next:
+an owner recording with `tools/mul1_native.py record --frontend`, then
+step 4, the online entry beside `2 PLAYERS`.
 
 ### Reproduce MUL1 pop-in
 

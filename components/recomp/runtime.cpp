@@ -2689,7 +2689,7 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
     override_hits++;
     return;
   }
-  if (config.retail_startup && config.two_player && addr == 0x8001b870u &&
+  if (config.retail_startup && config.two_player && !config.frontend && addr == 0x8001b870u &&
       config.lookup != nullptr && config.lookup(addr) != nullptr) {
     // FUN_8001b870 stores event 6 when the PAD camera pointer is 0.
     // Direct two-player skips the frontend that fills that pointer.
@@ -2710,7 +2710,7 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
     override_hits++;
     return;
   }
-  if (config.retail_startup && config.two_player && addr == 0x80065fb8u &&
+  if (config.retail_startup && config.two_player && !config.frontend && addr == 0x80065fb8u &&
       config.lookup != nullptr && config.lookup(addr) != nullptr) {
     // Local two-pad Continue has no memory-card file. Original
     // FUN_80065fb8 still runs. A zero return would skip FUN_8001ccbc.
@@ -2721,7 +2721,7 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
     override_hits++;
     return;
   }
-  if (config.retail_startup && addr == 0x8005d374u) {
+  if (config.retail_startup && !config.frontend && addr == 0x8005d374u) {
     // Direct ALP1 skips the INI-miss frontend at 0x800257e0.
     // Two-player still skips that scene, then runs original
     // FUN_8005e640 (Continue without loading) and FUN_8005ecb0.
@@ -2747,7 +2747,7 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
     override_hits++;
     return;
   }
-  if (config.retail_startup && addr == 0x80080c6cu &&
+  if (config.retail_startup && !config.frontend && addr == 0x80080c6cu &&
       (c->r[5] == 0x800bfdccu || c->r[5] == 0x800bfeccu) &&
       am3d_lw(c, 0x8009f820u) != 4u) {
     const uint32_t prefix = am3d_lw(c, c->r[17] + 200u);

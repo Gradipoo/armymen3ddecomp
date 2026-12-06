@@ -559,8 +559,12 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     if (const char *two_player = std::getenv("AM3D_TWO_PLAYER")) {
         config.two_player = two_player[0] == '1' && two_player[1] == '\0';
     }
+    if (const char *frontend = std::getenv("AM3D_FRONTEND")) {
+        config.frontend = frontend[0] == '1' && frontend[1] == '\0';
+    }
     config.host_paced_vsync = true;
-    config.host_pacing_entry = 0x80023c18u;
+    // The frontend reads the pad, so host pacing starts at its entry.
+    config.host_pacing_entry = config.frontend ? 0x8005d374u : 0x80023c18u;
     config.trace_gpu_display = true;
     config.instruction_limit = 0;
     config.dispatch_limit = 256;

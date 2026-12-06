@@ -92,6 +92,12 @@ frame. `AM3D_RECOMP_INPUT_TAPE2` is pad 2 when `AM3D_TWO_PLAYER=1`.
 `AM3D_RECOMP_INPUT_PADS` is both pads in player-slot order, one pair per
 VBlank. Do not combine it with the single-pad tapes.
 `AM3D_RECOMP_RECORD_PADS` writes the applied pair before each credit.
+`AM3D_FRONTEND=1` starts from the original frontend instead of
+skipping it, so the memory card screen, the main menu and the map list
+come from the original code. With `AM3D_TWO_PLAYER=1` pad 2 is plugged
+in, which the `2 PLAYERS` entry needs. See
+[frontend-entry.md](research/re/frontend-entry.md).
+`tools/mul1_native.py record --frontend` records a match from there.
 `AM3D_RECOMP_CONTROL_STATE` and `AM3D_RECOMP_CONTROL_PADS` name two
 pipes for an external controller. Before each frame the session writes
 the frame number and the `AM3D_RECOMP_WATCH_WORDS` values in hex, then
