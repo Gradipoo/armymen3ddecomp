@@ -2,6 +2,13 @@ cmake_minimum_required(VERSION 3.16)
 
 project(am3d LANGUAGES C CXX)
 
+# A single-config build with no type gets no optimization. The session
+# then runs about four times slower than the game, so default to Release.
+get_property(am3d_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(NOT am3d_multi_config AND NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)

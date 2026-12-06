@@ -21,6 +21,10 @@ later is required for the virtual controller test. No dependency is fetched
 at configure time. Our code is GPL-3.0-or-later. SDL and sdl2-compat use the
 zlib license. Their notice is kept in `third-party/SDL-LICENSE.txt`.
 
+A single-configuration build with no `CMAKE_BUILD_TYPE` defaults to
+Release. Without optimization the translated session runs about four
+times slower.
+
 On a single-configuration host build:
 
 ```
