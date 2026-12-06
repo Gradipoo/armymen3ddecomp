@@ -42,6 +42,11 @@ The [GPU status register](https://psx-spx.consoledev.net/graphicsprocessingunitg
 
 The other side, `0x80088a1c`, calls `0x80088b30`. That function calls `VSync` with `a0` -1. This run does not take that side. `0x80088b30` is not entered. `timer_reads` stays 2.
 
+A later DMA2 or GP0 submit copies the words immediately and still
+clears CHCR busy. Bit 26 stays clear for 96 cycles per submitted word
+so this `beq` can take `0x80088b30`. See
+[native-gpu-block-dma.md](native-gpu-block-dma.md).
+
 ## Interrupt mask `0x1f801074`
 
 `SetIntrMask` at `0x80085848` is 24 bytes. `lui` at `0x80085848` and `lw` at `0x8008584c` load `v1` from `0x800b74f0`. The image word is `0x1f801074`. That address is I_MASK, the interrupt mask. `nop` is at `0x80085850`. `lhu` at `0x80085854` reads the old halfword into `v0`. `jr ra` at `0x80085858` returns. The delay slot `sh` at `0x8008585c` stores `a0` at the same address.

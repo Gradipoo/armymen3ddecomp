@@ -189,12 +189,12 @@ count the rows below. As of the handoff at `bedd463e`:
 | Unit-tested | The functions and fragments above, on synthetic values and owner file fields. |
 | Differentially verified | Leaf executions of `0x80030dac` and `0x80030ba4` match our functions. A leaf match is not gameplay and is not a live frame. |
 | Integrated into native execution | Scenario position, model name, actor place, and ground height, inside `--mission ALP1`. The button step is diagnostic. |
-| Exercised during gameplay | Cold-start translated Alpine follows a held Up tape with the original actor, camera and GPU submit. A long hold reaches the fence on macOS and in the retail reference. Update and contact positions still differ. [Comparison](research/re/native-host-vsync.md). |
+| Exercised during gameplay | Cold-start translated Alpine follows a held Up tape with the original actor, camera and GPU submit. First 15 Up frames match retail X/Z and scale `0x32`. A long hold reaches the fence at `0x3b856, 0x1fdc0` vs retail `0x3b872, 0x1fdc7`. Original script intern count is 55. [Comparison](research/re/native-host-vsync.md). |
 | Native subsystems | Disc, SDL2, resolver, TIM decode, MAP grid, scenario reader. |
-| Guest dependencies | PAI reader, retail loop timing, exact collision checkpoints, combat, AI and mission completion. |
+| Guest dependencies | Phase 7 complete: `mul1.vab`, 60-frame two-pad replay, 20-frame lockstep, `AM3D_MODS` intern 9. Stage E leftover: MUL1 scoring, fence contact, later VBlank cadence, combat, AI, `on_rescuepad`, campaign. |
 | Visual milestones | Original terrain, soldier and HUD render through the translated SDL2 session. |
 | Playable milestones | None. |
-| Cross-platform | Disc-free CI and matching 209-frame and 706-frame owner-disc traces on macOS ARM64 and Ubuntu x86-64 in Docker. Windows and the complete mission are open. |
+| Cross-platform | Disc-free CI. After GPU drain, 209-frame and 706-frame owner-disc traces match on macOS ARM64 and Ubuntu x86-64. Tiny11 ARM64 guest cmake parked. Alpine through victory is a Stage E leftover. |
 Leave unused fields empty. Evidence must stay in public repository files.
 The verification record states the check, result, scope, and remaining gaps.
 It may link to a test. A test file alone does not record a passing result.

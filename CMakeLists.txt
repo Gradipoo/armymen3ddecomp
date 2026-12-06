@@ -7,8 +7,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(Threads REQUIRED)
-add_library(am3d_recomp_runtime STATIC components/recomp/runtime.cpp components/recomp/cd_track.cpp)
-target_include_directories(am3d_recomp_runtime PUBLIC components/recomp PRIVATE components/platform)
+add_library(am3d_recomp_runtime STATIC components/recomp/runtime.cpp
+    components/recomp/cd_track.cpp src/platform/resolver.c)
+target_include_directories(am3d_recomp_runtime PUBLIC components/recomp
+    PRIVATE components/platform src/platform)
 target_link_libraries(am3d_recomp_runtime PUBLIC Threads::Threads)
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/recomp-runtime-$<CONFIG>.txt"
     CONTENT "$<TARGET_FILE:am3d_recomp_runtime>\n")
@@ -272,6 +274,7 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/menu_input_scan.cpp
     components/exe/menu_input_scan_loop.cpp
     components/exe/alp1_pad_spawn.cpp
+    components/exe/two_player_ini.cpp
     components/exe/mission_pack.cpp
     components/exe/psx_tim.cpp
     components/exe/alp1_map_span.cpp
@@ -935,7 +938,7 @@ if(AM3D_WITH_SDL2)
     target_link_libraries(am3d_native_session PRIVATE am3d_platform_sdl2)
     if(TARGET am3d_recomp_program)
         target_sources(am3d_native_session PRIVATE components/recomp/host_session.cpp)
-        target_link_libraries(am3d_native_session PRIVATE am3d_recomp_program)
+        target_link_libraries(am3d_native_session PRIVATE am3d_recomp_program am3d_net)
         target_compile_definitions(am3d_native_session PRIVATE AM3D_RECOMP_SESSION
             AM3D_RECOMP_EXE_PATH="${AM3D_RECOMP_EXE}")
     endif()
@@ -951,8 +954,11 @@ endif()
 add_library(am3d_input STATIC components/input/keyboard.cpp)
 target_include_directories(am3d_input PUBLIC components/input)
 
-add_library(am3d_net STATIC components/net/browser.cpp)
+add_library(am3d_net STATIC components/net/browser.cpp components/net/lockstep.cpp)
 target_include_directories(am3d_net PUBLIC components/net)
+if(WIN32)
+    target_link_libraries(am3d_net PUBLIC ws2_32)
+endif()
 
 add_library(am3d_mods STATIC components/mods/overlay.cpp)
 target_include_directories(am3d_mods PUBLIC components/mods)
@@ -979,6 +985,9 @@ if(BUILD_TESTING)
     add_executable(test_recomp_runtime tests/test_recomp_runtime.cpp)
     target_link_libraries(test_recomp_runtime PRIVATE am3d_recomp_runtime)
     add_test(NAME recomp_runtime COMMAND test_recomp_runtime "${CMAKE_CURRENT_BINARY_DIR}/recomp-runtime-track.bin")
+    add_executable(test_cd_overlay tests/test_cd_overlay.cpp)
+    target_link_libraries(test_cd_overlay PRIVATE am3d_recomp_runtime)
+    add_test(NAME cd_overlay COMMAND test_cd_overlay)
     add_test(NAME recomp_runtime_unresolved COMMAND test_recomp_runtime --unresolved)
     set_tests_properties(recomp_runtime_unresolved PROPERTIES WILL_FAIL TRUE)
 
@@ -1630,6 +1639,17 @@ if(BUILD_TESTING)
     add_executable(test_alp1_pad_spawn tests/test_alp1_pad_spawn.cpp)
     target_link_libraries(test_alp1_pad_spawn PRIVATE am3d_exe)
     add_test(NAME alp1_pad_spawn COMMAND test_alp1_pad_spawn)
+    add_executable(test_two_player_ini tests/test_two_player_ini.cpp)
+    target_link_libraries(test_two_player_ini PRIVATE am3d_exe)
+    add_test(NAME two_player_ini COMMAND test_two_player_ini)
+    add_executable(test_resolver tests/test_resolver.c src/platform/resolver.c)
+    target_include_directories(test_resolver PRIVATE src/mem src/platform)
+    set_target_properties(test_resolver PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+    add_test(NAME resolver COMMAND test_resolver)
+    add_executable(test_lockstep tests/test_lockstep.cpp src/platform/resolver.c)
+    target_link_libraries(test_lockstep PRIVATE am3d_net)
+    target_include_directories(test_lockstep PRIVATE src/platform)
+    add_test(NAME lockstep COMMAND test_lockstep)
     add_executable(test_mdl_directory tests/test_mdl_directory.cpp)
     target_link_libraries(test_mdl_directory PRIVATE am3d_exe)
     add_test(NAME mdl_directory COMMAND test_mdl_directory)
@@ -1667,6 +1687,10 @@ if(BUILD_TESTING)
     target_link_libraries(test_alp1_pad_spawn_retail PRIVATE am3d_exe)
     add_test(NAME alp1_pad_spawn_retail COMMAND test_alp1_pad_spawn_retail)
     set_tests_properties(alp1_pad_spawn_retail PROPERTIES SKIP_RETURN_CODE 77)
+    add_executable(test_two_player_ini_retail tests/test_two_player_ini_retail.cpp)
+    target_link_libraries(test_two_player_ini_retail PRIVATE am3d_exe)
+    add_test(NAME two_player_ini_retail COMMAND test_two_player_ini_retail)
+    set_tests_properties(two_player_ini_retail PROPERTIES SKIP_RETURN_CODE 77)
     add_executable(test_prototype_task_8 tests/test_prototype_task_8.cpp)
     target_link_libraries(test_prototype_task_8 PRIVATE am3d_exe)
     add_test(NAME prototype_task_8 COMMAND test_prototype_task_8)

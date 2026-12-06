@@ -14,3 +14,4 @@ address	category	status	note	source	verification
 80058908	game	implemented	docs/research/re/call-800587ac.md	components/exe/call_80058908.cpp	tests/test_mdl_body.cpp
 8007cc18	game	implemented	docs/research/re/call-8007cc18.md	components/exe/call_8007cc18.cpp	tests/test_call_8007cc18.cpp
 80043d18	game	implemented	docs/research/re/call-80043df4.md	components/exe/call_80043df4.cpp	tests/test_call_80044220.cpp
+8005ecb0	game	researched	docs/research/re/mul1-mode4-select.md	""	""

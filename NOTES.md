@@ -1,14 +1,51 @@
 # NOTES
 
+## Session 2026-12-05 (Phase 7 two-player map)
+
+- Owner stopped Phase 6. Active phase is 7. Overlay-20 tapes (n125)
+  killed. Tiny11 cmake parked. Phase 6 is not complete.
+- `2Player_ID=mul`. Map 1 Tanks a lot! Flag1 `(93, 199)` Flag2
+  `(35, 117)`. `DATA/MUL1.*` has no PAD. `MUL1.TXT` deploys GreenSarge
+  `(93, 196)` and TanSarge1 `(33, 113)`. Note
+  `docs/research/re/mul1-two-player-map.md`. Disc-free `two_player_ini`.
+- Mode 4 at `0x8009f820` loads `2Player_ID` from `0x8009fc64` then
+  `sprintf` at `0x80025a44`. `FUN_8005ecb0` writes that 4. It is the
+  "2 Players" object at `0x800b465c`. No `sw` of offset `0x948`.
+  `AM3D_TWO_PLAYER=1` formats `mul1.vab`. 60-frame two-pad idle tape
+  repeats. Pad 1 Up and pad 2 Up diverge. 20-frame lockstep pair
+  matches. `AM3D_MODS` overlay of `MUL1.TXT` intern 9. Phase 7
+  complete. MUL1 scoring is Stage E. No `--mission MUL1`.
+
 ## Session 2026-12-05 (Phase 6 host VSync)
 
 - Host-paced VSync and pad snapshots live in `am3d_recomp_runtime`.
   `--translated` on `am3d_native_session` uses them when
   `AM3D_RECOMP_EXE` is set. Diagnostic `--mission ALP1` is unchanged.
-- Two 209-frame cold-start runs agree on macOS. The same held Up and
-  release sequence in retail exposes a two-VBlank native update versus
-  three in retail. Collision, combat, AI, and victory checks stay open.
-  See `docs/research/re/native-host-vsync.md`.
+- GPUSTAT bit 26 stays clear for 96 cycles per submitted GP0 word.
+  209-frame and 706-frame tapes match on macOS ARM64 and Linux x86-64
+  (`gp0` 1292129 and 3709241). First 15 Up frames match retail. Scale
+  drops to `0x21` at hold frame 15. 128 cycles per word delayed the
+  first step. Fence native `0x3b856, 0x1fdc0` vs retail
+  `0x3b872, 0x1fdc7`. Original intern count at `0x800abeac` is `0x37`.
+  Phase 6 is not closed: victory, campaign, Windows. Occupancy count
+  is `0x800a849c` (12 records at `0x800a84a0`). `on_rescuepad` is
+  `ALP1.AI` overlay byte 20. Direct Up stops at `(238, 127)`. East of
+  overlay 10 reaches `(243, 130)`. North wall at `(246, 154)`. 70 Left
+  heading `0x4cc` reaches `(231, 152)`. 27 Right heading `0x329` reaches
+  `(220, 160)` east of a MAP ridge. Nearest overlay-20 cluster is
+  `(116-121, 110-118)`. n42 49 Left heading `0x3d9` reaches `(223, 125)`.
+  n45 south on x=224 then west reaches `(220, 121)`. MAP west of
+  `(219, 121)` is height 17 void. n71 walks the h=17 corridor west to
+  `(228, 132)`. n82 turns south at `(230, 133)` and reaches `(214, 105)`.
+  n87 walks x=213 to `(213, 109)`; `(213, 110)` MAP lo=3 is a wall.
+  `(214, 110)` lo=0. n108 cannot enter `(212, 105)`. n109 walks
+  `(228, 130)` south to `(228, 108)`. n110 turns west at `(228, 130)`.
+  n123 heading `0x7a5` walks through `(219, 120)` past the n45 void.
+  n125 turns west at `(217, 117)` toward overlay 20. Tiny11 cmake
+  configure rc=0 at 18:54:49; building `am3d_native_session` (still no
+  new console line at 19:40). See
+  `docs/research/re/native-host-vsync.md` and
+  `docs/research/re/alp1-script-intern.md`.
 
 ## Session 2026-12-04 (owner Alpine VRAM dump)
 
@@ -759,6 +796,7 @@ Leave this blank until a dump is supplied.
 - Disc path comes from the argument or `AM3D_DISC`. Extracts go to `build/disc/`. Ghidra project goes to `tools/ghidra/project/`. One-function C goes under `build/ghidra/`. Function facts go in `docs/research/re/game-functions.tsv` (address, size, name).
 - Mixed-mode discs list CDDA files at LBAs past track 1. `disc.py` skips those extents and extracts the ISO files that fit in the data bin.
 - The program builds with CMake and no third-party libraries, on Linux, macOS, and Windows: `cmake -S . -B build && cmake --build build`.
+- Phase 7 map-1 keys: `ctest -R two_player_ini`. Retail skip code 77 when `MISSION.INI` is absent.
 - Tests: `python3 -m unittest discover -s tests`. `python3 tools/pr_guard.py` must pass on the tree and fail on a temp fixture with a stray `.bin` that is not gitignored.
 - `docs/PLAN.md` is the roadmap agents read. A normal gap change does not rewrite it.
 

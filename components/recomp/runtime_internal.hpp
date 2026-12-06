@@ -56,6 +56,8 @@ extern uint8_t cd_audio_matrix[4];
 extern bool cd_motor_on;
 extern uint16_t digital_pad_buttons;
 extern bool digital_pad_connected;
+extern uint16_t digital_pad2_buttons;
+extern bool digital_pad2_connected;
 extern uint32_t cd_sectors_read;
 extern uint32_t cd_first_read_lba, cd_first_read_address;
 extern uint32_t cd_getsector_calls;

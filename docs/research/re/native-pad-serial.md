@@ -6,6 +6,8 @@ status, mode, control and baud registers. It returns the digital poll
 packet `ff 41 5a lo hi`. The low and high bytes are the active-low
 button state latched when the game selects the pad. Port 1 starts
 connected with its buttons released. Port 2 starts disconnected.
+`AM3D_TWO_PLAYER=1` connects port 2 released. `apply_host_pad2` and
+`AM3D_RECOMP_INPUT_TAPE2` drive that slot.
 
 The runtime clock schedules the ACK edges and the interrupt latch.
 The last reply byte ends the exchange without an ACK. The fixture

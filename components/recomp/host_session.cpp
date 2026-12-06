@@ -5,6 +5,7 @@
 #include "cd_track.hpp"
 #include "gp0_raster.hpp"
 #include "sdl_platform.hpp"
+#include "lockstep.hpp"
 
 #include <charconv>
 #include <chrono>
@@ -56,6 +57,19 @@ bool load_image(CPU &cpu, const std::filesystem::path &exe_path) {
     cpu.pc = entry;
     cpu.r[28] = read_word(header + 0x14);
     if (stack_base != 0u) cpu.r[29] = cpu.r[30] = stack_base + read_word(header + 0x34);
+    return true;
+}
+
+bool parse_hash_hex(const char *hex, std::uint8_t out[32]) {
+    if (!hex || std::strlen(hex) != 64) return false;
+    for (int i = 0; i < 32; i++) {
+        unsigned value = 0;
+        const auto parsed = std::from_chars(hex + i * 2, hex + i * 2 + 2, value, 16);
+        if (parsed.ec != std::errc{} || parsed.ptr != hex + i * 2 + 2 || value > 0xffu) {
+            return false;
+        }
+        out[i] = static_cast<std::uint8_t>(value);
+    }
     return true;
 }
 
@@ -124,11 +138,15 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     using am3d::platform::SdlPlatform;
 
     const auto input_tape = read_hex_words("AM3D_RECOMP_INPUT_TAPE", 0xffffu);
+    const auto input_tape2 = read_hex_words("AM3D_RECOMP_INPUT_TAPE2", 0xffffu);
     if (!input_tape.empty()) {
         if (frame_limit == 0) frame_limit = input_tape.size();
         if (frame_limit > input_tape.size()) {
             throw std::invalid_argument("input tape ends before the requested frame count");
         }
+    }
+    if (!input_tape2.empty() && frame_limit > input_tape2.size()) {
+        throw std::invalid_argument("second input tape ends before the requested frame count");
     }
     const auto watch = read_hex_words("AM3D_RECOMP_WATCH_WORDS", UINT32_MAX);
     for (const auto address : watch) {
@@ -156,12 +174,62 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         return 2;
     }
 
+    int lockstep_fd = -1;
+    bool lockstep_host = false;
+    if (const char *listen = std::getenv("AM3D_LOCKSTEP_LISTEN")) {
+        const char *hash_hex = std::getenv("AM3D_LOCKSTEP_HASH");
+        std::uint8_t local_hash[32];
+        std::uint8_t remote_hash[32];
+        std::uint16_t port = 0;
+        const auto parsed = std::from_chars(listen, listen + std::strlen(listen), port);
+        if (!hash_hex || parsed.ec != std::errc{} || parsed.ptr != listen + std::strlen(listen) ||
+            port == 0 || !parse_hash_hex(hash_hex, local_hash)) {
+            std::cerr << "invalid AM3D_LOCKSTEP_LISTEN or AM3D_LOCKSTEP_HASH\n";
+            return 2;
+        }
+        const int listen_fd = am3d::net::lockstep_listen(&port);
+        lockstep_fd = listen_fd < 0 ? -1 : am3d::net::lockstep_accept(listen_fd);
+        am3d::net::lockstep_close(listen_fd);
+        if (lockstep_fd < 0 || am3d::net::lockstep_handshake(lockstep_fd, local_hash, remote_hash) != 0) {
+            am3d::net::lockstep_close(lockstep_fd);
+            std::cerr << "lockstep listen handshake failed\n";
+            return 2;
+        }
+        lockstep_host = true;
+    } else if (const char *peer = std::getenv("AM3D_LOCKSTEP_CONNECT")) {
+        const char *hash_hex = std::getenv("AM3D_LOCKSTEP_HASH");
+        std::uint8_t local_hash[32];
+        std::uint8_t remote_hash[32];
+        const char *colon = std::strrchr(peer, ':');
+        std::uint16_t port = 0;
+        if (!hash_hex || !colon || colon == peer ||
+            !parse_hash_hex(hash_hex, local_hash) ||
+            std::from_chars(colon + 1, peer + std::strlen(peer), port).ec != std::errc{} ||
+            port == 0) {
+            std::cerr << "invalid AM3D_LOCKSTEP_CONNECT or AM3D_LOCKSTEP_HASH\n";
+            return 2;
+        }
+        const std::string host(peer, colon);
+        lockstep_fd = am3d::net::lockstep_connect(host.c_str(), port);
+        if (lockstep_fd < 0 || am3d::net::lockstep_handshake(lockstep_fd, local_hash, remote_hash) != 0) {
+            am3d::net::lockstep_close(lockstep_fd);
+            std::cerr << "lockstep connect handshake failed\n";
+            return 2;
+        }
+    }
+
     auto config = program_runtime_config();
+    if (const char *two_player = std::getenv("AM3D_TWO_PLAYER")) {
+        config.two_player = two_player[0] == '1' && two_player[1] == '\0';
+    }
     config.host_paced_vsync = true;
     config.host_pacing_entry = 0x80023c18u;
     config.trace_gpu_display = true;
     config.instruction_limit = 0;
     config.dispatch_limit = 256;
+    if (const char *span_log = std::getenv("AM3D_RECOMP_SPAN_LOG")) {
+        config.span_log_path = span_log;
+    }
     configure_runtime(config);
     active_cpu = &cpu;
     strict_missing = 1;
@@ -193,7 +261,28 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             if (pad.quit) break;
             const bool connected = !input_tape.empty() || pad.connected;
             const auto buttons = input_tape.empty() ? pad.buttons : uint16_t(input_tape[frames]);
-            apply_host_pad(connected, buttons);
+            if (lockstep_fd >= 0) {
+                std::uint16_t remote_pad1 = 0xffff;
+                std::uint16_t remote_pad2 = 0xffff;
+                if (am3d::net::lockstep_exchange(lockstep_fd, buttons, 0xffff, &remote_pad1,
+                                                 &remote_pad2) != 0) {
+                    throw std::runtime_error("lockstep pad exchange failed");
+                }
+                if (lockstep_host) {
+                    apply_host_pad(connected, buttons);
+                    apply_host_pad2(true, remote_pad1);
+                } else {
+                    apply_host_pad(true, remote_pad1);
+                    apply_host_pad2(true, buttons);
+                }
+            } else {
+                apply_host_pad(connected, buttons);
+                if (config.two_player) {
+                    const auto buttons2 =
+                        input_tape2.empty() ? uint16_t(0xffff) : uint16_t(input_tape2[frames]);
+                    apply_host_pad2(true, buttons2);
+                }
+            }
             credit_host_vsync(1);
             if (!await_guest()) break;
             if (trace.is_open()) {
@@ -235,6 +324,7 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     }
     request_host_stop();
     guest.join();
+    am3d::net::lockstep_close(lockstep_fd);
 
     const auto entered = [](uint32_t addr) {
         for (int index = 0; index < entered_count; ++index) {

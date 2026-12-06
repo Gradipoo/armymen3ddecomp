@@ -153,6 +153,22 @@ static std::optional<uint32_t> gpu_info_latch;
    these three addresses still stop. The check is the address and the
    width, not pc 0x80087ab8. */
 static uint32_t gpustat_word = 0x84000000u;
+static uint64_t gpu_idle_at;
+static const uint32_t GPUSTAT_CMD_READY = 0x04000000u;
+static FILE *span_log_fp;
+static bool span_open;
+static uint32_t span_index;
+static uint64_t span_start_cycles;
+static uint64_t span_start_steps;
+static uint64_t span_ram_loads;
+static uint64_t span_io_loads;
+static uint64_t span_gpustat_loads;
+static uint64_t span_gte;
+static uint64_t span_dma_words;
+static uint32_t span_walk;
+static uint32_t span_drawsync;
+static uint32_t span_drawsync_wait;
+static uint32_t span_vsync;
 static const uint32_t DMA2_CHCR_BUSY = 0x01000000u;
 static const uint32_t DMA2_CHCR_SYNC_MASK = 0x00000600u;
 static const uint32_t DMA2_CHCR_SYNC_BLOCK = 0x00000200u;
@@ -174,6 +190,14 @@ static const uint32_t DMA3_FLAG = 1u << 27;
 static const uint32_t TIMER_BASE = 0x1f801100u;
 static constexpr uint64_t CYCLES_PER_FRAME = 564480;
 static constexpr uint64_t SCANLINES_PER_FRAME = 263;
+// Linked-list DMA copies into the GP0 stream in one store. DrawSync at
+// 0x80088a38 tests GPUSTAT bit 26 and, while it is clear, waits through
+// 0x80088b30. Charge submitted words so that bit can stay clear.
+// 96 keeps a 12,730-word Alpine list busy across the next 850k-cycle
+// CPU span so DrawSync crosses one VBlank. 128 delayed the first Up
+// step by one host frame. A 209-frame hold still drops to scale 0x21
+// after the matched first 15 host frames.
+static constexpr uint64_t CYCLES_PER_GP0_WORD = 96;
 struct RootCounter {
   uint16_t count;
   uint16_t mode;
@@ -182,6 +206,7 @@ struct RootCounter {
 };
 static RootCounter timers[3];
 static uint64_t clock_offset;
+static uint64_t clock_now();
 static uint64_t next_vblank;
 static uint64_t cd_sync_due;
 static uint64_t cd_data_due;
@@ -242,6 +267,8 @@ uint32_t dicr_word;
 static uint32_t irq_status;
 uint16_t digital_pad_buttons = 0xffff;
 bool digital_pad_connected = true;
+uint16_t digital_pad2_buttons = 0xffff;
+bool digital_pad2_connected = false;
 static std::mutex host_clock_mutex;
 static std::condition_variable host_clock_cv;
 static unsigned host_vsync_credits;
@@ -337,6 +364,11 @@ void note_enter(uint32_t addr) {
    caller, still under one frame, stops after a few of its own returns. */
 void note_return(uint32_t addr) {
   returned_calls++;
+  if (addr == VSYNC_BODY && !host_pacing_active && clock_now() < gpu_idle_at) {
+    // Unpaced replays have no host VBlank credit. Finish the GPU budget
+    // on this VSync(-1) so DrawSync does not trip vsync-loop.
+    clock_offset += gpu_idle_at - clock_now();
+  }
   if (addr == VSYNC_BODY && timer1_matched) {
     timer1_reads = 0;
     timer1_matched = 0;
@@ -544,6 +576,66 @@ static uint64_t clock_now() {
   return uint64_t(steps) + clock_offset;
 }
 
+static void occupy_gpu(uint64_t words) {
+  if (words == 0) return;
+  const uint64_t now = clock_now();
+  if (now >= gpu_idle_at) gpu_idle_at = now;
+  gpu_idle_at += words * CYCLES_PER_GP0_WORD;
+  if (span_open) span_dma_words += words;
+  if (span_log_fp && words > 16u) {
+    fprintf(span_log_fp, "gpu occupy words=%llu now=%llu idle_at=%llu span=%d\n",
+            (unsigned long long)words, (unsigned long long)now,
+            (unsigned long long)gpu_idle_at, span_open ? 1 : 0);
+    fflush(span_log_fp);
+  }
+}
+
+static uint32_t gpu_status() {
+  uint32_t word = gpustat_word;
+  if (clock_now() < gpu_idle_at) word &= ~GPUSTAT_CMD_READY;
+  return word;
+}
+
+static void span_begin() {
+  span_open = true;
+  span_start_cycles = clock_now();
+  span_start_steps = uint64_t(steps);
+  span_ram_loads = 0;
+  span_io_loads = 0;
+  span_gpustat_loads = 0;
+  span_gte = 0;
+  span_dma_words = 0;
+  span_walk = 0;
+  span_drawsync = 0;
+  span_drawsync_wait = 0;
+  span_vsync = 0;
+}
+
+static void span_finish() {
+  if (!span_open || !span_log_fp) {
+    span_open = false;
+    return;
+  }
+  span_index++;
+  const uint64_t now = clock_now();
+  fprintf(span_log_fp,
+          "span n=%u cycles=%llu steps=%llu ram_loads=%llu io_loads=%llu "
+          "gpustat=%llu gte=%llu dma_words=%llu walk=%u drawsync=%u "
+          "drawsync_wait=%u vsync=%u gpu_idle_left=%llu\n",
+          span_index,
+          (unsigned long long)(now - span_start_cycles),
+          (unsigned long long)(uint64_t(steps) - span_start_steps),
+          (unsigned long long)span_ram_loads,
+          (unsigned long long)span_io_loads,
+          (unsigned long long)span_gpustat_loads,
+          (unsigned long long)span_gte,
+          (unsigned long long)span_dma_words,
+          span_walk, span_drawsync, span_drawsync_wait, span_vsync,
+          (unsigned long long)(now < gpu_idle_at ? gpu_idle_at - now : 0));
+  fflush(span_log_fp);
+  span_open = false;
+}
+
 static void update_pad_irq() {
   if (pad_serial.ack_at == 0 || clock_now() < pad_serial.ack_at) return;
   pad_serial.ack_until = pad_serial.ack_at + 100u;
@@ -558,11 +650,15 @@ static void pad_exchange(uint8_t sent) {
   if ((pad_serial.control & 1u) == 0u) return;
   uint8_t reply = 0xffu;
   bool ack = false;
-  if ((pad_serial.control & 0x2002u) == 2u && digital_pad_connected) {
+  const uint32_t slot = pad_serial.control & 0x2002u;
+  const bool connected =
+      (slot == 2u && digital_pad_connected) || (slot == 0x2002u && digital_pad2_connected);
+  const uint16_t buttons = slot == 0x2002u ? digital_pad2_buttons : digital_pad_buttons;
+  if (connected) {
     switch (pad_serial.phase) {
       case 0:
         if (sent == 1u) {
-          pad_serial.packet_buttons = digital_pad_buttons;
+          pad_serial.packet_buttons = buttons;
           pad_serial.phase = 1;
           ack = true;
         }
@@ -654,6 +750,7 @@ static bool raise_vblank() {
     next_vblank += CYCLES_PER_FRAME;
     gpustat_word ^= 0x80000000u;
     irq_status |= IRQ_VBLANK;
+    if (span_open) span_vsync++;
   }
   return true;
 }
@@ -888,6 +985,7 @@ static bool upload_dma2_blocks(uint32_t address) {
   for (uint32_t index = 0; index < words; ++index) {
     gpu_data_words.push_back(dma_ram_word(address / 4u + index));
   }
+  occupy_gpu(words);
   dma2_madr = address + words * 4u;
   dma2_bcr = block_words;
   return true;
@@ -908,6 +1006,7 @@ static void dma2_chcr_store(uint32_t value) {
     if (!am3d::platform::read_ordering_table(phys, AM3D_RAM / 4u, dma_ram_word, payload)) return;
     if (!payload.empty()) gpu_info_latch.reset();
     gpu_data_words.insert(gpu_data_words.end(), payload.begin(), payload.end());
+    occupy_gpu(payload.size());
   } else {
     return;
   }
@@ -1050,7 +1149,10 @@ uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const char *
     }
     if (config.retail_startup && config.native_libgpu && size == 4u &&
         iophys == 0x1f801810u && gpu_info_latch) value = *gpu_info_latch;
-    else if (size == 4u && iophys == 0x1f801814u) value = gpustat_word;
+    else if (size == 4u && iophys == 0x1f801814u) {
+      if (span_open) span_gpustat_loads++;
+      value = gpu_status();
+    }
     else if (size == 4u && iophys == 0x1f801820u) value = 0;
     else if (size == 4u && iophys == 0x1f801824u) value = mdec_status;
     else if ((size == 2u || size == 4u) && is_timer_register(iophys)) {
@@ -1100,6 +1202,7 @@ uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const char *
       io_stop(c, addr, op, "unimplemented");
       return 0;
     }
+    if (span_open) span_io_loads++;
     return value;
   }
   if (deny_missing(c, addr, size, op)) return 0;
@@ -1128,6 +1231,7 @@ uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const char *
   for (uint32_t i = 0; i < size; i++) value |= (uint32_t)src[off + i] << (8u * i);
   if (sign && size < 4 && (value & (1u << (size * 8 - 1))))
     value |= 0xffffffffu << (size * 8);
+  if (span_open && pad < 0) span_ram_loads++;
   return value;
 }
 
@@ -1149,6 +1253,7 @@ void store_bytes(uint32_t addr, uint32_t size, uint32_t value, const char *op) {
       // A new GP0 command may start a VRAM read, which needs the decoder.
       gpu_info_latch.reset();
       gpu_data_words.push_back(value);
+      occupy_gpu(1);
       note_store(addr, value);
       return;
     }
@@ -1972,6 +2077,16 @@ static void reset_host_clock() {
   host_pacing_active = config.host_paced_vsync && config.host_pacing_entry == 0;
   host_stop = false;
   guest_stopped = false;
+  gpu_idle_at = 0;
+  span_open = false;
+  span_index = 0;
+  if (span_log_fp) {
+    fclose(span_log_fp);
+    span_log_fp = nullptr;
+  }
+  if (config.span_log_path && config.span_log_path[0]) {
+    span_log_fp = fopen(config.span_log_path, "w");
+  }
 }
 
 static bool take_host_vsync_credit() {
@@ -2023,6 +2138,15 @@ extern "C" void am3d_step(CPU *c, uint32_t pc) {
     raise_vblank();
   }
   if (pc == 0x8006f19cu) walk_enters++;
+  if (span_log_fp) {
+    if (pc == 0x80023d54u) span_begin();
+    else if (pc == 0x80024f08u) span_finish();
+    if (span_open) {
+      if (pc == 0x8006f19cu) span_walk++;
+      if (pc == 0x80088a38u) span_drawsync++;
+      if (pc == 0x80088b30u) span_drawsync_wait++;
+    }
+  }
   if (pc == 0x80025a44u) hit_xxx_sprintf++;
   if (pc == 0x80025e64u) hit_loader_jal++;
   if (pc == 0x8007d40cu) wait_enters++;
@@ -2035,8 +2159,10 @@ extern "C" void am3d_step(CPU *c, uint32_t pc) {
   // Keep the startup shortcut on the unpaced probe. During play, only the
   // registered VBlank callback can advance the original counter wait.
   if (pc == 0x8007d45cu && !host_pacing_active) counter3_between(c);
-  if (config.retail_startup && (pc == 0x80025858u || pc == 0x800259fcu)) {
+  if (config.retail_startup && (pc == 0x80025858u || pc == 0x800259fcu) &&
+      am3d_lw(c, 0x8009f820u) != 4u) {
     // Direct ALP1: terrain 1, mission 0 formats alp1.pad. See alpine-slice-deps.md.
+    // Mode 4 is the original two-player arm. Do not rewrite it.
     am3d_sw(c, c->r[17] + 4u, 1u);
     am3d_sw(c, c->r[17] + 8u, 0u);
   }
@@ -2478,14 +2604,21 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   }
   if (config.retail_startup && addr == 0x8005d374u) {
     // Direct ALP1 skips the INI-miss frontend at 0x800257e0.
+    // Two-player still skips that scene, then runs original FUN_8005ecb0.
     note_enter(addr);
+    if (config.two_player) {
+      const uint32_t ra = c->r[31];
+      am3d_dispatch(c, 0x8005ecb0u);
+      c->r[31] = ra;
+    }
     c->r[2] = 0;
     note_return(addr);
     override_hits++;
     return;
   }
   if (config.retail_startup && addr == 0x80080c6cu &&
-      (c->r[5] == 0x800bfdccu || c->r[5] == 0x800bfeccu)) {
+      (c->r[5] == 0x800bfdccu || c->r[5] == 0x800bfeccu) &&
+      am3d_lw(c, 0x8009f820u) != 4u) {
     const uint32_t prefix = am3d_lw(c, c->r[17] + 200u);
     if (prefix != 0u) {
       c->r[6] = prefix;
@@ -2948,6 +3081,7 @@ extern "C" void am3d_cop(CPU *c, uint32_t word) {
   uint32_t rd = (word >> 11) & 31u;
   if (op == 0x12u && ((word >> 25) & 1u)) {
     uint32_t cmd = word & 0x3fu;
+    if (span_open) span_gte++;
     if (cmd == 0x06u) { nclip_run(); return; }
     if (cmd == 0x01u) { rtps_run(c, word); return; }
     if (cmd == 0x30u) { rtpt_run(word); return; }
@@ -3150,11 +3284,18 @@ void print_measure(const char *phase) {
 void am3d::recomp::configure_runtime(const RuntimeConfig& options) {
   detail::config = options;
   detail::reset_host_clock();
+  detail::digital_pad2_connected = options.two_player;
+  detail::digital_pad2_buttons = 0xffff;
 }
 
 void am3d::recomp::apply_host_pad(bool connected, uint16_t buttons) {
   detail::digital_pad_connected = connected;
   detail::digital_pad_buttons = connected ? buttons : uint16_t(0xffff);
+}
+
+void am3d::recomp::apply_host_pad2(bool connected, uint16_t buttons) {
+  detail::digital_pad2_connected = connected;
+  detail::digital_pad2_buttons = connected ? buttons : uint16_t(0xffff);
 }
 
 void am3d::recomp::credit_host_vsync(unsigned frames) {

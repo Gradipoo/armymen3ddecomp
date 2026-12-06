@@ -218,6 +218,9 @@ int main() {
     }
 
     auto config = program_runtime_config();
+    if (const char *two_player = std::getenv("AM3D_TWO_PLAYER")) {
+        config.two_player = two_player[0] == '1' && two_player[1] == '\0';
+    }
     const char *vram_path = std::getenv("AM3D_RECOMP_VRAM_OUT");
     const char *frame_path = std::getenv("AM3D_RECOMP_FRAME_OUT");
     const char *show_setting = std::getenv("AM3D_RECOMP_SHOW_FRAME");
@@ -275,9 +278,21 @@ int main() {
             if (ch < 32 || ch > 126) ch = 0;
         }
     }
+    const uint32_t two_player_id = peek(0x8009fc64u);
+    char two_player[8];
+    std::memset(two_player, 0, sizeof two_player);
+    const uint32_t two_player_phys = two_player_id & 0x1fffffffu;
+    if (two_player_phys + 4u <= AM3D_RAM) {
+        std::memcpy(two_player, ram + two_player_phys, 3);
+        for (char &ch : two_player) {
+            if (ch < 32 || ch > 126) ch = 0;
+        }
+    }
     std::fprintf(stderr, "boot mission terrain=0x%08" PRIx32 " index=0x%08" PRIx32
-                 " path=%s s1=0x%08" PRIx32 "\n",
-                 peek(0x8009f824u), peek(0x8009f828u), path, cpu.r[17]);
+                 " path=%s s1=0x%08" PRIx32 " mode=0x%08" PRIx32
+                 " 2pid=0x%08" PRIx32 " %s\n",
+                 peek(0x8009f824u), peek(0x8009f828u), path, cpu.r[17],
+                 peek(0x8009f820u), two_player_id, two_player);
     std::fprintf(stderr, "boot walk enters=%" PRIu32 " fetches=%" PRIu32
                  " waits=%" PRIu32 " a0=0x%08" PRIx32 "..0x%08" PRIx32
                  " gpu=%d depth=%d entered=%d\n",

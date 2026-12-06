@@ -22,3 +22,11 @@ step cap inside `FUN_8006f19c` with command `3MDL`. See
 [native ALP1 boot select](native-alp1-boot-select.md).
 The GPU stream has yet to be presented and compared against a
 retail screen.
+
+DMA2 still copies the list or block into the GP0 stream in one store
+and clears CHCR busy. GPUSTAT bit 26 stays clear for 96 cycles per
+submitted word. `DrawSync` tests that bit and, while it is clear,
+calls `0x80088b30`. The disc-free test submits one packet, reads a
+clear bit, then sees the bit return after that delay. See
+[GPU status bit 26](vsync-ports.md#gpu-status-bit-26) and
+[native-host-vsync.md](native-host-vsync.md).

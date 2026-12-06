@@ -47,11 +47,17 @@ and no stored absolute pointer. Do not call it the menu entry.
 The two-player record is scenario data: a map name, two sarge facings,
 and two flag positions. It uses the same sarge names as the campaign
 actor path. It does not show a second controller, a second camera, or a
-second health value yet. Alpine `--mission ALP1` stays the critical
-path. Do not build a replacement multiplayer engine from this note.
+second health value yet. Alpine `--mission ALP1` is a Stage E leftover. Do not build a
+replacement multiplayer engine from this note.
+
+Map 1 is recovered in [mul1-two-player-map.md](mul1-two-player-map.md).
+`2Player_ID=mul` names `DATA/MUL1.*`. Spawns come from `MUL1.TXT`, not
+a PAD file.
 
 ## Next
 
-One retail two-player boot, or a trace of `FUN_80022f1c` on a
-multiplayer map, to show who consumes the flag coordinates and the
-second facing. Menu selection is still unnamed.
+A translated boot with `AM3D_TWO_PLAYER=1` formats `mul1.vab`. Local
+two-pad tapes and a localhost lockstep pair run on that map. See
+[mul1-two-player-map.md](mul1-two-player-map.md). Do not add
+`--mission MUL1`. Direct ALP1 still skips `FUN_8005d374` when that
+flag is unset. Scoring is unproven.

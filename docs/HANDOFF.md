@@ -7,9 +7,14 @@ one-word I/O stand-in. `wip/primary-local-edits` stays parked.
 
 ## Continuation
 
-The current phase is **phase 6**. Phase 4 original ALP1 init is
-reached: a fresh launch from `0x8007f9f8` formats `alp1.pad` through
-original `sprintf`. See
+The current phase is **phase 8**. Phase 7 Stages C and D are
+reached. Owner stopped Phase 6 Alpine
+through-victory tapes on December 5, 2026. Phase 6 is not complete.
+Alpine through `greenwins`, the campaign, and Windows tapes stay
+Stage E leftovers. Do not resume overlay-20 walks or Tiny11 cmake as
+the active lane. Phase 4 original ALP1 init is reached: a fresh
+launch from `0x8007f9f8` formats `alp1.pad` through original
+`sprintf`. See
 [native ALP1 boot select](research/re/native-alp1-boot-select.md).
 The CMake runtime, synthetic pilot,
 CTest and SDL2 checks passed on macOS, Linux and Windows in the
@@ -117,19 +122,31 @@ negative trials and replay commands are in
 
 Phase 6: `am3d_native_session --translated` starts the original EXE and
 takes one host credit per VBlank after the frame routine starts.
-The 209-frame and 706-frame owner-disc tapes produce byte-identical
-checkpoints on macOS ARM64 and Ubuntu x86-64 in Docker. The original actor and camera
-respond to Up and settle after release. The first moving checkpoint
-differs from retail because the native update takes two VBlanks at a
-point where retail takes three. The startup counter shortcut is now
-out of the gameplay path. Breakpoint timing puts the gap before the
-final `DrawSync`. Compare CPU and device timing during the rendering
-traversal. A longer Up hold reaches the fence and stays blocked in both
-runs at slightly different coordinates. See the traces summarized in
-[native-host-vsync.md](research/re/native-host-vsync.md).
-Phase 6 still needs the complete mission through victory on all three
-hosts. Keep the diagnostic `--mission ALP1` path as a fixture. Use the
-same session input boundary for controllers and future remote input.
+After GPUSTAT bit 26 occupies 96 cycles per submitted GP0 word, the
+209-frame and 706-frame owner-disc tapes still match on macOS ARM64
+and Ubuntu x86-64 in Docker (`gp0` 1292129 and 3709241). The first 15
+held Up frames match retail X/Z and scale `0x32`. Later held frames
+drop to scale `0x21` while retail stays `0x32`. 128 cycles per word
+delayed the first step. Leave the charge at 96. Fence contact is now
+`0x3b856, 0x1fdc0` native vs `0x3b872, 0x1fdc7` retail. Original
+`FUN_80038b00` interned 55 script names (`0x800abeac` = `0x37`),
+including `greenwins`. See
+[native-host-vsync.md](research/re/native-host-vsync.md) and
+[alp1-script-intern.md](research/re/alp1-script-intern.md).
+Phase 6 leftovers: Alpine through victory, the campaign, and the same
+tapes on Windows. Keep the diagnostic `--mission ALP1` path as a
+fixture. Use the same session input boundary for controllers and
+future remote input.
+
+Phase 7 is complete. Original two-player map 1 loads as `mul1.vab`.
+A 60-frame two-pad idle tape repeats. Pad 1 Up and pad 2 Up diverge.
+A 20-frame localhost lockstep pair matches after hashing
+`DATA/MUL1.TXT` and `DATA/MUL1.MAP`. `AM3D_MODS` overlays ISO user
+bytes. A same-size `MUL1.TXT` overlay raised intern count from 8 to
+9. See [mul1-two-player-map.md](research/re/mul1-two-player-map.md).
+Do not add `--mission MUL1`. MUL1 scoring is a Stage E leftover:
+the script has no `greenwins`. Keep the ALP1 skip of `FUN_8005d374`
+when `AM3D_TWO_PLAYER` is unset.
 
 Grow the shared runtime when the active route needs a service. Keep
 guest memory, DMA, IRQs, timers, CD transport, pad snapshots and GP0
@@ -261,12 +278,17 @@ Do not repeat these.
 
 ## Blockers
 
-1. The first moving checkpoint diverges four VBlanks after Up.
-   Native measures two VBlanks per update during the first hold, while
-   the retail renderer occupies a third. Locate the first timing
-   difference before changing the timer or sim-step arithmetic.
-2. Verify collision, combat, enemy AI, objectives, failure and victory
-   in the original session. Record the same mission tape on all three hosts.
+1. Phase 8: replace generated bodies with readable C, starting with
+   actor update, camera, split screen, and mission scripts. Check a
+   replacement by running the old and new body from the same RAM.
+2. Phase 6 leftover: Alpine through `greenwins`, then the campaign,
+   then the same tapes on Windows. Fence contact and later Up-hold
+   cadence still differ. Do not change the timer addends. Do not raise
+   GPU occupy above 96 cycles per word. Occupancy lives at
+   `0x800a84a0` (count `0x800a849c` is 12). `on_rescuepad` is overlay
+   byte 20 in `ALP1.AI`. n123 heading `0x7a5` reached `(219, 120)` then
+   `(218, 118)`. Overlay-20 tapes and Tiny11 cmake are parked. Combat,
+   AI, objectives and failure stay open.
 
 ## Objectives
 
@@ -274,8 +296,10 @@ Long-term: native decompilation of Army Men 3D, USA SLUS-00491, on
 macOS, Linux, and Windows. No MIPS interpreter. No PS1 BIOS image.
 Mods and online multiplayer on that same simulation.
 
-Short-term: native PsyQ services, fresh initialization, and a playable
-Alpine mission. Direct `--mission ALP1` is enough.
+Short-term: Phase 8 readable replacements. Stage E leftover: Alpine
+through victory, MUL1 scoring, campaign, Windows tapes. Direct
+`--mission ALP1` is enough for the Alpine leftover. Do not invent
+`--mission MUL1`.
 
 ## Repository
 
@@ -314,7 +338,9 @@ For the runtime, also run `python3 tools/recomp_pilot.py --synthetic`.
 Research index: [research/re/alpine-slice-deps.md](research/re/alpine-slice-deps.md),
 [formats/alp1-scn-map-spawn.md](formats/alp1-scn-map-spawn.md),
 [PROGRESS.md](PROGRESS.md),
-[research/re/static-recomp-pilot.md](research/re/static-recomp-pilot.md).
+[research/re/static-recomp-pilot.md](research/re/static-recomp-pilot.md),
+[research/re/mul1-two-player-map.md](research/re/mul1-two-player-map.md),
+[research/re/mul1-mode4-select.md](research/re/mul1-mode4-select.md).
 Platform calls stay the four CD entries in
 [platform_api.md](platform_api.md) until an evidenced new entry is approved.
 Phase 3 adds native PsyQ bodies inside the runtime.

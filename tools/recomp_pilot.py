@@ -1481,14 +1481,17 @@ int main(void) {
   store_bytes(0x1f801810u, 4, 0x20ffffffu, "sw");
   store_bytes(0x1f801814u, 4, 0x01000000u, "sw");
   uint32_t stat_after = load_bytes(&c, 0x1f801814u, 4, 0, "lw");
+  for (int i = 0; i < 96; i++) am3d_step(&c, 0x80000000u);
+  uint32_t stat_ready = load_bytes(&c, 0x1f801814u, 4, 0, "lw");
   uint32_t t4 = load_bytes(&c, 0x1f801110u, 4, 0, "lw");
   uint32_t t5 = load_bytes(&c, 0x1f801110u, 4, 0, "lw");
   uint32_t t6 = load_bytes(&c, 0x1f801110u, 4, 0, "lw");
   uint32_t t7 = load_bytes(&c, 0x1f801110u, 4, 0, "lw");
-  printf("io stat=0x%08x kseg=0x%08x after=0x%08x t=%u,%u,%u,%u,%u,%u,%u,%u reads=%d count=0x%08x gpu_data=%d gpu_ctrl=%d stores=%d\n",
-         stat, stat_kseg, stat_after, t0, t1, t2, t3, t4, t5, t6, t7,
+  printf("io stat=0x%08x kseg=0x%08x after=0x%08x ready=0x%08x t=%u,%u,%u,%u,%u,%u,%u,%u reads=%d count=0x%08x gpu_data=%d gpu_ctrl=%d stores=%d\n",
+         stat, stat_kseg, stat_after, stat_ready, t0, t1, t2, t3, t4, t5, t6, t7,
          timer1_reads, timer1_count, gpu_data_count(), gpu_ctrl_stores, store_count);
-  if (stat != 0x84000000u || stat_kseg != stat || stat_after != stat) return 1;
+  if (stat != 0x84000000u || stat_kseg != stat || stat_after != 0x80000000u ||
+      stat_ready != stat) return 1;
   if (t0 != 0u || t1 != 0u || t2 != 1u || t3 != 1u || t4 != 2u || t5 != 2u ||
       t6 != 3u || t7 != 3u || timer1_reads != 8 || timer1_count != 4u) return 1;
   if (gpu_data_count() != 1 || gpu_ctrl_stores != 1 || store_count != 2) return 1;

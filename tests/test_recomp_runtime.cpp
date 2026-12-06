@@ -22,6 +22,8 @@ constexpr uint32_t cd_ready_callback = 0x80010028;
 constexpr uint32_t cd_data_callback = 0x8001002c;
 constexpr uint32_t dma_dispatch = 0x80085fc8;
 constexpr uint32_t vblank_dispatch = 0x80085eb4;
+constexpr uint32_t two_player_handler = 0x8005ecb0;
+constexpr uint32_t sprintf_guest = 0x80080c6c;
 
 void read_guest_word(CPU *cpu) {
     cpu->r[2] = am3d_lw(cpu, guest_address);
@@ -76,6 +78,12 @@ void count_vblank(CPU *cpu) {
     cpu->r[18] = 0;
 }
 
+void write_two_player_mode(CPU *cpu) {
+    am3d_sw(cpu, 0x8009f820, 4);
+}
+
+void leave_sprintf_operands(CPU *) {}
+
 am3d::recomp::CompiledFunction lookup(uint32_t address) {
     switch (address) {
     case translated_entry:
@@ -98,6 +106,10 @@ am3d::recomp::CompiledFunction lookup(uint32_t address) {
         return run_cd_dma;
     case vblank_dispatch:
         return count_vblank;
+    case two_player_handler:
+        return write_two_player_mode;
+    case sprintf_guest:
+        return leave_sprintf_operands;
     default:
         return nullptr;
     }
@@ -188,6 +200,7 @@ bool selects_retail_startup(CPU *cpu) {
 
 bool selects_alp1_mission_fields(CPU *cpu) {
     constexpr uint32_t table = 0x8009f820;
+    am3d_sw(cpu, table, 3);
     am3d_sw(cpu, table + 4u, 0);
     am3d_sw(cpu, table + 8u, 7);
     cpu->r[17] = table;
@@ -204,6 +217,42 @@ bool skips_the_ini_fallback_scene(CPU *cpu) {
     cpu->r[31] = 0x800257e8;
     am3d_dispatch(cpu, 0x8005d374);
     return cpu->r[2] == 0 && cpu->r[31] == 0x800257e8;
+}
+
+bool selects_two_player_mode_from_original_handler(CPU *cpu) {
+    constexpr uint32_t mode = 0x8009f820;
+    am3d_sw(cpu, mode, 3);
+    cpu->r[2] = 0x1234;
+    cpu->r[31] = 0x800257e8;
+    am3d_dispatch(cpu, 0x8005d374);
+    return am3d_lw(cpu, mode) == 4 && cpu->r[2] == 0 && cpu->r[31] == 0x800257e8;
+}
+
+bool keeps_two_player_sprintf_operands(CPU *cpu) {
+    constexpr uint32_t table = 0x8009f820;
+    am3d_sw(cpu, table, 4);
+    am3d_sw(cpu, table + 200u, 0x8000abcd);
+    cpu->r[5] = 0x800bfeccu;
+    cpu->r[6] = 0x8009fc64u;
+    cpu->r[7] = 1;
+    cpu->r[17] = table;
+    am3d_dispatch(cpu, sprintf_guest);
+    if (cpu->r[6] != 0x8009fc64u || cpu->r[7] != 1u) return false;
+    am3d_sw(cpu, table, 3);
+    cpu->r[6] = 0x11111111u;
+    cpu->r[7] = 9;
+    am3d_dispatch(cpu, sprintf_guest);
+    return cpu->r[6] == 0x8000abcdu && cpu->r[7] == 1u;
+}
+
+bool leaves_mode4_campaign_arm_alone(CPU *cpu) {
+    constexpr uint32_t table = 0x8009f820;
+    am3d_sw(cpu, table, 4);
+    am3d_sw(cpu, table + 4u, 9);
+    am3d_sw(cpu, table + 8u, 9);
+    cpu->r[17] = table;
+    am3d_step(cpu, 0x800259fc);
+    return am3d_lw(cpu, table + 4u) == 9 && am3d_lw(cpu, table + 8u) == 9;
 }
 
 bool latches_dma_interrupt(CPU *cpu) {
@@ -513,6 +562,33 @@ bool completes_a_long_dma2_list(CPU *cpu) {
                       gpu_data_words[first] == 0x12345678u;
     am3d_sw(cpu, chcr, 0);
     return done;
+}
+
+bool reports_gpu_busy_until_submitted_words_drain(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t gpustat = 0x1f801814;
+    constexpr uint32_t madr = 0x1f8010a0;
+    constexpr uint32_t chcr = 0x1f8010a8;
+    constexpr uint32_t packet = 0x80002000;
+    constexpr uint32_t ready = 0x04000000;
+    for (int index = 0; index < 100000 && (am3d_lw(cpu, gpustat) & ready) == 0; ++index) {
+        am3d_step(cpu, translated_entry);
+    }
+    if ((am3d_lw(cpu, gpustat) & ready) == 0) return false;
+
+    am3d_sw(cpu, packet, (1u << 24) | 0x00ffffffu);
+    am3d_sw(cpu, packet + 4u, 0x11111111u);
+    am3d_sw(cpu, madr, packet);
+    am3d_sw(cpu, chcr, 0x01000401);
+    if (am3d_lw(cpu, chcr) != 0x00000401u) return false;
+    if ((am3d_lw(cpu, gpustat) & ready) != 0) return false;
+    int waited = 0;
+    while (waited < 256 && (am3d_lw(cpu, gpustat) & ready) == 0) {
+        am3d_step(cpu, translated_entry);
+        waited++;
+    }
+    am3d_sw(cpu, chcr, 0);
+    return waited >= 16 && waited <= 256 && (am3d_lw(cpu, gpustat) & ready) != 0;
 }
 
 bool resets_mdec_through_dec_dct_reset(CPU *cpu) {
@@ -928,6 +1004,48 @@ bool exchanges_a_digital_pad_packet(CPU *cpu) {
     return am3d_lbu(cpu, data) == 0xff && (am3d_lhu(cpu, interrupt_status) & pad_irq) == 0;
 }
 
+bool exchanges_a_second_digital_pad_packet(CPU *cpu) {
+    using namespace am3d::recomp::detail;
+    constexpr uint32_t data = 0x1f801040;
+    constexpr uint32_t status = 0x1f801044;
+    constexpr uint32_t control = 0x1f80104a;
+    constexpr uint32_t interrupt_status = 0x1f801070;
+    constexpr uint32_t pad_irq = 1u << 7;
+    const auto advance = [cpu](unsigned cycles) {
+        for (unsigned cycle = 0; cycle < cycles; ++cycle) am3d_step(cpu, translated_entry);
+    };
+    digital_pad2_connected = true;
+    digital_pad2_buttons = 0xbfff;
+    am3d_sh(cpu, control, 0x3003);
+    am3d_sb(cpu, data, 1);
+    if ((am3d_lhu(cpu, status) & 2u) == 0 || am3d_lbu(cpu, data) != 0xff ||
+        (am3d_lhu(cpu, status) & 2u) != 0 || (am3d_lhu(cpu, interrupt_status) & pad_irq) != 0) {
+        digital_pad2_connected = false;
+        return false;
+    }
+    advance(100);
+    if ((am3d_lhu(cpu, status) & 0x280u) != 0x280 ||
+        (am3d_lhu(cpu, interrupt_status) & pad_irq) == 0) {
+        digital_pad2_connected = false;
+        return false;
+    }
+    advance(100);
+    am3d_sh(cpu, control, 0x3013);
+    am3d_sh(cpu, interrupt_status, ~pad_irq);
+    digital_pad2_buttons = 0xffff;
+    for (const auto [sent, expected] : {std::pair{0x42, 0x41}, std::pair{0, 0x5a},
+                                      std::pair{0, 0xff}, std::pair{0, 0xbf}}) {
+        am3d_sb(cpu, data, sent);
+        if (am3d_lbu(cpu, data) != uint32_t(expected)) {
+            digital_pad2_connected = false;
+            return false;
+        }
+    }
+    digital_pad2_connected = false;
+    am3d_sh(cpu, control, 0);
+    return true;
+}
+
 bool applies_host_pad_snapshots() {
     using namespace am3d::recomp;
     using namespace am3d::recomp::detail;
@@ -1283,6 +1401,17 @@ int main(int argc, char **argv) {
     if (!selects_retail_startup(&cpu)) return 5;
     if (!selects_alp1_mission_fields(&cpu)) return 32;
     if (!skips_the_ini_fallback_scene(&cpu)) return 33;
+    config.two_player = true;
+    am3d::recomp::configure_runtime(config);
+    if (!selects_two_player_mode_from_original_handler(&cpu)) return 39;
+    if (!keeps_two_player_sprintf_operands(&cpu)) return 40;
+    if (!leaves_mode4_campaign_arm_alone(&cpu)) return 41;
+    if (!am3d::recomp::detail::digital_pad2_connected) return 44;
+    config.two_player = false;
+    am3d::recomp::configure_runtime(config);
+    if (am3d::recomp::detail::digital_pad2_connected) return 45;
+    if (!skips_the_ini_fallback_scene(&cpu)) return 42;
+    if (!selects_alp1_mission_fields(&cpu)) return 43;
 
     config.native_interrupts = true;
     am3d::recomp::configure_runtime(config);
@@ -1298,6 +1427,7 @@ int main(int argc, char **argv) {
     if (!sends_bios_gpu_commands(&cpu)) return 12;
     if (!uploads_dma2_blocks_in_order(&cpu)) return 27;
     if (!completes_a_long_dma2_list(&cpu)) return 34;
+    if (!reports_gpu_busy_until_submitted_words_drain(&cpu)) return 38;
     if (!resets_mdec_through_dec_dct_reset(&cpu)) return 28;
     if (!completes_mdec_output_dma(&cpu)) return 29;
     if (!unsets_the_movie_ring(&cpu)) return 30;
@@ -1312,6 +1442,7 @@ int main(int argc, char **argv) {
     if (!initializes_cd_audio(&cpu)) return 19;
     if (!reads_mounted_cd_status(&cpu)) return 20;
     if (!exchanges_a_digital_pad_packet(&cpu)) return 25;
+    if (!exchanges_a_second_digital_pad_packet(&cpu)) return 46;
     if (!applies_host_pad_snapshots()) return 35;
     config.host_paced_vsync = true;
     am3d::recomp::configure_runtime(config);

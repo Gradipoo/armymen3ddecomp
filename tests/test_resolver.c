@@ -13,8 +13,8 @@ static int fail(const char *msg)
 
 int main(void)
 {
-    char mods[] = "build/resolver-test/mods";
-    char disc[] = "build/resolver-test/disc";
+    char mods[] = "resolver-fixture/mods";
+    char disc[] = "resolver-fixture/disc";
     uint8_t *data = 0;
     size_t size = 0;
     guest_addr_t addr = 0x1f800010u;
@@ -35,14 +35,20 @@ int main(void)
         return fail("u32");
     free(mem);
 
-    if (system("mkdir -p build/resolver-test/mods/DATA build/resolver-test/disc/DATA") != 0)
+    if (system("mkdir -p resolver-fixture/mods/DATA resolver-fixture/disc/DATA") != 0)
         return fail("mkdir");
-    if (system("printf disc > build/resolver-test/disc/DATA/A.BIN") != 0)
+    if (system("printf disc > resolver-fixture/disc/DATA/A.BIN") != 0)
         return fail("disc file");
-    if (system("printf mods > build/resolver-test/mods/DATA/A.BIN") != 0)
+    if (system("printf mods > resolver-fixture/mods/DATA/A.BIN") != 0)
         return fail("mods file");
-    if (system("printf disc > build/resolver-test/disc/DATA/B.BIN") != 0)
+    if (system("printf disc > resolver-fixture/disc/DATA/B.BIN") != 0)
         return fail("disc only");
+    if (system("printf disc-txt > resolver-fixture/disc/DATA/MUL1.TXT") != 0)
+        return fail("disc txt");
+    if (system("printf disc-map > resolver-fixture/disc/DATA/MUL1.MAP") != 0)
+        return fail("disc map");
+    if (system("printf mod-txt > resolver-fixture/mods/DATA/MUL1.TXT") != 0)
+        return fail("mod txt");
     if (resolver_read(mods, disc, "DATA/A.BIN", &data, &size) != 0)
         return fail("read");
     if (size != 4 || memcmp(data, "mods", 4) != 0)
@@ -55,6 +61,27 @@ int main(void)
     free(data);
     if (resolver_read(mods, disc, "DATA/MISSING.BIN", &data, &size) == 0)
         return fail("missing should fail");
+    {
+        const char *names[] = {"DATA/MUL1.TXT", "DATA/MUL1.MAP"};
+        char hex_a[65];
+        char hex_b[65];
+        char hex_disc[65];
+        char empty_hex[65];
+        if (resolver_hash(mods, disc, names, 2, hex_a) != 0)
+            return fail("hash a");
+        if (resolver_hash(mods, disc, names, 2, hex_b) != 0)
+            return fail("hash b");
+        if (resolver_hash("resolver-fixture/missing", disc, names, 2, hex_disc) != 0)
+            return fail("hash disc");
+        if (strcmp(hex_a, hex_b) != 0)
+            return fail("peer hash");
+        if (strcmp(hex_a, hex_disc) == 0)
+            return fail("override hash");
+        if (resolver_hash(mods, disc, names, 0, empty_hex) != 0)
+            return fail("empty hash");
+        if (strcmp(empty_hex, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") != 0)
+            return fail("sha256 empty");
+    }
     printf("resolver ok\n");
     return 0;
 }

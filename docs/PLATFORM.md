@@ -87,8 +87,11 @@ When CMake has `AM3D_RECOMP_EXE`, the original path is:
 Set `AM3D_RECOMP_TRACK_*` as the cold probe does. After original mission
 initialization, each host frame applies the pad snapshot and credits one
 VBlank. `AM3D_RECOMP_INPUT_TAPE` can supply one hexadecimal pad word per
-frame. `AM3D_RECOMP_WATCH_WORDS` and `AM3D_RECOMP_CHECKPOINT_LOG` select
-guest words and the local TSV output. See
+frame. `AM3D_RECOMP_INPUT_TAPE2` is pad 2 when `AM3D_TWO_PLAYER=1`.
+`AM3D_MODS` overlays ISO files through the shared resolver.
+`AM3D_RECOMP_WATCH_WORDS` and `AM3D_RECOMP_CHECKPOINT_LOG` select
+guest words and the local TSV output. `AM3D_RECOMP_SPAN_LOG` writes
+cycle counts from `0x80023d54` to `0x80024f08`. See
 [native-host-vsync.md](research/re/native-host-vsync.md).
 
 Use `--mission ALP1 --synthetic` for a disc-free zero spawn. An explicit

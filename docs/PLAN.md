@@ -106,17 +106,19 @@ Stages are priorities, not rigid barriers.
 
 ## Current position
 
-Reassessed December 3, 2026, from `agent/decomp`. Use
-[HANDOFF.md](HANDOFF.md) for the next edit.
+Reassessed December 5, 2026, from `agent/decomp`. Phase 7 Stages C and
+D are reached. Phase 6 is not complete. The next implementation phase
+is 8. Use [HANDOFF.md](HANDOFF.md) for the next edit.
 
 | Area | Local evidence | Remaining gate |
 | --- | --- | --- |
-| Native host | Cold entry formats `alp1.pad`. `--translated` applies host pad snapshots per VBlank and produces repeatable checkpoint logs during original play. | Verify the full mission on all three hosts. |
-| Alpine movement | Original actor and camera respond to held Up and settle on release from a cold boot. | Match retail simulation cadence and verify collision. |
+| Native host | Cold entry formats `alp1.pad`. `--translated` applies host pad snapshots per VBlank and produces repeatable checkpoint logs during original play. | Stage E leftover: full Alpine on all three hosts. |
+| Alpine movement | Original actor and camera respond to held Up and settle on release from a cold boot. First 15 Up frames match retail X/Z and scale `0x32`. | Stage E leftover: later hold cadence, fence contact, overlay-20. |
 | Soldier and camera | Original model slots identified. A captured-image run reaches soldier submit. The native camera is still diagnostic. | Match packet submission and camera on a real frame started from original init. |
-| Static translation | The local build links all 2,117 catalog entries and 126 other entries. The Alpine capture matches all 249 watched entries and the first three retail DMA payloads. The fourth list diverges at word 378. | Use the replay to check runtime changes. Move startup from an isolated `ResetGraph` probe to the executable entry. |
-| Native services | Cold entry enters `0x8004c124` and `0x80023c18`. `DrawSync` returns. Original GP0 paints Alpine through SDL2. Phase 5 passes on macOS. The first movement tape exposes a two-VBlank native update where retail uses three. | Compare renderer and GPU synchronization timing before changing the frame wait. |
-| Cross-platform checks | Phase 1 passed on macOS ARM64, Linux x86-64 and Windows x86-64 at `a3c26beb`. The Phase 6 owner-disc movement tape is identical on macOS ARM64 and Linux x86-64 in Docker. | Verify Windows and run the same full mission tape on all three hosts. |
+| Static translation | The local build links all 2,117 catalog entries and 126 other entries. The Alpine capture matches all 249 watched entries and the first three retail DMA payloads. The fourth list diverges at word 378. | Use the replay to check runtime changes. |
+| Native services | Cold entry enters `0x8004c124` and `0x80023c18`. `DrawSync` returns. Original GP0 paints Alpine through SDL2. Phase 5 passes on macOS. DMA2 still copies in one store. GPUSTAT bit 26 stays clear for 96 cycles per submitted word so `DrawSync` can wait at `0x80088b30`. The first 15 Up frames match retail X/Z and scale `0x32`. | Stage E leftover: fence contact and the later 2-vs-3 VBlank drop. |
+| Two-player map | Owner `MISSION.INI` `2Player_ID=mul` map 1 Tanks a lot!. `AM3D_TWO_PLAYER=1` formats `mul1.vab`. 60-frame two-pad idle tape repeats. Pad 1 Up and pad 2 Up diverge. 20-frame lockstep pair matches. `AM3D_MODS` overlay of `MUL1.TXT` raised intern count 8 to 9. See [mul1-two-player-map.md](research/re/mul1-two-player-map.md). | Stage E leftover: MUL1 scoring. The script has no `greenwins`. |
+| Cross-platform checks | Phase 1 passed on macOS ARM64, Linux x86-64 and Windows x86-64 at `a3c26beb`. The Phase 6 209-frame and 706-frame owner-disc tapes after GPU drain match on macOS ARM64 and Linux x86-64. | Stage E leftover: Windows native session. |
 
 The diagnostic Alpine session is a retained fixture. It is not the
 gameplay target. Do not extend its hand-written mover.

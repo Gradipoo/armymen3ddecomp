@@ -479,7 +479,7 @@ int main() {
         rc, out, err = PILOT.run_io_probe()
         self.assertEqual(rc, 0, err + out)
         self.assertIn(
-            "io stat=0x84000000 kseg=0x84000000 after=0x84000000 "
+            "io stat=0x84000000 kseg=0x84000000 after=0x80000000 ready=0x84000000 "
             "t=0,0,1,1,2,2,3,3 reads=8 count=0x00000004 gpu_data=1 gpu_ctrl=1 stores=2",
             out,
         )

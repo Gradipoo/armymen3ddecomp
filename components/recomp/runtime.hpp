@@ -26,12 +26,17 @@ struct RuntimeConfig {
   int instruction_limit = 1000000;
   int dispatch_limit = 0;
   bool retail_startup = false;
+  // When set with retail_startup, the INI-miss skip at 0x8005d374
+  // dispatches original FUN_8005ecb0 so mode 4 is live before sprintf.
+  bool two_player = false;
   bool native_interrupts = false;
   bool trace_gpu_display = false;
   // When set, each VBlank waits for a host credit. A nonzero entry lets
   // startup use the autonomous clock until that function is dispatched.
   bool host_paced_vsync = false;
   uint32_t host_pacing_entry = 0;
+  // When set, log cycle and device counts from 0x80023d54 to 0x80024f08.
+  const char *span_log_path = "";
 };
 
 // The pilot runs one guest per process. The tables and path outlive the guest.
@@ -40,6 +45,7 @@ void configure_runtime(const RuntimeConfig& options);
 // Apply active-low input before starting the guest or while it is parked at
 // an uncredited frame boundary. A credit begins the next guest interval.
 void apply_host_pad(bool connected, uint16_t buttons);
+void apply_host_pad2(bool connected, uint16_t buttons);
 void credit_host_vsync(unsigned frames = 1);
 bool host_vsync_wait_pending();
 bool host_guest_stopped();

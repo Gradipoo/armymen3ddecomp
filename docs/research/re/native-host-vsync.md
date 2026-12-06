@@ -38,6 +38,10 @@ packet with GP1 writes before and after it.
 
 `AM3D_RECOMP_INPUT_TAPE` is a path to whitespace-separated hexadecimal
 active-low pad words. Each word represents one connected-pad host frame.
+`AM3D_RECOMP_INPUT_TAPE2` is the second pad when `AM3D_TWO_PLAYER=1`.
+`AM3D_LOCKSTEP_LISTEN`, `AM3D_LOCKSTEP_CONNECT`, and `AM3D_LOCKSTEP_HASH`
+run a private pair on that same session. `AM3D_MODS` overlays ISO user
+bytes for indexed files.
 `AM3D_RECOMP_WATCH_WORDS` lists aligned guest RAM addresses in hex.
 `AM3D_RECOMP_CHECKPOINT_LOG` writes the frame, input, PC and watched
 words as TSV at the next uncredited VBlank. Use `tools/pcsx/replay_pad_tape.lua`
@@ -51,53 +55,48 @@ with OpenBIOS, the interpreter, empty cards and `after-cross.sstate`
 agree on the 130-frame neutral, Up and release suffix. The first Up
 is native frame 115 and retail frame 36. The state comparison aligns
 those edges. The two runs start with the same stationary actor and
-camera positions. At four VBlanks after Up, the original actor moves
-to X/Z `0x3b624, 0x1f2ba` natively and `0x3b615, 0x1f2c7` in the
-reference. Pad state shows the Up edge and release on both sides.
-The original camera follows and settles with the actor on both sides.
-
-On the first movement steps the native loop uses two VBlanks, with
-scale `0x21` or `0x22` at `0x8009f874`. The retail loop uses three and
-writes `0x32`. At the intervening reference VBlank, the retail PC is
-still in the renderer near `0x8006f19c` or its callers. The native PC
-has already reached the wait near `0x8007d40c`. Both sides advance
-the timer callback once per VBlank. Use the time spent in original
-rendering and the GPU synchronization boundary to locate the remaining
-divergence. Keep the raw traces and captures under `build/phase6`.
+camera positions. After GPUSTAT bit 26 occupies submitted GP0 words,
+four VBlanks after Up both write actor X/Z `0x3b615, 0x1f2c7` and
+scale `0x32` at `0x8009f874`. Pad state shows the Up edge and release
+on both sides. The original camera follows and settles with the actor
+on both sides. Keep the raw traces and captures under `build/phase6`.
 
 A cycle probe timed `0x80023d54` to the original frame-counter wait at
 `0x80024f08`. Early in the Up hold, PCSX-Redux took 1.15 to 1.16 million
-cycles. The native clock advanced 0.665 to 0.670 million. The final
-`DrawSync` entry at `0x80088a38` came only 82 cycles before the wait
-on PCSX-Redux and 36 on native. Start the next timing investigation
-in the work before that call.
-
-A local counter charged every GTE command and HI/LO operation its
-whole published latency without accounting for overlap. The median
-sum was about 208,500 cycles in that span. Even that upper bound
-leaves much of the gap. PCSX-Redux `7637751d` uses `BIAS = 2` in the
-interpreter, so the PCSX column is emulator timing evidence. Compare
-the executed render path and the CPU memory loads before adopting a
-native clock change. See the [GTE timings](https://psx-spx.consoledev.net/geometrytransformationenginegte/)
+cycles. The native clock advanced 0.665 to 0.670 million while GPUSTAT
+bit 26 stayed set. DMA2 still copies the list in one store and clears
+CHCR busy. Native now charges 96 cycles per submitted GP0 word. Bit 26
+stays clear until that budget elapses, so `DrawSync` takes `0x80088b30`.
+A 125-frame owner-disc Up tape then writes scale `0x32` and the retail
+first-step X/Z. A 209-frame tape keeps that match for the first 15
+held frames, then drops to scale `0x21` while retail stays `0x32`.
+128 cycles per word delayed the first Up step by one host frame. Leave
+the charge at 96. `AM3D_RECOMP_SPAN_LOG` writes one line per
+`0x80023d54` to `0x80024f08` span. Do not change `FUN_8007cc18` or
+`vsync_sample` for this gap. See the
+[GTE timings](https://psx-spx.consoledev.net/geometrytransformationenginegte/)
 and [CPU load timing tests](https://psx.wiki/tests/cpu-loads/).
 
-A longer tape holds Up for 240 VBlanks. The SDL2 readback places the
-native actor at the fence. It holds X/Z at `0x3b84e, 0x1fdbe` for the
-last 133 held frames. The reference holds X/Z at `0x3b872, 0x1fdc7`
-for the last 140 held frames. The original input still reads Up on both
-sides. This is a fence encounter check. Exact contact position and the
-full collision route remain open.
+A longer tape holds Up for 240 VBlanks. After the drain change the
+native actor holds X/Z at `0x3b856, 0x1fdc0` for the last 134 held
+frames. The reference holds X/Z at `0x3b872, 0x1fdc7` for the last
+140 held frames. The original input still reads Up on both sides.
+This is a fence encounter check. Exact contact position and the full
+collision route remain open.
 
 The 706-frame tape adds 110 Right frames, 6 neutral, 150 Up and
-40 neutral after the fence sequence. The original heading changes to
-`0x62b` and the actor walks away from the fence. At the last checkpoint
-X/Z is `0x3a796, 0x1ed60` and the velocity words read zero.
+40 neutral after the fence sequence. After the drain change the last
+checkpoint is X/Z `0x3a78d, 0x1ed1c` and heading `0x866`.
 
-Ubuntu 24.04 x86-64 in Docker and macOS ARM64 passed all 839 CTest
-checks. The Linux owner-disc runs produced byte-identical 209-frame
-and 706-frame TSVs to macOS. Both platforms submitted 1,528,137 and
-4,231,248 GP0 words for the two tapes.
+Ubuntu x86-64 in Docker (`am3d-phase6:x86-64`) and macOS ARM64 passed
+all 839 CTest checks. The Linux owner-disc runs produced byte-identical
+209-frame and 706-frame TSVs to macOS. Both platforms submitted
+1,292,129 and 3,709,241 GP0 words for the two tapes after GPU drain.
 The offline container used read-only mounts for the source and retail
 data and wrote generated code under the local build directory. Two
 CTest entries share a synthetic disc probe file. The resource lock
 keeps their parallel runs from truncating each other's fixture.
+
+Original `FUN_80038b00` interned 55 ALP1 names during these sessions.
+`greenwins` is registered. No tape has set it. See
+[alp1-script-intern.md](alp1-script-intern.md).

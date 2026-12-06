@@ -18,7 +18,13 @@ Status: not started.
 
 A local `mods/` directory will be searched before the disc.
 
-Status: not started.
+Status: `resolver_read` prefers `mods/` then disc. `resolver_hash`
+covers the named two-player files so peers can compare before a match.
+Mounted ISO files are indexed at track mount. `read_cd_sector` and
+`read_cd_raw_sector` serve a matching `AM3D_MODS` (default `mods/`)
+copy in place of those user bytes. Disc-free `cd_overlay` replaces
+`DATA/A.BIN`. Owner `DATA/MUL1.TXT` overlay raised intern count from
+8 to 9. Extra overlay bytes past the ISO size are not read.
 
 ## Mission path loop
 
