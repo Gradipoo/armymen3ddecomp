@@ -15,8 +15,10 @@ or [PLAN.md](../PLAN.md). It saves the searches every new context repeats.
 git grep -l 8005d374 -- docs/research/re
 ```
 
-Do not read [NOTES.md](../../NOTES.md) (about 140 KB) or
-[delegation.md](delegation.md) (about 60 KB) whole. Search them.
+Do not read [NOTES.md](../../NOTES.md) (about 140 KB),
+[delegation.md](delegation.md) (about 60 KB) or
+[HANDOFF-history.md](../HANDOFF-history.md) (about 28 KB) whole.
+Search them.
 ROADMAP.md, docs/NEXT.md and docs/stage_plan.md are historical.
 
 ## Build directories
