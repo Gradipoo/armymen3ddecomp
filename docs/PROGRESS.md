@@ -61,6 +61,7 @@ Their evidence stays here because the function inventory tracks entries.
 | `0x8007075c` | `0x8006f19c` | [Command handler](research/re/call-8007075c.md) | [Implementation](../components/exe/call_8007075c.cpp) | [Test](../tests/test_soldier_prim.cpp) |
 | `0x80070c3c` | `0x8006f19c` | [Command handler](research/re/call-8006f798.md) | [Implementation](../components/exe/call_80070c3c.cpp) | [Test](../tests/test_soldier_packet.cpp) |
 | `0x80021874` | `0x800216e0` | [Mode-4 OFY](research/re/call-800216e0-split-ofy.md) | [Implementation](../components/exe/call_800216e0.cpp) | [Test](../tests/test_call_800216e0.cpp) |
+| `0x8004264c` | `0x8004232c` | [Flag return](research/re/call-8004232c.md) | [Implementation](../components/exe/call_8004232c.cpp) | [Test](../tests/test_call_8004232c.cpp) |
 
 ## Functional chains
 

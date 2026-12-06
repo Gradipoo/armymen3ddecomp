@@ -20,3 +20,6 @@ address	category	status	note	source	verification
 80039c44	game	implemented	docs/research/re/call-80039c44.md	components/exe/call_80039c44.cpp	docs/research/re/tier8-differential.md
 80018c28	game	implemented	docs/research/re/call-80018c28.md	components/exe/call_80018c28.cpp	docs/research/re/tier8-differential.md
 800216e0	game	implemented	docs/research/re/call-800216e0.md	components/exe/call_800216e0.cpp	docs/research/re/tier8-differential.md
+8004232c	game	implemented	docs/research/re/call-8004232c.md	components/exe/call_8004232c.cpp	tests/test_call_8004232c.cpp
+8005e380	game	researched	docs/research/re/call-8004232c.md	""	""
+80023c18	game	researched	docs/research/re/call-8004232c.md	""	""
