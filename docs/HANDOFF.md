@@ -45,23 +45,33 @@ The event-6 intercept now copies the INI words. See
 ### Native human recording
 
 The tank and infantry are identifiable in the 1280x720 nearest window.
-Record with a live controller from translated cold entry. Do not Square
-after mount. Local recording currently reads one live controller and
-logs neutral input for the idle slot. For Stage C, capture deployment,
-Flag2 pickup, Flag1 return, and the winner. Replay twice with
-`AM3D_RECOMP_INPUT_PADS` and compare the marked checkpoints.
+Record with a live controller from translated cold entry. Local
+recording reads one live controller as pad 1 and logs neutral input
+for pad 2. For Stage C, capture deployment, Flag2 pickup, Flag1
+return, and the winner.
 
 ```
-AM3D_TWO_PLAYER=1 \
-AM3D_RECOMP_RECORD_PADS=build/mul1-human.pads \
-AM3D_RECOMP_CHECKPOINT_LOG=build/mul1-human.tsv \
-AM3D_RECOMP_WATCH_WORDS=tools/pcsx/mul1_record_watch.txt \
-build/program/am3d_native_session --translated
+python3 tools/mul1_native.py --disc "PATH/Army Men 3D (USA).cue" record
+python3 tools/mul1_native.py --disc "PATH/Army Men 3D (USA).cue" check
 ```
 
-Set `AM3D_RECOMP_TRACK_*` as the cold probe does. The snow noise is
-fixed (GTE SZ widths). The retail two-pad
-recorder remains available through `sh tools/pcsx/run_mul1_record.sh`.
+`record` writes `build/mul1-human.pads` and `build/mul1-human.tsv`.
+`check` replays the pads twice from cold entry without a window and
+fails unless both replays match and reach event 4 or 5, then screen 5
+or 6. The `mul1-human.pads` recorded on December 6 before the GTE fix
+never reached a flag and does not replay. Walk GreenSarge west
+through `(87, 197)` into GreenTank2 to mount. Do not Square after
+mount. Up drives forward. Flag2 is north-west at `(35, 117)`. The
+retail two-pad recorder remains available through
+`sh tools/pcsx/run_mul1_record.sh`.
+
+Scripted play uses the external controller pipes (see
+[PLATFORM.md](PLATFORM.md)). A scripted MUL1 run mounts GreenTank2 at
+frame 834. Tank yaw is the rotation matrix at object `+0x04`. The
+script stalled near `(68, 167)` on an obstacle that is not in the
+height map at `0x801a6b40`. Height is the high byte of each halfword,
+row `256 - y`. The script stays local until it routes around map
+objects.
 
 The first flag return is the Stage C scoring checkpoint.
 `FUN_8004232c` stores 4 or 5 at `0x8009f860`. `FUN_80023c18` writes
@@ -98,8 +108,8 @@ The opt-in whole-program library includes 2,118 catalog entries and
 It links on macOS and detects both inline Alpine jump tables. The
 capture replay matches all 249 watched entries through the existing
 step limit. The first three DMA submissions match retail. The fourth
-differs at word 378, as in the focused replay. See
-[recomp-program.md](research/re/recomp-program.md).
+matched only through word 378 before the GTE width fix. All four now
+match. See [native-gte-registers.md](research/re/native-gte-registers.md).
 
 The first native libgpu body is the reverse-table driver called by
 `ClearOTagR`. Its six DMA payloads match the preceding whole-program
@@ -244,9 +254,8 @@ December 3, 2026 owner decisions:
 ## Last verified translation result
 
 The captured-image replay reaches the soldier packet link at
-`0x8006f738`. It links `0x800f18cc` into `0x800ca938`. The first three
-DMA payloads match retail. The fourth list diverges at payload word
-378. Phase 5 records a separate retail image comparison for the later
+`0x8006f738`. It links `0x800f18cc` into `0x800ca938`. All four DMA
+payloads match retail since the GTE width fix. Phase 5 records a separate retail image comparison for the later
 native session. See the earlier packet trace in
 [boundary-compare.md](research/re/boundary-compare.md#dma-payload-after-the-second-submit),
 [static-recomp-pilot.md](research/re/static-recomp-pilot.md).

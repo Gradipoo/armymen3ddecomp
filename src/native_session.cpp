@@ -33,10 +33,10 @@ int main(int argc, char** argv) {
             else if (arg == "--frames" && i + 1 < argc) {
                 const std::string value = argv[++i];
                 if (value.empty() || value.find_first_not_of("0123456789") != std::string::npos)
-                    throw std::invalid_argument("frames must be 1 through 36000");
+                    throw std::invalid_argument("frames must be 1 through 216000");
                 frame_limit = std::stoull(value);
-                if (frame_limit < 1 || frame_limit > 36000)
-                    throw std::invalid_argument("frames must be 1 through 36000");
+                if (frame_limit < 1 || frame_limit > 216000)
+                    throw std::invalid_argument("frames must be 1 through 216000");
             } else throw std::invalid_argument(
                 "use --mission ALP1, --disc-root PATH, --synthetic, --translated, --frames NUMBER, --hidden, or --capture");
         }
