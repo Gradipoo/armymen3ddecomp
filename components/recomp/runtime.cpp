@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -89,9 +90,14 @@ static constexpr uint32_t EVENT_LATCH = 0x2000u;
 enum class CardStatus { inactive, initialized, started, backup_ready };
 static CardStatus card_status;
 static unsigned card_info_vblanks;
+static bool card_dummy_present;
 static constexpr uint32_t CARD_IO_EVENT = 0xf0000011u;
 static constexpr uint32_t CARD_DEVICE_EVENT = 0xf4000001u;
+static constexpr uint32_t CARD_BUSY_WORD = 0x800e3678u;
+static constexpr uint32_t CARD_LINK_WORD = 0x800dea08u;
 static constexpr uint32_t EVENT_TIMEOUT = 0x100u;
+static constexpr uint32_t EVENT_IO = 0x04u;
+static constexpr uint32_t EVENT_NEW = 0x2000u;
 int hi_defined;
 int lo_defined;
 int fp_defined;
@@ -2069,12 +2075,29 @@ static void dispatch_interrupt(CPU *c, uint32_t line, Handler handler) {
 
 static void deliver_event(CPU *c, uint32_t type, uint32_t spec);
 
+static uint32_t card_completion_spec(CPU *c) {
+  // FUN_800656f4 clears 0x800dea08 before Continue. FUN_80065b14
+  // then probes bk0: with that word still 0. NewCard lets original
+  // FUN_80059de4 return 7 so Continue reaches FUN_80065fb8. That
+  // call probes again and stores 3. A later Exist must not report
+  // NewCard or FUN_80065728 clears 3.
+  if (!card_dummy_present) return EVENT_TIMEOUT;
+  const uint32_t cmd = am3d_lw(c, CARD_BUSY_WORD);
+  const uint32_t link = am3d_lw(c, CARD_LINK_WORD);
+  uint32_t spec = EVENT_TIMEOUT;
+  if (cmd == 2u) spec = EVENT_IO;
+  else if (cmd == 1u && (link == 3u || link == 7u)) spec = EVENT_IO;
+  else if (cmd == 1u) spec = EVENT_NEW;
+  return spec;
+}
+
 static void dispatch_vblank(CPU *c) {
   dispatch_interrupt(c, IRQ_VBLANK, [c](const CPU &saved) {
     if (card_info_vblanks != 0 && --card_info_vblanks == 0) {
-      deliver_event(c, CARD_IO_EVENT, EVENT_TIMEOUT);
+      const uint32_t spec = card_completion_spec(c);
+      deliver_event(c, CARD_IO_EVENT, spec);
       *c = saved;
-      deliver_event(c, CARD_DEVICE_EVENT, EVENT_TIMEOUT);
+      deliver_event(c, CARD_DEVICE_EVENT, spec);
       *c = saved;
     }
     am3d_dispatch(c, VBLANK_DISPATCH);
@@ -2654,13 +2677,57 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
     override_hits++;
     return;
   }
+  if (config.retail_startup && config.two_player && addr == 0x8001b870u &&
+      config.lookup != nullptr && config.lookup(addr) != nullptr) {
+    // FUN_8001b870 stores event 6 when the PAD camera pointer is 0.
+    // Direct two-player skips the frontend that fills that pointer.
+    // Original split-screen setup still runs. Event 0 is play.
+    note_enter(addr);
+    config.lookup(addr)(c);
+    if (am3d_lw(c, 0x8009f860u) == 6u) {
+      // FUN_8001be8c copies INI FogZ/FogShift through FUN_80071fe4 only
+      // while event is 6 (bne at 0x80023e54). Patching play to event 0
+      // skips that copy, so the packet builder keeps the 0x7fff default
+      // stored at 0x8001b998. FUN_80022f1c already wrote the INI words
+      // at +0x24/+0x28. FUN_80071fe4 is those two stores.
+      am3d_sw(c, 0x80073100u, am3d_lw(c, 0x8009f844u));
+      am3d_sw(c, 0x80073104u, am3d_lw(c, 0x8009f848u));
+      am3d_sw(c, 0x8009f860u, 0u);
+    }
+    note_return(addr);
+    override_hits++;
+    return;
+  }
+  if (config.retail_startup && config.two_player && addr == 0x80065fb8u &&
+      config.lookup != nullptr && config.lookup(addr) != nullptr) {
+    // Local two-pad Continue has no memory-card file. Original
+    // FUN_80065fb8 still runs. A zero return would skip FUN_8001ccbc.
+    note_enter(addr);
+    config.lookup(addr)(c);
+    if (c->r[2] == 0u) c->r[2] = 1;
+    note_return(addr);
+    override_hits++;
+    return;
+  }
   if (config.retail_startup && addr == 0x8005d374u) {
     // Direct ALP1 skips the INI-miss frontend at 0x800257e0.
-    // Two-player still skips that scene, then runs original FUN_8005ecb0.
+    // Two-player still skips that scene, then runs original
+    // FUN_8005e640 (Continue without loading) and FUN_8005ecb0.
+    // Dummy NewCard stays through FUN_800660c0. FUN_800656f4
+    // alone lets FUN_80065b94 wait on VBlank inside this skip.
     note_enter(addr);
     if (config.two_player) {
       const uint32_t ra = c->r[31];
+      card_dummy_present = true;
+      am3d_dispatch(c, 0x8005e640u);
       am3d_dispatch(c, 0x8005ecb0u);
+      if (config.lookup != nullptr && config.lookup(0x800660c0u) != nullptr) {
+        c->r[4] = 0;
+        am3d_dispatch(c, 0x800660c0u);
+        c->r[4] = 2;
+        am3d_dispatch(c, 0x800660c0u);
+      }
+      card_dummy_present = false;
       c->r[31] = ra;
     }
     c->r[2] = 0;
@@ -2950,6 +3017,26 @@ extern "C" void am3d_bios(CPU *c, uint32_t table) {
     const bool accepted = valid_port && started && card_info_vblanks == 0;
     // The native startup profile has no inserted cards. The request
     // finishes through the BIOS events after two VBlank services.
+    if (accepted) card_info_vblanks = 2;
+    c->r[2] = accepted;
+    return;
+  }
+  if (config.retail_startup && config.native_interrupts &&
+      ((table == 0xb0u && selector == 0x50u) || (table == 0xa0u && selector == 0xadu))) {
+    // _new_card acknowledges McErrNewCard. Local two-player Continue
+    // reaches it through original MemCardAccept. No card image.
+    const bool started = card_status == CardStatus::started || card_status == CardStatus::backup_ready;
+    c->r[2] = started;
+    return;
+  }
+  if (config.retail_startup && config.native_interrupts &&
+      ((table == 0xa0u && (selector == 0xacu || selector == 0xaeu || selector == 0xafu)) ||
+       (table == 0xb0u && (selector == 0x4eu || selector == 0x4fu)))) {
+    // Dummy formatted-card load, write, and read. Empty-slot TIMEOUT
+    // still completes the request. Continue uses NewCard then IO.
+    const bool valid_port = c->r[4] == 0u || c->r[4] == 0x10u;
+    const bool started = card_status == CardStatus::started || card_status == CardStatus::backup_ready;
+    const bool accepted = valid_port && started && card_info_vblanks == 0;
     if (accepted) card_info_vblanks = 2;
     c->r[2] = accepted;
     return;

@@ -82,7 +82,15 @@ void write_two_player_mode(CPU *cpu) {
     am3d_sw(cpu, 0x8009f820, 4);
 }
 
+void leave_two_player_continue(CPU *) {}
+
+void leave_two_player_card_probe(CPU *) {}
+
 void leave_sprintf_operands(CPU *) {}
+
+void store_two_player_event_six(CPU *cpu) {
+    am3d_sw(cpu, 0x8009f860u, 6u);
+}
 
 am3d::recomp::CompiledFunction lookup(uint32_t address) {
     switch (address) {
@@ -108,8 +116,16 @@ am3d::recomp::CompiledFunction lookup(uint32_t address) {
         return count_vblank;
     case two_player_handler:
         return write_two_player_mode;
+    case 0x8005e640u:
+        return leave_two_player_continue;
+    case 0x800656f4u:
+        return leave_two_player_continue;
+    case 0x80065728u:
+        return leave_two_player_card_probe;
     case sprintf_guest:
         return leave_sprintf_operands;
+    case 0x8001b870u:
+        return store_two_player_event_six;
     default:
         return nullptr;
     }
@@ -243,6 +259,17 @@ bool keeps_two_player_sprintf_operands(CPU *cpu) {
     cpu->r[7] = 9;
     am3d_dispatch(cpu, sprintf_guest);
     return cpu->r[6] == 0x8000abcdu && cpu->r[7] == 1u;
+}
+
+bool copies_ini_fog_when_event_six_is_patched(CPU *cpu) {
+    am3d_sw(cpu, 0x8009f844u, 24576u);
+    am3d_sw(cpu, 0x8009f848u, 3u);
+    am3d_sw(cpu, 0x80073100u, 0x7fffu);
+    am3d_sw(cpu, 0x80073104u, 0u);
+    am3d_sw(cpu, 0x8009f860u, 6u);
+    am3d_dispatch(cpu, 0x8001b870u);
+    return am3d_lw(cpu, 0x80073100u) == 24576u && am3d_lw(cpu, 0x80073104u) == 3u &&
+           am3d_lw(cpu, 0x8009f860u) == 0u;
 }
 
 bool leaves_mode4_campaign_arm_alone(CPU *cpu) {
@@ -868,7 +895,10 @@ bool initializes_card_service(CPU *cpu) {
     am3d_bios(cpu, 0xa0);
     cpu->r[9] = 0x55;
     am3d_bios(cpu, 0xa0);
-    return failures == old_failures + 2;
+    if (failures != old_failures + 2) return false;
+    cpu->r[9] = 0x50;
+    am3d_bios(cpu, 0xb0);
+    return failures == old_failures + 2 && cpu->r[2] != 0;
 }
 
 bool reports_absent_memory_cards(CPU *cpu) {
@@ -1406,6 +1436,7 @@ int main(int argc, char **argv) {
     if (!selects_two_player_mode_from_original_handler(&cpu)) return 39;
     if (!keeps_two_player_sprintf_operands(&cpu)) return 40;
     if (!leaves_mode4_campaign_arm_alone(&cpu)) return 41;
+    if (!copies_ini_fog_when_event_six_is_patched(&cpu)) return 46;
     if (!am3d::recomp::detail::digital_pad2_connected) return 44;
     config.two_player = false;
     am3d::recomp::configure_runtime(config);

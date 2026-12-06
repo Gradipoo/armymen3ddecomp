@@ -27,7 +27,9 @@ struct RuntimeConfig {
   int dispatch_limit = 0;
   bool retail_startup = false;
   // When set with retail_startup, the INI-miss skip at 0x8005d374
-  // dispatches original FUN_8005ecb0 so mode 4 is live before sprintf.
+  // runs FUN_800656f4 then FUN_8005ecb0 so mode 4 is live before
+  // sprintf. During those calls the native card kernel reports
+  // NewCard on Exist so FUN_80059de4 can return 7.
   bool two_player = false;
   bool native_interrupts = false;
   bool trace_gpu_display = false;

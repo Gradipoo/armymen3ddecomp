@@ -31,3 +31,14 @@ The owner run clears the slot at `0x800e3678` and reaches the original
 CD flush. Card images and persistent saves remain open. See
 [the prior timeout trace](../../../NOTES.md#session-2026-11-23-g5-no-card-timeout)
 and [the BIOS event specification](https://psx-spx.consoledev.net/kernelbios/#bios-event-summary).
+
+## Dummy formatted card for Continue
+
+`AM3D_TWO_PLAYER=1` keeps empty-slot TIMEOUT through boot. During the
+`FUN_8005d374` skip it reports EvSpNEW `0x2000` on `MemCardExist` so
+original `FUN_80059de4` can Accept. `_new_card` is `B(50h)` / `A(ADh)`.
+`_card_write` and `_card_read` are `B(4Eh)` / `B(4Fh)` and `A(AEh)` /
+`A(AFh)`. `_card_load` is `A(ACh)`. Those requests finish with EvSpIO
+`0x04` after two VBlanks. No card image. `FUN_800656f4` still clears
+`0x800dea08` before Continue, so `FUN_80065b14` cannot store 3.
+`FUN_8001ccbc` stays unreached.
