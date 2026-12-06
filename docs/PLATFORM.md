@@ -91,6 +91,13 @@ frame. `AM3D_RECOMP_INPUT_TAPE2` is pad 2 when `AM3D_TWO_PLAYER=1`.
 `AM3D_RECOMP_INPUT_PADS` is both pads in player-slot order, one pair per
 VBlank. Do not combine it with the single-pad tapes.
 `AM3D_RECOMP_RECORD_PADS` writes the applied pair before each credit.
+`AM3D_RECOMP_CONTROL_STATE` and `AM3D_RECOMP_CONTROL_PADS` name two
+pipes for an external controller. Before each frame the session writes
+the frame number and the `AM3D_RECOMP_WATCH_WORDS` values in hex, then
+reads one `pad1 pad2` line. End of input stops the session. The
+original update still owns all game state. A controlled run recorded
+with `AM3D_RECOMP_RECORD_PADS` replays to the same frames. A MUL1
+mount at frame 834 matched on cold replay.
 `AM3D_MODS` overlays ISO files through the shared resolver.
 `AM3D_RECOMP_WATCH_WORDS` and `AM3D_RECOMP_CHECKPOINT_LOG` select
 guest words and the local TSV output. The TSV logs both applied pad

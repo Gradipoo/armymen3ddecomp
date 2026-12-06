@@ -17,6 +17,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <string_view>
 #include <thread>
@@ -426,6 +427,31 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         record_pads.exceptions(std::ios::failbit | std::ios::badbit);
         record_pads.open(std::filesystem::u8path(path), std::ios::binary | std::ios::trunc);
     }
+    // An external controller chooses both pads from the watched words.
+    // Each frame the session writes "frame word..." to CONTROL_STATE,
+    // then reads "pad1 pad2" from CONTROL_PADS. End of input stops the
+    // session. The original update still owns all game state.
+    const char *control_state_path = std::getenv("AM3D_RECOMP_CONTROL_STATE");
+    const char *control_pads_path = std::getenv("AM3D_RECOMP_CONTROL_PADS");
+    if ((control_state_path == nullptr) != (control_pads_path == nullptr)) {
+        throw std::invalid_argument(
+            "AM3D_RECOMP_CONTROL_STATE and AM3D_RECOMP_CONTROL_PADS go together");
+    }
+    const bool controlled = control_state_path != nullptr;
+    if (controlled && !input_tape.empty()) {
+        throw std::invalid_argument("an external controller cannot combine with an input tape");
+    }
+    // fgets returns at each line. A buffered ifstream waits for a full
+    // block when the pads come through a pipe.
+    std::ofstream control_state;
+    std::unique_ptr<std::FILE, int (*)(std::FILE *)> control_pads(nullptr, std::fclose);
+    if (controlled) {
+        control_state.open(std::filesystem::u8path(control_state_path), std::ios::binary);
+        control_pads.reset(std::fopen(control_pads_path, "rb"));
+        if (!control_state || !control_pads) {
+            throw std::runtime_error("could not open the external controller files");
+        }
+    }
 
     static CPU cpu{};
     if (!load_image(cpu, exe_path)) {
@@ -586,8 +612,27 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             if (!await_guest()) break;
             const auto pad = window.poll();
             if (pad.quit) break;
-            const bool connected = !input_tape.empty() || pad.connected;
-            const auto buttons = input_tape.empty() ? pad.buttons : uint16_t(input_tape[frames]);
+            std::uint16_t control_pad1 = 0xffff;
+            std::uint16_t control_pad2 = 0xffff;
+            if (controlled) {
+                control_state << std::hex << frames;
+                for (const auto address : watch) control_state << ' ' << guest_word(address);
+                control_state << '\n' << std::flush;
+                char line[64];
+                unsigned word1 = 0;
+                unsigned word2 = 0;
+                if (!std::fgets(line, sizeof line, control_pads.get()) ||
+                    std::sscanf(line, "%x %x", &word1, &word2) != 2 || word1 > 0xffffu ||
+                    word2 > 0xffffu) {
+                    break;
+                }
+                control_pad1 = static_cast<std::uint16_t>(word1);
+                control_pad2 = static_cast<std::uint16_t>(word2);
+            }
+            const bool connected = controlled || !input_tape.empty() || pad.connected;
+            const auto buttons = controlled           ? control_pad1
+                                 : input_tape.empty() ? pad.buttons
+                                                      : uint16_t(input_tape[frames]);
             std::uint16_t applied1 = buttons;
             std::uint16_t applied2 = 0xffff;
             bool apply_pad2 = false;
@@ -609,7 +654,9 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                 }
                 apply_pad2 = true;
             } else if (config.two_player) {
-                applied2 = input_tape2.empty() ? uint16_t(0xffff) : uint16_t(input_tape2[frames]);
+                applied2 = controlled           ? control_pad2
+                           : input_tape2.empty() ? uint16_t(0xffff)
+                                                 : uint16_t(input_tape2[frames]);
                 apply_pad2 = true;
             }
             apply_host_pad(connected, applied1);
