@@ -931,6 +931,7 @@ add_library(am3d_platform_core STATIC
     components/platform/host_input.cpp
     components/platform/fill_vram.cpp
     components/platform/gp0_raster.cpp
+    components/platform/frame_blend.cpp
     components/platform/front_tim.cpp
     components/platform/menu_pad_get_state.cpp
     components/platform/menu_submit_frame.cpp
@@ -1763,6 +1764,9 @@ if(BUILD_TESTING)
     add_executable(test_gp0_commands tests/test_gp0_commands.cpp)
     target_link_libraries(test_gp0_commands PRIVATE am3d_platform_core)
     add_test(NAME gp0_commands COMMAND test_gp0_commands)
+    add_executable(test_frame_blend tests/test_frame_blend.cpp)
+    target_link_libraries(test_frame_blend PRIVATE am3d_platform_core)
+    add_test(NAME frame_blend COMMAND test_frame_blend)
     target_link_libraries(test_menu_scan_pad_get_state PRIVATE am3d_platform_core)
     add_test(NAME menu_scan_pad_get_state COMMAND test_menu_scan_pad_get_state)
     add_executable(test_menu_submit_frame tests/test_menu_submit_frame.cpp)
