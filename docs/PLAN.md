@@ -93,35 +93,36 @@ it helps the active route or deepens a verified replacement.
 
 ## Product stages
 
-Stage C is the next match milestone. Stage D presentation and transport
-work can begin on the existing smoke test while Stage C scoring is
-verified. Windows validation runs alongside both.
+Stage C is the next match milestone. Its immediate gate is a readable
+native MUL1 gameplay view. Stage D transport and Windows validation
+can use the existing smoke test while Stage C proceeds.
 
 | Stage | Outcome | Reached by |
 | --- | --- | --- |
 | A | Build and exercise native dispatch and a headless input replay on macOS ARM64, Linux x86-64, and Windows x86-64. Verify a complete translated frame against retail locally. | Phases 1 through 5 |
 | B | Playable Alpine from owner files on all three hosts. The full mission remains open on the campaign track. | Phase 6 |
-| C | Complete one local MUL1 match under the observed retail rules. Replay both inputs and verify a scoring event and the final result. | Phase 7, local match |
-| D | Complete one private two-computer match with a full-screen view per player. Verify matched and mismatched data for one loose-file gameplay override. | Phase 7, online match |
+| C | Make native MUL1 readable, then record one human-played match in the native window. Replay both controller inputs from cold entry and verify the flag return and winner. | Phase 7, local match |
+| D | Play one live private match on two computers, each with its own controller, full-screen camera, and HUD. Compare peer checkpoints and verify one shared loose-file gameplay override. | Phase 7, online match |
 | E | Turn the verified match into a repeatable owner-disc launch on macOS, Linux, and Windows. Expand the campaign, maps, co-op, save/load, and authoring tools once the relevant shared paths work. | Release validation and later widening |
 | F | Extra modes, scripting, and optional presentation. Presentation changes do not alter the simulation. | After stage E |
 
 ## Current position
 
 Reassessed December 5, 2026, from `agent/decomp` at `d52dd9d4`. MUL1
-loads through translated cold entry. The Phase 7 localhost test and
-loose-file override are verified components of the match path. The
-complete local match and independent online views remain open. Six
-Phase 8 starters have same-RAM checks. Use [HANDOFF.md](HANDOFF.md)
-for the open dependencies.
+loads through translated cold entry. The Phase 7 localhost lockstep
+pair presents one 120-line half per peer (listen slot 0, connect
+slot 1). A shared `AM3D_MODS` overlay pair matches. The complete
+local match and two-computer play remain open. Six Phase 8 starters
+have same-RAM checks. Use [HANDOFF.md](HANDOFF.md) for the open
+dependencies.
 
 | Area | Local evidence | Remaining gate |
 | --- | --- | --- |
-| Native host and graphics | Translated cold entry runs the original update with a host pad snapshot per VBlank. SDL2 presents original GP0. Phase 5 passed on macOS. | Verify which camera and HUD belong to each MUL1 player and present the selected local view. |
+| Native host and graphics | Translated cold entry runs the original update with a host pad snapshot per VBlank. SDL2 presents original GP0. Phase 5 passed on macOS. A 20-frame lockstep listen presents `0,240,512x120` slot 0. Connect presents `0,360,512x120` slot 1. Translated MUL1 presents 512x240 as 4:3 in a 1280x720 window with nearest sampling. | Two-computer views through scoring. Remaining MUL1 snow noise vs retail GP0. Windows x86-64 still open. |
 | Alpine | First 15 Up frames match retail position and scale. The 209-frame and 706-frame owner-disc tapes match across macOS and Linux. | Phase 6 campaign work stays parked at the owner’s request. Use the tapes for shared runtime regressions. |
-| Local two-player | `AM3D_TWO_PLAYER=1` selects MUL1. The 60-frame idle tape repeats and each pad changes execution independently. | Observe the retail scoring and match-end rules, then verify a full replay. |
-| Network | The loopback-bound listener exchanged inputs for 20 frames and both TSVs match. | Match from distinct computers with independent full-screen views. |
-| Mods | The resolver overlaid `MUL1.TXT` and the live intern count went from 8 to 9. The handshake hashes resolved `MUL1.TXT` and `MUL1.MAP`. | Cover the selected match’s gameplay inputs and run the shared override through a complete match. |
+| Local two-player | `AM3D_TWO_PLAYER=1` selects MUL1. Dummy card NewCard lets Continue return 7. Event 0 play runs `FUN_8004232c`. SETUSERCONTROL landed (`FUN_8004ff70`, tanks `uc=0`). Infantry walked gap `87,198` and mounted GreenTank2 (`FUN_80042b04`). Closest tank cell `(35, 126)`. Two-pad recorder round-trips press, hold, and release. Checkpoint TSV logs both applied pads. First flag return stores 4 or 5 at `0x8009f860` and ends with `Player %d Wins!`. Translated window is 1280x720 nearest 4:3 in 16:9. Pose-a2 identifies the tank and infantry. | Record a native human-played win and replay it with `AM3D_RECOMP_INPUT_PADS`. Remaining snow noise needs a matched retail GP0. `FUN_8001ccbc` has not run. |
+| Network | Loopback listen/connect match 20 idle frames (`gp0` 396466). Listen Up and connect idle leave pad 1 inverted `0x10` at `0x800dd74c` and pad 2 `0` at `0x800dd7c8` on both peers. Handshake version 1 plus map and hash reject mismatches. | Match from distinct computers through scoring. |
+| Mods | The resolver overlaid `MUL1.TXT` and the live intern count went from 8 to 9. Both lockstep peers with one shared overlay match 20 frames. A mismatched hash rejects the join. | Cover the selected match’s gameplay inputs and run the shared override through a complete match. |
 | Readable replacements | Actor, camera, submit, intern, clip copy, and script parse have verified subsets. `batch_diff.py --tier 8` passed six cases. | Use generated callees on the active path while verified readable replacements expand. |
 | Cross-platform checks | Phase 1 passed on macOS ARM64, Linux x86-64, and Windows x86-64. Current owner-disc tapes match on macOS and Linux. | The translated owner-disc match still needs Windows x86-64 verification. |
 
@@ -133,24 +134,35 @@ gameplay target. Do not extend its hand-written mover.
 
 ## Critical path
 
-1. **Close the local match on MUL1.** Record one retail two-player run
-   through an observable scoring event and match end. Watch controller
-   ownership, score, and the original end condition so the capture can
-   answer concrete questions when translation diverges. Replay both pad
-   streams from cold entry. Compare scoring and the final result with
-   retail. Require repeated native runs to agree at the same ticks.
+1. **Make native MUL1 readable and record a human-played win.** Reproduce
+   the reported tank, tree, or building pop-in after deployment. Compare
+   the raw display pixels and native window at the same buffer and
+   camera pose. Use a matched retail view or GPU capture when the pixels
+   are missing or corrupted in VRAM. Follow the first mismatch through
+   the [MUL1 view plan](research/re/native-mul1-view.md). Once the route
+   is readable, have the owner play in the native window with the
+   two-pad recorder. Keep the cold-entry tape, or its replayable input
+   prefix and the tested checkpoint, so the same spot can be reached
+   again. For the win, record deployment, flag pickup, flag return,
+   and the winner. Keep tapes and raw checkpoints under `build/`.
+   Require repeated native replays to agree at those ticks. Use retail
+   to investigate a specific visibility or rule difference and the first
+   divergent checkpoint to choose the next fix.
 2. **Prove one view per player and run over a private link.** Start on
    the existing localhost path. Show player 1’s camera and HUD in one
    window and player 2’s in the other, each using the full window. A
    visible turn or movement from each controller must follow the
    correct player. Compare gameplay checkpoints with both view choices.
-   Then use the existing lockstep
-   transport on an explicitly selected private address. Test on two
-   computers on a LAN, then over a private Internet connection with
-   the compatibility and data check below. A
-   disconnect must end the session cleanly. Replay the full match and
-   compare both peers at initialization, scoring, and match end. Save
-   the first differing tick if a comparison fails.
+   Record the two inputs actually applied by each native peer after
+   local and remote slot assignment and before crediting that VBlank.
+   Use the existing lockstep transport on an explicitly selected private
+   address. Start with a LAN, then use a private Internet connection
+   with the compatibility and data check below. Have two people play a
+   complete match to check controller ownership, each camera and HUD,
+   and responsiveness. Check that a disconnect ends the session cleanly.
+   Replay the recorded match and compare both peers at initialization,
+   scoring, and match end. Save the first differing tick if a comparison
+   fails.
 3. **Verify the data boundary and finish the host matrix.** Extend the
    existing handshake with a simulation compatibility version, the map,
    and the hash of the resolved gameplay inputs. Test a mismatch at
