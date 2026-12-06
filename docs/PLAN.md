@@ -93,22 +93,26 @@ it helps the active route or deepens a verified replacement.
 
 ## Product stages
 
-Stage C is the next match milestone. Its immediate gate is a readable
-native MUL1 gameplay view. Stage D transport and Windows validation
-can use the existing smoke test while Stage C proceeds.
+Stage C has a native human win that replays from cold entry. Linux
+and Windows replays of that tape remain. Stage C2 comes next at the
+owner's request. It adds modern host controls, output resolution
+settings, and an online entry in the original frontend. Stage D then
+uses that entry for the two-computer match.
 
 | Stage | Outcome | Reached by |
 | --- | --- | --- |
 | A | Build and exercise native dispatch and a headless input replay on macOS ARM64, Linux x86-64, and Windows x86-64. Verify a complete translated frame against retail locally. | Phases 1 through 5 |
 | B | Playable Alpine from owner files on all three hosts. The full mission remains open on the campaign track. | Phase 6 |
 | C | Make native MUL1 readable, then record one human-played match in the native window. Replay both controller inputs from cold entry and verify the flag return and winner. | Phase 7, local match |
+| C2 | Start MUL1 from the original frontend. Play with keyboard and mouse or a controller at a chosen output resolution. Host or join an online match from an entry added to the original two-player menu. | Phase 7, host controls and frontend entry |
 | D | Play one live private match on two computers, each with its own controller, full-screen camera, and HUD. Compare peer checkpoints and verify one shared loose-file gameplay override. | Phase 7, online match |
 | E | Turn the verified match into a repeatable owner-disc launch on macOS, Linux, and Windows. Expand the campaign, maps, co-op, save/load, and authoring tools once the relevant shared paths work. | Release validation and later widening |
 | F | Extra modes, scripting, and optional presentation. Presentation changes do not alter the simulation. | After stage E |
 
 ## Current position
 
-Reassessed December 5, 2026, from `agent/decomp` at `d52dd9d4`. MUL1
+Reassessed December 5, 2026, from `agent/decomp` at `d52dd9d4`. On
+December 6 the owner recorded a native MUL1 win and added Stage C2. MUL1
 loads through translated cold entry. The Phase 7 localhost lockstep
 pair presents one 120-line half per peer (listen slot 0, connect
 slot 1). A shared `AM3D_MODS` overlay pair matches. The complete
@@ -118,9 +122,9 @@ dependencies.
 
 | Area | Local evidence | Remaining gate |
 | --- | --- | --- |
-| Native host and graphics | Translated cold entry runs the original update with a host pad snapshot per VBlank. SDL2 presents original GP0. Phase 5 passed on macOS. A 20-frame lockstep listen presents `0,240,512x120` slot 0. Connect presents `0,360,512x120` slot 1. Translated MUL1 presents 512x240 as 4:3 in a 1280x720 window with nearest sampling. | Two-computer views through scoring. Remaining MUL1 snow noise vs retail GP0. Windows x86-64 still open. |
+| Native host and graphics | Translated cold entry runs the original update with a host pad snapshot per VBlank. SDL2 presents original GP0. Phase 5 passed on macOS. A 20-frame lockstep listen presents `0,240,512x120` slot 0. Connect presents `0,360,512x120` slot 1. Translated MUL1 presents 512x240 as 4:3 in a 1280x720 window with nearest sampling. | Two-computer views through scoring. Windows x86-64 still open. The MUL1 snow noise was the GTE SZ width and is fixed. |
 | Alpine | First 15 Up frames match retail position and scale. The 209-frame and 706-frame owner-disc tapes match across macOS and Linux. | Phase 6 campaign work stays parked at the owner’s request. Use the tapes for shared runtime regressions. |
-| Local two-player | `AM3D_TWO_PLAYER=1` selects MUL1. Dummy card NewCard lets Continue return 7. Event 0 play runs `FUN_8004232c`. SETUSERCONTROL landed (`FUN_8004ff70`, tanks `uc=0`). Infantry walked gap `87,198` and mounted GreenTank2 (`FUN_80042b04`). Closest tank cell `(35, 126)`. Two-pad recorder round-trips press, hold, and release. Checkpoint TSV logs both applied pads. First flag return stores 4 or 5 at `0x8009f860` and ends with `Player %d Wins!`. Translated window is 1280x720 nearest 4:3 in 16:9. Pose-a2 identifies the tank and infantry. | Record a native human-played win and replay it with `AM3D_RECOMP_INPUT_PADS`. Remaining snow noise needs a matched retail GP0. `FUN_8001ccbc` has not run. |
+| Local two-player | `AM3D_TWO_PLAYER=1` selects MUL1. Dummy card NewCard lets Continue return 7. Event 0 play runs `FUN_8004232c`. SETUSERCONTROL landed (`FUN_8004ff70`, tanks `uc=0`). Infantry walked gap `87,198` and mounted GreenTank2 (`FUN_80042b04`). Closest tank cell `(35, 126)`. Two-pad recorder round-trips press, hold, and release. Checkpoint TSV logs both applied pads. First flag return stores 4 or 5 at `0x8009f860` and ends with `Player %d Wins!`. Translated window is 1280x720 nearest 4:3 in 16:9. Pose-a2 identifies the tank and infantry. | The owner's native win replays from cold entry and through a localhost lockstep pair (event 4 at frame 8064, screen 5 at 8068). Linux and Windows replays remain. `FUN_8001ccbc` has not run. |
 | Network | Loopback listen/connect match 20 idle frames (`gp0` 396466). Listen Up and connect idle leave pad 1 inverted `0x10` at `0x800dd74c` and pad 2 `0` at `0x800dd7c8` on both peers. Handshake version 1 plus map and hash reject mismatches. | Match from distinct computers through scoring. |
 | Mods | The resolver overlaid `MUL1.TXT` and the live intern count went from 8 to 9. Both lockstep peers with one shared overlay match 20 frames. A mismatched hash rejects the join. | Cover the selected match’s gameplay inputs and run the shared override through a complete match. |
 | Readable replacements | Actor, camera, submit, intern, clip copy, and script parse have verified subsets. `batch_diff.py --tier 8` passed six cases. | Use generated callees on the active path while verified readable replacements expand. |
@@ -148,7 +152,30 @@ gameplay target. Do not extend its hand-written mover.
    Require repeated native replays to agree at those ticks. Use retail
    to investigate a specific visibility or rule difference and the first
    divergent checkpoint to choose the next fix.
-2. **Prove one view per player and run over a private link.** Start on
+2. **Add modern host controls, output settings, and an online entry in
+   the original frontend.** Each part stays outside the simulation.
+   Every input still becomes one PS1 pad word per VBlank, so tapes,
+   replays, and lockstep keep working.
+   1. Keyboard and mouse. W and S drive, A and D turn, and mouse X
+      turns through pulsed Left and Right. The tank stays a slow
+      digital turner. Mouse buttons and keys map to PS1 buttons through
+      a rebindable config file. A controller keeps working. Test the
+      mapping disc-free and replay one keyboard-recorded tape.
+   2. Output resolution. Window size, fullscreen, display choice, and
+      integer or smooth scaling come from a settings file and command
+      line options. The picture stays 4:3. No widescreen. Internal
+      render upscaling is a later rasterizer step.
+   3. Original frontend. Boot from the entry through the original
+      title and menus instead of the direct two-player skip at
+      `0x8005d374`. Name each stop and replace the owning service.
+      Movie playback needs MDEC or a documented skip.
+   4. Online entry. Add one menu object beside the "2 Players" item at
+      `0x800b465c`, drawn by the original menu code with the game's
+      own font and labels. Its host handler asks host or join, takes
+      the address, runs the existing handshake, and starts the match
+      through original `FUN_8005ecb0`. Record the menu objects and
+      offsets in a note before adding the entry.
+3. **Prove one view per player and run over a private link.** Start on
    the existing localhost path. Show player 1’s camera and HUD in one
    window and player 2’s in the other, each using the full window. A
    visible turn or movement from each controller must follow the
@@ -163,7 +190,7 @@ gameplay target. Do not extend its hand-written mover.
    Replay the recorded match and compare both peers at initialization,
    scoring, and match end. Save the first differing tick if a comparison
    fails.
-3. **Verify the data boundary and finish the host matrix.** Extend the
+4. **Verify the data boundary and finish the host matrix.** Extend the
    existing handshake with a simulation compatibility version, the map,
    and the hash of the resolved gameplay inputs. Test a mismatch at
    join and a complete match with both peers using one shared override.
@@ -172,7 +199,7 @@ gameplay target. Do not extend its hand-written mover.
    x86-64. Start Windows with the short tape and extend the same path
    through match end. Provide one reproducible configure, launch, and
    join procedure that starts from owner files on each host.
-4. **Return to breadth after the first match.** Keep Alpine victory as
+5. **Return to breadth after the first match.** Keep Alpine victory as
    the first campaign milestone. Resume with a known-good retail route
    when the owner reopens that work. Then add missions that exercise new
    shared services. Add more maps, campaign co-op, public matchmaking,
