@@ -63,9 +63,17 @@ GP0 words, GP1 lines, and start VRAM for `am3d_rasterize_gp0`. Do not
 commit those dumps.
 
 `replay_pad_tape.lua` reads one active-low hex controller word per
-VSync from `PCSX_INPUT`, starting at `PCSX_STATE`. `PCSX_WATCH` lists
-aligned RAM words as hex addresses. `PCSX_OUT` is the TSV path. Keep
-all inputs from the owner disc and all traces under `build/`.
+VSync from `PCSX_INPUT`, starting at `PCSX_STATE`. `PCSX_INPUT2` is
+pad 2. `PCSX_WATCH` lists aligned RAM words as hex addresses.
+`PCSX_OUT` is the TSV path. Keep all inputs from the owner disc and
+all traces under `build/`.
+
+`record_two_pad.lua` writes both pads once per VSync in player-slot
+order. `PCSX_PADS` is the two-column tape. `PCSX_TAPE` and `PCSX_TAPE2`
+are optional split files. `PCSX_OUT` is the checkpoint TSV with
+`buttons` and `buttons2`. Default watches are `0x8009f860` and
+`0x800a0200`. `run_mul1_record.sh` starts a portable session under
+`build/mul1-retail-record/`. Fill `session.txt` after a scored match.
 
 `capture_at_pc.lua` sets an execution breakpoint. On each hit it reads the
 PC and `ra`, `v0`, `v1`, and `a0`, plus the RAM words in its table, and
