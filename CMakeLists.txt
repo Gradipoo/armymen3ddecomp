@@ -8,7 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(Threads REQUIRED)
 add_library(am3d_recomp_runtime STATIC components/recomp/runtime.cpp
-    components/recomp/cd_track.cpp src/platform/resolver.c)
+    components/recomp/cd_track.cpp components/recomp/pad_tape.cpp src/platform/resolver.c)
 target_include_directories(am3d_recomp_runtime PUBLIC components/recomp
     PRIVATE components/platform src/platform)
 target_link_libraries(am3d_recomp_runtime PUBLIC Threads::Threads)
@@ -991,6 +991,9 @@ if(BUILD_TESTING)
     add_executable(test_recomp_runtime tests/test_recomp_runtime.cpp)
     target_link_libraries(test_recomp_runtime PRIVATE am3d_recomp_runtime)
     add_test(NAME recomp_runtime COMMAND test_recomp_runtime "${CMAKE_CURRENT_BINARY_DIR}/recomp-runtime-track.bin")
+    add_executable(test_pad_tape tests/test_pad_tape.cpp)
+    target_link_libraries(test_pad_tape PRIVATE am3d_recomp_runtime)
+    add_test(NAME pad_tape COMMAND test_pad_tape)
     add_executable(test_cd_overlay tests/test_cd_overlay.cpp)
     target_link_libraries(test_cd_overlay PRIVATE am3d_recomp_runtime)
     add_test(NAME cd_overlay COMMAND test_cd_overlay)
