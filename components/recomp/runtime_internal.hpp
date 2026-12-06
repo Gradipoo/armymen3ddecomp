@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "../platform/gte_projection.hpp"
 #include "runtime.hpp"
 #include "../platform/gpu_control_write.hpp"
 
@@ -96,6 +97,11 @@ extern uint32_t slot_clobber_pc;
 extern uint32_t slot_clobber_value;
 extern uint32_t slot_clobber_width;
 extern std::vector<uint32_t> gpu_data_words;
+// Filled while RuntimeConfig::record_projections is set. A scene list
+// of 256 words or more moves the projections made before it into
+// gte_list_projections, which the host takes with that list's words.
+extern std::vector<am3d::platform::GteProjection> gte_projections;
+extern std::vector<am3d::platform::GteProjection> gte_list_projections;
 extern std::vector<platform::GpuControlWrite> gpu_control_words;
 extern int gpu_ctrl_stores;
 extern uint32_t timer1_count;

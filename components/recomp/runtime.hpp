@@ -44,6 +44,15 @@ struct RuntimeConfig {
   uint32_t host_pacing_entry = 0;
   // When set, log cycle and device counts from 0x80023d54 to 0x80024f08.
   const char *span_log_path = "";
+  // When set, log GTE projections, screen XY stores and linked-list
+  // submissions for gte_trace_lists submissions from gte_trace_first.
+  // Diagnostic only. It does not change guest behavior.
+  const char *gte_trace_path = "";
+  // When set, each GTE projection is appended to gte_projections for the
+  // host's frame blending. Presentation only.
+  bool record_projections = false;
+  unsigned gte_trace_first = 0;
+  unsigned gte_trace_lists = 0;
 };
 
 // The pilot runs one guest per process. The tables and path outlive the guest.

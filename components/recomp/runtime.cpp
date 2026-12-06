@@ -128,6 +128,8 @@ uint32_t slot_clobber_pc;
 uint32_t slot_clobber_value;
 uint32_t slot_clobber_width;
 std::vector<uint32_t> gpu_data_words;
+std::vector<am3d::platform::GteProjection> gte_projections;
+std::vector<am3d::platform::GteProjection> gte_list_projections;
 std::vector<platform::GpuControlWrite> gpu_control_words;
 int gpu_ctrl_stores;
 static std::optional<uint32_t> gpu_info_latch;
@@ -164,6 +166,14 @@ static uint32_t gpustat_word = 0x84000000u;
 static uint64_t gpu_idle_at;
 static const uint32_t GPUSTAT_CMD_READY = 0x04000000u;
 static FILE *span_log_fp;
+// GTE trace: one id per projected vertex, carried through the screen XY
+// FIFO so an SWC2 store names the projection that produced it.
+static FILE *gte_trace_fp;
+static unsigned gte_trace_list_index;
+static uint32_t gte_trace_next_id = 1;
+static uint32_t gte_sxy_id[3];
+static uint32_t gte_trace_pc;
+static bool gte_trace_on();
 static bool span_open;
 static uint32_t span_index;
 static uint64_t span_start_cycles;
@@ -332,6 +342,10 @@ const char *stop_kind = "none";
 const char *stop_why = "none";
 jmp_buf stop_jump;
 static RuntimeConfig config;
+static bool gte_trace_on() {
+  return gte_trace_fp && gte_trace_list_index >= config.gte_trace_first &&
+         gte_trace_list_index < config.gte_trace_first + config.gte_trace_lists;
+}
 
 static uint32_t stack_at(int index) {
   if (index < 0 || index >= call_depth || index >= 128) return 0;
@@ -1022,6 +1036,31 @@ static void dma2_chcr_store(uint32_t value) {
     dma2_header = dma_ram_word(phys / 4u);
     std::vector<uint32_t> payload;
     if (!am3d::platform::read_ordering_table(phys, AM3D_RAM / 4u, dma_ram_word, payload)) return;
+    if (gte_trace_fp) {
+      // A list closes the projections before it. Log its packets so the
+      // trace can map packet words back to projections.
+      if (gte_trace_on()) {
+        fprintf(gte_trace_fp, "L %u %08x %zu\n", gte_trace_list_index, phys, payload.size());
+        uint32_t link = phys;
+        for (unsigned nodes = 0; nodes < 65536u; ++nodes) {
+          const uint32_t tag = dma_ram_word(link / 4u);
+          const uint32_t count = tag >> 24;
+          if (count) fprintf(gte_trace_fp, "N %08x %u\n", link, count);
+          const uint32_t next = tag & 0x00ffffffu;
+          if (next == 0x00ffffffu || next / 4u >= AM3D_RAM / 4u) break;
+          link = next;
+        }
+      }
+      ++gte_trace_list_index;
+      fflush(gte_trace_fp);
+    }
+    if (config.record_projections && payload.size() >= 256u) {
+      // The game projects frame N+1 after it sends list N and before the
+      // next VBlank, so the projections that belong to a scene list are
+      // the ones before its submission.
+      gte_list_projections.swap(gte_projections);
+      gte_projections.clear();
+    }
     if (!payload.empty()) gpu_info_latch.reset();
     gpu_data_words.insert(gpu_data_words.end(), payload.begin(), payload.end());
     occupy_gpu(payload.size(),
@@ -1521,7 +1560,11 @@ static void cop2_write_data(uint32_t rd, uint32_t value) {
     cop2[12] = cop2[13];
     cop2[13] = cop2[14];
     cop2[14] = value;
+    gte_sxy_id[0] = gte_sxy_id[1];
+    gte_sxy_id[1] = gte_sxy_id[2];
+    gte_sxy_id[2] = 0;
   }
+  if (rd >= 12u && rd <= 14u) gte_sxy_id[rd - 12u] = 0;
   if (rd == 28u) {
     /* IRGB expands three 5-bit fields into IR1-IR3. */
     value &= 0x7fffu;
@@ -1665,9 +1708,29 @@ static void project_depth(uint32_t quot) {
   cop2[8] = (uint32_t)sat_box((int32_t)cop2[24] >> 12, 0, 0x1000, 12);
 }
 
+// After a projection pushed SXY2: record it for frame blending, and in
+// the trace give it an id and log its inputs.
+static void note_projection(unsigned xy_register) {
+  gte_sxy_id[0] = gte_sxy_id[1];
+  gte_sxy_id[1] = gte_sxy_id[2];
+  gte_sxy_id[2] = 0;
+  if (config.record_projections) {
+    gte_projections.push_back({gte_trace_pc, cop2[xy_register], cop2[xy_register + 1],
+                               (int32_t)cop2c[5], (int32_t)cop2c[6], (int32_t)cop2c[7], cop2[14]});
+  }
+  if (!gte_trace_on()) return;
+  const uint32_t id = gte_trace_next_id++;
+  gte_sxy_id[2] = id;
+  fprintf(gte_trace_fp, "V %u %08x %08x %08x %08x %08x %08x %d %d %d %08x %08x %08x %04x\n", id,
+          gte_trace_pc, cop2c[0], cop2c[1], cop2c[2], cop2c[3], cop2c[4], (int32_t)cop2c[5],
+          (int32_t)cop2c[6], (int32_t)cop2c[7], cop2[xy_register], cop2[xy_register + 1],
+          cop2[14], cop2[19] & 0xffffu);
+}
+
 static void rtps_run(CPU *c, uint32_t word) {
   cop2c[31] = 0;
   project_depth(project_vertex(word, 0));
+  note_projection(0);
   flag_finish();
   if (rtps_seen < 4) rtps_pass_sxy[rtps_seen] = cop2[14];
   if (rtps_seen == 0) {
@@ -1691,8 +1754,11 @@ static void rtps_run(CPU *c, uint32_t word) {
 static void rtpt_run(uint32_t word) {
   cop2c[31] = 0;
   project_vertex(word, 0);
+  note_projection(0);
   project_vertex(word, 2);
+  note_projection(2);
   project_depth(project_vertex(word, 4));
+  note_projection(4);
   flag_finish();
 }
 
@@ -2173,6 +2239,16 @@ static void reset_host_clock() {
   }
   if (config.span_log_path && config.span_log_path[0]) {
     span_log_fp = fopen(config.span_log_path, "w");
+  }
+  if (gte_trace_fp) {
+    fclose(gte_trace_fp);
+    gte_trace_fp = nullptr;
+  }
+  gte_trace_list_index = 0;
+  gte_projections.clear();
+  gte_list_projections.clear();
+  if (config.gte_trace_path && config.gte_trace_path[0]) {
+    gte_trace_fp = fopen(config.gte_trace_path, "w");
   }
 }
 
@@ -3227,6 +3303,7 @@ extern "C" void am3d_syscall(CPU *c, uint32_t code) {
 extern "C" void am3d_break(CPU *c, uint32_t code) { (void)c; note_fail("break", code); }
 extern "C" void am3d_cop(CPU *c, uint32_t word) {
   uint32_t op = (word >> 26) & 0x3fu;
+  gte_trace_pc = c->pc;
   uint32_t rs = (word >> 21) & 31u;
   uint32_t rt = (word >> 16) & 31u;
   uint32_t rd = (word >> 11) & 31u;
@@ -3263,7 +3340,11 @@ extern "C" void am3d_cop(CPU *c, uint32_t word) {
     int32_t imm = (int16_t)(word & 0xffffu);
     uint32_t addr = gpr(c, rs) + (uint32_t)imm;
     if (op == 0x32u) cop2_write_data(rt, load_bytes(c, addr, 4, 0, "lwc2"));
-    else store_bytes(addr, 4, cop2_read_data(rt), "swc2");
+    else {
+      store_bytes(addr, 4, cop2_read_data(rt), "swc2");
+      if (rt >= 12u && rt <= 14u && gte_trace_on())
+        fprintf(gte_trace_fp, "W %08x %u %08x\n", addr, gte_sxy_id[rt - 12u], c->pc);
+    }
     return;
   }
   cop_stop(c, word);
