@@ -24,7 +24,10 @@ that is still translating instructions before a VBlank.
 guest thread and uses that credit loop. It needs `AM3D_RECOMP_EXE` at
 configure time. Mount the data track with the same
 `AM3D_RECOMP_TRACK_*` variables as the cold probe. The diagnostic
-ALP1 mover stays on the untranslated `--mission ALP1` path.
+ALP1 mover stays on the untranslated `--mission ALP1` path. The
+summary line prints the last presented crop (`display=` and `slot=`
+when `AM3D_LOCAL_SLOT` is 0 or 1). The translated window is 1280 by 720.
+Nearest sampling. The GPU rectangle is 4:3, so 16:9 pillarboxes it.
 
 The session uses a 64-bit step counter. It keeps the raster drawing
 environment across frames and drops consumed GP0 and GP1 words. A
@@ -39,14 +42,25 @@ packet with GP1 writes before and after it.
 `AM3D_RECOMP_INPUT_TAPE` is a path to whitespace-separated hexadecimal
 active-low pad words. Each word represents one connected-pad host frame.
 `AM3D_RECOMP_INPUT_TAPE2` is the second pad when `AM3D_TWO_PLAYER=1`.
+`AM3D_RECOMP_INPUT_PADS` is both slots in player-slot order (pad 1 then
+pad 2) as hex pairs. `AM3D_RECOMP_RECORD_PADS` writes the applied pair
+at the VBlank input boundary, after lockstep slot assignment. Disc-free
+`pad_tape` checks a short press, hold, and release on each slot.
 `AM3D_LOCKSTEP_LISTEN`, `AM3D_LOCKSTEP_CONNECT`, and `AM3D_LOCKSTEP_HASH`
-run a private pair on that same session. `AM3D_MODS` overlays ISO user
+run a private pair on that same session. Listen is a port on loopback
+or `host:port`. The handshake carries version 1, map index
+(`AM3D_LOCKSTEP_MAP`, default 0), and the 32-byte file hash. `AM3D_MODS` overlays ISO user
 bytes for indexed files.
 `AM3D_RECOMP_WATCH_WORDS` lists aligned guest RAM addresses in hex.
-`AM3D_RECOMP_CHECKPOINT_LOG` writes the frame, input, PC and watched
-words as TSV at the next uncredited VBlank. Use `tools/pcsx/replay_pad_tape.lua`
-with `PCSX_STATE`, `PCSX_INPUT`, `PCSX_WATCH` and `PCSX_OUT` for reference
-captures using the same tape format.
+`AM3D_RECOMP_CHECKPOINT_LOG` writes the frame, both applied pad words,
+PC and watched words as TSV at the next uncredited VBlank. Two-player scoring watches
+are `0x8009f860` and `0x800a0200`. MUL1 idle leaves those at 6 and 0.
+Pad 1 Start (`fff7`) after `0x800d1594 >= 124` writes 1 and 2. `AM3D_LOCAL_SLOT` crops one split
+half. Lockstep listen uses slot 0. Connect uses slot 1. Use `tools/pcsx/replay_pad_tape.lua`
+with `PCSX_STATE`, `PCSX_INPUT`, optional `PCSX_INPUT2`, `PCSX_WATCH` and
+`PCSX_OUT` for reference captures using the same tape format.
+`tools/pcsx/record_two_pad.lua` and `tools/pcsx/run_mul1_record.sh`
+record both live pads once per VBlank.
 
 Two macOS cold boots from the original EXE produced byte-identical
 209-frame traces. The native tape uses 55 neutral frames, 24 Cross,

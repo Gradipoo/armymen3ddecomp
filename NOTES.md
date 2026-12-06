@@ -1,5 +1,79 @@
 # NOTES
 
+## Session 2026-12-06 (GTE SZ width fixes MUL1 view)
+
+- Zebra ground, transparent terrain chunks and short pop-in share one
+  cause. `mtc2`/`lwc2` stored whole words in SZ1-SZ3. The packet
+  builder at `0x8006f19c` sorted by max SZ and linked packets up to
+  `0x800ca918 + 0xfffc`, over the tile records at `0x800d6fd8`.
+  GTE data moves now keep psx-spx widths. NCLIP clears FLAG.
+- Method that worked: GP0 pixel provenance, then a store watch on the
+  bad packet, then on its tile record. Do not retry rasterizer UV,
+  dither or coverage rewrites for this symptom.
+- Old MUL1 tapes reach different poses now. Alpine 209: first step 2
+  frames after retail, 10 of 20 held positions equal retail (was 5).
+  Charge stays 96. See `docs/research/re/native-gte-registers.md`.
+
+## Session 2026-12-06 (native MUL1 view plan)
+
+- Capture hook: `--capture` / `AM3D_RECOMP_CAPTURE_DIR` writes BMP,
+  BGR555 VRAM, display.txt, and slot PPMs. Pose A is frame 1400 of
+  `build/mul1-flag2ai.tape` (post-mount). Pose B is frame 3173
+  (closest Flag2). Both: skipped=0 leftover=0 display=0,240,512x240.
+- First mismatch is SDL, not missing GP0. Raw slot0 shows the tank,
+  HUD, and mountains. 640x480 stretched 512x240 by 1.25x and 2.0y
+  with default bilinear. Integer 2x at 1024x480 used square
+  framebuffer pixels and looked wide. Translated window is 1280x720
+  (16:9) with nearest sampling and a 4:3 pillarboxed GPU picture.
+  Local play still presents both halves. Do not default
+  `AM3D_LOCAL_SLOT`.
+- Pose A watch: Bootcamp FogZ at `0x8009fe00` stays `0x1000` (4096). That
+  word is unused in two-player. INI FogZ 24576 and FogShift 3 live at
+  `0x8009f844` / `0x8009f848` and the Map1 array at `0x8009fd08` /
+  `0x8009fd30`. The packet builder reads `0x80073100`. Direct two-player
+  patches event 6 to 0, so `FUN_8001be8c` never copies those INI words
+  (`bne` at `0x80023e54`). The cache stayed `0x7fff` / 0 from
+  `0x8001b998`. The event-6 intercept now stores the INI words through
+  the original `FUN_80071fe4` addresses before it writes event 0.
+- Remaining: snow and ground are a 1-pixel checkerboard in raw VRAM.
+  Do not retry pixel-center UVs, rounded modulation, transposed
+  dither, PCSX threshold dither, disabled dither, pixel-center
+  coverage, scanline DDA coverage, or quad split `0-2-3`. Next for
+  that row is a matched retail GP0 at a stationary pose. Plan:
+  [docs/research/re/native-mul1-view.md](docs/research/re/native-mul1-view.md).
+  No `--mission MUL1`.
+
+## Session 2026-12-06 (Phase 7 two-pad recorder)
+
+- `pad_tape` stores active-low hex words. Combined tapes are pad 1 then
+  pad 2 per VBlank. Disc-free press, hold, and release round-trip on
+  both slots through `apply_host_pad` / `apply_host_pad2`.
+- Native `AM3D_RECOMP_INPUT_PADS` loads the pair tape.
+  `AM3D_RECOMP_RECORD_PADS` writes the applied pair before the VBlank
+  credit. Checkpoint TSV adds `buttons2`.
+- Retail capture: `tools/pcsx/record_two_pad.lua` and
+  `tools/pcsx/run_mul1_record.sh`. Replay: `PCSX_INPUT2` or native
+  `INPUT_PADS`. A scored retail MUL1 tape is still open. No
+  `--mission MUL1`. Phase 7 is not closed.
+
+## Session 2026-12-06 (Phase 7 Stage C play)
+
+- Dummy formatted card during the `FUN_8005d374` skip: EvSpNEW then
+  Accept, native `_new_card` `B(50h)`, write/read `B(4Eh)`/`B(4Fh)`.
+  `FUN_80059de4` returns 7. Dummy stays on through `FUN_800660c0`.
+- `FUN_8001b870` stores 6. The skip then writes event 0. `FUN_8004232c`
+  and `FUN_80043d18` run. SETUSERCONTROL landed (`FUN_8004ff70`).
+  Tanks `uc=0`. Height-240 ridge at x=87 except gap `87,197`. Infantry
+  crossed at `87,198`. `FUN_80042b04` at `(80, 192)` fills inner
+  `+440` with `0x801349f4`. Pad then drives GreenTank2. Do not Square.
+  Right+Down `ff9f` curves the tank. A long hold loops.   After mount,
+  ~70 more `ff9f` faces west at `(80, 191)`. Flag2 is `(35, 117)`.
+  F-cell `(73, 162)` blocks north from `(72, 162)`. East around it,
+  then west on y=125-126. Closest `mul1-flag2ai` is `(35, 126)`
+  manhattan 9. Ridge y=122 x=31-35 is height 240. Open: x=30 north,
+  then Flag2. Owner paused Phase 7. `FUN_800656f4` then `FUN_8005ecb0`
+  hangs in `FUN_80065b94`. No `--mission MUL1`.
+
 ## Session 2026-12-05 (Phase 8 starters)
 
 - Actor `FUN_80011da0` includes reverse, clip end, and dequeue
@@ -32,8 +106,18 @@
   "2 Players" object at `0x800b465c`. No `sw` of offset `0x948`.
   `AM3D_TWO_PLAYER=1` formats `mul1.vab`. 60-frame two-pad idle tape
   repeats. Pad 1 Up and pad 2 Up diverge. 20-frame lockstep pair
-  matches. `AM3D_MODS` overlay of `MUL1.TXT` intern 9. Phase 7
-  complete. MUL1 scoring is Stage E. No `--mission MUL1`.
+  matches. `AM3D_MODS` overlay of `MUL1.TXT` intern 9. First flag
+  return stores 4 or 5 at `0x8009f860` and `FUN_8005e380` shows
+  `Player %d Wins!`. Live idle leaves that word at 6 because camera
+  table `0x8009eaf0` is 0. Start (`fff7`) after `0x800d1594 >= 124`
+  writes 1 and screen 2. Cross restores 6. SETUSERCONTROL tanks at
+  `0x80134ed8` / `0x80134a94` / `0x801340a8` / `0x80133e28` do not
+  move on pad 1 Up in event 6 or 1. `FUN_8001ccbc` did not run.
+  `0x800dea08` stays 0. Handshake version 1 plus map. Lockstep listen presents
+  `0,240,512x120` slot 0. Connect presents `0,360,512x120` slot 1.
+  Shared overlay pair matches. Mismatched hash exits 2. Two computers
+  and Windows are extra-machine gates. No `--mission MUL1`. Phase 7 is
+  not closed.
 
 ## Session 2026-12-05 (Phase 6 host VSync)
 

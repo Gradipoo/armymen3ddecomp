@@ -57,7 +57,10 @@ a PAD file.
 ## Next
 
 A translated boot with `AM3D_TWO_PLAYER=1` formats `mul1.vab`. Local
-two-pad tapes and a localhost lockstep pair run on that map. See
+two-pad tapes and a localhost lockstep pair run on that map. Listen
+presents slot 0. Connect presents slot 1. See
 [mul1-two-player-map.md](mul1-two-player-map.md). Do not add
 `--mission MUL1`. Direct ALP1 still skips `FUN_8005d374` when that
-flag is unset. Scoring is unproven.
+flag is unset. First flag return stores 4 or 5 at `0x8009f860` and
+ends with `Player %d Wins!`. MUL1 Start writes event 1 before that
+capture. See [call-8004232c.md](call-8004232c.md).

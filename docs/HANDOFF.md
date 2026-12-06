@@ -7,11 +7,73 @@ one-word I/O stand-in. `wip/primary-local-edits` stays parked.
 
 ## Continuation
 
-The active milestone is **Phase 7 Stage C**, a complete local MUL1
-match. Observe one retail match through scoring and match end, then
-use that evidence to verify a cold-start two-pad replay. Stage D can
-use the existing localhost fixture to verify one full-screen camera
-and HUD per player. See the [critical path](PLAN.md#critical-path).
+The owner resumed Phase 7 on December 6, 2026. The two-pad recorder is
+in place. Disc-free `pad_tape` round-trips a short press, hold, and
+release on each slot. Native `AM3D_RECOMP_INPUT_PADS`,
+`AM3D_RECOMP_RECORD_PADS`, and the checkpoint TSV carry both applied
+words. The owner will author the human test in native MUL1 so the test
+can start at a chosen location.
+
+### Reproduce MUL1 pop-in
+
+Post-mount pose A (`build/mul1-flag2ai.tape`, 1400 frames) and closest
+Flag2 pose B (3173 frames) both dump with `skipped=0 leftover=0` and
+GP1 `0,240,512x240`. Raw slot0 contains the tank, HUD, and mountains.
+The first difference was SDL: 640x480 stretched the 512x240 split
+(1.25x by 2.0y) with bilinear sampling. Integer 2x at 1024x480 used
+square framebuffer pixels and looked wide. The translated window is
+1280x720, nearest, 4:3 pillarboxed in 16:9. Local play still presents
+both halves.
+
+The zebra ground, the missing terrain chunks and the short pop-in had
+one cause. The runtime stored whole words in GTE SZ1 to SZ3. The
+packet builder at `0x8006f19c` sorted by those words, linked packets
+past the 4096-entry ordering table at `0x800ca918`, and overwrote the
+terrain tile records at `0x800d6fd8`. GTE data moves now keep the
+psx-spx widths. See
+[native-gte-registers.md](research/re/native-gte-registers.md).
+Old MUL1 tapes, including `mul1-flag2ai.tape`, now reach different
+poses because the stray links had changed guest RAM. Recheck route
+blockers measured before this fix. The rasterizer was not at fault.
+Bootcamp FogZ at `0x8009fe00` stays
+4096 and is unused in mode 4. INI FogZ 24576 is at `0x8009f844`.
+The packet builder reads `0x80073100`. Direct two-player used to
+leave that cache at `0x7fff` because event 0 skips `FUN_8001be8c`.
+The event-6 intercept now copies the INI words. See
+[native-mul1-view.md](research/re/native-mul1-view.md).
+
+### Native human recording
+
+The tank and infantry are identifiable in the 1280x720 nearest window.
+Record with a live controller from translated cold entry. Do not Square
+after mount. Local recording currently reads one live controller and
+logs neutral input for the idle slot. For Stage C, capture deployment,
+Flag2 pickup, Flag1 return, and the winner. Replay twice with
+`AM3D_RECOMP_INPUT_PADS` and compare the marked checkpoints.
+
+```
+AM3D_TWO_PLAYER=1 \
+AM3D_RECOMP_RECORD_PADS=build/mul1-human.pads \
+AM3D_RECOMP_CHECKPOINT_LOG=build/mul1-human.tsv \
+AM3D_RECOMP_WATCH_WORDS=tools/pcsx/mul1_record_watch.txt \
+build/program/am3d_native_session --translated
+```
+
+Set `AM3D_RECOMP_TRACK_*` as the cold probe does. The snow noise is
+fixed (GTE SZ widths). The retail two-pad
+recorder remains available through `sh tools/pcsx/run_mul1_record.sh`.
+
+The first flag return is the Stage C scoring checkpoint.
+`FUN_8004232c` stores 4 or 5 at `0x8009f860`. `FUN_80023c18` writes
+screen 5 or 6 at `0x800a0200`, then `FUN_8005e380` shows
+`Player %d Wins!`.
+
+The existing Stage D localhost smoke shows slot 0 (`0,240,512x120`)
+on the listener and slot 1 (`0,360,512x120`) on the connector. A live
+two-computer match still needs to verify controller ownership, each
+camera and HUD, and responsiveness. Use the recorded match for repeat
+checks on native hosts. Windows x86-64 remains open. See the
+[critical path](PLAN.md#critical-path).
 
 The Phase 8 starter set landed. Readable actor `FUN_80011da0`,
 camera `FUN_80018c28`, submit `FUN_800216e0`, intern `FUN_80038b00`,
@@ -151,13 +213,17 @@ the same session input boundary for local and remote controllers.
 Phase 7 has a runnable smoke test. Original map 1 loads as `mul1.vab`.
 A 60-frame two-pad idle tape repeats. Pad 1 Up and pad 2 Up diverge.
 A 20-frame localhost lockstep pair matches after hashing
-`DATA/MUL1.TXT` and `DATA/MUL1.MAP`. `AM3D_MODS` overlays ISO user
-bytes. A same-size `MUL1.TXT` overlay raised intern count from 8 to
-9. See [mul1-two-player-map.md](research/re/mul1-two-player-map.md).
-Use `AM3D_TWO_PLAYER=1` for the existing map entry. MUL1 scoring and
-match end still need retail evidence. Follow the two-player rule
-path from the scoring event. Keep the ALP1 skip of `FUN_8005d374`
-when `AM3D_TWO_PLAYER` is unset.
+`DATA/MUL1.TXT` and `DATA/MUL1.MAP`. Listen prints
+`display=0,240,512x120 slot=0`. Connect prints
+`display=0,360,512x120 slot=1`. Both peers with one shared
+`AM3D_MODS` overlay match. A mismatched hash prints
+`lockstep gameplay hash mismatch` and exits 2. `AM3D_MODS` overlays
+ISO user bytes. A same-size `MUL1.TXT` overlay raised intern count
+from 8 to 9. See
+[mul1-two-player-map.md](research/re/mul1-two-player-map.md).
+Use `AM3D_TWO_PLAYER=1` for the existing map entry. The scoring event
+is `0x8009f860` 4 or 5. Match end is `0x800a0200` 5 or 6. Keep the
+ALP1 skip of `FUN_8005d374` when `AM3D_TWO_PLAYER` is unset.
 
 Grow the shared runtime when the active route needs a service. Keep
 guest memory, DMA, IRQs, timers, CD transport, pad snapshots and GP0
@@ -289,12 +355,37 @@ Do not repeat these.
 
 ## Blockers
 
-1. Stage C needs a retail MUL1 scoring event and match end, followed by
-   a complete native two-pad replay. The localhost result covers 20 frames.
-2. Stage D needs a full-window camera and HUD for the local slot on each
-   peer, an opt-in private connection between two computers, and a
-   complete match with matching gameplay checkpoints and resolved data.
-   Run the short replay on Windows x86-64 while the match work proceeds.
+1. Stage C has the original flag-return rule, live Flag1/Flag2 words,
+   and SETUSERCONTROL on the tanks. Direct two-player Continue runs
+   original `FUN_8005e640` with a dummy formatted card so
+   `FUN_80059de4` can return 7. Dummy NewCard stays through
+   `FUN_800660c0`. `FUN_8001b870` still stores 6 when `0x8009eaf0`
+   is 0. The skip then writes event 0 so play runs. `FUN_80038be4`
+   opcode 6 calls `FUN_8004ff70` (`sh 0` at object `+268`). Live
+   idle: tanks `uc=0`, sarge `uc=1`, `then=1` `trig=1` `setuc=1`.
+   `FUN_80051754` / `FUN_80056920` run. `FUN_80056920` is occupancy
+   cell-claim, not pad drive. Player wrappers stay the sarges.
+   Infantry crossed the height-240 ridge at `87,198` (`mul1-gapw2`).
+   Inner `+440` fills with `0x801349f4` beside GreenTank2 when
+   `FUN_80042b04` runs. Pad then drives the tank (sarge XY stays).
+   Do not Square. From north, Right+Down `ff9f` curves west, Left+Down
+   `ff3f` curves east. Watch tank XY `0x80134aac` / `0x80134ab0`.
+   Closest drive `mul1-flag2ai` puts GreenTank2 at `(35, 126)`
+   (manhattan 9). Flag2 is `(35, 117)`. Height 240 at y=122 x=31-35
+   blocks due north. Open path: west to x=30 on y=123-126, north on
+   x=30 (y=122 x=30 is open), then east onto Flag2. Pickup enemy
+   flag, return Flag1 `(93, 199)`. `FUN_8001ccbc` has not run.
+   `FUN_800656f4` then `FUN_8005ecb0` hangs in `FUN_80065b94`, so
+   that skip stays unused. SDL 1280x720 nearest 4:3 in 16:9 makes the tank and
+   infantry identifiable. The VRAM snow noise was the GTE SZ width.
+   Positions above predate that fix. Record the win in
+   native and replay through event 4 or 5, then screen 5 or 6. The
+   two-pad recorder is ready. The native scored tape is still open.
+2. Stage D localhost views and transport are on the smoke tape.
+   Handshake version 1, map index, and gameplay hash reject mismatches.
+   Listen binds `host:port`. A dropped peer prints `lockstep disconnect`.
+   A private two-computer match through scoring and Windows x86-64
+   remain extra-machine gates.
 3. The parked Alpine lane still needs `greenwins` and the campaign.
    Fence contact and later Up-hold
    cadence still differ. Do not change the timer addends. Do not raise
@@ -358,6 +449,7 @@ Research index: [research/re/alpine-slice-deps.md](research/re/alpine-slice-deps
 [PROGRESS.md](PROGRESS.md),
 [research/re/static-recomp-pilot.md](research/re/static-recomp-pilot.md),
 [research/re/mul1-two-player-map.md](research/re/mul1-two-player-map.md),
+[research/re/native-mul1-view.md](research/re/native-mul1-view.md),
 [research/re/mul1-mode4-select.md](research/re/mul1-mode4-select.md).
 Platform calls stay the four CD entries in
 [platform_api.md](platform_api.md) until an evidenced new entry is approved.

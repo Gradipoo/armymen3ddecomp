@@ -100,15 +100,100 @@ first changes PC on host frame 2. Direct ALP1 still skips `FUN_8005d374`
 when `AM3D_TWO_PLAYER` is unset.
 
 `MUL1.TXT` has no `greenwins` or `tanwins` trigger. It deploys units
-and drops weapons on `on_power`. Flag cells come from INI keys. Stage C
-still needs a retail scoring event and the original match-end rule.
+and drops weapons on `on_power`. Flag cells come from INI keys.
+
+## Scoring
+
+`FUN_80042b04` stores 1 at object `+0x1c0` on the `ENEMY FLAG` pickup.
+`FUN_8004232c` then tests mode 4. While that word is 1, the actor AABB
+is compared with own Flag1 or Flag2 from the INI words at `0x8009fd58`
+and `0x8009fda8`. A hit stores 4 at `0x8009f860` for carry slot 0, else
+5. `FUN_80023c18` treats that edge as match end: 4 writes screen 5 at
+`0x800a0200`, 5 writes screen 6. `FUN_8005e380` formats
+`Player %d Wins!`. The first flag return ends the match. See
+[call-8004232c.md](call-8004232c.md). This is the original path. It is
+not a live retail recording.
+
+A 60-frame idle tape keeps `0x8009f860` at 6 and `0x800a0200` at 0.
+Flag1 words are `0x5d, 0xc7` (93, 199). Flag2 words are `0x23, 0x75`
+(35, 117). Player records at `0x800a8408` / `0x800a840c` point at
+actors whose cells are GreenSarge `(93, 196)` and TanSarge1
+`(33, 113)`. Camera table pointer `0x8009eaf0` stays 0, so
+`FUN_8001b870` stores 6. Event 6 skips `FUN_80057794`. The inverted
+pad half at `0x800dd74e` treats Start as bit 8. After
+`0x800d1594 >= 124`, pad 1 Start (`fff7`) writes 1 at `0x8009f860`
+and 2 at `0x800a0200`. Cross then restores the saved 6. Up during
+event 1 leaves the sarge cells unchanged. `SETUSERCONTROL` is on the
+tanks. GreenTank1 is object `0x80134ed8` at `(87, 187)`. GreenTank2 is
+`0x80134a94` at `(81, 193)`. TanTank1 is `0x801340a8` at `(24, 108)`.
+TanTank2 is `0x80133e28` at `(19, 108)`. Pad 1 Up does not change those
+XY words in event 6 or event 1. Occupancy count stays 1.
+
+`FUN_8005ecb0` and `FUN_80065fb8` run. Dummy NewCard lets Continue
+`FUN_80059de4` return 7. `FUN_8001b870` still stores 6 when
+`0x8009eaf0` is 0. The skip writes event 0 so `FUN_80057794` runs.
+Pad 1 Up (bit 4, `ffef`) and Down (bit 6, `ffbf`) move GreenSarge
+along spawn facing. 200 Down frames walk `(93, 196)` to `(94, 192)`.
+Left (`ff7f`) stores `-128` at actor `+0x298` through `FUN_80043d18`.
+Right (`ffdf`) stores `127`. Heading halves at `+0x144` change.
+80 Left frames take heading `0x733` to `0xdb3`. `0` is south in the
+12-bit heading, increasing counterclockwise. West is `0xC00`. Spawn
+`0x733` is NNE. Down walks facing. Up walks the reverse.
+SETUSERCONTROL ran: opcode 6 in `FUN_80038be4` calls `FUN_8004ff70`,
+which stores 0 at object `+268`. Live tanks `uc=0`. Sarge `uc=1`.
+`FUN_80056920` is occupancy cell-claim, not pad drive. Player
+wrappers stay the sarges after `FUN_80041d20` on the last DEPLOY.
+Height map at `0x800a023c` (`0x801a6b40`) uses index
+`((y>>10)+1)<<8+(x>>10)`. Flag1 plateau is boxed by height 240
+along x=87 y=201-190 except gap `87,197` (height 0). Tape
+`mul1-gapw2` walks west through `87,198` to `85,198`. Inner `+440`
+fills with `0x801349f4` at `(82, 192)` next to GreenTank2
+`(81, 193)` when `FUN_80042b04` runs. `FUN_80034050` calls
+`FUN_800343cc` when that list is set and pad `& 0xB000`. A held
+Square teleports to `(79, 193)` and clears the list.
+
+Mounted pad drives GreenTank2. Watch tank XY `0x80134aac` /
+`0x80134ab0`, not the sarge wrap cell. From north, `ff9f` curves
+west and `ff3f` curves east. Height-64 at `(73, 162)` blocks north
+from `(72, 162)`. Open around it is x=74-77. Host cell-scan
+`hflag` dumps y=175-110 x=30-80. `#` is height 240. `x` is
+medium. Tanks stop on both. Ridge y=122 x=31-35 is `#`. x=30 at
+y=122 is open. Closest tape `build/mul1-flag2ai.tsv` ends tank
+`(35, 126)` manhattan 9 from Flag2. Next: west to x=30 on y=123-126,
+north on x=30, east onto `(35, 117)`, carry 1, return Flag1.
+`build/mul1-flag2aj.tape` was interrupted.
+A scored two-pad replay is still open. The recorder writes both pads
+once per VBlank (`pads.tape`, optional `pad1.tape` / `pad2.tape`).
+Native replay uses `AM3D_RECOMP_INPUT_PADS`. Run
+`sh tools/pcsx/run_mul1_record.sh` for a retail match. Fill
+`session.txt`. Keep tapes under `build/`.
+
+Watch `0x8009f860` and `0x800a0200` on that replay. Do not add
+`--mission MUL1`.
 
 ## Lockstep
 
 Peers hash `DATA/MUL1.TXT` and `DATA/MUL1.MAP` through `resolver_hash`
-(mods first). `AM3D_LOCKSTEP_LISTEN` and `AM3D_LOCKSTEP_CONNECT` exchange
-that hash, then one pad word per frame. A 20-frame localhost pair on
-this map matched 21 TSV lines and `gp0` 396466.
+(mods first). The handshake also sends version `1` and map index 0.
+A hash, version, or map mismatch rejects the join. `AM3D_LOCKSTEP_LISTEN`
+is a port on `127.0.0.1`, or `host:port` for an explicit bind.
+`AM3D_LOCKSTEP_CONNECT` is `host:port`. A dropped peer ends the session.
+A 20-frame localhost idle pair matched 21 TSV lines and `gp0` 396466.
+Listen presented `0,240,512x120` slot 0. Connect presented
+`0,360,512x120` slot 1. Listen Up and connect idle left inverted pad 1
+`0x10` at `0x800dd74c` and pad 2 `0` at `0x800dd7c8` on both peers.
+Both peers with one shared `AM3D_MODS` overlay matched the same 20
+frames. A mismatched hash printed `lockstep gameplay hash mismatch`
+and exited 2. Disc-free `test_lockstep` covers match, hash mismatch,
+version mismatch, map mismatch, and disconnect.
+
+Launch on this machine from `build/program/am3d_native_session` with
+`AM3D_TWO_PLAYER=1`, `AM3D_LOCKSTEP_HASH` of resolved `DATA/MUL1.TXT`
+and `DATA/MUL1.MAP`, `AM3D_LOCKSTEP_MAP=0`, and `AM3D_RECOMP_TRACK_*`.
+One process sets `AM3D_LOCKSTEP_LISTEN=127.0.0.1:PORT`. The other sets
+`AM3D_LOCKSTEP_CONNECT=127.0.0.1:PORT`. Same `AM3D_MODS` on both peers
+for a shared overlay. Two computers bind a private address instead of
+loopback. That pair is not run here.
 
 ## Mods overlay
 
