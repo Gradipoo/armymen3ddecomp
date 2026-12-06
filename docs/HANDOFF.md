@@ -35,9 +35,17 @@ The keyboard then counted as an unplugged pad 1 until the first key, at
 frame 146, and replays treat pad 1 as plugged in. A one-off local
 replay that held pad 1 unplugged through frame 145 matched the live log
 on every frame, so that was the only difference. A bound keyboard now
-counts as plugged in from frame 1. Still open for step 1: a new owner
-keyboard and mouse recording that replays from cold entry. Next for C2 is step 3, the original frontend
-from the executable entry instead of the `0x8005d374` skip.
+counts as plugged in from frame 1. Mouse steering was then raised to
+0.15 per count with twelve banked presses at the owner's request.
+The owner's second keyboard and mouse recording,
+`build/mul1-keyboard2.pads` (6,265 frames, sha256 `d8f7cda2...3d`),
+keeps pad 1 plugged in on every frame. It reaches the flag return
+(event 4) at frame 6033 and the Player 1 win screen at frame 6037. Two
+cold replays match each other, and every frame of the live log matches
+the replay. The tape has 22 one-frame turns, which fits mouse
+steering, but it cannot tell a mouse turn from a tapped key. Step 1 is
+done on macOS. Next for C2 is step 3, the original frontend from the
+executable entry instead of the `0x8005d374` skip.
 
 ### Reproduce MUL1 pop-in
 
