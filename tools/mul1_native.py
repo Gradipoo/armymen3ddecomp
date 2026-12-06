@@ -8,14 +8,21 @@ check: replays OUT.pads from cold entry twice without a window. Both
 checkpoint logs must match. Reports the flag return (event 4 or 5 at
 0x8009f860) and the win screen (5 or 6 at 0x800a0200).
 
+lockstep: replays OUT.pads through a localhost lockstep pair. The
+listener feeds pad 1, the connector pad 2. The handshake hash is the
+resolver_hash layout over the extracted build/disc/DATA/MUL1.TXT and
+MUL1.MAP.
+
 The cue comes from --disc or AM3D_DISC. Outputs stay under build/.
 """
 
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 from disc import DiscError, open_data_track
 
@@ -137,17 +144,91 @@ def check(args) -> int:
     return 0 if "flag_return" in found and "win_screen" in found else 1
 
 
+def lockstep(args) -> int:
+    """Replay OUT.pads through a localhost lockstep pair.
+
+    The listener feeds pad 1 and presents slot 0. The connector feeds
+    pad 2 and presents slot 1. Both peers must apply the recorded pads,
+    log the same checkpoints, and match the single-process milestones.
+    """
+    if os.environ.get("AM3D_MODS"):
+        print("error: unset AM3D_MODS. The handshake hash here covers the unmodified files.",
+              file=sys.stderr)
+        return 2
+    out = args.out
+    pads_path = out.with_suffix(".pads")
+    pairs = [line.split() for line in pads_path.read_text(encoding="ascii").splitlines() if line.strip()]
+    if not pairs:
+        print(f"error: {pads_path} is empty", file=sys.stderr)
+        return 2
+    # Same layout as resolver_hash in src/platform/resolver.c: each
+    # relative path, its size as 8 little-endian bytes, then its bytes.
+    digest = hashlib.sha256()
+    for name in ("DATA/MUL1.TXT", "DATA/MUL1.MAP"):
+        payload = (REPO / "build" / "disc" / name).read_bytes()
+        digest.update(name.encode("ascii"))
+        digest.update(len(payload).to_bytes(8, "little"))
+        digest.update(payload)
+    watch = write_watch(out)
+    peers = {}
+    for side, column in (("listen", 0), ("connect", 1)):
+        tape = out.with_name(f"{out.name}.{side}.tape")
+        tape.write_text("".join(pair[column] + "\n" for pair in pairs), encoding="ascii")
+        env = session_env(args.disc, watch)
+        env.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", SDL_RENDER_DRIVER="software",
+                   AM3D_LOCKSTEP_HASH=digest.hexdigest(), AM3D_LOCKSTEP_MAP="0",
+                   AM3D_RECOMP_INPUT_TAPE=str(tape),
+                   AM3D_RECOMP_CHECKPOINT_LOG=str(out.with_name(f"{out.name}.{side}.tsv")),
+                   AM3D_RECOMP_RECORD_PADS=str(out.with_name(f"{out.name}.{side}.pads")))
+        address = f"127.0.0.1:{args.port}"
+        env["AM3D_LOCKSTEP_LISTEN" if side == "listen" else "AM3D_LOCKSTEP_CONNECT"] = address
+        peers[side] = subprocess.Popen(
+            [str(SESSION), "--translated", "--hidden", "--frames", str(len(pairs))],
+            cwd=REPO, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        if side == "listen":
+            time.sleep(1)
+    status = 0
+    for side, proc in peers.items():
+        output, _ = proc.communicate()
+        summary = next((line for line in output.splitlines() if line.startswith("Native translated")), "")
+        shown = summary[summary.find("display="):] if "display=" in summary else "no summary"
+        print(f"{side}: status {proc.returncode}, {shown}")
+        status = status or proc.returncode
+    if status != 0:
+        return 1
+    logs = {side: read_log(out.with_name(f"{out.name}.{side}.tsv")) for side in peers}
+    first, second = ([row[:4] + row[5:] for row in logs[side]] for side in peers)
+    if first != second:
+        frame = next(i for i, (a, b) in enumerate(zip(first, second)) if a != b) + 1
+        print(f"peers differ first at frame {frame}")
+        return 1
+    applied = {side: out.with_name(f"{out.name}.{side}.pads").read_text(encoding="ascii") for side in peers}
+    if applied["listen"] != applied["connect"] or applied["listen"] != pads_path.read_text(encoding="ascii"):
+        print("applied pads differ from the recorded tape")
+        return 1
+    print(f"both peers match for {len(pairs)} frames and applied the recorded pads")
+    found = milestones(logs["listen"])
+    print_milestones(found)
+    recorded = out.with_suffix(".tsv")
+    if recorded.exists() and milestones(read_log(recorded)) != found:
+        print("milestones differ from the live recording")
+        return 1
+    return 0 if "flag_return" in found and "win_screen" in found else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--disc", type=Path, default=os.environ.get("AM3D_DISC"),
                         help="the owner's cue file (default AM3D_DISC)")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name, func in (("record", record), ("check", check)):
+    for name, func in (("record", record), ("check", check), ("lockstep", lockstep)):
         command = sub.add_parser(name)
         command.add_argument("out", type=Path, nargs="?", default=REPO / "build" / "mul1-human",
                              help="output stem, default build/mul1-human")
         command.set_defaults(func=func)
+        if name == "lockstep":
+            command.add_argument("--port", type=int, default=47391, help="loopback port")
     args = parser.parse_args()
     if args.disc is None:
         print("error: pass --disc or set AM3D_DISC to the cue file", file=sys.stderr)

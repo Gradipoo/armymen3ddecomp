@@ -18,7 +18,9 @@ other and the live log. Keep `build/mul1-human-win1.pads` as the Stage
 C regression tape. Rerun `python3 tools/mul1_native.py check
 build/mul1-human-win1` after any runtime change that can alter guest
 behavior. A change in its milestones is a regression unless a note
-explains it and the owner records a new tape. Next for Stage C:
+explains it and the owner records a new tape. `tools/mul1_native.py
+lockstep build/mul1-human-win1` replays the same tape through a
+localhost pair, and both peers matched. Next for Stage C:
 replay the same tape on Linux x86-64 and Windows x86-64. See
 [mul1-two-player-map.md](research/re/mul1-two-player-map.md#native-human-win).
 
@@ -398,7 +400,9 @@ Do not repeat these.
    Positions above predate that fix. The owner's native win tape
    reaches event 4 at frame 8064 and screen 5 at frame 8068, and two
    cold replays match. Linux and Windows replays of it remain open.
-2. Stage D localhost views and transport are on the smoke tape.
+2. Stage D localhost views and transport carry the owner's full win
+   tape. `tools/mul1_native.py lockstep` matched both peers on all
+   8,362 frames with the same flag return and win screen.
    Handshake version 1, map index, and gameplay hash reject mismatches.
    Listen binds `host:port`. A dropped peer prints `lockstep disconnect`.
    A private two-computer match through scoring and Windows x86-64

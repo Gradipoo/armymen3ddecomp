@@ -5,6 +5,9 @@
 - Owner win tape `build/mul1-human-win1.pads`, 8,362 frames. Event 4
   at frame 8064, screen 5 at frame 8068. `tools/mul1_native.py check`
   passed: two cold replays match each other and the live log.
+- Localhost lockstep pair on the win tape: both peers match every
+  frame and the single-process words. Hash uses the resolver_hash
+  layout. Owner kept the idle stretches in the tape.
 - The carrier walked the last leg on foot. GreenTank2 stayed at
   `(85.4, 195.0)`.
 - Scripted play: control pipes work and replay. The route script

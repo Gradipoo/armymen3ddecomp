@@ -204,6 +204,17 @@ frames. A mismatched hash printed `lockstep gameplay hash mismatch`
 and exited 2. Disc-free `test_lockstep` covers match, hash mismatch,
 version mismatch, map mismatch, and disconnect.
 
+The owner's 8,362-frame win tape also ran through a localhost pair
+(`tools/mul1_native.py lockstep`). The listener fed pad 1 and
+presented slot 0. The connector fed pad 2 and presented slot 1. Both
+peers logged identical checkpoints on every frame, submitted 27,306,157
+GP0 words each, and applied the recorded pads. Event, screen, sarge
+and tank words matched the single-process replay on every frame. Both
+peers stored event 4 at frame 8064 and screen 5 at frame 8068. The
+tool hashes the extracted files in the `resolver_hash` layout. A C
+call of `resolver_hash` gave the same digest. This is one machine on
+loopback, not two computers.
+
 Launch on this machine from `build/program/am3d_native_session` with
 `AM3D_TWO_PLAYER=1`, `AM3D_LOCKSTEP_HASH` of resolved `DATA/MUL1.TXT`
 and `DATA/MUL1.MAP`, `AM3D_LOCKSTEP_MAP=0`, and `AM3D_RECOMP_TRACK_*`.
