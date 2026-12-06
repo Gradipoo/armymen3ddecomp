@@ -21,8 +21,8 @@ std::int32_t camera_split_y_80018c60(std::uint32_t mode, std::uint16_t half);
 
 // FUN_80018c28. Camera update. Idle pad 0 stores 0 at +0x2c and returns.
 // Mode 4 combines the heading half. Kind at +8 selects follow (1),
-// target (2), matrix (3), or pad (0). jalr and GTE callees are skipped
-// when those pointers are 0. See docs/research/re/call-80018c28.md.
+// target (2), matrix (3), or pad (0). Pad look uses rsin/rcos. Matrix
+// callees stay generated. See docs/research/re/call-80018c28.md.
 void call_80018c28(std::uint32_t camera, const GuestMem80018c28& mem);
 
 }

@@ -293,8 +293,9 @@ Do not repeat these.
    `(218, 118)`. Overlay-20 tapes and Tiny11 cmake are parked. Combat,
    AI, objectives and failure stay open.
 2. Remaining generated callees on the Phase 8 starters: packet builder
-   `FUN_8006f19c` and the camera look path (`rsin`, `ApplyMatrixLV`).
-   Same-RAM already covers idle camera and submit scene skip.
+   `FUN_8006f19c` and camera matrix (`ApplyMatrixLV`, `FUN_8007ab9c`).
+   Pad look uses readable `rsin`/`rcos`. Same-RAM covers idle camera
+   and submit scene skip.
 
 ## Objectives
 

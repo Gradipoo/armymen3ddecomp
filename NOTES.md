@@ -6,9 +6,10 @@
   `FUN_80011cd4`. Script parse `FUN_80039c44`: hash shortcuts `all`
   `0xd9795199` and `null` `0xf4c4616d`. Camera idle pad 0 stores 0
   at `+0x2c`. Mode-4 heading is `(half<<16>>17)+(half<<16>>18)`.
+  Pad look bit `0x1000` at heading 0 steps `+0x40` by `0x100`.
   Submit scene `+0xc0` skip. Same-RAM: `python3 tools/batch_diff.py
   --tier 8` compared=6 pass. Packet builder `FUN_8006f19c` stays
-  generated. Phase 8 starters complete.
+  generated. Phase 8 starters complete. Commit `d32ca000`.
 
 ## Session 2026-12-05 (Phase 8 intern and clip)
 

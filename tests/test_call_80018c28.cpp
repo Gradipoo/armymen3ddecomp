@@ -73,5 +73,18 @@ int main() {
         load_word(cam + 0x34u) != 0u || load_word(cam + 0x38u) != 0u) {
         return 4;
     }
+
+    ram.clear();
+    store_word(am3d::exe::kCameraModeWord, 3u);
+    store_half(am3d::exe::kCameraPadHalf, 0x1000u);
+    store_word(cam + 8u, 0u);
+    store_word(cam + 0x38u, 0u);
+    store_word(cam + 0x3cu, 0u);
+    store_word(cam + 0x40u, 0u);
+    am3d::exe::call_80018c28(cam, kMem);
+    if (load_word(cam + 0x2cu) != 1u || load_word(cam + 0x3cu) != 0u ||
+        load_word(cam + 0x40u) != 0x100u) {
+        return 5;
+    }
     return 0;
 }
