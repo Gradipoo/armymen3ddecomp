@@ -10,6 +10,8 @@ Read [README.md](README.md), [CONTRIBUTING.md](CONTRIBUTING.md), [LEGAL.md](LEGA
 
 `docs/PLAN.md` is the roadmap. Read it. Do not rewrite it in a normal gap change. [docs/HANDOFF.md](docs/HANDOFF.md) is the current state and the next task. [NOTES.md](NOTES.md) holds open technical questions. Research notes are evidence. [ROADMAP.md](ROADMAP.md), [docs/NEXT.md](docs/NEXT.md), and [docs/stage_plan.md](docs/stage_plan.md) are historical. They do not override this file or `docs/PLAN.md`.
 
+[docs/agents/QUICKSTART.md](docs/agents/QUICKSTART.md) lists the build directories, the one-command session runner, the regression checks, and facts that took a session to learn. Read it before the first build or run.
+
 For prototype work, also read [docs/PROTOTYPE.md](docs/PROTOTYPE.md) and [docs/PLATFORM.md](docs/PLATFORM.md). They distinguish the working platform test from the game loop and record backend limits.
 
 ## Choose the next outcome

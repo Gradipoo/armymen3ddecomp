@@ -6,7 +6,7 @@ Retail code is the behavior reference. You read it in Ghidra on your own machine
 
 ## Help me contribute. Follow AGENTS.md.
 
-Say that to an agent, or read [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md) yourself.
+Say that to an agent, or read [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md) yourself. Agents starting a fresh context should also read [docs/agents/QUICKSTART.md](docs/agents/QUICKSTART.md).
 
 Three ways in, once the matching piece exists:
 
@@ -27,6 +27,9 @@ python3 tools/disc.py "/path/to/Army Men 3D (USA).cue"
 cmake -S . -B build/program -DAM3D_WITH_SDL2=ON -DAM3D_RECOMP_EXE="$PWD/build/disc/SLUS_004.91"
 cmake --build build/program -j8 --target am3d_native_session
 ```
+
+`python3 tools/session.py` runs the game from `AM3D_DISC` in one
+command. Add `--frontend --two-player` for the original menus.
 
 Start a two-player MUL1 match from the original menus. The same command
 records both pads, so the match can be replayed and checked later.
