@@ -88,9 +88,30 @@ Set `AM3D_RECOMP_TRACK_*` as the cold probe does. After original mission
 initialization, each host frame applies the pad snapshot and credits one
 VBlank. `AM3D_RECOMP_INPUT_TAPE` can supply one hexadecimal pad word per
 frame. `AM3D_RECOMP_INPUT_TAPE2` is pad 2 when `AM3D_TWO_PLAYER=1`.
+`AM3D_RECOMP_INPUT_PADS` is both pads in player-slot order, one pair per
+VBlank. Do not combine it with the single-pad tapes.
+`AM3D_RECOMP_RECORD_PADS` writes the applied pair before each credit.
 `AM3D_MODS` overlays ISO files through the shared resolver.
 `AM3D_RECOMP_WATCH_WORDS` and `AM3D_RECOMP_CHECKPOINT_LOG` select
-guest words and the local TSV output. `AM3D_RECOMP_SPAN_LOG` writes
+guest words and the local TSV output. The TSV logs both applied pad
+words (`buttons` and `buttons2`). `AM3D_LOCAL_SLOT` is 0 or 1 and
+crops the presented display to one split half. A lockstep listen
+defaults to slot 0. Connect defaults to slot 1. Local two-pad play
+keeps the full split window. The translated session opens 1280 by 720
+and presents with nearest-neighbor sampling. The GPU rectangle is a
+4:3 picture, so a 16:9 window pillarboxes it. Do not use square
+framebuffer pixels.
+`--capture` and `AM3D_RECOMP_CAPTURE_DIR` write the SDL BMP, raw
+1024x512 BGR555 VRAM, the GP1 and presented rectangles, and PPMs of
+the full display plus each 120-line half. The translated summary prints the last
+presented crop as `display=x,y,wxh slot=N`. A 20-frame MUL1 lockstep
+pair printed slot 0 `0,240,512x120` and slot 1 `0,360,512x120`.
+`AM3D_RECOMP_CELL_SCAN` is comma-separated `x,y` pairs. After the guest
+stops it prints matching object bases whose `+0x18` / `+0x1c` cells
+agree.
+`AM3D_LOCKSTEP_LISTEN` is a port or
+`host:port`. `AM3D_LOCKSTEP_MAP` is the map index in the handshake
+(default 0). A hash, version, or map mismatch rejects the join. `AM3D_RECOMP_SPAN_LOG` writes
 cycle counts from `0x80023d54` to `0x80024f08`. See
 [native-host-vsync.md](research/re/native-host-vsync.md).
 

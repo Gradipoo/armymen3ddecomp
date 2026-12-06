@@ -3,7 +3,9 @@
 #include "program.hpp"
 #include "runtime_internal.hpp"
 #include "cd_track.hpp"
+#include "fill_vram.hpp"
 #include "gp0_raster.hpp"
+#include "pad_tape.hpp"
 #include "sdl_platform.hpp"
 #include "lockstep.hpp"
 
@@ -128,6 +130,242 @@ std::vector<uint32_t> read_hex_words(const char *variable, uint32_t maximum) {
     return words;
 }
 
+bool write_ppm_rect(const am3d::platform::FillVram& vram, const std::filesystem::path& path,
+                    unsigned x, unsigned y, unsigned width, unsigned height) {
+    if (!width || !height) return false;
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    out << "P6\n" << width << ' ' << height << "\n255\n";
+    for (unsigned row = 0; row < height; ++row) {
+        for (unsigned col = 0; col < width; ++col) {
+            const auto argb = vram.argb((x + col) & 1023u, (y + row) & 511u);
+            const unsigned char rgb[3] = {static_cast<unsigned char>((argb >> 16) & 255u),
+                                          static_cast<unsigned char>((argb >> 8) & 255u),
+                                          static_cast<unsigned char>(argb & 255u)};
+            out.write(reinterpret_cast<const char*>(rgb), 3);
+        }
+    }
+    return out.good();
+}
+
+void print_cell_scan() {
+    const char *raw = std::getenv("AM3D_RECOMP_CELL_SCAN");
+    if (!raw || !*raw) return;
+    std::vector<std::pair<int, int>> want;
+    std::string_view remaining(raw);
+    while (!remaining.empty()) {
+        const auto comma = remaining.find(',');
+        const auto field = remaining.substr(0, comma);
+        int cell = 0;
+        const char *end = field.data() + field.size();
+        const auto parsed = std::from_chars(field.data(), end, cell);
+        if (parsed.ec != std::errc{} || parsed.ptr != end) {
+            std::cerr << "cell-scan: bad list\n";
+            return;
+        }
+        remaining.remove_prefix(field.size() + (comma != std::string_view::npos));
+        if (want.empty() || want.back().second != -1) {
+            want.push_back({cell, -1});
+        } else {
+            want.back().second = cell;
+        }
+    }
+    if (want.empty() || want.back().second == -1) {
+        std::cerr << "cell-scan: need x,y pairs\n";
+        return;
+    }
+    using am3d::recomp::detail::guest_word;
+    const auto scene = guest_word(0x800a8468u);
+    std::cerr << std::hex << "cell-scan players 800a8408=" << guest_word(0x800a8408u)
+              << " 800a840c=" << guest_word(0x800a840cu)
+              << " extra=" << guest_word(0x800a848cu) << "," << guest_word(0x800a8490u)
+              << "," << guest_word(0x800a8494u) << "," << guest_word(0x800a8498u)
+              << " cam=" << guest_word(0x8009eaf0u)
+              << " cam4=" << guest_word(0x8009eaf4u)
+              << " scene=" << scene
+              << " scene_c0=" << (scene ? guest_word(scene + 0xc0u) : 0u)
+              << " tp=" << guest_word(0x800ddb28u)
+              << " link=" << guest_word(0x800dea08u)
+              << " id=" << guest_word(0x8009fc64u)
+              << " id2=" << guest_word(0x8009fc68u)
+              << " intern=" << guest_word(0x800abeacu)
+              << " id2c=" << guest_word(0x800abeb0u)
+              << " occ=" << guest_word(0x800a849cu)
+              << " event=" << guest_word(0x8009f860u)
+              << " screen=" << guest_word(0x800a0200u) << std::dec << '\n';
+    const auto intern_n = guest_word(0x800abeacu);
+    std::cerr << std::hex << "cell-scan intern";
+    for (std::uint32_t i = 0; i < intern_n && i < 16u; ++i) {
+        const auto slot = 0x800ac6c8u + i * 8u;
+        std::cerr << " " << i << "=" << guest_word(slot) << ":" << guest_word(slot + 4u);
+    }
+    std::cerr << std::dec << '\n';
+    const auto id2c = guest_word(0x800abeb0u);
+    std::cerr << std::hex << "cell-scan id2c=" << id2c;
+    for (std::uint32_t i = 0; i < id2c && i < 24u; ++i) {
+        std::cerr << " " << guest_word(0x800abec8u + i * 4u);
+    }
+    std::cerr << std::dec << '\n';
+    const auto unit_n = guest_word(0x800d6c0cu);
+    std::cerr << std::hex << "cell-scan units n=" << unit_n;
+    for (std::uint32_t i = 0; i < unit_n && i < 24u; ++i) {
+        const auto obj = guest_word(0x800aea0cu + i * 4u);
+        if (obj == 0u) {
+            std::cerr << " " << i << "=0";
+            continue;
+        }
+        const auto x = static_cast<std::int32_t>(guest_word(obj + 0x18u));
+        const auto y = static_cast<std::int32_t>(guest_word(obj + 0x1cu));
+        std::cerr << " " << obj << " id=" << guest_word(obj + 108u)
+                  << " uc=" << (guest_word(obj + 268u) & 0xffffu)
+                  << " list=" << guest_word(obj + 440u)
+                  << " cell=" << (x >> 10) << "," << (0xff - (y >> 10));
+    }
+    std::cerr << std::dec << '\n';
+    for (std::uint32_t i = 0; i < id2c && i < 24u; ++i) {
+        const auto obj = guest_word(0x800abec8u + i * 4u);
+        if (obj == 0u) continue;
+        const auto x = static_cast<std::int32_t>(guest_word(obj + 0x18u));
+        const auto y = static_cast<std::int32_t>(guest_word(obj + 0x1cu));
+        std::cerr << std::hex << "cell-scan id2 " << i << "=" << obj
+                  << " id=" << guest_word(obj + 108u)
+                  << " uc=" << (guest_word(obj + 268u) & 0xffffu)
+                  << " list=" << guest_word(obj + 440u)
+                  << std::dec << " cell=" << (x >> 10) << "," << (0xff - (y >> 10))
+                  << std::hex << '\n';
+    }
+    const auto height_base = guest_word(0x800a023cu);
+    std::cerr << std::hex << "cell-scan height_base=" << height_base;
+    const int height_cells[][2] = {{93, 196}, {88, 193}, {87, 193}, {86, 193},
+                                   {85, 193}, {81, 193}, {87, 187}, {88, 190},
+                                   {88, 187}, {35, 117}, {93, 199}, {94, 191},
+                                   {87, 197}, {86, 197}, {87, 194}, {88, 197}};
+    if (height_base != 0u) {
+        using am3d::recomp::detail::ram;
+        auto dump_hgrid = [&](const char *label, int y0, int y1, int x0, int x1) {
+            std::cerr << "cell-scan " << label;
+            for (int cy = y0; cy >= y1; --cy) {
+                std::cerr << " y" << std::dec << cy << "=";
+                for (int cx = x0; cx <= x1; ++cx) {
+                    const uint32_t row = static_cast<uint32_t>((0xff - cy) + 1);
+                    const uint32_t index = (row << 8) + static_cast<uint32_t>(cx);
+                    const uint32_t phys = (height_base + index * 2u) & 0x1fffffffu;
+                    if (phys + 1u >= am3d::recomp::detail::AM3D_RAM) {
+                        std::cerr << "?";
+                        continue;
+                    }
+                    const uint16_t half =
+                        uint16_t(ram[phys] | (uint16_t(ram[phys + 1u]) << 8));
+                    const unsigned h = half >> 8;
+                    if (h == 0u) std::cerr << ".";
+                    else if (h == 64u) std::cerr << "F";
+                    else if (h >= 200u) std::cerr << "#";
+                    else std::cerr << (h > 9u ? 'x' : static_cast<char>('0' + h));
+                }
+            }
+            std::cerr << std::hex << '\n';
+        };
+        dump_hgrid("hgrid", 201, 185, 80, 95);
+        dump_hgrid("hflag", 175, 110, 30, 80);
+    }
+    if (height_base != 0u) {
+        using am3d::recomp::detail::ram;
+        for (const auto &cell : height_cells) {
+            const int cx = cell[0];
+            const int cy = cell[1];
+            const uint32_t row = static_cast<uint32_t>((0xff - cy) + 1);
+            const uint32_t index = (row << 8) + static_cast<uint32_t>(cx);
+            const uint32_t phys = (height_base + index * 2u) & 0x1fffffffu;
+            if (phys + 1u >= am3d::recomp::detail::AM3D_RAM) continue;
+            const uint16_t half = uint16_t(ram[phys] | (uint16_t(ram[phys + 1u]) << 8));
+            std::cerr << " " << std::dec << cx << "," << cy << "=" << (half >> 8) << std::hex;
+        }
+    }
+    std::cerr << std::dec << '\n';
+    const auto occ_n = guest_word(0x800a849cu);
+    std::cerr << std::hex << "cell-scan occn=" << occ_n;
+    for (std::uint32_t i = 0; i < occ_n && i < 4u; ++i) {
+        const auto rec = 0x800a84a0u + i * 28u;
+        std::cerr << " r" << i << "=" << guest_word(rec) << ","
+                  << (guest_word(rec + 4u) & 0xffffu) << "," << guest_word(rec + 8u);
+    }
+    std::cerr << std::dec << '\n';
+    const uint32_t pads[] = {0x800ad780u, 0x800ad7c0u, 0x800ad838u, 0x800ad8f0u,
+                             0x800ad958u};
+    std::cerr << std::hex << "cell-scan pads";
+    for (const auto pad : pads) {
+        std::cerr << " " << pad << "=" << guest_word(pad) << "," << guest_word(pad + 0x20u);
+    }
+    std::cerr << std::dec << '\n';
+    const uint32_t wrappers[] = {guest_word(0x800a8408u), guest_word(0x800a840cu),
+                                 guest_word(0x800a848cu), guest_word(0x800a8490u),
+                                 guest_word(0x800a8494u), guest_word(0x800a8498u)};
+    for (const auto wrap : wrappers) {
+        if (wrap == 0u) continue;
+        const auto table = guest_word(wrap + 24u);
+        const auto x = static_cast<std::int32_t>(guest_word(wrap + 0x18u));
+        const auto y = static_cast<std::int32_t>(guest_word(wrap + 0x1cu));
+        const auto inner = guest_word(wrap + 28u);
+        std::cerr << std::hex << "cell-scan wrap=" << wrap << " tab=" << table;
+        if (table) {
+            std::cerr << " off=" << static_cast<std::int16_t>(guest_word(table + 16u) & 0xffffu)
+                      << " fn=" << guest_word(table + 20u);
+        }
+        std::cerr << " inner=" << inner << " slotw=" << guest_word(wrap + 260u);
+        if (inner) {
+            const auto ix = static_cast<std::int32_t>(guest_word(inner + 0x18u));
+            const auto iy = static_cast<std::int32_t>(guest_word(inner + 0x1cu));
+            std::cerr << " list=" << guest_word(inner + 440u)
+                      << " ctrl=" << guest_word(inner + 0x1bcu)
+                      << " id=" << guest_word(inner + 108u)
+                      << " uc=" << (guest_word(inner + 268u) & 0xffffu)
+                      << " carry=" << guest_word(inner + 0x1c0u)
+                      << " head=" << (guest_word(inner + 0x144u) & 0xffffu)
+                      << std::dec << " cell=" << (ix >> 10) << ","
+                      << (0xff - (iy >> 10)) << std::hex
+                      << " cellxy=" << guest_word(inner + 0x18u) << ","
+                      << guest_word(inner + 0x1cu);
+        }
+        std::cerr << std::dec << '\n';
+        (void)x;
+        (void)y;
+    }
+    for (uint32_t addr = 0x80010000u; addr + 0x1d0u < 0x80200000u; addr += 4u) {
+        const auto x = static_cast<std::int32_t>(guest_word(addr + 0x18u));
+        const auto y = static_cast<std::int32_t>(guest_word(addr + 0x1cu));
+        const int cell_x = x >> 10;
+        const int cell_y = 0xff - (y >> 10);
+        bool hit = false;
+        for (const auto &pair : want) {
+            if (pair.first == cell_x && pair.second == cell_y) {
+                hit = true;
+                break;
+            }
+        }
+        if (!hit) continue;
+        const auto ctrl = guest_word(addr + 0x1bcu);
+        std::cerr << std::hex << "cell-scan obj=" << addr
+                  << std::dec << " cell=" << cell_x << "," << cell_y
+                  << std::hex << " x=" << static_cast<std::uint32_t>(x)
+                  << " y=" << static_cast<std::uint32_t>(y)
+                  << " carry=" << guest_word(addr + 0x1c0u)
+                  << " slot=" << guest_word(addr + 0x1ccu)
+                  << " ctrl=" << ctrl
+                  << " pend=" << guest_word(addr + 0x1e0u)
+                  << " busy=" << guest_word(addr + 0x1e4u)
+                  << " turn=" << guest_word(addr + 0x298u)
+                  << " head=" << guest_word(addr + 0x144u)
+                  << " id=" << guest_word(addr + 108u)
+                  << " uc=" << (guest_word(addr + 268u) & 0xffffu)
+                  << " list=" << guest_word(addr + 440u);
+        if (ctrl) {
+            std::cerr << " c0=" << guest_word(ctrl) << " c14=" << guest_word(ctrl + 0x14u)
+                      << " c20=" << guest_word(ctrl + 0x20u);
+        }
+        std::cerr << std::dec << '\n';
+    }
+}
+
 }  // namespace
 
 int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
@@ -137,8 +375,28 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     using am3d::platform::FillVram;
     using am3d::platform::SdlPlatform;
 
-    const auto input_tape = read_hex_words("AM3D_RECOMP_INPUT_TAPE", 0xffffu);
-    const auto input_tape2 = read_hex_words("AM3D_RECOMP_INPUT_TAPE2", 0xffffu);
+    std::vector<uint16_t> input_tape;
+    std::vector<uint16_t> input_tape2;
+    if (const char *pads_path = std::getenv("AM3D_RECOMP_INPUT_PADS")) {
+        if (std::getenv("AM3D_RECOMP_INPUT_TAPE") || std::getenv("AM3D_RECOMP_INPUT_TAPE2")) {
+            throw std::invalid_argument(
+                "AM3D_RECOMP_INPUT_PADS cannot combine with AM3D_RECOMP_INPUT_TAPE");
+        }
+        const auto frames_in = load_two_pad_tape(std::filesystem::u8path(pads_path));
+        input_tape.reserve(frames_in.size());
+        input_tape2.reserve(frames_in.size());
+        for (const auto& frame : frames_in) {
+            input_tape.push_back(frame.pad1);
+            input_tape2.push_back(frame.pad2);
+        }
+    } else {
+        if (std::getenv("AM3D_RECOMP_INPUT_TAPE")) {
+            input_tape = load_pad_tape(std::filesystem::u8path(std::getenv("AM3D_RECOMP_INPUT_TAPE")));
+        }
+        if (std::getenv("AM3D_RECOMP_INPUT_TAPE2")) {
+            input_tape2 = load_pad_tape(std::filesystem::u8path(std::getenv("AM3D_RECOMP_INPUT_TAPE2")));
+        }
+    }
     if (!input_tape.empty()) {
         if (frame_limit == 0) frame_limit = input_tape.size();
         if (frame_limit > input_tape.size()) {
@@ -159,9 +417,14 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     if (const char *path = std::getenv("AM3D_RECOMP_CHECKPOINT_LOG")) {
         trace.exceptions(std::ios::failbit | std::ios::badbit);
         trace.open(std::filesystem::u8path(path), std::ios::binary | std::ios::trunc);
-        trace << "frame\tconnected\tbuttons\tpc";
+        trace << "frame\tconnected\tbuttons\tbuttons2\tpc";
         for (const auto address : watch) trace << '\t' << std::hex << std::setw(8) << std::setfill('0') << address;
         trace << '\n';
+    }
+    std::ofstream record_pads;
+    if (const char *path = std::getenv("AM3D_RECOMP_RECORD_PADS")) {
+        record_pads.exceptions(std::ios::failbit | std::ios::badbit);
+        record_pads.open(std::filesystem::u8path(path), std::ios::binary | std::ios::trunc);
     }
 
     static CPU cpu{};
@@ -251,6 +514,20 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         }
     }
 
+    unsigned local_slot = 0xffffffffu;
+    if (const char *slot_env = std::getenv("AM3D_LOCAL_SLOT")) {
+        unsigned slot = 0;
+        const auto parsed = std::from_chars(slot_env, slot_env + std::strlen(slot_env), slot);
+        if (parsed.ec != std::errc{} || parsed.ptr != slot_env + std::strlen(slot_env) ||
+            slot > 1u) {
+            std::cerr << "invalid AM3D_LOCAL_SLOT\n";
+            return 2;
+        }
+        local_slot = slot;
+    } else if (lockstep_fd >= 0) {
+        local_slot = lockstep_host ? 0u : 1u;
+    }
+
     auto config = program_runtime_config();
     if (const char *two_player = std::getenv("AM3D_TWO_PLAYER")) {
         config.two_player = two_player[0] == '1' && two_player[1] == '\0';
@@ -277,11 +554,28 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     int status = 0;
     std::uint64_t frames = 0;
     std::uint64_t gp0_words_drawn = 0;
+    std::size_t gp0_skipped = 0;
+    std::size_t gp0_leftover = 0;
+    std::size_t max_drawn = 0;
+    std::size_t scene_gp0_count = 0;
+    am3d::platform::GpuDisplay shown;
     try {
-        SdlPlatform window(title.c_str(), 640, 480, hidden);
+        SdlPlatform window(title.c_str(), 1280, 720, hidden);
         FillVram vram;
+        FillVram last_start;
+        FillVram scene_start;
+        std::vector<std::uint32_t> last_gp0;
+        std::vector<std::uint32_t> scene_gp0;
+        std::vector<am3d::platform::GpuControlWrite> last_gp1;
+        std::vector<am3d::platform::GpuControlWrite> scene_gp1;
+        std::vector<std::uint32_t> gp0_sizes;
+        std::uint64_t scene_frame = 0;
+        bool have_last_start = false;
+        bool have_scene_start = false;
         am3d::platform::Gp0RasterContext gp0;
         am3d::platform::GpuDisplay view;
+        const char *capture_dir_env = std::getenv("AM3D_RECOMP_CAPTURE_DIR");
+        const bool do_capture = capture || capture_dir_env != nullptr;
         const auto await_guest = [&] {
             while (!wait_host_frame_boundary(10)) {
                 if (window.poll().quit) return false;
@@ -294,33 +588,43 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             if (pad.quit) break;
             const bool connected = !input_tape.empty() || pad.connected;
             const auto buttons = input_tape.empty() ? pad.buttons : uint16_t(input_tape[frames]);
+            std::uint16_t applied1 = buttons;
+            std::uint16_t applied2 = 0xffff;
+            bool apply_pad2 = false;
             if (lockstep_fd >= 0) {
                 std::uint16_t remote_pad1 = 0xffff;
                 std::uint16_t remote_pad2 = 0xffff;
                 if (am3d::net::lockstep_exchange(lockstep_fd, buttons, 0xffff, &remote_pad1,
                                                  &remote_pad2) != 0) {
-                    throw std::runtime_error("lockstep pad exchange failed");
+                    std::cerr << "lockstep disconnect\n";
+                    status = 2;
+                    break;
                 }
                 if (lockstep_host) {
-                    apply_host_pad(connected, buttons);
-                    apply_host_pad2(true, remote_pad1);
+                    applied1 = buttons;
+                    applied2 = remote_pad1;
                 } else {
-                    apply_host_pad(true, remote_pad1);
-                    apply_host_pad2(true, buttons);
+                    applied1 = remote_pad1;
+                    applied2 = buttons;
                 }
-            } else {
-                apply_host_pad(connected, buttons);
-                if (config.two_player) {
-                    const auto buttons2 =
-                        input_tape2.empty() ? uint16_t(0xffff) : uint16_t(input_tape2[frames]);
-                    apply_host_pad2(true, buttons2);
-                }
+                apply_pad2 = true;
+            } else if (config.two_player) {
+                applied2 = input_tape2.empty() ? uint16_t(0xffff) : uint16_t(input_tape2[frames]);
+                apply_pad2 = true;
+            }
+            apply_host_pad(connected, applied1);
+            if (apply_pad2) apply_host_pad2(true, applied2);
+            if (record_pads.is_open()) {
+                record_pads << std::hex << std::setw(4) << std::setfill('0') << applied1 << ' '
+                            << std::setw(4) << std::setfill('0') << applied2 << '\n';
+                record_pads.flush();
             }
             credit_host_vsync(1);
             if (!await_guest()) break;
             if (trace.is_open()) {
                 trace << std::dec << frames + 1 << '\t' << connected << '\t' << std::hex
-                      << std::setw(4) << std::setfill('0') << digital_pad_buttons << '\t'
+                      << std::setw(4) << std::setfill('0') << applied1 << '\t'
+                      << std::setw(4) << std::setfill('0') << applied2 << '\t'
                       << std::setw(8) << cpu.pc;
                 for (const auto address : watch) {
                     trace << '\t' << std::setw(8) << guest_word(address);
@@ -328,29 +632,113 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                 trace << '\n';
             }
             if (!gpu_data_words.empty() || !gpu_control_words.empty()) {
+                const bool keep_scene = do_capture && gpu_data_words.size() >= 256u;
+                FillVram scene_before;
+                if (keep_scene) scene_before = vram;
+                if (do_capture && (frame_limit == 0 || frames + 1 == frame_limit)) {
+                    last_start = vram;
+                    have_last_start = true;
+                }
                 const auto stats = am3d::platform::rasterize_gp0_stream(
                     vram, gpu_data_words, gpu_control_words, &gp0);
                 const std::size_t drawn = gpu_data_words.size() - stats.leftover;
+                gp0_sizes.push_back(static_cast<std::uint32_t>(drawn));
+                if (drawn > max_drawn) max_drawn = drawn;
+                last_gp0.assign(gpu_data_words.begin(), gpu_data_words.begin() + drawn);
+                last_gp1.assign(gpu_control_words.begin(),
+                                gpu_control_words.begin() + stats.controls_consumed);
+                if (keep_scene && drawn >= 256u) {
+                    scene_start = std::move(scene_before);
+                    have_scene_start = true;
+                    scene_gp0.assign(gpu_data_words.begin(), gpu_data_words.begin() + drawn);
+                    scene_gp1.assign(gpu_control_words.begin(),
+                                     gpu_control_words.begin() + stats.controls_consumed);
+                    scene_frame = frames + 1;
+                    scene_gp0_count = scene_gp0.size();
+                }
                 gpu_data_words.erase(gpu_data_words.begin(), gpu_data_words.begin() + drawn);
                 gpu_control_words.erase(gpu_control_words.begin(),
                                          gpu_control_words.begin() + stats.controls_consumed);
                 for (auto& control : gpu_control_words) control.gp0_offset -= drawn;
                 gp0_words_drawn += drawn;
+                gp0_skipped += stats.skipped;
+                gp0_leftover = stats.leftover;
                 view = stats.display;
             }
             if (view.enabled && !view.rgb24 && !view.interlaced && view.width != 0 &&
                 view.height != 0) {
-                window.present(vram, view.x, view.y, view.width, view.height);
+                shown = local_slot <= 1u
+                            ? am3d::platform::local_slot_display(view, local_slot)
+                            : view;
+                window.present(vram, shown.x, shown.y, shown.width, shown.height);
             }
             ++frames;
             if (!hidden) window.wait_next_frame(std::chrono::nanoseconds(16666667));
         }
-        if (capture && view.enabled && view.width != 0 && view.height != 0 &&
-            !view.rgb24 && !view.interlaced) {
-            std::filesystem::create_directories("build/platform");
-            window.save_frame("build/platform/native_session.bmp");
+        if (do_capture && view.enabled && view.width != 0 &&
+            view.height != 0 && !view.rgb24 && !view.interlaced) {
+            const std::filesystem::path dir =
+                capture_dir_env ? std::filesystem::u8path(capture_dir_env)
+                                : std::filesystem::u8path("build/platform");
+            std::filesystem::create_directories(dir);
+            window.save_frame((dir / "native_session.bmp").string());
+            const auto vram_path = dir / "native_session.vram";
+            if (!vram.write_bgr555(vram_path.string().c_str())) {
+                throw std::runtime_error("could not write VRAM capture");
+            }
+            if (have_last_start &&
+                !last_start.write_bgr555((dir / "frame-start.vram").string().c_str())) {
+                throw std::runtime_error("could not write frame-start VRAM");
+            }
+            const auto write_gp0 = [&](const char *name, const std::vector<std::uint32_t> &words,
+                                       const std::vector<am3d::platform::GpuControlWrite> &controls) {
+                if (words.empty()) return;
+                std::ofstream gp0_file(dir / name, std::ios::binary);
+                gp0_file.write(reinterpret_cast<const char *>(words.data()),
+                               static_cast<std::streamsize>(words.size() * 4));
+                if (!gp0_file) throw std::runtime_error(std::string("could not write ") + name);
+                std::filesystem::path gp1_path(name);
+                gp1_path.replace_extension(".gp1");
+                std::ofstream gp1_file(dir / gp1_path);
+                for (const auto &control : controls) {
+                    gp1_file << control.gp0_offset << " 0x" << std::hex << std::setw(8)
+                             << std::setfill('0') << control.word << std::dec << '\n';
+                }
+                if (!gp1_file) throw std::runtime_error("could not write GP1");
+            };
+            write_gp0("last.gp0", last_gp0, last_gp1);
+            write_gp0("scene.gp0", scene_gp0, scene_gp1);
+            if (have_scene_start &&
+                !scene_start.write_bgr555((dir / "scene-start.vram").string().c_str())) {
+                throw std::runtime_error("could not write scene-start VRAM");
+            }
+            {
+                std::ofstream sizes(dir / "gp0-sizes.txt");
+                for (const auto n : gp0_sizes) sizes << n << '\n';
+            }
+            std::ofstream display_log(dir / "display.txt");
+            display_log << "gp1_x=" << view.x << " gp1_y=" << view.y
+                        << " gp1_w=" << view.width << " gp1_h=" << view.height << '\n';
+            display_log << "shown_x=" << shown.x << " shown_y=" << shown.y
+                        << " shown_w=" << shown.width << " shown_h=" << shown.height << '\n';
+            display_log << "local_slot=";
+            if (local_slot <= 1u) display_log << local_slot;
+            else display_log << "full";
+            display_log << "\nframes=" << frames << " skipped=" << gp0_skipped
+                        << " leftover=" << gp0_leftover << " last_gp0=" << last_gp0.size()
+                        << " scene_gp0=" << scene_gp0.size() << " scene_frame=" << scene_frame
+                        << " max_drawn=" << max_drawn << '\n';
+            write_ppm_rect(vram, dir / "display-full.ppm", view.x, view.y, view.width,
+                           view.height);
+            const auto slot0 = am3d::platform::local_slot_display(view, 0u);
+            const auto slot1 = am3d::platform::local_slot_display(view, 1u);
+            write_ppm_rect(vram, dir / "display-slot0.ppm", slot0.x, slot0.y, slot0.width,
+                           slot0.height);
+            write_ppm_rect(vram, dir / "display-slot1.ppm", slot1.x, slot1.y, slot1.width,
+                           slot1.height);
         }
         if (trace.is_open()) trace.close();
+        if (record_pads.is_open()) record_pads.close();
     } catch (const std::exception& e) {
         std::cerr << "error: " << e.what() << '\n';
         status = 1;
@@ -358,6 +746,7 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     request_host_stop();
     guest.join();
     am3d::net::lockstep_close(lockstep_fd);
+    print_cell_scan();
 
     const auto entered = [](uint32_t addr) {
         for (int index = 0; index < entered_count; ++index) {
@@ -367,11 +756,48 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     };
     std::cout << "Native translated: frames=" << frames
               << " gp0=" << gp0_words_drawn + gpu_data_words.size()
+              << " skipped=" << gp0_skipped << " leftover=" << gp0_leftover
+              << " max_gp0=" << max_drawn << " scene_gp0=" << scene_gp0_count
               << " pc=0x" << std::hex << cpu.pc << std::dec
               << " failures=" << failures
               << " loader=" << entered(0x8004c124u)
-              << " frame=" << entered(0x80023c18u) << '\n';
-    if (failures != 0 || unresolved_count != 0) {
+              << " frame=" << entered(0x80023c18u)
+              << " p2=" << entered(0x8005ecb0u)
+              << " cont=" << entered(0x8005e640u)
+              << " reset=" << entered(0x800656f4u)
+              << " format=" << entered(0x80065b94u)
+              << " camset=" << entered(0x80065fb8u)
+              << " camslot=" << entered(0x800660c0u)
+              << " camobj=" << entered(0x8001ccbcu)
+              << " unit=" << entered(0x8004232cu)
+              << " turn=" << entered(0x80043d18u)
+              << " bind=" << entered(0x800436bcu)
+              << " script=" << entered(0x80036ce4u)
+              << " stmt=" << entered(0x8003a48cu)
+              << " suc=" << entered(0x80041788u)
+              << " class=" << entered(0x8004157cu)
+              << " idlook=" << entered(0x80038aa0u)
+              << " then=" << entered(0x80038be4u)
+              << " trig=" << entered(0x800391c4u)
+              << " namelook=" << entered(0x800389f8u)
+              << " idptr=" << entered(0x80038a60u)
+              << " findu=" << entered(0x8004b854u)
+              << " setuc=" << entered(0x8004ff70u)
+              << " actor=" << entered(0x8003352cu)
+              << " cycle=" << entered(0x800343ccu)
+              << " swlist=" << entered(0x800439d0u)
+              << " pcreate=" << entered(0x80041d20u)
+              << " tankai=" << entered(0x80051754u)
+              << " tankuc=" << entered(0x80056920u)
+              << " tankbig=" << entered(0x800519b4u)
+              << " pickup=" << entered(0x80042b04u)
+              << " display=" << shown.x << "," << shown.y << "," << shown.width << "x"
+              << shown.height;
+    if (local_slot <= 1u) {
+        std::cout << " slot=" << local_slot;
+    }
+    std::cout << '\n';
+    if (status == 0 && (failures != 0 || unresolved_count != 0)) {
         std::cerr << "translated stop " << stop_kind << " target=0x" << std::hex
                   << stop_target << std::dec << " (" << stop_why << ")\n";
         status = 1;
