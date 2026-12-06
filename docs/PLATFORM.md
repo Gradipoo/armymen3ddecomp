@@ -145,6 +145,11 @@ word, one per VBlank, so recorded tapes, replays and lockstep stay
 deterministic. A connected controller still works, and both can be held
 at once.
 
+With any key or mouse binding, pad 1 counts as plugged in from the first
+frame, whether or not a controller is attached. Tapes record only the
+two pad words, not whether a pad is plugged in. Replays treat pad 1 as
+plugged in, so a run that unplugs it will not replay.
+
 The default bindings keep the original controls. Movement is still tank
 style: forward and back move along the current heading, and turning
 rotates it.

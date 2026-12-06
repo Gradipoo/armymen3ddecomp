@@ -98,6 +98,9 @@ int main() {
         settings.input.mouse_capture = false;
         settings.input.mouse_steer = 0.05;
         platform::SdlPlatform keyed("Keyboard", settings, true);
+        // A bound keyboard is a plugged in pad before the first key, as in a replay.
+        const auto idle = keyed.poll();
+        if (!idle.connected || idle.buttons != 0xffff) return 20;
         SDL_Event key{};
         key.type = SDL_KEYDOWN;
         key.key.windowID = 0;

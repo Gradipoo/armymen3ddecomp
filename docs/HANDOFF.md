@@ -28,9 +28,15 @@ Stage C2 step 1 and step 2 have host code. The translated session folds
 keyboard keys, mouse buttons and mouse steering into the PS1 pad word,
 and reads window size, fullscreen, display and 4:3 scaling from a
 settings file and the command line. See
-[PLATFORM.md](PLATFORM.md#keyboard-mouse-and-output-settings). Still
-open for step 1: an owner keyboard and mouse recording of MUL1 that
-replays from cold entry. Next for C2 is step 3, the original frontend
+[PLATFORM.md](PLATFORM.md#keyboard-mouse-and-output-settings). The
+owner's first keyboard recording, `build/mul1-keyboard.pads` (6,044
+frames, flag return at frame 5713, win screen at 5717), did not replay.
+The keyboard then counted as an unplugged pad 1 until the first key, at
+frame 146, and replays treat pad 1 as plugged in. A one-off local
+replay that held pad 1 unplugged through frame 145 matched the live log
+on every frame, so that was the only difference. A bound keyboard now
+counts as plugged in from frame 1. Still open for step 1: a new owner
+keyboard and mouse recording that replays from cold entry. Next for C2 is step 3, the original frontend
 from the executable entry instead of the `0x8005d374` skip.
 
 ### Reproduce MUL1 pop-in

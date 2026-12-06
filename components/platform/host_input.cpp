@@ -23,15 +23,18 @@ constexpr double kIdleDecay = 0.5;
 void HostInputMap::bind_key(int code, int pad_bit) {
     if (code < 0 || code >= kKeyCodes || pad_bit < 0 || pad_bit > 15) return;
     key_bits_[code] = static_cast<std::uint16_t>(key_bits_[code] | (1u << pad_bit));
+    bound_ = true;
 }
 
 void HostInputMap::bind_mouse_button(int button, int pad_bit) {
     if (button < 0 || button >= kMouseButtons || pad_bit < 0 || pad_bit > 15) return;
     mouse_bits_[button] = static_cast<std::uint16_t>(mouse_bits_[button] | (1u << pad_bit));
+    bound_ = true;
 }
 
 void HostInputMap::set_mouse_steer(double pulses_per_count) {
     steer_ = std::max(0.0, pulses_per_count);
+    if (steer_ > 0.0) bound_ = true;
 }
 
 void HostInputMap::key(int code, bool down) {

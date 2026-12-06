@@ -27,6 +27,11 @@ public:
 
     // True once any bound key or mouse input has been seen.
     bool used() const { return used_; }
+    // True when any key, mouse button or mouse steering is bound. A
+    // bound keyboard is a pad that is plugged in from the first frame,
+    // so a recording never starts with an unplugged stretch that a
+    // replay cannot reproduce.
+    bool bound() const { return bound_; }
 
     // Held pad bits for the next VBlank. Mouse motion turns as at most
     // one Left or Right pulse per frame, like tapping the d-pad. A
@@ -41,6 +46,7 @@ private:
     double steer_ = 0.0;
     double turn_ = 0.0;
     bool used_ = false;
+    bool bound_ = false;
 };
 
 }  // namespace am3d::platform

@@ -77,7 +77,8 @@ int main() {
     map.bind_key(4, pad_button_bit("left"));
     map.bind_mouse_button(1, pad_button_bit("cross"));
     map.set_mouse_steer(0.1);
-    if (map.used() || map.frame_mask() != 0) return fail(11, "idle");
+    if (map.used() || !map.bound() || map.frame_mask() != 0) return fail(11, "idle");
+    if (HostInputMap{}.bound()) return fail(22, "nothing bound");
     map.key(99, true);
     if (map.used()) return fail(12, "unbound key ignored");
     map.key(26, true);

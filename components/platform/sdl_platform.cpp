@@ -259,7 +259,7 @@ PadState SdlPlatform::poll() {
     // Keyboard and mouse share the pad word with a controller.
     state.buttons = static_cast<std::uint16_t>(~impl_->input.frame_mask());
     if (!impl_->controller) {
-        impl_->pad = advance_pad_state(impl_->pad, impl_->input.used(), state.buttons, state.quit);
+        impl_->pad = advance_pad_state(impl_->pad, impl_->input.bound(), state.buttons, state.quit);
         return impl_->pad;
     }
     const std::array<SDL_GameControllerButton, 16> mapping{
