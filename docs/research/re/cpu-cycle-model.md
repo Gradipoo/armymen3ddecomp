@@ -50,12 +50,40 @@ loop runs every 3 VBlanks and `0x8009f874` reads `0x32`, as on retail.
 ## Known differences
 
 - The first Up step lands at +6. Retail's lands at +4.
-- An idle loop costs about 1.11M cycles, so it can still finish within
-  2 VBlanks where retail needs 3.
+- A standing loop costs about 0.86M cycles and finishes within 2
+  VBlanks. Retail does the same at the checked spot (below).
 - Loading is slower. The frontend tape `fe-tool` still navigates the
   menus but is still on LOADING MISSION at frame 1200.
 - Every owner tape moves, because guest timing changed. The tapes
   replay consistently but no longer reach their recorded milestones.
+
+## Idle check against PCSX-Redux
+
+On December 7, 2026 the owner still saw enemy fire as very fast. The
+same idle tape ran 3,000 VBlanks natively and on PCSX-Redux `7637751d`
+from `after-cross.sstate` (79 frames later on the retail side). Both
+read `0x32` for the first walk, then `0x21` and `0x22` from about
+VBlank 480 on, in the same proportions. The last actor X/Z is
+`0x3a78d, 0x1ed1c` natively and `0x3a774, 0x1ed2f` on retail. So at
+that spot the loop period matches the reference. Traces are under
+`build/phase6/idle-period/`.
+
+The enemy delays are milliseconds, not loop counts:
+
+- `TrooperMinDelay` and `TrooperMaxDelay` in `MISSION.INI` are
+  milliseconds per difficulty. Normal is 500 and 2,000. The loaded
+  tables at `0x8009fef8` and `0x8009ff04` match the file.
+- The key `difficulty` (`0x800bfd08`) is read by `FUN_800236a4` into
+  `0x800a018c`. It falls back to 1, Normal. Native direct entry and the
+  frontend both leave 1.
+- The millisecond clock at `0x800e196c` gains `0x7d0` every 120
+  VBlanks natively, the same rate as retail (`FUN_8007cc18` adds
+  `0x11`, `0x11`, `0x10`).
+- NEW GAME starts Alpine, the mission the owner played.
+
+What still differs in an encounter is not measured. No tape reaches
+one. A direct entry recording of an encounter can be replayed on both
+sides from `after-cross.sstate`.
 
 ## Open
 
