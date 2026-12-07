@@ -906,7 +906,7 @@ bool reports_absent_memory_cards(CPU *cpu) {
     constexpr uint32_t device_event = 0xf4000001;
     constexpr uint32_t timeout = 0x100;
     constexpr uint32_t success = 0x04;
-    constexpr uint32_t tick = 0x800b7528;
+    static constexpr uint32_t tick = 0x800b7528;
     const auto bios_event = [cpu](uint32_t selector, uint32_t arg, uint32_t spec = 0) {
         cpu->r[9] = selector;
         cpu->r[4] = arg;
@@ -1140,8 +1140,8 @@ bool transfers_mounted_cd_sectors(CPU *cpu, const std::filesystem::path &path) {
     constexpr uint32_t data_offset = 24;
     constexpr uint32_t data_start = 1;
     constexpr uint32_t descriptor = (data_start + 16) * raw_size + data_offset;
-    constexpr uint32_t location = guest_address + 0x40;
-    constexpr uint32_t result = guest_address + 0x48;
+    static constexpr uint32_t location = guest_address + 0x40;
+    static constexpr uint32_t result = guest_address + 0x48;
     constexpr uint32_t dest = 0x80002000;
 
     std::vector<char> image(19 * raw_size);
