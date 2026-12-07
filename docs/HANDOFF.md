@@ -24,9 +24,8 @@ Updated December 7, 2026, on `agent/decomp`. Stage C2 is active (see
 
 Next, in order:
 
-1. Wait for the owner's recording from the original menus. Do not make
-   one up. Give the owner this command, then run `check` on the result:
-   `python3 tools/mul1_native.py record --frontend build/mul1-frontend`.
+1. Done. The owner recorded `build/mul1-frontend.pads` from the
+   original menus and `check` passes. See the tape table below.
 2. Stage D: the online entry on two computers. Set `[online] listen =
    0.0.0.0:47391` on the host and `join` to its address on the other.
    `python3 tools/mul1_native.py online OUT` is the localhost check.
@@ -45,7 +44,7 @@ trimmed or edited.
 | --- | --- | --- |
 | `build/mul1-human-win1.pads` (8,362 frames) | direct | Owner's controller win. Reached the flag return (event 4) at 8064 and the win screen at 8068 before the image upload charge. Now replays consistently but no longer reaches the flag. |
 | `build/mul1-keyboard2.pads` (6,265 frames) | direct | Owner's keyboard and mouse win. Reached the flag return at 6033 before the same change. Now replays consistently. Release and unoptimized builds give byte-identical logs. The Windows x64 replay log matches macOS on every line. Its live recording log `build/mul1-keyboard2.tsv` was overwritten on December 6, 2026 by a tool bug, so `check` reports its milestones as different. The tape itself was restored and its sha256 matches. |
-| `build/mul1-frontend.pads` | frontend | Not recorded yet. Becomes the Stage C2 regression tape. |
+| `build/mul1-frontend.pads` (12,832 frames) | frontend | Owner's recording from the original menus on December 7, 2026, after the CPU cycle model change. Controller on pad 1, keyboard on pad 2 for unit placement. Player 1 returned the flag (event 4) at frame 12154 and the win screen showed at 12158. `check` replays it twice with the same log and the same milestones. sha256 `3f9837fc4a6d2d56b8e631b9ab9aa264ae35f306873d49f8379deccbb50eea64`. A copy is in `build/owner-tapes/`. This is the Stage C2 regression tape. |
 | Alpine 209 and 706 frame owner tapes | direct | Shared runtime regressions. Matched on macOS ARM64 and Linux x86-64 before the image upload charge. Not rechecked since. |
 
 The owner chose one GPU timing model (image uploads at a copy rate,
