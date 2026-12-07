@@ -21,13 +21,16 @@ void store_le(std::uint8_t* dest, std::uint32_t value) {
 }
 
 // Behavior reference: docs/research/re/call-80010d38.md,
-// docs/research/re/call-80010d6c.md, and docs/research/re/call-80010d74.md.
+// docs/research/re/call-80010d6c.md, docs/research/re/call-80010d74.md,
+// and docs/research/re/call-80010d8c.md.
 void call_80010d38(std::uint8_t* object, std::uint32_t second, Call80010d38Fn callee,
-                   Call80010d74Fn nonzero) {
+                   Call80010d74Fn nonzero, std::uint32_t left_v0, Call80010d8cFn copy) {
     if (second != 0) {
         // gap: unnamed callee at 0x8001d434. a0 is the second argument. The return address is 0x80010d7c.
         nonzero(second);
-        // gap: continuation at 0x80010d7c is not traced.
+        store_le(object + kCall80010d38WordOffset, left_v0);
+        copy(left_v0, second);
+        // gap: jr ra at 0x80010da8 returns through the saved ra at 0x18(sp). That word is not traced.
         return;
     }
     const std::uint32_t field = load_le(object + kCall80010d38WordOffset);

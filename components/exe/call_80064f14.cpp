@@ -22,8 +22,11 @@ MenuTableBytesResult call_80064f14(const std::uint8_t* table, std::uint32_t& ind
     result.masked_a2 = table[index] & 0xffu;
     result.compare_0x41 = result.masked_a2 == 0x41u;
     index += 1u;
-    // gap: fallthrough at 0x80064f34 to 0x80064f3c is not entered.
-    // gap: taken path 0x80064f48 is not entered here.
+    if (!result.compare_0x41) {
+        const bool compare_0x73 = result.masked_a2 == 0x73u;
+        result.rejoin_64f48 = compare_0x73;
+        result.branch_to_65114 = !compare_0x73;
+    }
     return result;
 }
 

@@ -1,10 +1,60 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(am3d LANGUAGES CXX)
+project(am3d LANGUAGES C CXX)
+
+# A single-config build with no type gets no optimization. The session
+# then runs about four times slower than the game, so default to Release.
+get_property(am3d_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(NOT am3d_multi_config AND NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(Threads REQUIRED)
+add_library(am3d_recomp_runtime STATIC components/recomp/runtime.cpp
+    components/recomp/cd_track.cpp components/recomp/pad_tape.cpp components/recomp/online_menu.cpp
+    src/platform/resolver.c)
+target_include_directories(am3d_recomp_runtime PUBLIC components/recomp
+    PRIVATE components/platform src/platform)
+target_link_libraries(am3d_recomp_runtime PUBLIC Threads::Threads)
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/recomp-runtime-$<CONFIG>.txt"
+    CONTENT "$<TARGET_FILE:am3d_recomp_runtime>\n")
+
+set(AM3D_VERSION "dev" CACHE STRING "Version shown by the launcher")
+set(AM3D_RECOMP_EXE "" CACHE FILEPATH "Local PS-X EXE for whole-program translation")
+if(AM3D_RECOMP_EXE)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(AM3D_RECOMP_CATALOG "${PROJECT_SOURCE_DIR}/config/function_tags.csv"
+        CACHE FILEPATH "Function catalog for whole-program translation")
+    set(recomp_dir "${CMAKE_CURRENT_BINARY_DIR}/recomp-program")
+    set(recomp_shards 16)
+    math(EXPR recomp_last_shard "${recomp_shards} - 1")
+    set(recomp_sources "${recomp_dir}/dispatch.cpp")
+    foreach(shard RANGE ${recomp_last_shard})
+        list(APPEND recomp_sources "${recomp_dir}/functions_${shard}.cpp")
+    endforeach()
+    set(recomp_image_hash "${recomp_dir}/image.sha256")
+    add_custom_command(OUTPUT ${recomp_sources} "${recomp_image_hash}"
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/recomp_program.py"
+            "${AM3D_RECOMP_EXE}" "${AM3D_RECOMP_CATALOG}" "${recomp_dir}" ${recomp_shards}
+        DEPENDS "${AM3D_RECOMP_EXE}" "${AM3D_RECOMP_CATALOG}"
+            tools/recomp_program.py tools/recomp_translate.py tools/recomp_pilot.py
+            docs/research/re/game-functions.tsv
+        COMMENT "Translating the local PS-X executable"
+        VERBATIM)
+    add_library(am3d_recomp_program STATIC ${recomp_sources})
+    target_link_libraries(am3d_recomp_program PUBLIC am3d_recomp_runtime)
+    add_executable(am3d_recomp_boot_probe components/recomp/boot_probe.cpp)
+    target_link_libraries(am3d_recomp_boot_probe PRIVATE am3d_recomp_program am3d_platform_core)
+    add_custom_target(am3d_run_recomp_boot_probe
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/recomp_boot_probe.py"
+            "${AM3D_RECOMP_EXE}" "${recomp_image_hash}" "$<TARGET_FILE:am3d_recomp_boot_probe>"
+        DEPENDS am3d_recomp_boot_probe "${recomp_image_hash}"
+        USES_TERMINAL VERBATIM)
+endif()
 
 add_library(am3d_disc_data STATIC
     components/platform/disc_data_file_read.cpp
@@ -165,7 +215,24 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/call_80028cf8.cpp
     components/exe/call_80028da4.cpp
     components/exe/call_80030ba4.cpp
+    components/exe/call_8008d44c.cpp
+    components/exe/call_8008acac.cpp
+    components/exe/call_8008ad7c.cpp
+    components/exe/call_8001201c.cpp
+    components/exe/call_8004a0d8.cpp
+    components/exe/call_80019074.cpp
+    components/exe/call_8008c23c.cpp
+    components/exe/call_8008c1ec.cpp
+    components/exe/call_8008b98c.cpp
+    components/exe/call_8008c29c.cpp
+    components/exe/call_8007ab9c.cpp
+    components/exe/call_80018724.cpp
     components/exe/call_80030dac.cpp
+    components/exe/call_80034210.cpp
+    components/exe/call_8001b258.cpp
+    components/exe/call_800378b0.cpp
+    components/exe/call_80033218.cpp
+    components/exe/call_8003dd70.cpp
     components/exe/call_8002657c.cpp
     components/exe/call_80011cd4.cpp
     components/exe/call_80037cf8.cpp
@@ -192,6 +259,7 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/call_80064f14.cpp
     components/exe/call_800645a8.cpp
     components/exe/call_80065144.cpp
+    components/exe/call_80065130.cpp
     components/exe/call_80065164.cpp
     components/exe/call_80064f48.cpp
     components/exe/call_80064f78.cpp
@@ -215,6 +283,22 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/menu_input_scan.cpp
     components/exe/menu_input_scan_loop.cpp
     components/exe/alp1_pad_spawn.cpp
+    components/exe/two_player_ini.cpp
+    components/exe/mission_pack.cpp
+    components/exe/psx_tim.cpp
+    components/exe/alp1_map_span.cpp
+    components/exe/alp1_scn.cpp
+    components/exe/alp1_glb_map_index.cpp
+    components/exe/mdl_directory.cpp
+    components/exe/rifle_lca.cpp
+    components/exe/alpine_walk.cpp
+    components/exe/call_80044220.cpp
+    components/exe/call_80043df4.cpp
+    components/exe/call_800587ac.cpp
+    components/exe/call_80058908.cpp
+    components/exe/alp1_terrain_patch.cpp
+    components/exe/alp1_mission_live_movement.cpp
+    components/exe/alp1_mission_startup_trigger.cpp
     components/exe/mission_movement_slice.cpp
     components/exe/prototype_playable_pipeline.cpp
     components/exe/prototype_playable_checkpoint.cpp
@@ -226,6 +310,7 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/call_80065638.cpp
     components/exe/call_80065b08.cpp
     components/exe/call_80011da0.cpp
+    components/exe/call_80048398.cpp
     components/exe/call_8006658c.cpp
     components/exe/call_800710cc.cpp
     components/exe/call_800710dc.cpp
@@ -712,6 +797,20 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/call_800255d8.cpp
     components/exe/call_80045374.cpp
     components/exe/call_8007d234.cpp
+    components/exe/call_8007cc18.cpp
+    components/exe/call_80070c3c.cpp
+    components/exe/call_8002190c.cpp
+    components/exe/call_8007075c.cpp
+    components/exe/call_80070764.cpp
+    components/exe/call_8007076c.cpp
+    components/exe/call_800708fc.cpp
+    components/exe/call_8007090c.cpp
+    components/exe/call_8007091c.cpp
+    components/exe/call_8007077c.cpp
+    components/exe/call_800707dc.cpp
+    components/exe/call_8007083c.cpp
+    components/exe/call_80070970.cpp
+    components/exe/call_800197fc.cpp
     components/exe/call_800453a8.cpp
     components/exe/call_80062434_5.cpp
     components/exe/call_80061f80_5.cpp
@@ -777,12 +876,64 @@ add_library(am3d_exe STATIC components/exe/load.cpp components/exe/display_fill.
     components/exe/prototype_task_7_menu.cpp
     components/exe/menu_task7_checkpoint.cpp
     components/exe/prototype_task_8_mission.cpp
-    components/exe/mission_task8_checkpoint.cpp)
+    components/exe/mission_task8_checkpoint.cpp
+    components/exe/call_80033954.cpp
+    components/exe/call_80033968.cpp
+    components/exe/call_80064470.cpp
+    components/exe/call_80018b4c.cpp
+    components/exe/call_8007c35c.cpp
+    components/exe/call_80028838.cpp
+    components/exe/call_80028868.cpp
+    components/exe/call_800288f8.cpp
+    components/exe/call_8006444c.cpp
+    components/exe/call_80064464.cpp
+    components/exe/call_8007a7c4.cpp
+    components/exe/call_8007afa0.cpp
+    components/exe/call_8007e124.cpp
+    components/exe/call_8007fd60.cpp
+    components/exe/call_8008031c.cpp
+    components/exe/call_80081e24.cpp
+    components/exe/call_80081fcc.cpp
+    components/exe/call_80082efc.cpp
+    components/exe/call_800879cc.cpp
+    components/exe/call_80093aa4.cpp
+    components/exe/call_80094104.cpp
+    components/exe/call_80076020.cpp
+    components/exe/call_80076164.cpp
+    components/exe/call_8007630c.cpp
+    components/exe/call_8007c25c.cpp
+    components/exe/call_8007d2f0.cpp
+    components/exe/call_8007fcf8.cpp
+    components/exe/call_8007fd94.cpp
+    components/exe/call_8007fdcc.cpp
+    components/exe/call_8008ac7c.cpp
+    components/exe/call_8001a364.cpp
+    components/exe/call_800361d0.cpp
+    components/exe/call_80036214.cpp
+    components/exe/call_80071f54.cpp
+    components/exe/call_8008012c.cpp
+    components/exe/call_8007d40c.cpp
+    components/exe/call_80032bec.cpp
+    components/exe/call_80037d14.cpp
+    components/exe/call_800380c0.cpp
+    components/exe/call_8007fd30.cpp
+    components/exe/call_80038b00.cpp
+    components/exe/call_80018aec.cpp
+    components/exe/call_800216e0.cpp
+    components/exe/call_80039c44.cpp
+    components/exe/call_80018c28.cpp
+    components/exe/call_8004232c.cpp)
 target_include_directories(am3d_exe PUBLIC components/exe)
 target_link_libraries(am3d_exe PUBLIC am3d_disc_data)
 
 add_library(am3d_platform_core STATIC
+    components/platform/native_session.cpp
+    components/platform/pad_state.cpp
+    components/platform/host_settings.cpp
+    components/platform/host_input.cpp
     components/platform/fill_vram.cpp
+    components/platform/gp0_raster.cpp
+    components/platform/frame_blend.cpp
     components/platform/front_tim.cpp
     components/platform/menu_pad_get_state.cpp
     components/platform/menu_submit_frame.cpp
@@ -796,7 +947,34 @@ if(AM3D_WITH_SDL2)
     add_library(am3d_platform_sdl2 STATIC components/platform/sdl_platform.cpp)
     target_compile_definitions(am3d_platform_sdl2 PUBLIC SDL_MAIN_HANDLED)
     target_link_libraries(am3d_platform_sdl2 PUBLIC am3d_platform_core SDL2::SDL2)
+    if(TARGET am3d_recomp_boot_probe)
+        target_link_libraries(am3d_recomp_boot_probe PRIVATE am3d_platform_sdl2)
+        target_compile_definitions(am3d_recomp_boot_probe PRIVATE AM3D_RECOMP_SDL2)
+    endif()
     add_executable(am3d_platform_smoke src/platform_smoke.cpp)
+    add_executable(am3d_native_session src/native_session.cpp)
+    target_link_libraries(am3d_native_session PRIVATE am3d_platform_sdl2)
+    if(TARGET am3d_recomp_program)
+        target_sources(am3d_native_session PRIVATE components/recomp/host_session.cpp)
+        target_link_libraries(am3d_native_session PRIVATE am3d_recomp_program am3d_net)
+        target_include_directories(am3d_native_session PRIVATE src/platform)
+        target_compile_definitions(am3d_native_session PRIVATE AM3D_RECOMP_SESSION
+            AM3D_RECOMP_EXE_PATH="${AM3D_RECOMP_EXE}")
+    endif()
+    # The release launcher. See docs/RELEASE.md.
+    add_executable(am3d_launcher src/launcher/main.cpp)
+    target_link_libraries(am3d_launcher PRIVATE am3d_launcher_core SDL2::SDL2)
+    target_compile_definitions(am3d_launcher PRIVATE SDL_MAIN_HANDLED AM3D_VERSION="${AM3D_VERSION}")
+    if(MSVC)
+        target_link_options(am3d_launcher PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
+    elseif(WIN32)
+        target_link_options(am3d_launcher PRIVATE -Wl,--subsystem,windows)
+    elseif(APPLE)
+        # The release bundle keeps libSDL2 beside the launcher.
+        set_target_properties(am3d_launcher PROPERTIES BUILD_RPATH "@executable_path")
+    else()
+        set_target_properties(am3d_launcher PROPERTIES BUILD_RPATH "$ORIGIN")
+    endif()
     target_link_libraries(am3d_platform_smoke PRIVATE am3d_platform_sdl2)
     add_executable(am3d_menu_scan_smoke src/menu_scan_smoke.cpp)
     target_link_libraries(am3d_menu_scan_smoke PRIVATE am3d_platform_sdl2)
@@ -809,8 +987,15 @@ endif()
 add_library(am3d_input STATIC components/input/keyboard.cpp)
 target_include_directories(am3d_input PUBLIC components/input)
 
-add_library(am3d_net STATIC components/net/browser.cpp)
+add_library(am3d_launcher_core STATIC src/launcher/launcher_core.cpp src/launcher/process.cpp
+    src/launcher/font.cpp)
+target_include_directories(am3d_launcher_core PUBLIC src/launcher)
+target_link_libraries(am3d_launcher_core PUBLIC am3d_platform_core Threads::Threads)
+add_library(am3d_net STATIC components/net/browser.cpp components/net/lockstep.cpp)
 target_include_directories(am3d_net PUBLIC components/net)
+if(WIN32)
+    target_link_libraries(am3d_net PUBLIC ws2_32)
+endif()
 
 add_library(am3d_mods STATIC components/mods/overlay.cpp)
 target_include_directories(am3d_mods PUBLIC components/mods)
@@ -818,8 +1003,40 @@ target_include_directories(am3d_mods PUBLIC components/mods)
 add_executable(am3d src/main.cpp)
 target_link_libraries(am3d PRIVATE am3d_exe am3d_input am3d_net am3d_mods)
 
+add_executable(am3d_headless src/game/headless_boot.c src/game/headless_existing.cpp src/platform/resolver.c)
+target_link_libraries(am3d_headless PRIVATE am3d_exe)
+target_include_directories(am3d_headless PRIVATE src/mem src/platform)
+set_target_properties(am3d_headless PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+
+set(AM3D_HYBRID_GENERATED_DIR "" CACHE PATH "Local generated recompiler sources")
+if(AM3D_HYBRID_GENERATED_DIR)
+    file(GLOB am3d_hybrid_functions CONFIGURE_DEPENDS "${AM3D_HYBRID_GENERATED_DIR}/funcs_*.c")
+    add_executable(am3d_hybrid src/hybrid/main.c src/platform/resolver.c
+        "${AM3D_HYBRID_GENERATED_DIR}/dispatch.c" ${am3d_hybrid_functions})
+    target_include_directories(am3d_hybrid PRIVATE src/mem src/platform "${AM3D_HYBRID_GENERATED_DIR}")
+    set_target_properties(am3d_hybrid PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(test_recomp_runtime tests/test_recomp_runtime.cpp)
+    target_link_libraries(test_recomp_runtime PRIVATE am3d_recomp_runtime)
+    add_test(NAME recomp_runtime COMMAND test_recomp_runtime "${CMAKE_CURRENT_BINARY_DIR}/recomp-runtime-track.bin")
+    add_executable(test_pad_tape tests/test_pad_tape.cpp)
+    target_link_libraries(test_pad_tape PRIVATE am3d_recomp_runtime)
+    add_test(NAME pad_tape COMMAND test_pad_tape)
+    add_executable(test_cd_overlay tests/test_cd_overlay.cpp)
+    target_link_libraries(test_cd_overlay PRIVATE am3d_recomp_runtime)
+    add_test(NAME cd_overlay COMMAND test_cd_overlay)
+    add_test(NAME recomp_runtime_unresolved COMMAND test_recomp_runtime --unresolved)
+    add_executable(test_online_menu tests/test_online_menu.cpp)
+    target_link_libraries(test_online_menu PRIVATE am3d_recomp_runtime)
+    add_test(NAME online_menu COMMAND test_online_menu)
+    add_executable(test_launcher_core tests/test_launcher_core.cpp)
+    target_link_libraries(test_launcher_core PRIVATE am3d_launcher_core)
+    add_test(NAME launcher_core COMMAND test_launcher_core)
+    set_tests_properties(recomp_runtime_unresolved PROPERTIES WILL_FAIL TRUE)
+
     add_executable(test_display_fill tests/test_display_fill.cpp)
     target_link_libraries(test_display_fill PRIVATE am3d_exe)
     add_test(NAME display_fill COMMAND test_display_fill)
@@ -1249,9 +1466,57 @@ if(BUILD_TESTING)
     add_executable(test_call_80030ba4 tests/test_call_80030ba4.cpp)
     target_link_libraries(test_call_80030ba4 PRIVATE am3d_exe)
     add_test(NAME call_80030ba4 COMMAND test_call_80030ba4)
+    add_executable(test_call_8008d44c tests/test_call_8008d44c.cpp)
+    target_link_libraries(test_call_8008d44c PRIVATE am3d_exe)
+    add_test(NAME call_8008d44c COMMAND test_call_8008d44c)
+    add_executable(test_call_8008acac tests/test_call_8008acac.cpp)
+    target_link_libraries(test_call_8008acac PRIVATE am3d_exe)
+    add_test(NAME call_8008acac COMMAND test_call_8008acac)
+    add_executable(test_call_8008ad7c tests/test_call_8008ad7c.cpp)
+    target_link_libraries(test_call_8008ad7c PRIVATE am3d_exe)
+    add_test(NAME call_8008ad7c COMMAND test_call_8008ad7c)
+    add_executable(test_call_8001201c tests/test_call_8001201c.cpp)
+    target_link_libraries(test_call_8001201c PRIVATE am3d_exe)
+    add_test(NAME call_8001201c COMMAND test_call_8001201c)
+    add_executable(test_call_8004a0d8 tests/test_call_8004a0d8.cpp)
+    target_link_libraries(test_call_8004a0d8 PRIVATE am3d_exe)
+    add_test(NAME call_8004a0d8 COMMAND test_call_8004a0d8)
+    add_executable(test_call_80019074 tests/test_call_80019074.cpp)
+    target_link_libraries(test_call_80019074 PRIVATE am3d_exe)
+    add_test(NAME call_80019074 COMMAND test_call_80019074)
+    add_executable(test_call_8008c23c tests/test_call_8008c23c.cpp)
+    target_link_libraries(test_call_8008c23c PRIVATE am3d_exe)
+    add_test(NAME call_8008c23c COMMAND test_call_8008c23c)
+    add_executable(test_call_8008c1ec tests/test_call_8008c1ec.cpp)
+    target_link_libraries(test_call_8008c1ec PRIVATE am3d_exe)
+    add_test(NAME call_8008c1ec COMMAND test_call_8008c1ec)
+    add_executable(test_call_8008b98c tests/test_call_8008b98c.cpp)
+    target_link_libraries(test_call_8008b98c PRIVATE am3d_exe)
+    add_test(NAME call_8008b98c COMMAND test_call_8008b98c)
+    add_executable(test_call_8007ab9c tests/test_call_8007ab9c.cpp)
+    target_link_libraries(test_call_8007ab9c PRIVATE am3d_exe)
+    add_test(NAME call_8007ab9c COMMAND test_call_8007ab9c)
+    add_executable(test_call_80018724 tests/test_call_80018724.cpp)
+    target_link_libraries(test_call_80018724 PRIVATE am3d_exe)
+    add_test(NAME call_80018724 COMMAND test_call_80018724)
     add_executable(test_call_80030dac tests/test_call_80030dac.cpp)
     target_link_libraries(test_call_80030dac PRIVATE am3d_exe)
     add_test(NAME call_80030dac COMMAND test_call_80030dac)
+    add_executable(test_call_80034210 tests/test_call_80034210.cpp)
+    target_link_libraries(test_call_80034210 PRIVATE am3d_exe)
+    add_test(NAME call_80034210 COMMAND test_call_80034210)
+    add_executable(test_call_8001b258 tests/test_call_8001b258.cpp)
+    target_link_libraries(test_call_8001b258 PRIVATE am3d_exe)
+    add_test(NAME call_8001b258 COMMAND test_call_8001b258)
+    add_executable(test_call_800378b0 tests/test_call_800378b0.cpp)
+    target_link_libraries(test_call_800378b0 PRIVATE am3d_exe)
+    add_test(NAME call_800378b0 COMMAND test_call_800378b0)
+    add_executable(test_call_80033218 tests/test_call_80033218.cpp)
+    target_link_libraries(test_call_80033218 PRIVATE am3d_exe)
+    add_test(NAME call_80033218 COMMAND test_call_80033218)
+    add_executable(test_call_8003dd70 tests/test_call_8003dd70.cpp)
+    target_link_libraries(test_call_8003dd70 PRIVATE am3d_exe)
+    add_test(NAME call_8003dd70 COMMAND test_call_8003dd70)
     add_executable(test_call_8002657c tests/test_call_8002657c.cpp)
     target_link_libraries(test_call_8002657c PRIVATE am3d_exe)
     add_test(NAME call_8002657c COMMAND test_call_8002657c)
@@ -1324,6 +1589,9 @@ if(BUILD_TESTING)
     add_executable(test_call_80065144 tests/test_call_80065144.cpp)
     target_link_libraries(test_call_80065144 PRIVATE am3d_exe)
     add_test(NAME call_80065144 COMMAND test_call_80065144)
+    add_executable(test_call_80065130 tests/test_call_80065130.cpp)
+    target_link_libraries(test_call_80065130 PRIVATE am3d_exe)
+    add_test(NAME call_80065130 COMMAND test_call_80065130)
     add_executable(test_call_80065164 tests/test_call_80065164.cpp)
     target_link_libraries(test_call_80065164 PRIVATE am3d_exe)
     add_test(NAME call_80065164 COMMAND test_call_80065164)
@@ -1405,13 +1673,73 @@ if(BUILD_TESTING)
     target_link_libraries(test_prototype_task_7_smoke_headless_retail PRIVATE am3d_exe)
     add_test(NAME prototype_task_7_smoke_headless_retail COMMAND test_prototype_task_7_smoke_headless_retail)
     set_tests_properties(prototype_task_7_smoke_headless_retail PROPERTIES SKIP_RETURN_CODE 77)
+    add_executable(test_alp1_scn tests/test_alp1_scn.cpp)
+    target_link_libraries(test_alp1_scn PRIVATE am3d_exe)
+    add_test(NAME alp1_scn COMMAND test_alp1_scn)
+    add_executable(test_alp1_textured_span tests/test_alp1_textured_span.cpp)
+    target_link_libraries(test_alp1_textured_span PRIVATE am3d_exe)
+    add_test(NAME alp1_textured_span COMMAND test_alp1_textured_span)
+    add_executable(test_mission_pack tests/test_mission_pack.cpp)
+    target_link_libraries(test_mission_pack PRIVATE am3d_exe)
+    add_test(NAME mission_pack COMMAND test_mission_pack)
     add_executable(test_alp1_pad_spawn tests/test_alp1_pad_spawn.cpp)
     target_link_libraries(test_alp1_pad_spawn PRIVATE am3d_exe)
     add_test(NAME alp1_pad_spawn COMMAND test_alp1_pad_spawn)
+    add_executable(test_two_player_ini tests/test_two_player_ini.cpp)
+    target_link_libraries(test_two_player_ini PRIVATE am3d_exe)
+    add_test(NAME two_player_ini COMMAND test_two_player_ini)
+    add_executable(test_local_slot_display tests/test_local_slot_display.cpp)
+    target_link_libraries(test_local_slot_display PRIVATE am3d_platform_core)
+    add_test(NAME local_slot_display COMMAND test_local_slot_display)
+    add_executable(test_resolver tests/test_resolver.c src/platform/resolver.c)
+    target_include_directories(test_resolver PRIVATE src/mem src/platform)
+    set_target_properties(test_resolver PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+    add_test(NAME resolver COMMAND test_resolver)
+    add_executable(test_lockstep tests/test_lockstep.cpp src/platform/resolver.c)
+    target_link_libraries(test_lockstep PRIVATE am3d_net)
+    target_include_directories(test_lockstep PRIVATE src/platform)
+    add_test(NAME lockstep COMMAND test_lockstep)
+    add_executable(test_mdl_directory tests/test_mdl_directory.cpp)
+    target_link_libraries(test_mdl_directory PRIVATE am3d_exe)
+    add_test(NAME mdl_directory COMMAND test_mdl_directory)
+    add_executable(test_alp1_glb_map_index tests/test_alp1_glb_map_index.cpp)
+    target_link_libraries(test_alp1_glb_map_index PRIVATE am3d_exe)
+    add_test(NAME alp1_glb_map_index COMMAND test_alp1_glb_map_index)
+    add_executable(test_alp1_mission_live_movement tests/test_alp1_mission_live_movement.cpp)
+    target_link_libraries(test_alp1_mission_live_movement PRIVATE am3d_platform_core)
+    add_test(NAME alp1_mission_live_movement COMMAND test_alp1_mission_live_movement)
+    add_executable(test_alp1_heading_forward tests/test_alp1_heading_forward.cpp)
+    target_link_libraries(test_alp1_heading_forward PRIVATE am3d_exe)
+    add_test(NAME alp1_heading_forward COMMAND test_alp1_heading_forward)
+    add_executable(test_alp1_mission_startup_trigger tests/test_alp1_mission_startup_trigger.cpp)
+    target_link_libraries(test_alp1_mission_startup_trigger PRIVATE am3d_exe)
+    add_test(NAME alp1_mission_startup_trigger COMMAND test_alp1_mission_startup_trigger)
+    add_executable(test_alp1_terrain_patch_bounds tests/test_alp1_terrain_patch_bounds.cpp)
+    target_link_libraries(test_alp1_terrain_patch_bounds PRIVATE am3d_exe)
+    add_test(NAME alp1_terrain_patch_bounds COMMAND test_alp1_terrain_patch_bounds)
+    add_executable(test_alp1_terrain_patch tests/test_alp1_terrain_patch.cpp)
+    target_link_libraries(test_alp1_terrain_patch PRIVATE am3d_exe)
+    add_test(NAME alp1_terrain_patch COMMAND test_alp1_terrain_patch)
+    add_executable(test_alp1_terrain_patch_retail tests/test_alp1_terrain_patch_retail.cpp)
+    target_link_libraries(test_alp1_terrain_patch_retail PRIVATE am3d_exe)
+    add_test(NAME alp1_terrain_patch_retail COMMAND test_alp1_terrain_patch_retail)
+    set_tests_properties(alp1_terrain_patch_retail PROPERTIES SKIP_RETURN_CODE 77)
+    add_executable(test_alp1_textured_span_retail tests/test_alp1_textured_span_retail.cpp)
+    target_link_libraries(test_alp1_textured_span_retail PRIVATE am3d_exe)
+    add_test(NAME alp1_textured_span_retail COMMAND test_alp1_textured_span_retail)
+    set_tests_properties(alp1_textured_span_retail PROPERTIES SKIP_RETURN_CODE 77)
+    add_executable(test_mission_pack_retail tests/test_mission_pack_retail.cpp)
+    target_link_libraries(test_mission_pack_retail PRIVATE am3d_exe)
+    add_test(NAME mission_pack_retail COMMAND test_mission_pack_retail)
+    set_tests_properties(mission_pack_retail PROPERTIES SKIP_RETURN_CODE 77)
     add_executable(test_alp1_pad_spawn_retail tests/test_alp1_pad_spawn_retail.cpp)
     target_link_libraries(test_alp1_pad_spawn_retail PRIVATE am3d_exe)
     add_test(NAME alp1_pad_spawn_retail COMMAND test_alp1_pad_spawn_retail)
     set_tests_properties(alp1_pad_spawn_retail PROPERTIES SKIP_RETURN_CODE 77)
+    add_executable(test_two_player_ini_retail tests/test_two_player_ini_retail.cpp)
+    target_link_libraries(test_two_player_ini_retail PRIVATE am3d_exe)
+    add_test(NAME two_player_ini_retail COMMAND test_two_player_ini_retail)
+    set_tests_properties(two_player_ini_retail PROPERTIES SKIP_RETURN_CODE 77)
     add_executable(test_prototype_task_8 tests/test_prototype_task_8.cpp)
     target_link_libraries(test_prototype_task_8 PRIVATE am3d_exe)
     add_test(NAME prototype_task_8 COMMAND test_prototype_task_8)
@@ -1445,6 +1773,27 @@ if(BUILD_TESTING)
     target_link_libraries(test_menu_table_sequence PRIVATE am3d_exe)
     add_test(NAME menu_table_sequence COMMAND test_menu_table_sequence)
     add_executable(test_menu_scan_pad_get_state tests/test_menu_scan_pad_get_state.cpp)
+    add_executable(test_pad_state tests/test_pad_state.cpp)
+    add_executable(test_native_session tests/test_native_session.cpp)
+    add_executable(test_native_alp1_entry tests/test_native_alp1_entry.cpp)
+    target_link_libraries(test_native_alp1_entry PRIVATE am3d_platform_core)
+    add_test(NAME native_alp1_entry COMMAND test_native_alp1_entry)
+    add_executable(test_native_alp1_replay tests/test_native_alp1_replay.cpp)
+    target_link_libraries(test_native_alp1_replay PRIVATE am3d_platform_core)
+    add_test(NAME native_alp1_replay COMMAND test_native_alp1_replay)
+    target_link_libraries(test_native_session PRIVATE am3d_platform_core)
+    add_test(NAME native_session COMMAND test_native_session)
+    target_link_libraries(test_pad_state PRIVATE am3d_platform_core)
+    add_test(NAME pad_state COMMAND test_pad_state)
+    add_executable(test_host_input tests/test_host_input.cpp)
+    target_link_libraries(test_host_input PRIVATE am3d_platform_core)
+    add_test(NAME host_input COMMAND test_host_input)
+    add_executable(test_gp0_commands tests/test_gp0_commands.cpp)
+    target_link_libraries(test_gp0_commands PRIVATE am3d_platform_core)
+    add_test(NAME gp0_commands COMMAND test_gp0_commands)
+    add_executable(test_frame_blend tests/test_frame_blend.cpp)
+    target_link_libraries(test_frame_blend PRIVATE am3d_platform_core)
+    add_test(NAME frame_blend COMMAND test_frame_blend)
     target_link_libraries(test_menu_scan_pad_get_state PRIVATE am3d_platform_core)
     add_test(NAME menu_scan_pad_get_state COMMAND test_menu_scan_pad_get_state)
     add_executable(test_menu_submit_frame tests/test_menu_submit_frame.cpp)
@@ -1471,6 +1820,18 @@ if(BUILD_TESTING)
     add_executable(test_call_80011da0 tests/test_call_80011da0.cpp)
     target_link_libraries(test_call_80011da0 PRIVATE am3d_exe)
     add_test(NAME call_80011da0 COMMAND test_call_80011da0)
+    add_executable(test_call_80048398 tests/test_call_80048398.cpp)
+    target_link_libraries(test_call_80048398 PRIVATE am3d_exe)
+    add_test(NAME call_80048398 COMMAND test_call_80048398)
+    add_executable(test_rifle_lca tests/test_rifle_lca.cpp)
+    target_link_libraries(test_rifle_lca PRIVATE am3d_exe)
+    add_test(NAME rifle_lca COMMAND test_rifle_lca)
+    add_executable(test_call_80044220 tests/test_call_80044220.cpp)
+    target_link_libraries(test_call_80044220 PRIVATE am3d_platform_core)
+    add_test(NAME call_80044220 COMMAND test_call_80044220)
+    add_executable(test_mdl_body tests/test_mdl_body.cpp)
+    target_link_libraries(test_mdl_body PRIVATE am3d_exe)
+    add_test(NAME mdl_body COMMAND test_mdl_body)
     add_executable(test_call_8006658c tests/test_call_8006658c.cpp)
     target_link_libraries(test_call_8006658c PRIVATE am3d_exe)
     add_test(NAME call_8006658c COMMAND test_call_8006658c)
@@ -3124,6 +3485,81 @@ if(BUILD_TESTING)
     add_executable(test_call_8007d234 tests/test_call_8007d234.cpp)
     target_link_libraries(test_call_8007d234 PRIVATE am3d_exe)
     add_test(NAME call_8007d234 COMMAND test_call_8007d234)
+    add_executable(test_call_8007cc18 tests/test_call_8007cc18.cpp)
+    target_link_libraries(test_call_8007cc18 PRIVATE am3d_exe)
+    add_test(NAME call_8007cc18 COMMAND test_call_8007cc18)
+    add_executable(test_soldier_packet tests/test_soldier_packet.cpp)
+    target_link_libraries(test_soldier_packet PRIVATE am3d_exe)
+    add_test(NAME soldier_packet COMMAND test_soldier_packet)
+    add_executable(test_model_slot tests/test_model_slot.cpp)
+    target_link_libraries(test_model_slot PRIVATE am3d_exe)
+    add_test(NAME model_slot COMMAND test_model_slot)
+    add_executable(test_soldier_prim tests/test_soldier_prim.cpp)
+    target_link_libraries(test_soldier_prim PRIVATE am3d_exe)
+    add_test(NAME soldier_prim COMMAND test_soldier_prim)
+    add_executable(test_call_80070764 tests/test_call_80070764.cpp)
+    target_link_libraries(test_call_80070764 PRIVATE am3d_exe)
+    add_test(NAME call_80070764 COMMAND test_call_80070764)
+    add_executable(test_call_8007076c tests/test_call_8007076c.cpp)
+    target_link_libraries(test_call_8007076c PRIVATE am3d_exe)
+    add_test(NAME call_8007076c COMMAND test_call_8007076c)
+    add_executable(test_call_800708fc tests/test_call_800708fc.cpp)
+    target_link_libraries(test_call_800708fc PRIVATE am3d_exe)
+    add_test(NAME call_800708fc COMMAND test_call_800708fc)
+    add_executable(test_call_8007090c tests/test_call_8007090c.cpp)
+    target_link_libraries(test_call_8007090c PRIVATE am3d_exe)
+    add_test(NAME call_8007090c COMMAND test_call_8007090c)
+    add_executable(test_call_8007091c tests/test_call_8007091c.cpp)
+    target_link_libraries(test_call_8007091c PRIVATE am3d_exe)
+    add_test(NAME call_8007091c COMMAND test_call_8007091c)
+    add_executable(test_call_8007077c tests/test_call_8007077c.cpp)
+    target_link_libraries(test_call_8007077c PRIVATE am3d_exe)
+    add_test(NAME call_8007077c COMMAND test_call_8007077c)
+    add_executable(test_call_800707dc tests/test_call_800707dc.cpp)
+    target_link_libraries(test_call_800707dc PRIVATE am3d_exe)
+    add_test(NAME call_800707dc COMMAND test_call_800707dc)
+    add_executable(test_call_8007083c tests/test_call_8007083c.cpp)
+    target_link_libraries(test_call_8007083c PRIVATE am3d_exe)
+    add_test(NAME call_8007083c COMMAND test_call_8007083c)
+    add_executable(test_call_80070970 tests/test_call_80070970.cpp)
+    target_link_libraries(test_call_80070970 PRIVATE am3d_exe)
+    add_test(NAME call_80070970 COMMAND test_call_80070970)
+    add_executable(test_call_batch_leaves tests/test_call_batch_leaves.cpp)
+    target_link_libraries(test_call_batch_leaves PRIVATE am3d_exe)
+    add_test(NAME call_batch_leaves COMMAND test_call_batch_leaves)
+    add_executable(test_call_batch_leaves2 tests/test_call_batch_leaves2.cpp)
+    target_link_libraries(test_call_batch_leaves2 PRIVATE am3d_exe)
+    add_test(NAME call_batch_leaves2 COMMAND test_call_batch_leaves2)
+    add_executable(test_call_batch_leaves3 tests/test_call_batch_leaves3.cpp)
+    target_link_libraries(test_call_batch_leaves3 PRIVATE am3d_exe)
+    add_test(NAME call_batch_leaves3 COMMAND test_call_batch_leaves3)
+    add_executable(test_call_batch_tier2 tests/test_call_batch_tier2.cpp)
+    target_link_libraries(test_call_batch_tier2 PRIVATE am3d_exe)
+    add_test(NAME call_batch_tier2 COMMAND test_call_batch_tier2)
+    add_executable(test_call_batch_tier3 tests/test_call_batch_tier3.cpp)
+    target_link_libraries(test_call_batch_tier3 PRIVATE am3d_exe)
+    add_test(NAME call_batch_tier3 COMMAND test_call_batch_tier3)
+    add_executable(test_call_80038b00 tests/test_call_80038b00.cpp)
+    target_link_libraries(test_call_80038b00 PRIVATE am3d_exe)
+    add_test(NAME call_80038b00 COMMAND test_call_80038b00)
+    add_executable(test_call_80018aec tests/test_call_80018aec.cpp)
+    target_link_libraries(test_call_80018aec PRIVATE am3d_exe)
+    add_test(NAME call_80018aec COMMAND test_call_80018aec)
+    add_executable(test_call_800216e0 tests/test_call_800216e0.cpp)
+    target_link_libraries(test_call_800216e0 PRIVATE am3d_exe)
+    add_test(NAME call_800216e0 COMMAND test_call_800216e0)
+    add_executable(test_call_80039c44 tests/test_call_80039c44.cpp)
+    target_link_libraries(test_call_80039c44 PRIVATE am3d_exe)
+    add_test(NAME call_80039c44 COMMAND test_call_80039c44)
+    add_executable(test_call_80018c28 tests/test_call_80018c28.cpp)
+    target_link_libraries(test_call_80018c28 PRIVATE am3d_exe)
+    add_test(NAME call_80018c28 COMMAND test_call_80018c28)
+    add_executable(test_call_8004232c tests/test_call_8004232c.cpp)
+    target_link_libraries(test_call_8004232c PRIVATE am3d_exe)
+    add_test(NAME call_8004232c COMMAND test_call_8004232c)
+    add_executable(test_call_800197fc tests/test_call_800197fc.cpp)
+    target_link_libraries(test_call_800197fc PRIVATE am3d_exe)
+    add_test(NAME call_800197fc COMMAND test_call_800197fc)
     add_executable(test_call_800453a8 tests/test_call_800453a8.cpp)
     target_link_libraries(test_call_800453a8 PRIVATE am3d_exe)
     add_test(NAME call_800453a8 COMMAND test_call_800453a8)
@@ -3313,6 +3749,16 @@ if(BUILD_TESTING)
     add_executable(test_fill_vram tests/test_fill_vram.cpp)
     target_link_libraries(test_fill_vram PRIVATE am3d_platform_core)
     add_test(NAME fill_vram COMMAND test_fill_vram)
+    add_executable(test_gp0_raster tests/test_gp0_raster.cpp)
+    target_link_libraries(test_gp0_raster PRIVATE am3d_platform_core)
+    add_test(NAME gp0_raster COMMAND test_gp0_raster)
+    add_executable(am3d_rasterize_gp0 tests/rasterize_gp0_file.cpp)
+    if(AM3D_WITH_SDL2)
+        target_link_libraries(am3d_rasterize_gp0 PRIVATE am3d_platform_sdl2)
+        target_compile_definitions(am3d_rasterize_gp0 PRIVATE AM3D_RASTERIZE_SDL2)
+    else()
+        target_link_libraries(am3d_rasterize_gp0 PRIVATE am3d_platform_core)
+    endif()
     add_executable(test_front_tim tests/test_front_tim.cpp)
     target_link_libraries(test_front_tim PRIVATE am3d_platform_core)
     add_test(NAME front_tim COMMAND test_front_tim)
@@ -3325,10 +3771,19 @@ if(BUILD_TESTING)
     target_link_libraries(test_disc_data_file_read PRIVATE am3d_exe)
     add_test(NAME test_disc_data_file_read COMMAND test_disc_data_file_read)
     add_test(NAME prototype_task_6 COMMAND test_disc_data_file_read)
+    set_tests_properties(test_disc_data_file_read prototype_task_6 PROPERTIES
+        RESOURCE_LOCK disc_data_file_read_fixture)
     if(AM3D_WITH_SDL2)
         add_executable(test_sdl_platform tests/test_sdl_platform.cpp)
         target_link_libraries(test_sdl_platform PRIVATE am3d_platform_sdl2)
         add_test(NAME sdl_platform COMMAND test_sdl_platform)
+        add_test(NAME native_session_smoke COMMAND am3d_native_session --hidden --frames 120 --capture)
+        add_test(NAME native_alp1_smoke COMMAND am3d_native_session --mission ALP1 --synthetic --hidden --frames 120)
+        set_tests_properties(native_alp1_smoke PROPERTIES
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software"
+            PASS_REGULAR_EXPRESSION "ALP1 world: x=0 z=0 heading=0")
+        set_tests_properties(native_session_smoke PROPERTIES
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software")
         set_tests_properties(sdl_platform PROPERTIES
             ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software")
     endif()

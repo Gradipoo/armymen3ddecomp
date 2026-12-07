@@ -31,6 +31,59 @@ Use these as local tools first. We do not need another game's gameplay,
 AI, collision, or structures unless Army Men evidence supports the same
 behavior or layout.
 
+## Recompilation and later-stage references
+
+These inform Stage A and the later multiplayer and modding stages in
+[PLAN.md](PLAN.md). Pin a revision before a trial. Do not inherit an
+interpreter, a JIT, or a BIOS requirement. Do not copy another game's
+logic. Audit licenses per file. The Stage A pilot records the pins it
+actually builds.
+
+| Project | Read this | Use it for |
+| --- | --- | --- |
+| [psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp) | Game configs, overlays, callbacks | Not adopted. Pin `72b67fa9` needs a BIOS and an interpreter. |
+| [psx-recomp](https://github.com/nicoSWD/psx-recomp) | Compact C runtime | Not adopted. Pin `56ba6bf` interprets unknown addresses. |
+| [OpenTM2](https://github.com/Tokatta007/OpenTM2) | `docs/RUNTIME.md`, `docs/HYBRID.md` | Address overrides, shared guest memory, input tapes, A/B checks. Rollback is not the default. |
+| [openpete](https://github.com/tyscorp/openpete) | `docs/src/developer/` | Simulation separated from presentation, overlay identity, generated docs. |
+| [Apocalypse PC native port](https://github.com/MustafaSamer93/Apocalypse-PC-Native-Port) | `TECHNICAL.md` | Runtime-discovered entries, scripted input, asset replacement. |
+| [bfm-decomp](https://github.com/QuarkyUp/bfm-decomp), [TM2-Decomp](https://github.com/Tokatta007/TM2-Decomp), [SOTN](https://github.com/Xeeynamo/sotn-decomp) | Acceptance and function batches | Validate bounds, duplicates, SDK names, then compile. |
+| [MegaMan X4 Recomp](https://github.com/mstan/MegaManX4Recomp) | Co-op actor split | Later campaign co-op: independent actors, shared objectives. |
+| [PsyDoom](https://github.com/BodbDearg/PsyDoom) | Replays and map overrides | Input tapes, custom maps, data overrides. |
+| [CTR-ModSDK](https://github.com/CTR-tools/CTR-ModSDK), [ctr-rs](https://github.com/elipp/ctr-rs) | Docs generated with the decomp | Modding beside recovered formats. Simulation stays reference-checked. |
+
+## Why those two recompilers stay out
+
+The pins and the trial are in
+[static-recomp-pilot.md](research/re/static-recomp-pilot.md). Neither
+tree was imported. Any local clone stays under `build/vendor/`.
+
+psxrecomp `72b67fa9da8691b9007f660199bf833eb77a4d46` is PolyForm
+Noncommercial 1.0.0 in that tree. Its README describes a recompiled
+BIOS kernel, bundled OpenBIOS or a retail `SCPH1001` image, and a MIPS
+interpreter for code that is not yet native. That runtime cannot be
+the gameplay target. The reusable ideas are per-game configs, overlay
+maps, and named callback lists. Do not copy the BIOS image, the
+interpreter, or the kernel.
+
+psx-recomp `56ba6bf5794e360ae83022a36e329960f0707213` is MIT in that
+tree. Its README says there is no CPU emulator and no BIOS ROM. It is
+still rejected: an unknown address is interpreted, and the generated C
+calls that project's hardware runtime, including its GTE helpers. It
+was not run on this executable. The reusable ideas are a compact C
+translation shape and a separate GTE helper, which our `am3d_cop` can
+follow. Do not copy the interpreter fallback or link that runtime.
+
+`tools/recomp_translate.py` remains the translator. The next change is
+a general instruction or shared runtime service, plus a count of
+functions and paths that service newly executes. A one-address special
+case is not that change. Unresolved targets are collected at build
+time for the next translation. They are not interpreted.
+
+Existing local tools come first: `tools/recomp_translate.py`, Ghidra,
+m2c, splat, and `tools/sdk_names.txt`. `ghidra_psx_ldr`, decomp-kit, and
+ps1toolkit are candidates only where the installed Ghidra lacks the same
+check.
+
 ## Game projects worth studying
 
 [SOTN](https://github.com/Xeeynamo/sotn-decomp) provides a useful function

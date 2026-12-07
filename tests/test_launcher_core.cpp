@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Disc-free checks of the launcher's own logic. The pictures are synthetic
+// bytes in the layouts recorded in docs/research/re/menu-background.md and
+// docs/research/re/front-tim.md.
+#include "font.hpp"
+#include "launcher_core.hpp"
+#include "process.hpp"
+
+#include <cstdio>
+#include <fstream>
+#include <string>
+#include <vector>
+
+using namespace am3d::launcher;
+
+namespace {
+
+int fail(int code, const char* what) {
+    std::fprintf(stderr, "test_launcher_core: %s\n", what);
+    return code;
+}
+
+void put32(std::vector<std::uint8_t>& out, std::uint32_t value) {
+    for (int i = 0; i < 4; ++i) out.push_back(std::uint8_t(value >> (8 * i)));
+}
+
+void put16(std::vector<std::uint8_t>& out, std::uint16_t value) {
+    out.push_back(std::uint8_t(value));
+    out.push_back(std::uint8_t(value >> 8));
+}
+
+}  // namespace
+
+int main() {
+    // Menu background: 20-byte header, then 15-bit pixels.
+    std::vector<std::uint8_t> bg;
+    put32(bg, 0x58585433u);
+    put32(bg, 1);
+    put32(bg, 2);
+    put32(bg, 1);
+    put32(bg, 2);
+    put16(bg, 0x001f);  // red
+    put16(bg, 0x7c00);  // blue
+    auto image = decode_menu_background(bg.data(), bg.size());
+    if (!image || image->width != 2 || image->height != 1 || image->rgba[0] != 255 || image->rgba[2] != 0 ||
+        image->rgba[6] != 255 || image->rgba[7] != 255)
+        return fail(1, "menu background pixels");
+    bg.push_back(0);
+    if (decode_menu_background(bg.data(), bg.size())) return fail(2, "accepted a wrong size");
+
+    // FRONT.TIM layout: 4-bit pixels, 16 colors, entry 0 transparent.
+    std::vector<std::uint8_t> tim;
+    put32(tim, 0x10);
+    put32(tim, 0x8);
+    put32(tim, 44);
+    for (std::uint16_t v : {512, 506, 16, 1}) put16(tim, v);
+    put16(tim, 0);
+    put16(tim, 0x03e0);  // green
+    for (int i = 2; i < 16; ++i) put16(tim, 0x7fff);
+    put32(tim, 12 + 2);
+    for (std::uint16_t v : {640, 0, 1, 1}) put16(tim, v);
+    put16(tim, 0x0010);  // pixels 0, 1, 0, 0
+    auto soldier = decode_front_tim(tim.data(), tim.size());
+    if (!soldier || soldier->width != 4 || soldier->height != 1) return fail(3, "FRONT.TIM size");
+    if (soldier->rgba[3] != 0 || soldier->rgba[4 + 1] != 255 || soldier->rgba[4 + 3] != 255)
+        return fail(4, "FRONT.TIM transparency and color");
+
+    // track.txt to the game's environment.
+    const char* track = "launcher-track.txt";
+    {
+        std::ofstream out(track, std::ios::binary);
+        out << "path=/discs/game (Track 01).bin\r\nfirst=0\ncount=33247\ntoc=306089,150,33547\n";
+    }
+    const auto env = track_environment(track);
+    if (env.size() != 4 || env[0].first != "AM3D_RECOMP_TRACK_FILE" || env[0].second != "/discs/game (Track 01).bin" ||
+        env[3].second != "306089,150,33547")
+        return fail(5, "track environment");
+    {
+        std::ofstream out(track, std::ios::binary);
+        out << "path=x\n";
+    }
+    if (!track_environment(track).empty()) return fail(6, "partial track file accepted");
+    std::remove(track);
+
+    if (!is_disc_image("C:/Games/Army Men 3D.CUE") || !is_disc_image("a.iso") || is_disc_image("a.bin") ||
+        is_disc_image("cue"))
+        return fail(7, "disc image names");
+    if (python_candidates("/opt/py").front().front() != "/opt/py") return fail(8, "AM3D_PYTHON first");
+    if (last_error_line({"step: x", "error: no SLUS_004.91", "done"}) != "no SLUS_004.91")
+        return fail(9, "last error line");
+
+    for (const char* label : {"ARMY MEN 3D", "PLAY", "BUILD GAME", "SETTINGS", "SELECT DISC", "QUIT",
+                              "CHOOSE YOUR .CUE OR .ISO, OR DROP IT HERE", "PYTHON 3.9 OR NEWER IS NEEDED.",
+                              "Alpha 0.1.0-alpha"})
+        if (!font_covers(label)) return fail(10, label);
+
+    // A child process: output lines and the exit status.
+#ifdef _WIN32
+    const std::vector<std::string> echo = {"cmd", "/c", "echo one& echo two& exit 3"};
+#else
+    const std::vector<std::string> echo = {"sh", "-c", "echo one; echo two >&2; exit 3"};
+#endif
+    int code = 0;
+    const auto lines = run_and_capture(echo, &code);
+    if (code != 3 || lines.size() != 2 || lines[0] != "one" || lines[1] != "two") return fail(11, "child process");
+    Process env_child;
+    Environment changes;
+    changes.set = {{"AM3D_LAUNCHER_TEST", "set here"}};
+#ifdef _WIN32
+    env_child.start({"cmd", "/c", "echo %AM3D_LAUNCHER_TEST%"}, changes);
+#else
+    env_child.start({"sh", "-c", "echo \"$AM3D_LAUNCHER_TEST\""}, changes);
+#endif
+    env_child.wait();
+    const auto seen = env_child.all_lines();
+    if (seen.empty() || seen.front() != "set here") return fail(12, "child environment");
+
+    std::puts("test_launcher_core: ok");
+    return 0;
+}

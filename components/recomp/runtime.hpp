@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "cpu.h"
+
+#include <cstddef>
+
+namespace am3d::recomp {
+
+using CompiledFunction = void (*)(CPU *);
+using FunctionLookup = CompiledFunction (*)(uint32_t);
+
+struct Override {
+  uint32_t address;
+  CompiledFunction function;
+};
+
+struct RuntimeConfig {
+  FunctionLookup lookup = nullptr;
+  const Override *overrides = nullptr;
+  std::size_t override_count = 0;
+  bool (*boundary_watch)(uint32_t) = nullptr;
+  const char *unresolved_path = "";
+  bool stop_on_unresolved = false;
+  bool native_libgpu = false;
+  int instruction_limit = 1000000;
+  int dispatch_limit = 0;
+  bool retail_startup = false;
+  // When set with retail_startup, the INI-miss skip at 0x8005d374
+  // runs FUN_800656f4 then FUN_8005ecb0 so mode 4 is live before
+  // sprintf. During those calls the native card kernel reports
+  // NewCard on Exist so FUN_80059de4 can return 7.
+  bool two_player = false;
+  // When set with retail_startup, the original frontend at 0x8005d374
+  // runs instead of the direct-entry skip. The direct ALP1 name rewrite
+  // and the two-player event and Continue patches are off, because the
+  // frontend makes those choices itself.
+  bool frontend = false;
+  bool native_interrupts = false;
+  bool trace_gpu_display = false;
+  // When set, each VBlank waits for a host credit. A nonzero entry lets
+  // startup use the autonomous clock until that function is dispatched.
+  bool host_paced_vsync = false;
+  uint32_t host_pacing_entry = 0;
+  // When set, log cycle and device counts from 0x80023d54 to 0x80024f08.
+  const char *span_log_path = "";
+  // When set, log GTE projections, screen XY stores and linked-list
+  // submissions for gte_trace_lists submissions from gte_trace_first.
+  // Diagnostic only. It does not change guest behavior.
+  const char *gte_trace_path = "";
+  // When set, each GTE projection is appended to gte_projections for the
+  // host's frame blending. Presentation only.
+  bool record_projections = false;
+  unsigned gte_trace_first = 0;
+  unsigned gte_trace_lists = 0;
+};
+
+// The pilot runs one guest per process. The tables and path outlive the guest.
+void configure_runtime(const RuntimeConfig& options);
+
+// Apply active-low input before starting the guest or while it is parked at
+// an uncredited frame boundary. A credit begins the next guest interval.
+void apply_host_pad(bool connected, uint16_t buttons);
+void apply_host_pad2(bool connected, uint16_t buttons);
+void credit_host_vsync(unsigned frames = 1);
+bool host_vsync_wait_pending();
+bool host_guest_stopped();
+void mark_host_guest_stopped();
+void request_host_stop();
+// Returns true when the guest is waiting for a new credit, has stopped, or
+// the host asked to stop. A credited wait is no longer an observable boundary.
+// timeout_ms 0 waits without a deadline.
+bool wait_host_frame_boundary(unsigned timeout_ms = 0);
+
+} // namespace am3d::recomp

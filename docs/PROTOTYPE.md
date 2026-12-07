@@ -11,9 +11,8 @@ decomp. Keep compiler calibration as supporting research. Reuse a tested
 PS1 graphics implementation if a small adapter passes our required checks.
 Do not write a full GPU, GTE, SPU, and CD runtime before testing that option.
 
-The recommended order is retail observation, graphics trial, one file and
-texture path, one screen loop, then one mission. Each change still closes
-one gap or replaces one stand-in under AGENTS.md.
+The recommended order below is a historical fixture order. The November 27
+infrastructure phase in [PLAN.md](PLAN.md) chooses the current work.
 
 ## What exists now
 
@@ -150,10 +149,38 @@ a small, credible fix list. Otherwise park it. A generated runtime can be
 a prototype aid, but is not our decomp or a verified source implementation.
 Do not combine it with a second backend migration in the same change.
 
+## Active execution priority
+
+The November 21 reassessment in [PLAN.md](PLAN.md#prototype-priorities)
+sets the next work. Rows below record earlier checkpoints and acceptance
+contracts. They are not the active task queue, and their checkpoint tier
+does not mean the game is playable.
+
+The row 9 runner executes fixed budgets and then presents diagnostics. It
+has no persistent gameplay loop. Selection indices are assigned in advance;
+mission movement is a fixed Z step keyed by a synthetic pad-status value.
+Keep controller connection status separate from the SDL button mask.
+
+Next implement the live button boundary, then a persistent input/update/draw
+loop. Use a direct ALP1 development entry to reuse the owner spawn loader
+without waiting for complete retail menu reconstruction. Replace one terrain,
+movement, camera or collision stand-in per change. The direct entry is not
+the retail NEW GAME path, which has a separate bootcamp observation record.
+
+A native interactive diagnostic is useful engineering progress. The running
+scene still requires reconstructed updates and a retail comparison. The
+playable milestone still requires the declared mission sequence. Do not
+rename scripted fixture completion as gameplay completion.
+
+New PCSX captures need a named unknown that blocks the next implementation
+or a concrete native behavior ready to compare. Reuse existing evidence and
+skip the cinematic. Routine branch recording is deferred.
+
 ## Ordered work and acceptance checks
 
-These are ordered tasks, not promised completion dates. Unknown formats
-and callbacks prevent a reliable date for the first playable mission.
+These are historical work rows and acceptance contracts, not promised
+completion dates. The active queue is in PLAN.md. Unknown formats and
+callbacks prevent a reliable date for the first playable mission.
 
 | Order | Focused work | Acceptance check |
 | --- | --- | --- |

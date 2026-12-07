@@ -80,9 +80,115 @@ def _under(root: Path, depth: int, seen: set[Path]) -> Path | None:
     return None
 
 
+def _java_bin_name() -> str:
+    return "java.exe" if sys.platform == "win32" else "java"
+
+
+def _java_home_valid(home: Path) -> bool:
+    return (home / "bin" / _java_bin_name()).is_file()
+
+
+def _homebrew_prefixes() -> list[Path]:
+    return [Path("/opt/homebrew"), Path("/usr/local")]
+
+
+def _homebrew_ghidra_roots() -> list[Path]:
+    roots: list[Path] = []
+    for prefix in _homebrew_prefixes():
+        libexec = prefix / "opt" / "ghidra" / "libexec"
+        if libexec.is_dir():
+            roots.append(libexec)
+        cellar = prefix / "Cellar" / "ghidra"
+        if not cellar.is_dir():
+            continue
+        try:
+            roots.extend(p for p in cellar.glob("*/libexec") if p.is_dir())
+        except OSError:
+            continue
+    return roots
+
+
+def _homebrew_java_homes() -> list[Path]:
+    homes: list[Path] = []
+    for prefix in _homebrew_prefixes():
+        opt = prefix / "opt" / "openjdk@25"
+        bundle = opt / "libexec" / "openjdk.jdk" / "Contents" / "Home"
+        if bundle.is_dir():
+            homes.append(bundle)
+        if opt.is_dir():
+            homes.append(opt)
+    return homes
+
+
+def find_java_home() -> Path | None:
+    install = os.environ.get("JAVA_HOME", "").strip().strip('"')
+    if install:
+        home = Path(install)
+        if _java_home_valid(home):
+            return home
+        return None
+    for home in _homebrew_java_homes():
+        if _java_home_valid(home):
+            return home
+    jvm_root = Path("/usr/lib/jvm")
+    if jvm_root.is_dir():
+        try:
+            children = sorted(jvm_root.iterdir(), reverse=True)
+        except OSError:
+            children = []
+        for child in children:
+            if child.is_dir() and _java_home_valid(child):
+                return child
+    if sys.platform == "win32":
+        for key in ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"):
+            base_text = os.environ.get(key)
+            if not base_text:
+                continue
+            base = Path(base_text)
+            if not base.is_dir():
+                continue
+            for pattern in ("Java", "Eclipse Adoptium", "Microsoft", "Amazon Corretto"):
+                try:
+                    for vendor in base.glob(f"{pattern}*"):
+                        if not vendor.is_dir():
+                            continue
+                        try:
+                            for child in vendor.iterdir():
+                                if child.is_dir() and _java_home_valid(child):
+                                    return child
+                        except OSError:
+                            continue
+                        if _java_home_valid(vendor):
+                            return vendor
+                except OSError:
+                    continue
+    return None
+
+
+def java_hint() -> str:
+    if sys.platform == "darwin":
+        return (
+            "Java not found. Install a JDK (for example "
+            "brew install openjdk@25), or set JAVA_HOME to the "
+            "JDK Home directory that contains bin/java."
+        )
+    if sys.platform == "win32":
+        return (
+            "Java not found. Install a JDK under Program Files, "
+            "or set JAVA_HOME to the JDK Home directory that "
+            "contains bin\\java.exe."
+        )
+    return (
+        "Java not found. Install a JDK (for example under "
+        "/usr/lib/jvm), or set JAVA_HOME to the JDK Home "
+        "directory that contains bin/java."
+    )
+
+
 def _common_roots() -> list[Path]:
     roots: list[Path] = []
     if sys.platform == "darwin":
+        roots.extend(_homebrew_ghidra_roots())
         roots.extend(
             [
                 Path("/opt/homebrew/Caskroom/ghidra"),
@@ -137,12 +243,13 @@ def find_analyze_headless() -> Path | None:
     return None
 
 
-def install_hint() -> str:
+def ghidra_hint() -> str:
     if sys.platform == "darwin":
         return (
             "Ghidra not found. Install it with Homebrew "
-            "(brew install --cask ghidra), or set GHIDRA_INSTALL_DIR "
-            "to the folder that contains support/analyzeHeadless."
+            "(brew install ghidra or brew install --cask ghidra), "
+            "or set GHIDRA_INSTALL_DIR to the folder that contains "
+            "support/analyzeHeadless."
         )
     if sys.platform == "win32":
         return (
@@ -157,12 +264,37 @@ def install_hint() -> str:
     )
 
 
-def run_command(args: list[str]) -> int:
+def _require_java_home() -> Path:
+    home = find_java_home()
+    if home is None:
+        raise ToolError(java_hint())
+    return home
+
+
+def _runtime_env() -> dict[str, str]:
+    env = os.environ.copy()
+    java_home = _require_java_home()
+    env["JAVA_HOME"] = str(java_home)
+    java_bin = str(java_home / "bin")
+    path = env.get("PATH", "")
+    if java_bin not in path.split(os.pathsep):
+        env["PATH"] = java_bin + (os.pathsep + path if path else "")
+    return env
+
+
+def run_command(args: list[str], *, env: dict[str, str] | None = None) -> int:
+    if env is None:
+        env = _runtime_env()
     # CreateProcess will not launch a .bat path. cmd parses this quoted command line.
     if args and args[0].lower().endswith(".bat"):
-        completed = subprocess.run(subprocess.list2cmdline(args), shell=True, cwd=ROOT)
+        completed = subprocess.run(
+            subprocess.list2cmdline(args),
+            shell=True,
+            cwd=ROOT,
+            env=env,
+        )
     else:
-        completed = subprocess.run(args, cwd=ROOT)
+        completed = subprocess.run(args, cwd=ROOT, env=env)
     return completed.returncode
 
 
@@ -194,7 +326,7 @@ def _normalize_addr(text: str) -> str:
 def _require_headless() -> Path:
     headless = find_analyze_headless()
     if headless is None:
-        raise ToolError(install_hint())
+        raise ToolError(ghidra_hint())
     return headless
 
 

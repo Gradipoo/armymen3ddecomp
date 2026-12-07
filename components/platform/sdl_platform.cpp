@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "sdl_platform.hpp"
+#include "host_input.hpp"
 #include <SDL.h>
+#include <algorithm>
 #include <array>
+#include <iostream>
 #include <stdexcept>
 #include <thread>
 
@@ -13,6 +16,7 @@ std::runtime_error error(const char* operation) {
 }
 
 struct SdlPlatform::Impl {
+    bool quit_pending = false;
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     SDL_Texture* texture = nullptr;
@@ -26,8 +30,14 @@ struct SdlPlatform::Impl {
     exe::DisplayEnvironment display{};
     exe::DrawEnvironment drawing{};
     bool have_display = false;
+    PadState pad{};
+    HostInputMap input;
+    VideoSettings video;
+    bool mouse_capture = false;
+    bool captured = false;
 
     ~Impl() {
+        if (captured) SDL_SetRelativeMouseMode(SDL_FALSE);
         if (controller) SDL_GameControllerClose(controller);
         if (texture) SDL_DestroyTexture(texture);
         if (renderer) SDL_DestroyRenderer(renderer);
@@ -51,8 +61,19 @@ struct SdlPlatform::Impl {
 
     void draw_view(int width, int height) const {
         if (!texture || width <= 0 || height <= 0) throw std::runtime_error("no display frame available");
+        // The active GPU rectangle is a 4:3 TV picture. A 16:9 window
+        // pillarboxes that picture. Do not use square framebuffer pixels.
         SDL_Rect destination{0, 0, width, height};
-        if (width * 3 > height * 4) {
+        if (video.scaling == ScalingMode::integer && texture_height != 0) {
+            // Whole multiples of the scanline count, at 4:3.
+            const int lines = static_cast<int>(texture_height);
+            const int base_width = lines * 4 / 3;
+            const int scale = std::max(1, std::min(width / base_width, height / lines));
+            destination.w = base_width * scale;
+            destination.h = lines * scale;
+            destination.x = (width - destination.w) / 2;
+            destination.y = (height - destination.h) / 2;
+        } else if (width * 3 > height * 4) {
             destination.w = height * 4 / 3;
             destination.x = (width - destination.w) / 2;
         } else {
@@ -63,12 +84,99 @@ struct SdlPlatform::Impl {
         if (SDL_RenderClear(renderer) != 0 || SDL_RenderCopy(renderer, texture, nullptr, &destination) != 0)
             throw error("render view");
     }
+
+    void set_captured(bool on) {
+        if (captured == on) return;
+        captured = on;
+        SDL_SetRelativeMouseMode(on ? SDL_TRUE : SDL_FALSE);
+        if (!on) input.release_all();
+    }
+
+    void toggle_fullscreen() {
+        const bool on = (SDL_GetWindowFlags(window) &
+                         (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)) != 0;
+        const Uint32 mode = video.fullscreen == FullscreenMode::exclusive ? SDL_WINDOW_FULLSCREEN
+                                                                         : SDL_WINDOW_FULLSCREEN_DESKTOP;
+        SDL_SetWindowFullscreen(window, on ? 0 : mode);
+    }
+
+    void bind(const InputSettings& settings) {
+        for (const auto& [name, button] : settings.keys) {
+            const SDL_Scancode code = SDL_GetScancodeFromName(name.c_str());
+            if (code == SDL_SCANCODE_UNKNOWN) {
+                std::cerr << "settings: unknown key name " << name << '\n';
+                continue;
+            }
+            input.bind_key(static_cast<int>(code), pad_button_bit(button));
+        }
+        for (const auto& [name, button] : settings.mouse_buttons) {
+            int sdl_button = 0;
+            if (name == "left") sdl_button = SDL_BUTTON_LEFT;
+            else if (name == "middle") sdl_button = SDL_BUTTON_MIDDLE;
+            else if (name == "right") sdl_button = SDL_BUTTON_RIGHT;
+            else if (name == "x1") sdl_button = SDL_BUTTON_X1;
+            else if (name == "x2") sdl_button = SDL_BUTTON_X2;
+            input.bind_mouse_button(sdl_button, pad_button_bit(button));
+        }
+        input.set_mouse_steer(settings.mouse_steer);
+        mouse_capture = settings.mouse_capture;
+    }
+
+    void handle(const SDL_Event& event, PadState& state) {
+        switch (event.type) {
+        case SDL_KEYDOWN:
+        case SDL_KEYUP: {
+            const bool down = event.type == SDL_KEYDOWN;
+            const auto code = event.key.keysym.scancode;
+            if (down && !event.key.repeat &&
+                (code == SDL_SCANCODE_F11 ||
+                 (code == SDL_SCANCODE_RETURN && (event.key.keysym.mod & KMOD_ALT)))) {
+                toggle_fullscreen();
+                return;
+            }
+            if (code == SDL_SCANCODE_ESCAPE && captured) {
+                if (down) set_captured(false);
+                return;
+            }
+            if (!event.key.repeat) input.key(static_cast<int>(code), down);
+            return;
+        }
+        case SDL_MOUSEBUTTONDOWN:
+            if (mouse_capture && !captured && !(SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN)) {
+                // The click that captures the mouse is not passed to the game.
+                set_captured(true);
+                return;
+            }
+            input.mouse_button(event.button.button, true);
+            return;
+        case SDL_MOUSEBUTTONUP:
+            input.mouse_button(event.button.button, false);
+            return;
+        case SDL_MOUSEMOTION:
+            if (captured || !mouse_capture) input.mouse_motion(event.motion.xrel);
+            return;
+        case SDL_WINDOWEVENT:
+            if (event.window.windowID != SDL_GetWindowID(window)) return;
+            if (event.window.event == SDL_WINDOWEVENT_CLOSE) state.quit = true;
+            if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+                set_captured(false);
+                input.release_all();
+            }
+            return;
+        case SDL_QUIT:
+            state.quit = true;
+            return;
+        default:
+            return;
+        }
+    }
 };
 
 SdlPlatform::SdlPlatform(const char* title, int width, int height, bool hidden)
     : impl_(std::make_unique<Impl>()) {
     if (width <= 0 || height <= 0) throw std::invalid_argument("invalid window size");
     SDL_SetMainReady();
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     if (SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) throw error("SDL init");
     impl_->initialized = true;
     impl_->window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
@@ -80,7 +188,47 @@ SdlPlatform::SdlPlatform(const char* title, int width, int height, bool hidden)
     impl_->open_controller();
 }
 
+SdlPlatform::SdlPlatform(const char* title, const HostSettings& settings, bool hidden)
+    : impl_(std::make_unique<Impl>()) {
+    const auto& video = settings.video;
+    if (video.width <= 0 || video.height <= 0) throw std::invalid_argument("invalid window size");
+    SDL_SetMainReady();
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, video.scaling == ScalingMode::linear ? "1" : "0");
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) throw error("SDL init");
+    impl_->initialized = true;
+    impl_->video = video;
+    const int display = video.display < SDL_GetNumVideoDisplays() ? video.display : 0;
+    Uint32 flags = SDL_WINDOW_RESIZABLE | (hidden ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN);
+    if (!hidden && video.fullscreen == FullscreenMode::desktop) flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+    impl_->window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED_DISPLAY(display),
+        SDL_WINDOWPOS_CENTERED_DISPLAY(display), video.width, video.height, flags);
+    if (!impl_->window) throw error("create window");
+    if (!hidden && video.fullscreen == FullscreenMode::exclusive) {
+        SDL_DisplayMode wanted{};
+        wanted.w = video.width;
+        wanted.h = video.height;
+        SDL_DisplayMode closest{};
+        if (SDL_GetClosestDisplayMode(display, &wanted, &closest) != nullptr)
+            SDL_SetWindowDisplayMode(impl_->window, &closest);
+        if (SDL_SetWindowFullscreen(impl_->window, SDL_WINDOW_FULLSCREEN) != 0)
+            SDL_SetWindowFullscreen(impl_->window, SDL_WINDOW_FULLSCREEN_DESKTOP);
+    }
+    impl_->renderer = SDL_CreateRenderer(impl_->window, -1, SDL_RENDERER_ACCELERATED);
+    if (!impl_->renderer) impl_->renderer = SDL_CreateRenderer(impl_->window, -1, SDL_RENDERER_SOFTWARE);
+    if (!impl_->renderer) throw error("create renderer");
+    impl_->bind(settings.input);
+    impl_->open_controller();
+}
+
 SdlPlatform::~SdlPlatform() = default;
+
+std::filesystem::path SdlPlatform::default_settings_path() {
+    char* folder = SDL_GetPrefPath("am3d", "native");
+    if (!folder) return {};
+    std::filesystem::path path = std::filesystem::path(folder) / "settings.ini";
+    SDL_free(folder);
+    return path;
+}
 
 void SdlPlatform::apply_display(const exe::DisplayEnvironment& environment) {
     impl_->display = environment;
@@ -103,17 +251,27 @@ void SdlPlatform::present(const FillVram& vram) {
         impl_->display.width, impl_->display.height);
 }
 
+bool SdlPlatform::pump() {
+    PadState ignored;
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) impl_->handle(event, ignored);
+    if (ignored.quit) impl_->quit_pending = true;
+    return impl_->quit_pending;
+}
+
 PadState SdlPlatform::poll() {
     PadState state;
     SDL_Event event;
-    while (SDL_PollEvent(&event)) {
-        if (event.type == SDL_QUIT || (event.type == SDL_WINDOWEVENT &&
-            event.window.event == SDL_WINDOWEVENT_CLOSE &&
-            event.window.windowID == SDL_GetWindowID(impl_->window))) state.quit = true;
-    }
+    while (SDL_PollEvent(&event)) impl_->handle(event, state);
+    if (impl_->quit_pending) state.quit = true;
     impl_->open_controller();
     SDL_GameControllerUpdate();
-    if (!impl_->controller) return state;
+    // Keyboard and mouse share the pad word with a controller.
+    state.buttons = static_cast<std::uint16_t>(~impl_->input.frame_mask());
+    if (!impl_->controller) {
+        impl_->pad = advance_pad_state(impl_->pad, impl_->input.bound(), state.buttons, state.quit);
+        return impl_->pad;
+    }
     const std::array<SDL_GameControllerButton, 16> mapping{
         SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSTICK, SDL_CONTROLLER_BUTTON_RIGHTSTICK,
         SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_RIGHT,
@@ -132,7 +290,8 @@ PadState SdlPlatform::poll() {
         state.buttons &= static_cast<std::uint16_t>(~(1u << 8));
     if (SDL_GameControllerGetAxis(impl_->controller, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 8192)
         state.buttons &= static_cast<std::uint16_t>(~(1u << 9));
-    return state;
+    impl_->pad = advance_pad_state(impl_->pad, true, state.buttons, state.quit);
+    return impl_->pad;
 }
 
 void SdlPlatform::present(const FillVram& vram, unsigned x, unsigned y, unsigned width, unsigned height) {

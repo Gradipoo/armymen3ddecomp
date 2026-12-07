@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "fill_vram.hpp"
+#include <cstdio>
 #include <stdexcept>
 
 namespace am3d::platform {
@@ -40,7 +41,7 @@ void FillVram::write_pixel(unsigned x, unsigned y, std::uint16_t rgb555) {
     if (x >= width || y >= height) {
         throw std::out_of_range("VRAM coordinate out of range");
     }
-    pixels_[y * width + x] = static_cast<std::uint16_t>(rgb555 & 0x7fff);
+    pixels_[y * width + x] = rgb555;
 }
 
 std::uint16_t FillVram::pixel(unsigned x, unsigned y) const {
@@ -55,6 +56,23 @@ std::uint32_t FillVram::argb(unsigned x, unsigned y) const {
     const auto expand = [](unsigned value) { return (value << 3) | (value >> 2); };
     return 0xff000000u | (expand(color & 31) << 16) |
         (expand((color >> 5) & 31) << 8) | expand((color >> 10) & 31);
+}
+
+bool FillVram::write_bgr555(const char* path) const {
+    if (!path || !*path) return false;
+    std::FILE* file = std::fopen(path, "wb");
+    if (!file) return false;
+    unsigned char row[width * 2];
+    bool written = true;
+    for (unsigned y = 0; y < height && written; ++y) {
+        for (unsigned x = 0; x < width; ++x) {
+            const std::uint16_t color = pixel(x, y);
+            row[x * 2] = static_cast<unsigned char>(color);
+            row[x * 2 + 1] = static_cast<unsigned char>(color >> 8);
+        }
+        written = std::fwrite(row, 1, sizeof row, file) == sizeof row;
+    }
+    return std::fclose(file) == 0 && written;
 }
 
 }

@@ -1,0 +1,61 @@
+/* STATUS: raw */
+/* m2c draft. Not verified. Replay has not passed. */
+#include "m2c_context.h"
+void func_8006ED3C(void) {
+    D_8006F120 = M2C_ERROR(/* mfc0 EPC */);
+    D_8006F020.unk0 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t0, $0 */);
+    D_8006F020.unk4 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t1, $1 */);
+    D_8006F020.unk8 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t2, $2 */);
+    D_8006F020.unkC = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t3, $3 */);
+    D_8006F020.unk10 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t4, $4 */);
+    D_8006F020.unk14 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t5, $5 */);
+    D_8006F020.unk18 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t6, $6 */);
+    D_8006F020.unk1C = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t7, $7 */);
+    D_8006F020.unk20 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t0, $8 */);
+    D_8006F020.unk24 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t1, $9 */);
+    D_8006F020.unk28 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t2, $10 */);
+    D_8006F020.unk2C = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t3, $11 */);
+    D_8006F020.unk30 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t4, $12 */);
+    D_8006F020.unk34 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t5, $13 */);
+    D_8006F020.unk38 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t6, $14 */);
+    D_8006F020.unk3C = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t7, $15 */);
+    D_8006F020.unk40 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t0, $16 */);
+    D_8006F020.unk44 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t1, $17 */);
+    D_8006F020.unk48 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t2, $18 */);
+    D_8006F020.unk4C = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t3, $19 */);
+    D_8006F020.unk50 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t4, $20 */);
+    D_8006F020.unk54 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t5, $21 */);
+    D_8006F020.unk58 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t6, $22 */);
+    D_8006F020.unk5C = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t7, $23 */);
+    D_8006F020.unk60 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t0, $24 */);
+    D_8006F020.unk64 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t1, $25 */);
+    D_8006F020.unk68 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t2, $26 */);
+    D_8006F020.unk6C = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t3, $27 */);
+    D_8006F020.unk70 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t4, $28 */);
+    D_8006F020.unk74 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t5, $29 */);
+    D_8006F020.unk78 = (s32) M2C_ERROR(/* unknown instruction: cfc2 $t6, $30 */);
+    M2C_ERROR(/* unknown instruction: swc2 $0, 0x80($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $1, 0x84($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $2, 0x88($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $3, 0x8c($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $4, 0x90($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $5, 0x94($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $6, 0x98($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $8, 0xa0($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $9, 0xa4($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $10, 0xa8($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $11, 0xac($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $12, 0xb0($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $13, 0xb4($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $14, 0xb8($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $16, 0xc0($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $17, 0xc4($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $18, 0xc8($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $19, 0xcc($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $20, 0xd0($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $21, 0xd4($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $22, 0xd8($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $25, 0xe4($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $26, 0xe8($t8) */);
+    M2C_ERROR(/* unknown instruction: swc2 $27, 0xec($t8) */);
+}

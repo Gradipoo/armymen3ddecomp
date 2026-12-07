@@ -10,7 +10,7 @@ same as **NEW GAME** first mission play (likely bootcamp).
 | --- | --- |
 | Goal | `1 PLAYER` menu, FRONT presentation, Down highlight, native update loop |
 | Observation | [first-screen-observation.md](first-screen-observation.md), [prototype-task-1.md](prototype-task-1.md) |
-| Next engineering | First-byte branch [call-80065144.md](call-80065144.md) wired; fallthrough at `0x80064f34` and `0x80064f48` mask path remain; live first byte not captured |
+| Next engineering | Native path: [alp1-terrain-patch.md](alp1-terrain-patch.md) on order 4; menu table bytes open — [prototype-menu-table-byte-capture.md](prototype-menu-table-byte-capture.md) |
 | Host tier | Rows 5–7 retail checkpoint ctests, menu smokes |
 
 Skip intro through the observed Return path when capturing menu work. See

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "fill_vram.hpp"
+#include <cstdio>
 #include <stdexcept>
 
 using namespace am3d;
@@ -37,5 +38,17 @@ int main() {
         vram.pixel(1024, 0);
         return 7;
     } catch (const std::out_of_range&) {}
+    vram.write_pixel(3, 5, 0x1234);
+    if (!vram.write_bgr555("fill-vram-dump.bin")) return 9;
+    std::FILE* dump = std::fopen("fill-vram-dump.bin", "rb");
+    if (!dump) return 10;
+    unsigned char bytes[2];
+    if (std::fseek(dump, static_cast<long>((5 * 1024 + 3) * 2), SEEK_SET) != 0 ||
+        std::fread(bytes, 1, 2, dump) != 2) {
+        std::fclose(dump);
+        return 11;
+    }
+    std::fclose(dump);
+    if (bytes[0] != 0x34 || bytes[1] != 0x12) return 12;
     return 0;
 }

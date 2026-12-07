@@ -1,0 +1,68 @@
+# Presentation frame blending
+
+Host presentation only. The guest still gets one VBlank credit and one
+pad word per 1/60 s of wall time, so tapes, replays and lockstep are
+unchanged. Hidden runs do not blend.
+
+## What is drawn
+
+Between two VBlanks the window may draw up to `fps` pictures, 60 by
+default and up to 360. Alpine and MUL1 draw a new scene every second
+VBlank. Each scene is one linked list of 256 words or more sent through
+DMA2. Lists double-buffer at `0xca914` and `0xccd14`.
+
+The runtime records every RTPS and RTPT projection: the code address,
+the input vertex (VXY, VZ), the translation (TR) and the screen XY. The
+game projects frame N+1 after it sends list N and before the next
+VBlank. So the projections that belong to a list are the ones made
+before its DMA2 submission. Cutting them at the VBlank paired each list
+with the next frame's projections, and every move was zero.
+
+Screen XY reaches the packets through SWC2 to the scratchpad and CPU
+copies. A store address tag covered 227 of 1,692 primitives. So a
+packet position is matched to a projection by value. The same code
+address and input vertex find the point in the previous scene. When one
+input has several projections (one model drawn twice), the one with the
+nearest translation is used. A primitive moves only when all its
+positions have exactly one match and none moves more than 64 pixels.
+Particles at `0x8006ec84` move farther and stay where the new scene put
+them.
+
+The new scene draws into the buffer that was shown before its batch.
+The blend draws that list over the VRAM from before the batch, with the
+positions moved from the previous scene toward the new one. A picture
+at t = 0 shows the previous positions and t = 1 is the new scene. The
+game would show the new scene only at its next flip, so the blend fills
+that wait. It does not add a frame of lag.
+
+## Measured
+
+`build/frontend/alp/t209.tape`, Alpine, 209 VBlanks, SDL dummy video
+driver, Apple M3, Release build.
+
+| Run | Wall time | Blended pictures | Cost each |
+| --- | --- | --- | --- |
+| `--interpolate off` | 5.05 s | 0 | |
+| `--fps 60` | 5.27 s | 205 | 3.3 ms |
+| `--fps 280` | 5.04 s | 475 | 3.1 ms |
+
+Game-state logs are identical at 60 and 280. While the camera moves,
+about 70 percent of primitives blend (for example 671 of 904 at VBlank
+152). The lower half of blended pictures shows about one more
+background pixel per picture than the plain scenes, from rare cracks
+where a near polygon was refused and its neighbor moved.
+
+The same build without optimization took 18 to 20 ms per blended
+picture, more than a VBlank. A picture that would not finish before the
+next VBlank now shows the plain scene instead, so a slow host never
+slows the game. Single-config builds now default to Release. A 6,265
+frame keyboard tape gives a byte-identical checkpoint log at -O0 and
+Release (152 s against 38 s hidden).
+
+## Open
+
+- A scene that stops coming (a loading screen) falls back to the plain
+  display after eight VBlanks.
+- Menus draw smaller lists and do not blend.
+- Not compared with any retail output. It is a host feature, not a
+  retail behavior.

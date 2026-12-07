@@ -12,6 +12,7 @@ struct MissionSliceDeclaration {
     static constexpr const char kMissionId[] = "Alp1";
     static constexpr const char kTxtPath[] = "DATA/ALP1.TXT";
     static constexpr const char kMapPath[] = "DATA/ALP1.MAP";
+    static constexpr const char kGlbPath[] = "DATA/ALP1.GLB";
     static constexpr const char kPadPath[] = "DATA/ALP1.PAD";
     static constexpr const char kMdlPath[] = "DATA/ALP1.MDL";
 };

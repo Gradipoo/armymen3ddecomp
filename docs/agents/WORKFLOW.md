@@ -83,7 +83,8 @@ Sean’s default split:
 
 Rules:
 
-- Spawn workers with **Grok low** unless Sean names another worker model.
+- Spawn workers with **Grok low** unless Sean names another worker model
+  or the matching `.cursor/agents/` file names one.
 - Do not use Composer Fast for workers when Grok low is available.
 - Escalate the **worker** to Composer or a stronger model only after three
   failures on the same problem or a blocked design choice that needs the

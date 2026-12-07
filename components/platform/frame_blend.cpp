@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "frame_blend.hpp"
+
+#include "gp0_commands.hpp"
+
+#include <cmath>
+#include <cstdlib>
+#include <limits>
+#include <unordered_map>
+
+namespace am3d::platform {
+namespace {
+
+struct InputKey {
+    std::uint32_t pc, vxy, vz;
+    bool operator==(const InputKey& other) const {
+        return pc == other.pc && vxy == other.vxy && vz == other.vz;
+    }
+};
+
+struct InputKeyHash {
+    std::size_t operator()(const InputKey& key) const {
+        std::uint64_t h = key.pc;
+        h = h * 0x9e3779b97f4a7c15ull ^ key.vxy;
+        h = h * 0x9e3779b97f4a7c15ull ^ key.vz;
+        return std::size_t(h ^ (h >> 29));
+    }
+};
+
+std::int16_t low(std::uint32_t xy) { return std::int16_t(xy & 0xffffu); }
+std::int16_t high(std::uint32_t xy) { return std::int16_t(xy >> 16); }
+
+// Offsets of the vertex position words in one GP0 command.
+void position_words(const std::uint32_t* command, std::size_t length, std::vector<std::size_t>& out) {
+    out.clear();
+    const unsigned op = command[0] >> 24;
+    switch (op >> 5) {
+    case 1: {  // polygon: [color] xy [uv] per vertex, color first only when flat
+        const unsigned vertices = (op & 8) != 0 ? 4 : 3;
+        const bool textured = (op & 4) != 0, gouraud = (op & 16) != 0;
+        std::size_t i = 1;
+        for (unsigned v = 0; v < vertices; ++v) {
+            if (gouraud && v > 0) ++i;
+            out.push_back(i);
+            i += textured ? 2 : 1;
+        }
+        break;
+    }
+    case 2: {  // line or polyline, the terminator excluded
+        const bool gouraud = (op & 16) != 0;
+        const std::size_t end = (op & 8) != 0 ? length - 1 : length;
+        for (std::size_t i = 1; i < end; i += gouraud ? 2 : 1) out.push_back(i);
+        break;
+    }
+    case 3: out.push_back(1); break;  // rectangle
+    default: break;
+    }
+}
+
+}  // namespace
+
+FrameBlend prepare_frame_blend(const std::vector<std::uint32_t>& words_b,
+                               const std::vector<GteProjection>& frame_a,
+                               const std::vector<GteProjection>& frame_b, int max_shift) {
+    FrameBlend blend;
+    blend.words = words_b;
+
+    std::unordered_map<InputKey, std::vector<const GteProjection*>, InputKeyHash> in_a;
+    in_a.reserve(frame_a.size());
+    for (const auto& p : frame_a) in_a[{p.pc, p.vxy, p.vz}].push_back(&p);
+
+    // Where each projection of B was in A, or nothing.
+    constexpr std::uint64_t none = std::numeric_limits<std::uint64_t>::max();
+    std::unordered_map<std::uint32_t, std::uint64_t> target_by_sxy;
+    target_by_sxy.reserve(frame_b.size());
+    constexpr std::uint64_t ambiguous = none - 1;
+    for (const auto& p : frame_b) {
+        std::uint64_t target = none;
+        const auto found = in_a.find({p.pc, p.vxy, p.vz});
+        if (found != in_a.end()) {
+            const GteProjection* best = nullptr;
+            std::int64_t best_distance = std::numeric_limits<std::int64_t>::max();
+            for (const GteProjection* a : found->second) {
+                const std::int64_t distance = std::llabs(std::int64_t(a->tx) - p.tx) +
+                                              std::llabs(std::int64_t(a->ty) - p.ty) +
+                                              std::llabs(std::int64_t(a->tz) - p.tz);
+                if (distance < best_distance) {
+                    best_distance = distance;
+                    best = a;
+                }
+            }
+            target = best->sxy;
+        }
+        // Two projections of B with the same screen XY must agree on A.
+        const auto [slot, inserted] = target_by_sxy.emplace(p.sxy, target);
+        if (!inserted && slot->second != target) slot->second = ambiguous;
+    }
+
+    std::vector<std::size_t> offsets;
+    std::vector<FrameBlendMove> pending;
+    for (std::size_t i = 0; i < blend.words.size();) {
+        const std::size_t length = gp0_command_words(blend.words.data() + i, blend.words.size() - i);
+        if (length == 0 || length > blend.words.size() - i) break;
+        position_words(blend.words.data() + i, length, offsets);
+        if (!offsets.empty()) {
+            ++blend.primitives;
+            pending.clear();
+            bool movable = true;
+            for (const std::size_t offset : offsets) {
+                const std::uint32_t xy = blend.words[i + offset];
+                const auto found = target_by_sxy.find(xy);
+                if (found == target_by_sxy.end() || found->second >= ambiguous) {
+                    movable = false;
+                    break;
+                }
+                const std::uint32_t a = std::uint32_t(found->second);
+                if (std::abs(low(a) - low(xy)) > max_shift || std::abs(high(a) - high(xy)) > max_shift) {
+                    movable = false;
+                    break;
+                }
+                pending.push_back({i + offset, low(a), high(a), low(xy), high(xy)});
+            }
+            if (movable) {
+                ++blend.moved;
+                blend.moves.insert(blend.moves.end(), pending.begin(), pending.end());
+            }
+        }
+        i += length;
+    }
+    return blend;
+}
+
+void apply_frame_blend(const FrameBlend& blend, double t, std::vector<std::uint32_t>& out) {
+    out = blend.words;
+    if (t >= 1.0) return;
+    if (t < 0.0) t = 0.0;
+    for (const auto& move : blend.moves) {
+        const long x = std::lround(move.ax + (move.bx - move.ax) * t);
+        const long y = std::lround(move.ay + (move.by - move.ay) * t);
+        out[move.word] = (std::uint32_t(y) << 16) | (std::uint32_t(x) & 0xffffu);
+    }
+}
+
+}  // namespace am3d::platform

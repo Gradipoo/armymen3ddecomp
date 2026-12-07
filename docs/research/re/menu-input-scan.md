@@ -7,6 +7,12 @@ the parked lane at `0x80061fe4`.
 [call_80064e68](call-80064e68.md), [call_80064f14](call_80064f14.md),
 [call_80065144](call-80065144.md), [call_800645a8](call-800645a8.md), and
 [call_80065164](call_80065164.md) on the first-byte branch,
+[call_80065114](call-80065114.md), [call_80065130](call-80065130.md), and
+[call_80065168](call-80065168.md) when the second byte is neither `0x41`
+nor `0x73`,
+[call_80065114](call-80065114.md), [call_80065130](call-80065130.md), and
+[call_80065168](call-80065168.md) when the second byte is neither `0x41`
+nor `0x73`,
 [call_80064f48](call_80064f48.md), [call_8006508c](call-8006508c.md), [call_80065098](call_80065098.md),
 [call_800650a8](call-800650a8.md), [call_800650b4](call-800650b4.md),
 [call_800650d0](call-800650d0.md), [call_800650e0](call-800650e0.md),

@@ -39,8 +39,8 @@ int main() {
     if (line.spawn_from_pad) {
         return 5;
     }
-    // Four Cross frames of the default script step z by 16 from fixture z 1252.
-    const std::string expected = "8 9 1316 4 1 8 0x800bfdbc 50 1252 50 0\n";
+    // Four Cross frames add 10 to Z per frame at the fixture heading of 50 degrees.
+    const std::string expected = "8 9 1292 4 1 8 0x800bfdbc 50 1252 50 0\n";
     if (text != expected) {
         return 6;
     }

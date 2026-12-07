@@ -55,8 +55,11 @@
 0x80081a68 CdControl
 0x80081ba4 CdControlF
 0x80081cd8 CdControlB
+0x80081e44 CdGetSector
 0x80081e84 CdDataCallback
+0x80081ea8 CdDataSync
 0x80081ec8 CdIntToPos
+0x80081fcc CdPosToInt
 0x800825a8 CD_sync
 0x80082828 CD_ready
 0x80082af0 CD_cw
@@ -289,6 +292,7 @@
 0x80090948 _copy_memcard_patch
 0x8009097c _ExitCard
 0x80090b40 _card_format
+0x8007f920 memset
 0x80090d4c bzero
 0x80090d7c _card_read
 0x80090d8c _card_status

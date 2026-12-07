@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Disc-free checks of the release scripts in tools/release/."""
+import importlib.util
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+RELEASE = ROOT / "tools" / "release"
+sys.path.insert(0, str(RELEASE))
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(f"am3d_release_{name}", RELEASE / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+PREPARE = load("prepare_disc")
+BUILD = load("build_game")
+CONFIGURE = load("configure")
+
+
+class PrepareDiscTests(unittest.TestCase):
+    def test_raw_sector_layout(self):
+        user = bytes(range(256)) * 8
+        frame = PREPARE.raw_sector(0, user)
+        self.assertEqual(len(frame), 2352)
+        self.assertEqual(frame[:12], b"\x00" + b"\xff" * 10 + b"\x00")
+        self.assertEqual(frame[12:16], bytes([0x00, 0x02, 0x00, 0x02]))
+        self.assertEqual(frame[16:24], bytes([0, 0, 8, 0, 0, 0, 8, 0]))
+        self.assertEqual(frame[24:24 + 2048], user)
+
+    def test_raw_sector_minutes_in_bcd(self):
+        # LBA 4500 plus the 150-frame lead-in is 1 minute, 2 seconds, frame 0.
+        self.assertEqual(PREPARE.raw_sector(4500, bytes(2048))[12:15], bytes([0x01, 0x02, 0x00]))
+        # LBA 4499 + 150 = 4649 = 61 seconds and 74 frames.
+        self.assertEqual(PREPARE.raw_sector(4499, bytes(2048))[12:15], bytes([0x01, 0x01, 0x74]))
+
+    def test_convert_iso(self):
+        with tempfile.TemporaryDirectory() as folder:
+            iso = Path(folder) / "disc.iso"
+            iso.write_bytes(b"a" * 2048 + b"b" * 2048)
+            out = Path(folder) / "track01.bin"
+            self.assertEqual(PREPARE.convert_iso(iso, out), 2)
+            data = out.read_bytes()
+            self.assertEqual(len(data), 2 * 2352)
+            self.assertEqual(data[24:24 + 2048], b"a" * 2048)
+            self.assertEqual(data[2352 + 24:2352 + 24 + 2048], b"b" * 2048)
+
+    def test_convert_iso_rejects_partial_sector(self):
+        with tempfile.TemporaryDirectory() as folder:
+            iso = Path(folder) / "short.iso"
+            iso.write_bytes(bytes(100))
+            with self.assertRaises(PREPARE.DiscError):
+                PREPARE.convert_iso(iso, Path(folder) / "out.bin")
+
+
+class BuildGameTests(unittest.TestCase):
+    def make_bundle(self, folder):
+        root = Path(folder)
+        (root / "lib").mkdir()
+        for name in BUILD.LIBRARIES:
+            (root / "lib" / f"lib{name}.a").write_bytes(name.encode())
+        (root / "target.txt").write_text("x86_64-linux-gnu.2.35\n", encoding="ascii")
+        exe = root / "SLUS_004.91"
+        exe.write_bytes(b"one")
+        return root, exe
+
+    def test_stamp_follows_inputs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root, exe = self.make_bundle(folder)
+            first = BUILD.build_stamp(exe, root)
+            self.assertEqual(first, BUILD.build_stamp(exe, root))
+            exe.write_bytes(b"two")
+            second = BUILD.build_stamp(exe, root)
+            self.assertNotEqual(first, second)
+            BUILD.library_path(root, BUILD.LIBRARIES[0]).write_bytes(b"changed")
+            self.assertNotEqual(second, BUILD.build_stamp(exe, root))
+
+    def test_executable_names(self):
+        self.assertEqual(BUILD.exe_name("am3d_game", "x86_64-windows-gnu"), "am3d_game.exe")
+        self.assertEqual(BUILD.exe_name("am3d_game", "aarch64-macos.13.0"), "am3d_game")
+
+
+class ConfigureTests(unittest.TestCase):
+    def test_command_uses_zig_for_every_tool(self):
+        with tempfile.TemporaryDirectory() as folder:
+            zig = Path(folder) / "zig"
+            command = CONFIGURE.cmake_command(zig, "x86_64-windows-gnu", Path(folder) / "build", None,
+                                              "v0.1.0-alpha", True, None)
+            self.assertIn("-DCMAKE_CXX_COMPILER_ARG1=c++ -target x86_64-windows-gnu", command)
+            self.assertIn("-DAM3D_VERSION=v0.1.0-alpha", command)
+            archiver = next(arg for arg in command if arg.startswith("-DCMAKE_AR="))
+            wrapper = Path(archiver.split("=", 1)[1])
+            text = wrapper.read_text(encoding="ascii")
+            self.assertIn(str(zig), text)
+            self.assertIn(" ar ", text)
+            if os.name != "nt":
+                self.assertTrue(os.access(wrapper, os.X_OK))
+
+
+if __name__ == "__main__":
+    unittest.main()

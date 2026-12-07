@@ -1,0 +1,14 @@
+---
+description: Routes MIPS/decomp implementation to the decomp-worker agent (see .cursor/agents/decomp-worker.md).
+globs: components/exe/**,ROADMAP.md
+alwaysApply: false
+---
+
+# decomp-worker
+
+Decompilation work is done by the **decomp-worker** subagent. Coordinators
+delegate and do not do matching work themselves.
+
+Full worker instructions: [.cursor/agents/decomp-worker.md](../agents/decomp-worker.md).
+
+Coordinator loop: [.cursor/commands/roadmap.md](../commands/roadmap.md).

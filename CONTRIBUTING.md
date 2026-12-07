@@ -36,6 +36,17 @@ Run `python tools/pr_guard.py` before you send a change. It fails the tree if a 
 
 Do not weaken `pr_guard`.
 
+At the project root, the guard checks the unaligned-operation fixture and
+runs its binary when `build/f6/am3d_f6` exists. It also runs the Python unit
+suite. The library replay test needs `cc`. The lib-boundary unit module
+requires Capstone. The GTE census module requires the owner EXE and splat
+split, and the tag tests require all three. If `build/` has CTest metadata,
+the guard also runs `prototype_task_9` and `prototype_playable_smoke_headless`.
+Build those targets before running the guard on a configured tree.
+
+For the full C++ suite, run `ctest --test-dir build --output-on-failure`.
+`pr_guard --root` on a fixture directory runs only the file checks.
+
 ## License
 
 Our code is GPL-3.0-or-later. See [LICENSE](LICENSE) and [LEGAL.md](LEGAL.md).

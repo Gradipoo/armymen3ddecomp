@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace am3d::launcher {
+
+// RGBA, 8 bits per channel, rows top to bottom.
+struct Image {
+    unsigned width = 0;
+    unsigned height = 0;
+    std::vector<std::uint8_t> rgba;
+};
+
+// DATA/AM3D.BG, the main menu background. See
+// docs/research/re/menu-background.md for the header words.
+std::optional<Image> decode_menu_background(const std::uint8_t* bytes, std::size_t size);
+
+// DATA/FRONT.TIM, the soldier beside the menus, through the existing
+// FRONT.TIM reader. Palette entry 0 is transparent.
+std::optional<Image> decode_front_tim(const std::uint8_t* bytes, std::size_t size);
+
+std::vector<std::uint8_t> read_file(const std::filesystem::path& path);
+
+// WORK/track.txt from tools/release/prepare_disc.py, as the AM3D_RECOMP_TRACK_*
+// environment the game reads. Empty when the file is missing or malformed.
+std::vector<std::pair<std::string, std::string>> track_environment(const std::filesystem::path& path);
+
+// Interpreter commands to try for Python 3, in order. AM3D_PYTHON wins.
+std::vector<std::vector<std::string>> python_candidates(const char* override_command);
+
+// What the launcher offers, from what the work folder holds.
+enum class Stage { no_disc, disc_ready, game_ready };
+
+struct Paths {
+    std::filesystem::path bundle;  // the release folder, read only
+    std::filesystem::path work;    // per user folder the launcher writes
+    std::filesystem::path disc() const { return work / "disc"; }
+    std::filesystem::path track() const { return work / "track.txt"; }
+    std::filesystem::path game_dir() const { return work / "game"; }
+    std::filesystem::path game() const;
+    std::filesystem::path exe() const { return disc() / "SLUS_004.91"; }
+    std::filesystem::path script(const char* name) const { return bundle / "tools" / "release" / name; }
+};
+
+Stage stage_of(const Paths& paths, bool build_current);
+
+// Remembered disc image path, one line in WORK/launcher.txt.
+std::string load_disc_choice(const Paths& paths);
+void save_disc_choice(const Paths& paths, const std::string& image);
+
+bool is_disc_image(const std::string& path);
+
+// Last line of a log that starts with "error:", or the last line.
+std::string last_error_line(const std::vector<std::string>& lines);
+
+}  // namespace am3d::launcher
