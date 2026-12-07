@@ -38,14 +38,22 @@ struct InputSettings {
     bool mouse_capture = true;
 };
 
+struct OnlineSettings {
+    // Host game listens here. 0.0.0.0 accepts other computers.
+    std::string listen = "127.0.0.1:47391";
+    // Join game connects here.
+    std::string join = "127.0.0.1:47391";
+};
+
 struct HostSettings {
     VideoSettings video;
     InputSettings input;
+    OnlineSettings online;
 };
 
 HostSettings default_host_settings();
 
-// INI text with [video], [keys] and [mouse] sections. Unknown or invalid
+// INI text with [video], [keys], [mouse] and [online] sections. Unknown or invalid
 // lines are skipped and reported in warnings. A [keys] or [mouse]
 // section in the text replaces the default bindings of that section.
 HostSettings parse_host_settings(std::string_view text, std::vector<std::string>* warnings = nullptr);

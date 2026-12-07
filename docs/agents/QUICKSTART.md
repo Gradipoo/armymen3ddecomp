@@ -67,6 +67,8 @@ with its source line. The variables `tools/session.py` sets:
 | `AM3D_RECOMP_RECORD_PADS` | Record the applied pad words. |
 | `AM3D_RECOMP_CHECKPOINT_LOG`, `AM3D_RECOMP_WATCH_WORDS` | One TSV row per VBlank, with the watched guest words as columns. |
 | `AM3D_FRONTEND`, `AM3D_TWO_PLAYER` | Start at the original menus. Plug in pad 2. |
+| `AM3D_ONLINE_MENU` | `0` leaves out the Online entry in 2 Players. It is on by default with the frontend. |
+| `AM3D_ONLINE_MATCH_TAPE` | Pad 1 tape for the match after Host game or Join game. Without it the match takes live input. |
 
 Diagnostic only: `AM3D_RECOMP_GTE_TRACE`, with
 `AM3D_RECOMP_GTE_TRACE_FIRST` and `AM3D_RECOMP_GTE_TRACE_LISTS`, logs GTE projections, screen XY stores and list nodes. See
@@ -80,6 +82,10 @@ and `AM3D_RECOMP_GP1_OUT`, and `AM3D_RECOMP_SHOW_FRAME=1` opens a window.
   twice from a cold start and compares milestones. HANDOFF names the
   current tape. Any change to guest timing (GPU cost, DMA, VBlank)
   moves every tape. Say so and ask the owner to record again.
+- `python3 tools/mul1_native.py online OUT` plays the Online entry on
+  a localhost pair. Each peer goes through the original menus, then
+  feeds its column of `OUT.pads`. Pass `--menu` and `--at` for a
+  frontend tape other than `build/frontend/fe-tool.pads` at frame 700.
 - Compare two builds or two changes by writing a checkpoint log from
   each and running `cmp`. Identical logs over a long tape are strong
   evidence that a host change did not touch the guest.
@@ -105,6 +111,9 @@ and `AM3D_RECOMP_GP1_OUT`, and `AM3D_RECOMP_SHOW_FRAME=1` opens a window.
 - The `2 PLAYERS` menu entry needs pad 2 plugged in.
 - Direct-entry and frontend tapes do not replay in each other's mode.
   `mul1_native.py` writes `OUT.entry` to keep them apart.
+- `Path("build/x.online-listen").with_suffix(".pads")` is
+  `build/x.pads`. A tool once overwrote an owner tape that way. Build
+  output names with `with_name`.
 - Image uploads are charged at a copy rate, not the draw rate. Drawing
   rate made the menus ten times slow.
 

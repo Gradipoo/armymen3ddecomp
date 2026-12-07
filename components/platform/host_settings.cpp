@@ -58,6 +58,14 @@ bool parse_switch(std::string_view text, bool& out) {
     return true;
 }
 
+// host:port with a port from 1 to 65535.
+bool valid_endpoint(std::string_view text) {
+    const auto colon = text.rfind(':');
+    if (colon == std::string_view::npos || colon == 0) return false;
+    int port = 0;
+    return parse_int(text.substr(colon + 1), 1, 65535, port);
+}
+
 const char* fullscreen_name(FullscreenMode mode) {
     switch (mode) {
     case FullscreenMode::desktop: return "desktop";
@@ -133,7 +141,8 @@ HostSettings parse_host_settings(std::string_view text, std::vector<std::string>
             } else if (section == "mouse" && !mouse_seen) {
                 settings.input.mouse_buttons.clear();
                 mouse_seen = true;
-            } else if (section != "video" && section != "keys" && section != "mouse") {
+            } else if (section != "video" && section != "keys" && section != "mouse" &&
+                       section != "online") {
                 warn("unknown section " + section);
             }
             continue;
@@ -164,6 +173,10 @@ HostSettings parse_host_settings(std::string_view text, std::vector<std::string>
             } else {
                 settings.input.mouse_buttons.emplace_back(key, lower(value));
             }
+        } else if (section == "online") {
+            if (key != "listen" && key != "join") warn("unknown online setting " + key);
+            else if (!valid_endpoint(value)) warn(key + " must be host:port");
+            else (key == "listen" ? settings.online.listen : settings.online.join) = std::string(value);
         } else {
             warn("setting outside a known section");
         }
@@ -240,6 +253,11 @@ std::string format_host_settings(const HostSettings& settings) {
     out << "steer = " << steer << '\n'
         << "capture = " << (settings.input.mouse_capture ? "on" : "off") << '\n';
     for (const auto& [button, pad] : settings.input.mouse_buttons) out << button << " = " << pad << '\n';
+    out << "\n[online]\n"
+           "# 2 Players, Online. IPv4 address and port. Host game listens on listen.\n"
+           "# Use 0.0.0.0 to accept another computer. Join game connects to join.\n"
+        << "listen = " << settings.online.listen << '\n'
+        << "join = " << settings.online.join << '\n';
     return out.str();
 }
 

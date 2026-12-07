@@ -65,6 +65,7 @@ What the native window adds on top of the original game:
 | Smooth motion | The window draws 60 to 360 pictures per second. Extra pictures blend each 3D scene from the previous one. The game still runs at its original rate, so replays and online play are unchanged. | `fps`, `interpolate`, `--fps`, `--interpolate` |
 | Output size | Window size, display, fullscreen and scaling (`nearest`, `linear`, `integer`). The picture stays 4:3. F11 or Alt+Enter toggles fullscreen. | `[video]`, `--width`, `--height`, `--fullscreen`, `--scaling` |
 | Settings file | Written with defaults on first run. On macOS it is `~/Library/Application Support/am3d/native/settings.ini`. `--config PATH` or `AM3D_CONFIG` picks another. | |
+| Online entry | 2 Players, Online, then Host game or Join game. The game restarts into a lockstep MUL1 match with the other player. Localhost is checked. | `[online]` `listen` and `join` |
 | Original frontend | `AM3D_FRONTEND=1` starts at the original memory card screen and main menu instead of jumping into the map. | `record --frontend` sets it |
 | Fast default build | A build with no build type is optimized. An unoptimized session ran about four times slower. | `CMAKE_BUILD_TYPE` |
 | Replays | Every run can record the two pad words per frame. `check` replays twice from a cold start and compares the flag return and winner. | `tools/mul1_native.py` |
@@ -159,7 +160,7 @@ a cold start and through a localhost lockstep pair.
 | 2. Output resolution, fullscreen and scaling | Done. 4:3 only. |
 | 3. Start from the original frontend | Done. Menus reach MUL1 with no translated stop. Waiting on an owner recording. |
 | Smooth motion at 60 to 360 Hz | Done. Presentation only. |
-| 4. Online entry in the original two-player menu | Next |
+| 4. Online entry in the original two-player menu | Done for MUL1 on localhost. Two computers are Stage D. |
 
 ### Implementation phases
 

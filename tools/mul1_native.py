@@ -17,6 +17,13 @@ listener feeds pad 1, the connector pad 2. The handshake hash is the
 resolver_hash layout over the extracted build/disc/DATA/MUL1.TXT and
 MUL1.MAP.
 
+online: plays the Online entry of the original 2 Players menu on a
+localhost pair. Each peer replays --menu up to --at, the frame where
+the 2 Players screen shows with the cursor on New Game, then picks
+Online and Host game or Join game. Both restart into the match and
+feed their column of OUT.pads. Both logs must match each other and,
+when it exists, OUT.replay1.tsv from check.
+
 The cue comes from --disc or AM3D_DISC. Outputs stay under build/.
 """
 
@@ -179,7 +186,7 @@ def lockstep(args) -> int:
         return 2
     out = args.out
     if recorded_from_frontend(out):
-        print("error: lockstep does not replay frontend tapes yet. The online entry is Stage C2 step 4.",
+        print("error: lockstep replays direct-entry tapes. Use online for the menu path.",
               file=sys.stderr)
         return 2
     pads_path = out.with_suffix(".pads")
@@ -242,13 +249,83 @@ def lockstep(args) -> int:
     return 0 if "flag_return" in found and "win_screen" in found else 1
 
 
+def online(args) -> int:
+    """Pick Host game and Join game in the original menus, then compare."""
+    out = args.out
+    pairs = [line.split() for line in out.with_suffix(".pads").read_text(encoding="ascii").splitlines()
+             if line.strip()]
+    menu = args.menu.read_text(encoding="ascii").splitlines()[:args.at]
+    if len(menu) < args.at:
+        print(f"error: {args.menu} has fewer than {args.at} frames", file=sys.stderr)
+        return 2
+    frames = args.frames or len(pairs)
+    idle, down, cross = "ffff ffff", "ffbf ffff", "bfff ffff"
+    # Online is the row under New Game. Host game is the first row of the
+    # Online screen, Join game the second. Presses last 3 VBlanks.
+    to_online = [idle] * 20 + [down] * 3 + [idle] * 20 + [cross] * 3 + [idle] * 40
+    picks = {"listen": [cross] * 3, "connect": [down] * 3 + [idle] * 20 + [cross] * 3}
+    if frames > len(pairs) or frames < args.at + len(to_online) + 30:
+        print(f"error: --frames must be {args.at + len(to_online) + 30} to {len(pairs)}", file=sys.stderr)
+        return 2
+    watch = write_watch(out)
+    config = out.with_name(f"{out.name}.online.ini")
+    config.write_text(f"[online]\nlisten = 127.0.0.1:{args.port}\njoin = 127.0.0.1:{args.port}\n",
+                      encoding="ascii")
+    peers = {}
+    for side, column in (("listen", 0), ("connect", 1)):
+        def stem(ext: str, side=side) -> Path:
+            return out.with_name(f"{out.name}.online-{side}.{ext}")
+        lines = menu + to_online + picks[side]
+        stem("menu").write_text("\n".join(lines + [idle] * (frames - len(lines))) + "\n",
+                                             encoding="ascii")
+        stem("tape").write_text("".join(pair[column] + "\n" for pair in pairs),
+                                             encoding="ascii")
+        env = session_env(args.disc, watch, frontend=True)
+        env.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", SDL_RENDER_DRIVER="software",
+                   AM3D_RECOMP_INPUT_PADS=str(stem("menu")),
+                   AM3D_ONLINE_MATCH_TAPE=str(stem("tape")),
+                   AM3D_RECOMP_CHECKPOINT_LOG=str(stem("tsv")),
+                   AM3D_RECOMP_RECORD_PADS=str(stem("pads")))
+        peers[side] = subprocess.Popen(
+            [str(SESSION), "--translated", "--hidden", "--frames", str(frames), "--config", str(config)],
+            cwd=REPO, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    status = 0
+    for side, proc in peers.items():
+        output, _ = proc.communicate()
+        chosen = next((line for line in output.splitlines() if line.startswith("online:")), "no choice")
+        print(f"{side}: status {proc.returncode}, {chosen}")
+        status = status or proc.returncode
+    if status != 0:
+        return 1
+    logs = {side: read_log(out.with_name(f"{out.name}.online-{side}.tsv")) for side in peers}
+    first, second = ([row[:4] + row[5:] for row in logs[side]] for side in peers)
+    if len(first) != frames or first != second:
+        frame = next((i for i, (a, b) in enumerate(zip(first, second)) if a != b), len(first)) + 1
+        print(f"peers differ first at frame {frame}")
+        return 1
+    expected = "".join(f"{a} {b}\n" for a, b in pairs[:frames])
+    for side in peers:
+        if out.with_name(f"{out.name}.online-{side}.pads").read_text(encoding="ascii") != expected:
+            print(f"{side} applied pads differ from the recorded tape")
+            return 1
+    print(f"both peers match for {frames} frames and applied the recorded pads")
+    replay = out.with_suffix(".replay1.tsv")
+    if replay.exists():
+        direct = [row[:4] + row[5:] for row in read_log(replay)[:frames]]
+        if direct != first:
+            print("the match differs from the direct replay")
+            return 1
+        print("the match equals the direct replay")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--disc", type=Path, default=os.environ.get("AM3D_DISC"),
                         help="the owner's cue file (default AM3D_DISC)")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name, func in (("record", record), ("check", check), ("lockstep", lockstep)):
+    for name, func in (("record", record), ("check", check), ("lockstep", lockstep), ("online", online)):
         command = sub.add_parser(name)
         command.add_argument("out", type=Path, nargs="?", default=REPO / "build" / "mul1-human",
                              help="output stem, default build/mul1-human")
@@ -256,8 +333,15 @@ def main() -> int:
         if name == "record":
             command.add_argument("--frontend", action="store_true",
                                  help="start from the original frontend instead of the direct MUL1 entry")
-        if name == "lockstep":
+        if name in ("lockstep", "online"):
             command.add_argument("--port", type=int, default=47391, help="loopback port")
+        if name == "online":
+            command.add_argument("--menu", type=Path, default=REPO / "build" / "frontend" / "fe-tool.pads",
+                                 help="two-pad frontend tape that reaches the 2 Players screen")
+            command.add_argument("--at", type=int, default=700,
+                                 help="frame of --menu where 2 Players shows with New Game chosen")
+            command.add_argument("--frames", type=int, default=0,
+                                 help="frames to run, default all of OUT.pads")
     args = parser.parse_args()
     if args.disc is None:
         print("error: pass --disc or set AM3D_DISC to the cue file", file=sys.stderr)

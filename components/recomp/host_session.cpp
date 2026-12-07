@@ -375,7 +375,8 @@ void print_cell_scan() {
 int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                                          std::uint64_t frame_limit, bool capture,
                                          const std::filesystem::path& exe_path,
-                                         const am3d::platform::HostSettings& settings) {
+                                         const am3d::platform::HostSettings& settings,
+                                         OnlineChoice* online) {
     using namespace am3d::recomp::detail;
     using am3d::platform::FillVram;
     using am3d::platform::SdlPlatform;
@@ -531,7 +532,12 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             return 2;
         }
         const std::string host(peer, colon);
-        lockstep_fd = am3d::net::lockstep_connect(host.c_str(), port);
+        // The host may still be in its menus. Try for 30 seconds.
+        for (int attempt = 0; attempt < 60; ++attempt) {
+            lockstep_fd = am3d::net::lockstep_connect(host.c_str(), port);
+            if (lockstep_fd >= 0) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        }
         const int compared =
             lockstep_fd < 0
                 ? -1
@@ -565,6 +571,21 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     if (const char *frontend = std::getenv("AM3D_FRONTEND")) {
         config.frontend = frontend[0] == '1' && frontend[1] == '\0';
     }
+    // The Online entry. AM3D_ONLINE_MENU=0 keeps the original 2 Players menu.
+    static std::vector<Override> overrides;
+    overrides.assign(config.overrides, config.overrides + config.override_count);
+    const char *online_menu_env = std::getenv("AM3D_ONLINE_MENU");
+    if (online && config.frontend && !(online_menu_env && std::strcmp(online_menu_env, "0") == 0)) {
+        if (install_online_menu(ram)) {
+            std::size_t count = 0;
+            const Override *added = online_menu_overrides(&count);
+            overrides.insert(overrides.end(), added, added + count);
+        } else {
+            std::cerr << "online entry skipped: the 2 Players menu is not the USA layout\n";
+        }
+    }
+    config.overrides = overrides.data();
+    config.override_count = overrides.size();
     config.host_paced_vsync = true;
     // The frontend reads the pad, so host pacing starts at its entry.
     config.host_pacing_entry = config.frontend ? 0x8005d374u : 0x80023c18u;
@@ -703,6 +724,10 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         };
         while ((frame_limit == 0 || frames < frame_limit) && !host_guest_stopped()) {
             if (!await_guest()) break;
+            if (online && online_menu_choice() != OnlineChoice::none) {
+                *online = online_menu_choice();
+                break;
+            }
             const auto pad = window.poll();
             if (pad.quit) break;
             std::uint16_t control_pad1 = 0xffff;

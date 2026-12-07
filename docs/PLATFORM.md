@@ -237,7 +237,17 @@ Left Shift = l1
 steer = 0.15
 capture = on
 left = cross
+
+[online]
+listen = 127.0.0.1:47391
+join = 127.0.0.1:47391
 ```
+
+`[online]` serves the Online entry in the original 2 Players menu.
+Host game listens on `listen`. Use `0.0.0.0` to accept another
+computer. Join game connects to `join`. Both take an IPv4 address and
+a port. See
+[two-player-menu-objects.md](research/re/two-player-menu-objects.md#online-entry).
 
 Key names are SDL scancode names. Button names are `up`, `down`,
 `left`, `right`, `cross`, `circle`, `square`, `triangle`, `l1`, `r1`,

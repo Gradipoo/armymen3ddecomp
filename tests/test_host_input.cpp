@@ -78,6 +78,15 @@ int main() {
     if (parse_host_settings("[video]\nfps = 144\ninterpolate = off\n").video.fps != 144)
         return fail(25, "fps in the file");
 
+    // [online] takes host:port. A bad port or name is reported, not applied.
+    warnings.clear();
+    const auto online = parse_host_settings(
+        "[online]\nlisten = 0.0.0.0:5000\njoin = 192.168.1.20:5000\njoin = here\nport = 9\n", &warnings);
+    if (online.online.listen != "0.0.0.0:5000" || online.online.join != "192.168.1.20:5000" ||
+        warnings.size() != 2 || round.online.listen != defaults.online.listen ||
+        round.online.join != defaults.online.join)
+        return fail(40, "online section");
+
     // Keys and mouse buttons fold into held pad bits.
     HostInputMap map;
     map.bind_key(26, pad_button_bit("up"));

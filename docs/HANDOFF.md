@@ -19,16 +19,16 @@ Updated December 6, 2026, on `agent/decomp`. Stage C2 is active (see
 | 2. Output size, fullscreen, 4:3 scaling | Done. |
 | 3. Original frontend from the entry | Runs. `AM3D_FRONTEND=1` reaches MUL1 unit placement with no translated stop. See [frontend-entry.md](research/re/frontend-entry.md). |
 | Smooth motion, 60 to 360 Hz | Done. Presentation only. See [frame-blend.md](research/re/frame-blend.md). |
-| 4. Online entry beside `2 PLAYERS` | Next. Menu object `0x800b465c`, handler `FUN_8005ecb0`. |
+| 4. Online entry in `2 PLAYERS` | Done for MUL1 on localhost. See [two-player-menu-objects.md](research/re/two-player-menu-objects.md#online-entry). |
 
 Next, in order:
 
 1. Wait for the owner's recording from the original menus. Do not make
    one up. Give the owner this command, then run `check` on the result:
    `python3 tools/mul1_native.py record --frontend build/mul1-frontend`.
-2. Stage C2 step 4, the online entry in the original two-player menu.
-   It hands off to the existing lockstep pair. Lockstep refuses
-   frontend tapes until this entry exists.
+2. Stage D: the online entry on two computers. Set `[online] listen =
+   0.0.0.0:47391` on the host and `join` to its address on the other.
+   `python3 tools/mul1_native.py online OUT` is the localhost check.
 3. Replay the new tape on Linux x86-64 and Windows x64. Windows x64
    already matched the macOS log of `build/mul1-keyboard2` on every
    line (see
@@ -43,7 +43,7 @@ trimmed or edited.
 | Tape | Entry | What it shows now |
 | --- | --- | --- |
 | `build/mul1-human-win1.pads` (8,362 frames) | direct | Owner's controller win. Reached the flag return (event 4) at 8064 and the win screen at 8068 before the image upload charge. Now replays consistently but no longer reaches the flag. |
-| `build/mul1-keyboard2.pads` (6,265 frames) | direct | Owner's keyboard and mouse win. Reached the flag return at 6033 before the same change. Now replays consistently. Release and unoptimized builds give byte-identical logs. The Windows x64 replay log matches macOS on every line. |
+| `build/mul1-keyboard2.pads` (6,265 frames) | direct | Owner's keyboard and mouse win. Reached the flag return at 6033 before the same change. Now replays consistently. Release and unoptimized builds give byte-identical logs. The Windows x64 replay log matches macOS on every line. Its live recording log `build/mul1-keyboard2.tsv` was overwritten on December 6, 2026 by a tool bug, so `check` reports its milestones as different. The tape itself was restored and its sha256 matches. |
 | `build/mul1-frontend.pads` | frontend | Not recorded yet. Becomes the Stage C2 regression tape. |
 | Alpine 209 and 706 frame owner tapes | direct | Shared runtime regressions. Matched on macOS ARM64 and Linux x86-64 before the image upload charge. Not rechecked since. |
 

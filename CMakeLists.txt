@@ -15,7 +15,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(Threads REQUIRED)
 add_library(am3d_recomp_runtime STATIC components/recomp/runtime.cpp
-    components/recomp/cd_track.cpp components/recomp/pad_tape.cpp src/platform/resolver.c)
+    components/recomp/cd_track.cpp components/recomp/pad_tape.cpp components/recomp/online_menu.cpp
+    src/platform/resolver.c)
 target_include_directories(am3d_recomp_runtime PUBLIC components/recomp
     PRIVATE components/platform src/platform)
 target_link_libraries(am3d_recomp_runtime PUBLIC Threads::Threads)
@@ -955,6 +956,7 @@ if(AM3D_WITH_SDL2)
     if(TARGET am3d_recomp_program)
         target_sources(am3d_native_session PRIVATE components/recomp/host_session.cpp)
         target_link_libraries(am3d_native_session PRIVATE am3d_recomp_program am3d_net)
+        target_include_directories(am3d_native_session PRIVATE src/platform)
         target_compile_definitions(am3d_native_session PRIVATE AM3D_RECOMP_SESSION
             AM3D_RECOMP_EXE_PATH="${AM3D_RECOMP_EXE}")
     endif()
@@ -1008,6 +1010,9 @@ if(BUILD_TESTING)
     target_link_libraries(test_cd_overlay PRIVATE am3d_recomp_runtime)
     add_test(NAME cd_overlay COMMAND test_cd_overlay)
     add_test(NAME recomp_runtime_unresolved COMMAND test_recomp_runtime --unresolved)
+    add_executable(test_online_menu tests/test_online_menu.cpp)
+    target_link_libraries(test_online_menu PRIVATE am3d_recomp_runtime)
+    add_test(NAME online_menu COMMAND test_online_menu)
     set_tests_properties(recomp_runtime_unresolved PROPERTIES WILL_FAIL TRUE)
 
     add_executable(test_display_fill tests/test_display_fill.cpp)
