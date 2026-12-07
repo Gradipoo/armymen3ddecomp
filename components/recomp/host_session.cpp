@@ -806,7 +806,10 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                 const auto a_region = local_slot <= 1u
                                           ? am3d::platform::local_slot_display(frame_a->region, local_slot)
                                           : frame_a->region;
-                const bool show_a = t < 0.5 && (a_region.x != region.x || a_region.y != region.y);
+                // A's view is only usable when it is another buffer of the
+                // same size. Before the game shows a scene it can be empty.
+                const bool show_a = t < 0.5 && (a_region.x != region.x || a_region.y != region.y) &&
+                                    a_region.width == region.width && a_region.height == region.height;
                 const auto& late = show_a ? a_region : region;
                 window.present(vram, late.x, late.y, late.width, late.height);
                 blend_cost *= 0.9;
