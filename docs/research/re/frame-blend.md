@@ -71,7 +71,8 @@ motion itself and not a crack. Plain frames show no lines. Rasterizing
 one captured Alpine scene took 1.751 ms, and 1.757 ms with coverage and
 closing (Apple M3, Release).
 
-NEW GAME starts Alpine, so these tapes cover the first mission.
+Our NEW GAME used to start Alpine. The owner played that build, so these
+tapes cover the scene the owner saw.
 
 ## Measured
 

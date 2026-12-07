@@ -55,9 +55,10 @@ moves every tape. Say so and ask for a new recording.
 On December 7, 2026 the CPU cycle model changed (see
 [cpu-cycle-model.md](research/re/cpu-cycle-model.md)). The Alpine loop
 now runs every 3 VBlanks while walking, as on retail. The owner still
-sees enemy fire as very fast. Loop period, difficulty and the
-millisecond clock match the reference at the checked spots. An
-encounter is not measured yet.
+saw enemy fire as very fast. The cause was our NEW GAME loading Alpine
+instead of Depot Run (see
+[frontend-entry.md](research/re/frontend-entry.md#new-game-mission)).
+That is fixed. The owner has not played Depot Run on this build yet.
 Every tape above moved again, including `build/mul1-keyboard2.pads`,
 the Alpine 209 and 706 tapes and `fe-tool`. They replay consistently
 but do not reach their recorded milestones. The owner records again

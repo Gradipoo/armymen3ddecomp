@@ -79,11 +79,21 @@ The enemy delays are milliseconds, not loop counts:
 - The millisecond clock at `0x800e196c` gains `0x7d0` every 120
   VBlanks natively, the same rate as retail (`FUN_8007cc18` adds
   `0x11`, `0x11`, `0x10`).
-- NEW GAME starts Alpine, the mission the owner played.
+- Our NEW GAME started Alpine, the mission the owner played. The
+  original starts Depot Run (see
+  [frontend-entry.md](frontend-entry.md#new-game-mission)). That was the
+  cause of the owner's report.
 
-What still differs in an encounter is not measured. No tape reaches
-one. A direct entry recording of an encounter can be replayed on both
-sides from `after-cross.sstate`.
+The table index the game uses is `0x8009f87c` (`0x8009f820` plus
+`0x5c`), not `0x800a018c`. `0x800255d8` copies the INI value into it.
+`after-cross.sstate` holds 0 there (Easy, Sarge health 120). Ours held 1
+(Normal, 110). The savestate is mode 3 and its history is not recorded,
+so Easy was likely chosen in Options when it was made.
+
+The owner's recording `build/alp-fire.pads` (44,108 frames, sha256
+`adfa907a...7adf`) died at frame 43,707 natively after ten 10 point
+hits. Replayed from `after-cross.sstate` the actor took another route
+and was never hit. That run is not a like for like comparison.
 
 ## Open
 

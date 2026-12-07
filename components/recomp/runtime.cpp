@@ -2367,10 +2367,11 @@ extern "C" void am3d_step(CPU *c, uint32_t pc) {
   // Keep the startup shortcut on the unpaced probe. During play, only the
   // registered VBlank callback can advance the original counter wait.
   if (pc == 0x8007d45cu && !host_pacing_active) counter3_between(c);
-  if (config.retail_startup && (pc == 0x80025858u || pc == 0x800259fcu) &&
+  if (config.retail_startup && !config.frontend && (pc == 0x80025858u || pc == 0x800259fcu) &&
       am3d_lw(c, 0x8009f820u) != 4u) {
     // Direct ALP1: terrain 1, mission 0 formats alp1.pad. See alpine-slice-deps.md.
-    // Mode 4 is the original two-player arm. Do not rewrite it.
+    // Mode 4 is the original two-player arm. Do not rewrite it. The
+    // frontend chose its own mission: NEW GAME is Depot Run, not Alpine.
     am3d_sw(c, c->r[17] + 4u, 1u);
     am3d_sw(c, c->r[17] + 8u, 0u);
   }
