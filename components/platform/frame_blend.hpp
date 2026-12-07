@@ -16,17 +16,21 @@ namespace am3d::platform {
 //
 // A packet position belongs to a projection of B when it holds the same
 // screen XY. That projection's code site and input vertex find the same
-// point in A. When one input has several projections (one model drawn
-// twice), the one with the nearest translation is used. A primitive
-// moves only when every one of its positions has exactly one match and
+// point in A, or the same input at another site when A drew it only
+// there. When one input has several projections (one model drawn
+// twice), the one with the nearest translation is used. Places in A up
+// to two pixels apart count as one. When a position has several places
+// in A, the primitive takes the one that moves most like its other
+// corners. A primitive moves only when every position has a place and
 // none moves farther than max_shift pixels. A primitive that does not move
 // still moves the corners it shares with one that does, so their common
 // edge stays closed. When at least two corners and half of a primitive
 // move that way, its other corners take the mean motion of those, so the
 // primitive does not stretch. Everything else is drawn where B put it.
 //
-// A site whose inputs mostly miss in A may have moved its local origin.
-// The one input shift that finds most of them in A is used for the rest.
+// A site whose inputs often miss in A may have moved its local origin.
+// When one input shift finds more of the site's inputs in A than no
+// shift, it is used for all of them.
 struct FrameBlendMove {
     std::size_t word = 0;       // index in the stream
     std::int16_t ax = 0, ay = 0;  // position in A
@@ -44,7 +48,7 @@ struct FrameBlend {
 
 FrameBlend prepare_frame_blend(const std::vector<std::uint32_t>& words_b,
                                const std::vector<GteProjection>& frame_a,
-                               const std::vector<GteProjection>& frame_b, int max_shift = 64);
+                               const std::vector<GteProjection>& frame_b, int max_shift = 128);
 
 // t = 0 draws the moved primitives at A's positions, t = 1 is B itself.
 void apply_frame_blend(const FrameBlend& blend, double t, std::vector<std::uint32_t>& out);

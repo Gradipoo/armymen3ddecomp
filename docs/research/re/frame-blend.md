@@ -140,6 +140,56 @@ command between two later ones were 509,142 with moved origins and
 498,574 without, against 489,672 in the B pictures themselves. That
 count is mostly ordinary ordering inside B and does not settle it.
 
+## Flat ground
+
+The owner then said the ground still shifted a lot in one area while
+moving, and that it did not shift with `--interpolate off`. The owner
+recorded that area (`build/ground-shift.pads`, 4,514 VBlanks, sha256
+e9953ccf7f2a479d2f4d91da84b16d6ff12045481500bf6a624175416c6a00cf).
+It is the Depot Run village, with flat ground, a scene every four
+VBlanks and about 2,000 primitives.
+
+A temporary check drew each blend at t = 0 and compared it with A as
+the game drew it. Where matching works, the mean difference per pixel
+was about 0.2 against about 2.2 between B and A. On some scenes it was
+1.55, so t = 0 sat about half way to B, and the ground jumped. Three
+causes were found.
+
+- The origin moved one cell, but on flat ground every vertex has one
+  height. At VBlank 3501 the shift (1024, 0, 0) found 2,555 of 2,595
+  inputs at site `0x80072884` in A. With no shift, 1,856 still found an
+  input in A: the point one cell over. The shift was used only for the
+  739 misses. It is now chosen against every input of the site, and a
+  site that takes it uses only the shifted input.
+- The ground projects one point at sites `0x80072884`, `0x8007216c` and
+  `0x800722b8`. A sometimes drew it at fewer sites than B. A miss now
+  tries the same input at any site, with the nearest translation.
+- Two points of B on one pixel made the pixel ambiguous. Mostly they
+  were one model point rounding apart, or a ground point behind a model
+  point. Places within two pixels now count as one. Otherwise the
+  primitive takes the place that moves most like its other corners,
+  within 16 pixels summed per corner.
+
+While turning, up to 1,415 primitives moved more than 64 pixels in one
+scene. max_shift is now 128.
+
+The ratio below is the t = 0 difference over the B difference, on the
+owner's recording after VBlank 1000 (923 blends). Before the shift fix,
+the scenes near VBlank 3500 were at 0.54 to 0.73.
+
+| Change | Mean ratio | Blends above 0.3 | Primitives that blend |
+| --- | --- | --- | --- |
+| Shift on every input, any site, near places | 0.104 | 26 | |
+| Same, max_shift 128 | 0.103 | 20 | 88 percent |
+| Same, place chosen by the other corners | 0.095 | 13 | 91 percent |
+
+The Depot Run tape from the start gave 0.115 with max_shift 64 and 128.
+Remaining blends above 0.3 still move about 90 percent of primitives.
+
+The late picture that shows A also needs A's view to be a buffer of the
+same size. Before the first scene it can be empty, and showing it
+stopped the session with "invalid display view".
+
 ## Measured
 
 `build/frontend/alp/t209.tape`, Alpine, 209 VBlanks, SDL dummy video

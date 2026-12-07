@@ -70,13 +70,32 @@ int main() {
     apply_frame_blend(blend, 0.0, out);
     if (blend.moved != 1 || out[1] != xy(10, 20)) return fail(7, "nearest translation");
 
-    // Two B projections on one pixel that came from different A points
-    // cannot be told apart, so that triangle stays at B.
+    // Two B projections on one pixel came from different A points. The
+    // triangle takes the place that moves like its other two corners.
     auto clash_b = b;
     clash_b.push_back(projection(0x200, 7, 510, xy(20, 20)));
     auto clash_a = a;
     clash_a.push_back(projection(0x200, 7, 500, xy(25, 25)));
-    if (prepare_frame_blend(stream, clash_a, clash_b).moved != 0) return fail(8, "ambiguous pixel");
+    blend = prepare_frame_blend(stream, clash_a, clash_b);
+    apply_frame_blend(blend, 0.0, out);
+    if (blend.moved != 1 || out[1] != xy(10, 20)) return fail(8, "shared pixel takes the place like its neighbours");
+
+    // No place moves like the others, so the triangle stays at B.
+    clash_a[0].sxy = xy(40, 40);
+    if (prepare_frame_blend(stream, clash_a, clash_b).moved != 0) return fail(18, "no place fits");
+
+    // Places a pixel apart are one place.
+    auto near_a = clash_a;
+    near_a[0].sxy = xy(10, 20);
+    near_a.back().sxy = xy(11, 21);
+    blend = prepare_frame_blend(stream, near_a, clash_b);
+    apply_frame_blend(blend, 0.0, out);
+    if (blend.moved != 1 || out[1] != xy(10, 20)) return fail(19, "near places agree");
+
+    // A drew the point at another code site only.
+    auto other_site = a;
+    other_site[0].pc = 0x180;
+    if (prepare_frame_blend(stream, other_site, b).moved != 1) return fail(20, "same input at another site");
 
     // Gouraud textured quad and a two-point line find their positions.
     std::vector<std::uint32_t> mixed = {0x3c808080u, xy(20, 20), 0, 0x808080u, xy(60, 20), 0,
@@ -119,6 +138,22 @@ int main() {
     blend = prepare_frame_blend(ground, grid_a, grid_b);
     apply_frame_blend(blend, 0.0, out);
     if (blend.moved != 1 || out[1] != xy(0, 100) || out[3] != xy(20, 100)) return fail(16, "origin shift matches");
+
+    // Flat ground: every vertex has one height. After the origin moves,
+    // the row that was at input 1024 is at input 0, and its old input 0
+    // is still in A as the row in front. The shift must win for every
+    // vertex, not only the new row.
+    std::vector<GteProjection> flat_a, flat_b;
+    for (int i = 0; i < 20; ++i) {
+        flat_a.push_back(projection(0x400, xy(i * 64, 0), 500, xy(i * 10, 140)));
+        flat_a.push_back(projection(0x400, xy(i * 64, 1024), 500, xy(i * 10, 100)));
+        flat_b.push_back(projection(0x400, xy(i * 64, -1024), 510, xy(i * 10 + 4, 141)));
+        flat_b.push_back(projection(0x400, xy(i * 64, 0), 510, xy(i * 10 + 4, 101 + i % 3)));
+    }
+    const std::vector<std::uint32_t> far_row = {0x20ff0000u, flat_b[1].sxy, flat_b[3].sxy, flat_b[5].sxy};
+    blend = prepare_frame_blend(far_row, flat_a, flat_b);
+    apply_frame_blend(blend, 0.0, out);
+    if (blend.moved != 1 || out[1] != xy(0, 100) || out[3] != xy(20, 100)) return fail(21, "flat ground shift");
 
     // A few misses are new vertices, not a moved origin.
     grid_a.resize(10);

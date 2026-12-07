@@ -54,15 +54,19 @@ InputKey shifted(const InputKey& key, const InputShift& shift) {
 }
 
 // For each RTPS or RTPT site with many inputs of B missing from A, the one
-// shift that finds most of them in A. A site keeps no shift unless the
-// shift explains more than half of its misses.
+// shift that finds most of its inputs in A. The misses vote for a few
+// candidates. Each candidate is then checked against every input of the
+// site, not only the misses: on flat ground an input one cell over has the
+// same height, so most inputs still find a point in A, the wrong one. A
+// site keeps a shift only when it finds more inputs than no shift.
 std::unordered_map<std::uint32_t, InputShift> find_input_shifts(const std::vector<GteProjection>& frame_a,
                                                                 const std::vector<GteProjection>& frame_b,
                                                                 const InputsOfA& in_a) {
     constexpr std::size_t min_misses = 16, samples = 16, candidates = 4;
-    std::unordered_map<std::uint32_t, std::vector<InputKey>> missing;
+    std::unordered_map<std::uint32_t, std::vector<InputKey>> missing, all_b;
     for (const auto& p : frame_b) {
         const InputKey key = key_of(p);
+        all_b[p.pc].push_back(key);
         if (in_a.find(key) == in_a.end()) missing[p.pc].push_back(key);
     }
     std::unordered_map<std::uint32_t, std::vector<InputKey>> inputs_a;
@@ -96,13 +100,14 @@ std::unordered_map<std::uint32_t, InputShift> find_input_shifts(const std::vecto
         for (const auto& [packed, vote] : tally) votes.push_back(vote);
         std::partial_sort(votes.begin(), votes.begin() + std::min(candidates, votes.size()), votes.end(),
                           [](const auto& l, const auto& r) { return l.second > r.second; });
-        std::size_t best_found = 0;
+        const std::vector<InputKey>& inputs = all_b[pc];
+        std::size_t best_found = inputs.size() - keys.size();  // found with no shift
         for (std::size_t c = 0; c < std::min(candidates, votes.size()); ++c) {
             std::size_t found = 0;
-            for (const InputKey& key : keys) found += in_a.count(shifted(key, votes[c].first));
+            for (const InputKey& key : inputs) found += in_a.count(shifted(key, votes[c].first));
             if (found > best_found) {
                 best_found = found;
-                if (found * 2 > keys.size()) shifts[pc] = votes[c].first;
+                shifts[pc] = votes[c].first;
             }
         }
     }
@@ -148,23 +153,36 @@ FrameBlend prepare_frame_blend(const std::vector<std::uint32_t>& words_b,
     in_a.reserve(frame_a.size());
     for (const auto& p : frame_a) in_a[key_of(p)].push_back(&p);
     const std::unordered_map<std::uint32_t, InputShift> shifts = find_input_shifts(frame_a, frame_b, in_a);
+    // The same input by any code site. The ground projects one point at
+    // several sites, and A may have drawn it at only one of them.
+    InputsOfA any_site_a;
+    any_site_a.reserve(frame_a.size());
+    for (const auto& p : frame_a) any_site_a[{0, p.vxy, p.vz & 0xffffu}].push_back(&p);
 
     // Where each projection of B was in A, or nothing.
     constexpr std::uint64_t none = std::numeric_limits<std::uint64_t>::max();
     std::unordered_map<std::uint32_t, std::uint64_t> target_by_sxy;
     target_by_sxy.reserve(frame_b.size());
     constexpr std::uint64_t ambiguous = none - 1;
+    std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> places_by_sxy;
     for (const auto& p : frame_b) {
         std::uint64_t target = none;
-        auto found = in_a.find(key_of(p));
-        if (found == in_a.end()) {
-            const auto shift = shifts.find(p.pc);
-            if (shift != shifts.end()) found = in_a.find(shifted(key_of(p), shift->second));
-        }
-        if (found != in_a.end()) {
+        const std::vector<const GteProjection*>* candidates = nullptr;
+        const auto lookup = [&](const InputsOfA& inputs, const InputKey& key) {
+            const auto found = inputs.find(key);
+            if (found != inputs.end()) candidates = &found->second;
+        };
+        // A site whose origin moved uses the shifted input only. Its
+        // unshifted input may be another point of A.
+        InputKey key = key_of(p);
+        const auto shift = shifts.find(p.pc);
+        if (shift != shifts.end()) key = shifted(key, shift->second);
+        lookup(in_a, key);
+        if (!candidates) lookup(any_site_a, {0, key.vxy, key.vz});
+        if (candidates) {
             const GteProjection* best = nullptr;
             std::int64_t best_distance = std::numeric_limits<std::int64_t>::max();
-            for (const GteProjection* a : found->second) {
+            for (const GteProjection* a : *candidates) {
                 const std::int64_t distance = std::llabs(std::int64_t(a->tx) - p.tx) +
                                               std::llabs(std::int64_t(a->ty) - p.ty) +
                                               std::llabs(std::int64_t(a->tz) - p.tz);
@@ -176,12 +194,29 @@ FrameBlend prepare_frame_blend(const std::vector<std::uint32_t>& words_b,
             target = best->sxy;
         }
         // Two projections of B with the same screen XY must agree on A.
+        // Two points a pixel or two apart in A that round to one pixel
+        // in B agree well enough. Otherwise every place in A is kept, and
+        // the primitive that uses the position chooses below.
+        if (target < ambiguous) {
+            auto& places = places_by_sxy[p.sxy];
+            if (std::find(places.begin(), places.end(), std::uint32_t(target)) == places.end())
+                places.push_back(std::uint32_t(target));
+        }
         const auto [slot, inserted] = target_by_sxy.emplace(p.sxy, target);
-        if (!inserted && slot->second != target) slot->second = ambiguous;
+        if (!inserted && slot->second != target) {
+            const bool close = slot->second < ambiguous && target < ambiguous &&
+                               std::abs(low(std::uint32_t(slot->second)) - low(std::uint32_t(target))) <= 2 &&
+                               std::abs(high(std::uint32_t(slot->second)) - high(std::uint32_t(target))) <= 2;
+            if (!close) slot->second = ambiguous;
+        }
     }
 
     std::vector<std::size_t> offsets;
     std::vector<FrameBlendMove> pending;
+    std::vector<std::size_t> undecided;
+    // How far, in pixels per axis summed, a chosen place may move unlike
+    // the primitive's other corners.
+    constexpr long choice_tolerance = 16;
     // Positions held back on a primitive that did not move, by stream index.
     std::vector<std::size_t> held;
     // Where each primitive that stays begins in held.
@@ -195,10 +230,16 @@ FrameBlend prepare_frame_blend(const std::vector<std::uint32_t>& words_b,
         if (!offsets.empty()) {
             ++blend.primitives;
             pending.clear();
+            undecided.clear();
             bool movable = true;
+            long dx = 0, dy = 0;
             for (const std::size_t offset : offsets) {
                 const std::uint32_t xy = blend.words[i + offset];
                 const auto found = target_by_sxy.find(xy);
+                if (found != target_by_sxy.end() && found->second == ambiguous) {
+                    undecided.push_back(offset);
+                    continue;
+                }
                 if (found == target_by_sxy.end() || found->second >= ambiguous) {
                     movable = false;
                     break;
@@ -209,6 +250,36 @@ FrameBlend prepare_frame_blend(const std::vector<std::uint32_t>& words_b,
                     break;
                 }
                 pending.push_back({i + offset, low(a), high(a), low(xy), high(xy)});
+                dx += low(a) - low(xy);
+                dy += high(a) - high(xy);
+            }
+            // A position several points share, such as a ground vertex
+            // behind a model's, takes the place in A that moves most like
+            // the primitive's other corners.
+            if (movable && !undecided.empty()) {
+                if (pending.empty()) {
+                    movable = false;
+                }
+                const long n = long(pending.size());
+                for (std::size_t u = 0; movable && u < undecided.size(); ++u) {
+                    const std::uint32_t xy = blend.words[i + undecided[u]];
+                    long best = std::numeric_limits<long>::max();
+                    std::uint32_t place = 0;
+                    for (const std::uint32_t a : places_by_sxy[xy]) {
+                        const long ex = (low(a) - low(xy)) * n - dx, ey = (high(a) - high(xy)) * n - dy;
+                        const long error = std::labs(ex) + std::labs(ey);
+                        if (error < best) {
+                            best = error;
+                            place = a;
+                        }
+                    }
+                    if (best > choice_tolerance * n || std::abs(low(place) - low(xy)) > max_shift ||
+                        std::abs(high(place) - high(xy)) > max_shift) {
+                        movable = false;
+                        break;
+                    }
+                    pending.push_back({i + undecided[u], low(place), high(place), low(xy), high(xy)});
+                }
             }
             if (movable) {
                 ++blend.moved;
