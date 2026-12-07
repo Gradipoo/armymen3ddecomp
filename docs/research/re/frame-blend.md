@@ -185,6 +185,8 @@ the scenes near VBlank 3500 were at 0.54 to 0.73.
 
 The Depot Run tape from the start gave 0.115 with max_shift 64 and 128.
 Remaining blends above 0.3 still move about 90 percent of primitives.
+The owner then played this build in the same area and said the ground
+was steady.
 
 The late picture that shows A also needs A's view to be a buffer of the
 same size. Before the first scene it can be empty, and showing it
