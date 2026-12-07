@@ -1,14 +1,44 @@
 #include "guest_mem.h"
 #include "resolver.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#endif
 
 static int fail(const char *msg)
 {
     fprintf(stderr, "%s\n", msg);
     return 1;
+}
+
+/* Create one directory. An existing one is fine. No shell, so the test
+   runs the same under cmd.exe. */
+static int make_dir(const char *path)
+{
+#ifdef _WIN32
+    int result = _mkdir(path);
+#else
+    int result = mkdir(path, 0777);
+#endif
+    return result == 0 || errno == EEXIST ? 0 : -1;
+}
+
+/* Write text as exact bytes, with no newline added. */
+static int write_file(const char *path, const char *text)
+{
+    FILE *file = fopen(path, "wb");
+    size_t length = strlen(text);
+    int ok;
+    if (!file)
+        return -1;
+    ok = fwrite(text, 1, length, file) == length;
+    return fclose(file) == 0 && ok ? 0 : -1;
 }
 
 int main(void)
@@ -35,19 +65,21 @@ int main(void)
         return fail("u32");
     free(mem);
 
-    if (system("mkdir -p resolver-fixture/mods/DATA resolver-fixture/disc/DATA") != 0)
+    if (make_dir("resolver-fixture") != 0 || make_dir("resolver-fixture/mods") != 0 ||
+        make_dir("resolver-fixture/mods/DATA") != 0 || make_dir("resolver-fixture/disc") != 0 ||
+        make_dir("resolver-fixture/disc/DATA") != 0)
         return fail("mkdir");
-    if (system("printf disc > resolver-fixture/disc/DATA/A.BIN") != 0)
+    if (write_file("resolver-fixture/disc/DATA/A.BIN", "disc") != 0)
         return fail("disc file");
-    if (system("printf mods > resolver-fixture/mods/DATA/A.BIN") != 0)
+    if (write_file("resolver-fixture/mods/DATA/A.BIN", "mods") != 0)
         return fail("mods file");
-    if (system("printf disc > resolver-fixture/disc/DATA/B.BIN") != 0)
+    if (write_file("resolver-fixture/disc/DATA/B.BIN", "disc") != 0)
         return fail("disc only");
-    if (system("printf disc-txt > resolver-fixture/disc/DATA/MUL1.TXT") != 0)
+    if (write_file("resolver-fixture/disc/DATA/MUL1.TXT", "disc-txt") != 0)
         return fail("disc txt");
-    if (system("printf disc-map > resolver-fixture/disc/DATA/MUL1.MAP") != 0)
+    if (write_file("resolver-fixture/disc/DATA/MUL1.MAP", "disc-map") != 0)
         return fail("disc map");
-    if (system("printf mod-txt > resolver-fixture/mods/DATA/MUL1.TXT") != 0)
+    if (write_file("resolver-fixture/mods/DATA/MUL1.TXT", "mod-txt") != 0)
         return fail("mod txt");
     if (resolver_read(mods, disc, "DATA/A.BIN", &data, &size) != 0)
         return fail("read");
