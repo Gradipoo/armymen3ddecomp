@@ -959,6 +959,12 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                 applied2 = controlled           ? control_pad2
                            : input_tape2.empty() ? uint16_t(0xffff)
                                                  : uint16_t(input_tape2[frames]);
+                // One person with one controller: the controller drives
+                // pad 1 and the keyboard and mouse drive pad 2.
+                if (!controlled && input_tape.empty() && pad.has_controller) {
+                    applied1 = pad.controller;
+                    applied2 = pad.keyboard;
+                }
                 apply_pad2 = true;
             }
             apply_host_pad(connected, applied1);

@@ -155,6 +155,13 @@ word, one per VBlank, so recorded tapes, replays and lockstep stay
 deterministic. A connected controller still works, and both can be held
 at once.
 
+In a local two-player session (`AM3D_TWO_PLAYER=1`, which
+`tools/mul1_native.py record` sets) with a controller attached and no
+input tape, the two are split. The controller drives pad 1 and the
+keyboard and mouse drive pad 2. One person can then pass the
+`2 PLAYERS` menu and place both players' units. Tapes record the two
+applied words, so replays do not depend on this split.
+
 With any key or mouse binding, pad 1 counts as plugged in from the first
 frame, whether or not a controller is attached. Tapes record only the
 two pad words, not whether a pad is plugged in. Replays treat pad 1 as

@@ -14,6 +14,11 @@ struct PadState {
     // Edge masks are active high and last for one poll only.
     std::uint16_t pressed = 0;
     std::uint16_t released = 0;
+    // The two sources before they are folded into buttons. Active low.
+    // controller is 0xffff when no controller is attached.
+    std::uint16_t keyboard = 0xffff;
+    std::uint16_t controller = 0xffff;
+    bool has_controller = false;
 
     std::uint16_t held() const {
         return static_cast<std::uint16_t>(~buttons);
