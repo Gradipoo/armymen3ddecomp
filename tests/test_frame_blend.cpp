@@ -87,5 +87,15 @@ int main() {
     if (blend.primitives != 2 || blend.moved != 2 || out[4] != xy(50, 20) || out[10] != xy(10, 20) ||
         out[13] != xy(50, 20) || out[14] != xy(30, 60))
         return fail(9, "quad and line positions");
+
+    // A quad with a corner nobody projected stays at B, but the two corners
+    // it shares with the moving triangle follow it, so no crack opens.
+    std::vector<std::uint32_t> pair = {0x20ff0000u, xy(20, 20), xy(60, 20), xy(40, 60),
+                                       0x28ff0000u, xy(20, 20), xy(60, 20), xy(20, 90), xy(60, 90)};
+    blend = prepare_frame_blend(pair, a, b);
+    apply_frame_blend(blend, 0.0, out);
+    if (blend.moved != 1 || blend.shared != 2 || out[5] != out[1] || out[6] != out[2] ||
+        out[7] != xy(20, 90) || out[8] != xy(60, 90))
+        return fail(10, "shared corners follow the moving neighbour");
     return 0;
 }

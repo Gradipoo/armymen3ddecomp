@@ -18,8 +18,9 @@ namespace am3d::platform {
 // point in A. When one input has several projections (one model drawn
 // twice), the one with the nearest translation is used. A primitive
 // moves only when every one of its positions has exactly one match and
-// none moves farther than max_shift pixels. Everything else is drawn
-// where B put it.
+// none moves farther than max_shift pixels. A primitive that does not move
+// still moves the corners it shares with one that does, so their common
+// edge stays closed. Everything else is drawn where B put it.
 struct FrameBlendMove {
     std::size_t word = 0;       // index in the stream
     std::int16_t ax = 0, ay = 0;  // position in A
@@ -31,6 +32,7 @@ struct FrameBlend {
     std::vector<FrameBlendMove> moves;
     std::size_t primitives = 0;   // primitives with screen positions
     std::size_t moved = 0;        // primitives that blend
+    std::size_t shared = 0;       // corners moved on primitives that stay
 };
 
 FrameBlend prepare_frame_blend(const std::vector<std::uint32_t>& words_b,

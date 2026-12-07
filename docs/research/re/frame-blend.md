@@ -35,6 +35,19 @@ at t = 0 shows the previous positions and t = 1 is the new scene. The
 game would show the new scene only at its next flip, so the blend fills
 that wait. It does not add a frame of lag.
 
+## Shared corners
+
+A refused primitive can share a corner with a moved neighbor. The
+moved neighbor's edge then leaves the refused one, and the background
+shows through as a thin line. The owner saw these as flickering gray
+lines in the first mission. A second pass now collects every moved
+position (old XY to new XY). Each position of a refused primitive whose
+new XY equals a moved position takes that same move. The primitive
+still does not move as a whole. Only the corners it shares move, so the
+edge stays closed. `shared` counts those corners. Case 10 of
+`tests/test_frame_blend.cpp` checks a quad that shares two corners with
+a moving triangle.
+
 ## Measured
 
 `build/frontend/alp/t209.tape`, Alpine, 209 VBlanks, SDL dummy video
@@ -50,7 +63,8 @@ Game-state logs are identical at 60 and 280. While the camera moves,
 about 70 percent of primitives blend (for example 671 of 904 at VBlank
 152). The lower half of blended pictures shows about one more
 background pixel per picture than the plain scenes, from rare cracks
-where a near polygon was refused and its neighbor moved.
+where a near polygon was refused and its neighbor moved. These were
+measured before the shared corner pass and are not measured again.
 
 The same build without optimization took 18 to 20 ms per blended
 picture, more than a VBlank. A picture that would not finish before the

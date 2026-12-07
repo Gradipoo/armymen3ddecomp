@@ -98,6 +98,10 @@ FrameBlend prepare_frame_blend(const std::vector<std::uint32_t>& words_b,
 
     std::vector<std::size_t> offsets;
     std::vector<FrameBlendMove> pending;
+    // Positions held back on a primitive that did not move, by stream index.
+    std::vector<std::size_t> held;
+    // Screen XY of B that a moved primitive carries back to A.
+    std::unordered_map<std::uint32_t, std::uint32_t> moved_xy;
     for (std::size_t i = 0; i < blend.words.size();) {
         const std::size_t length = gp0_command_words(blend.words.data() + i, blend.words.size() - i);
         if (length == 0 || length > blend.words.size() - i) break;
@@ -122,10 +126,25 @@ FrameBlend prepare_frame_blend(const std::vector<std::uint32_t>& words_b,
             }
             if (movable) {
                 ++blend.moved;
+                for (const auto& move : pending)
+                    moved_xy.emplace(blend.words[move.word], std::uint32_t(std::uint16_t(move.ax)) |
+                                                                 std::uint32_t(std::uint16_t(move.ay)) << 16);
                 blend.moves.insert(blend.moves.end(), pending.begin(), pending.end());
+            } else {
+                for (const std::size_t offset : offsets) held.push_back(i + offset);
             }
         }
         i += length;
+    }
+    // A primitive that stays still shares corners with neighbours that move.
+    // Those corners follow the neighbours, or the shared edge opens a crack
+    // that shows the picture underneath.
+    for (const std::size_t word : held) {
+        const std::uint32_t xy = blend.words[word];
+        const auto found = moved_xy.find(xy);
+        if (found == moved_xy.end()) continue;
+        blend.moves.push_back({word, low(found->second), high(found->second), low(xy), high(xy)});
+        ++blend.shared;
     }
     return blend;
 }
