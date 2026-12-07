@@ -48,7 +48,7 @@ to 2,200 for 7 seconds, silent during loading, then music to the end.
 
 ## Open
 
-- SPU voices (sound effects) are not mixed.
+- SPU voices are mixed. See [native-spu-voices.md](native-spu-voices.md).
 - XA-ADPCM streams are not decoded.
 - Report mode position interrupts and the drive's own volume are not
   modelled.

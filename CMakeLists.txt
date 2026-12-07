@@ -16,6 +16,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(Threads REQUIRED)
 add_library(am3d_recomp_runtime STATIC components/recomp/runtime.cpp
     components/recomp/cd_track.cpp components/recomp/pad_tape.cpp components/recomp/online_menu.cpp
+    components/recomp/spu_mixer.cpp
     src/platform/resolver.c)
 target_include_directories(am3d_recomp_runtime PUBLIC components/recomp
     PRIVATE components/platform src/platform)
@@ -1031,6 +1032,9 @@ if(BUILD_TESTING)
     add_executable(test_cd_audio tests/test_cd_audio.cpp)
     target_link_libraries(test_cd_audio PRIVATE am3d_recomp_runtime)
     add_test(NAME cd_audio COMMAND test_cd_audio)
+    add_executable(test_spu_mixer tests/test_spu_mixer.cpp)
+    target_link_libraries(test_spu_mixer PRIVATE am3d_recomp_runtime)
+    add_test(NAME spu_mixer COMMAND test_spu_mixer)
     add_test(NAME recomp_runtime_unresolved COMMAND test_recomp_runtime --unresolved)
     add_executable(test_online_menu tests/test_online_menu.cpp)
     target_link_libraries(test_online_menu PRIVATE am3d_recomp_runtime)

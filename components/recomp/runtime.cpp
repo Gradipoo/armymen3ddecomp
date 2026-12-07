@@ -4,6 +4,7 @@
 #include "cd_track.hpp"
 #include "gp0_commands.hpp"
 #include "ordering_table.hpp"
+#include "spu_mixer.hpp"
 
 #include <algorithm>
 #include <array>
@@ -257,6 +258,7 @@ static uint32_t cd_audio_lba;
 static uint32_t cd_audio_frame;
 static bool cd_audio_have_sector;
 static CdRawSector cd_audio_sector;
+static SpuMixer spu_mixer;
 static am3d::recomp::HostAudioSink audio_sink;
 static void *audio_user;
 static uint64_t audio_vblanks;
@@ -559,6 +561,8 @@ static void io_stop(CPU *c, uint32_t addr, const char *op, const char *why) {
 static constexpr uint32_t SPU_BASE = 0x1f801c00u;
 static constexpr uint32_t SPU_MASTER_LEFT = 0x180u;
 static constexpr uint32_t SPU_MASTER_RIGHT = 0x182u;
+static constexpr uint32_t SPU_KEY_ON = 0x188u;
+static constexpr uint32_t SPU_KEY_OFF = 0x18cu;
 static constexpr uint32_t SPU_CD_LEFT = 0x1b0u;
 static constexpr uint32_t SPU_CD_RIGHT = 0x1b2u;
 static constexpr uint32_t SPU_REVERB_WORK_AREA = 0x1a2u;
@@ -594,6 +598,13 @@ static bool spu_store(uint32_t offset, uint16_t value) {
     return true;
   }
   if (!spu_config_register(offset)) return false;
+  // Key on and key off reach the host mixer as events. The registers
+  // still hold what the game wrote.
+  if (audio_sink && offset >= SPU_KEY_ON && offset <= SPU_KEY_OFF + 2u) {
+    const uint32_t mask = (offset & 2u) != 0u ? uint32_t(value & 0xffu) << 16u : uint32_t(value);
+    if (offset < SPU_KEY_OFF) spu_mixer.key_on(mask, spu_regs.data());
+    else spu_mixer.key_off(mask);
+  }
   if (offset == SPU_TRANSFER_ADDRESS) {
     spu_transfer_word = uint32_t(value) * 4u;
   } else if (offset == SPU_CONTROL) {
@@ -833,11 +844,14 @@ static void mix_vblank_sound() {
   const uint64_t rate = am3d::recomp::host_audio_rate;
   const size_t count = size_t((audio_vblanks + 1u) * rate * 1001u / 60000u - audio_vblanks * rate * 1001u / 60000u);
   audio_vblanks++;
+  static std::vector<int32_t> mix;
   static std::vector<int16_t> frames;
-  frames.assign(count * 2u, 0);
+  mix.assign(count * 2u, 0);
+  frames.resize(count * 2u);
   const uint16_t control = spu_regs[SPU_CONTROL / 2u];
   const bool spu_on = (control & 0x8000u) != 0u;
   const bool unmuted = (control & 0x4000u) != 0u;
+  if (spu_on) spu_mixer.mix(spu_regs.data(), spu_ram, mix.data(), count);
   // CD-DA enters the SPU mixer through the CD input volume when SPUCNT
   // bit 0 is set. See psx-spx, SPU volume and CD audio input.
   if (cd_audio_playing && spu_on && (control & 1u) != 0u) {
@@ -854,8 +868,8 @@ static void mix_vblank_sound() {
       const uint8_t *bytes = cd_audio_sector.data() + cd_audio_frame * 4u;
       const int32_t left = int16_t(uint16_t(bytes[0] | bytes[1] << 8u));
       const int32_t right = int16_t(uint16_t(bytes[2] | bytes[3] << 8u));
-      frames[index * 2u] = clamp_sample(left * cd_left >> 15);
-      frames[index * 2u + 1u] = clamp_sample(right * cd_right >> 15);
+      mix[index * 2u] += left * cd_left >> 15;
+      mix[index * 2u + 1u] += right * cd_right >> 15;
       if (++cd_audio_frame == cd_audio_sector.size() / 4u) {
         cd_audio_frame = 0;
         cd_audio_lba++;
@@ -866,8 +880,8 @@ static void mix_vblank_sound() {
   const int32_t master_left = unmuted ? fixed_volume(spu_regs[SPU_MASTER_LEFT / 2u]) : 0;
   const int32_t master_right = unmuted ? fixed_volume(spu_regs[SPU_MASTER_RIGHT / 2u]) : 0;
   for (size_t index = 0; index < count; ++index) {
-    frames[index * 2u] = clamp_sample(frames[index * 2u] * master_left >> 15);
-    frames[index * 2u + 1u] = clamp_sample(frames[index * 2u + 1u] * master_right >> 15);
+    frames[index * 2u] = clamp_sample(clamp_sample(mix[index * 2u]) * master_left >> 15);
+    frames[index * 2u + 1u] = clamp_sample(clamp_sample(mix[index * 2u + 1u]) * master_right >> 15);
   }
   audio_sink(frames.data(), count, audio_user);
 }
