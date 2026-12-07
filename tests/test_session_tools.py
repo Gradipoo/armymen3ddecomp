@@ -55,6 +55,17 @@ class SessionToolTests(unittest.TestCase):
                 self.assertIn(name, out)
             self.assertEqual(log.with_suffix(".watch.txt").read_text(), "8009f860\n800a0200\n")
 
+    def test_finds_single_and_multi_config_builds(self):
+        name = "am3d_native_session.exe" if SESSION.os.name == "nt" else "am3d_native_session"
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp)
+            self.assertEqual(SESSION.find_session(build), build / name)
+            (build / "Release").mkdir()
+            (build / "Release" / name).write_bytes(b"")
+            self.assertEqual(SESSION.find_session(build), build / "Release" / name)
+            (build / name).write_bytes(b"")
+            self.assertEqual(SESSION.find_session(build), build / name)
+
     def test_watch_needs_log(self):
         with tempfile.TemporaryDirectory() as tmp:
             cue = write_tiny_disc(Path(tmp))

@@ -42,6 +42,16 @@ OWNED = (
 )
 
 
+def find_session(build: Path) -> Path:
+    """The session executable in a build folder. Single-config builds put it
+    at the top. Visual Studio and Xcode builds put it under the config."""
+    name = "am3d_native_session.exe" if os.name == "nt" else "am3d_native_session"
+    for folder in (build, build / "Release", build / "RelWithDebInfo", build / "Debug"):
+        if (folder / name).is_file():
+            return folder / name
+    return build / name
+
+
 def track_env(cue: Path) -> dict[str, str]:
     with open_data_track(cue, include_toc=True) as track:
         return {
@@ -123,8 +133,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"export {name}={shlex.quote(value)}")
         return 0
 
-    exe_name = "am3d_native_session.exe" if os.name == "nt" else "am3d_native_session"
-    exe = args.build / exe_name
+    exe = find_session(args.build)
     if not exe.is_file():
         print(f"error: build {exe} first, see README.md", file=sys.stderr)
         return 2

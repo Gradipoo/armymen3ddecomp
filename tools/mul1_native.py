@@ -29,9 +29,10 @@ import sys
 import time
 
 from disc import DiscError, open_data_track
+from session import find_session
 
 REPO = Path(__file__).resolve().parent.parent
-SESSION = REPO / "build" / "program" / "am3d_native_session"
+SESSION = find_session(REPO / "build" / "program")
 EVENT_WORD = 0x8009F860
 SCREEN_WORD = 0x800A0200
 # Capture event and win screen (call-8004232c.md), then GreenSarge and

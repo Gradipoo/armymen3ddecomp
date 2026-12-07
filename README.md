@@ -28,6 +28,19 @@ cmake -S . -B build/program -DAM3D_WITH_SDL2=ON -DAM3D_RECOMP_EXE="$PWD/build/di
 cmake --build build/program -j8 --target am3d_native_session
 ```
 
+On Windows, install Visual Studio 2022 Build Tools with the C++ desktop
+workload, CMake, Python 3 and vcpkg, run `vcpkg install sdl2:x64-windows`,
+then configure from a Developer PowerShell. Replace `C:\vcpkg` with your
+vcpkg folder.
+
+```powershell
+python tools\disc.py "D:\path\to\Army Men 3D (USA).cue"
+cmake -S . -B build\program -A x64 -DAM3D_WITH_SDL2=ON "-DAM3D_RECOMP_EXE=$PWD\build\disc\SLUS_004.91" "-DCMAKE_TOOLCHAIN_FILE=C:\vcpkg\scripts\buildsystems\vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
+cmake --build build\program --config Release --target am3d_native_session
+```
+
+The tools find the game under `build\program\Release`.
+
 `python3 tools/session.py` runs the game from `AM3D_DISC` in one
 command. Add `--frontend --two-player` for the original menus.
 
