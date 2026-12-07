@@ -74,6 +74,39 @@ closing (Apple M3, Release).
 Our NEW GAME used to start Alpine. The owner played that build, so these
 tapes cover the scene the owner saw.
 
+## Moved origins
+
+The owner reported terrain textures that slosh in Depot Run. A
+temporary map painted each blended primitive by what the blend did to
+it. On most blends about 80 percent of primitives moved. On some
+blends while walking, nearly all the ground stayed at B, so for one
+game frame the ground froze and then jumped. On frame 3348 of a 3,900
+VBlank frontend tape into Depot Run, 1,248 of the 2,706 inputs at the
+terrain RTPT site `0x80072884` were missing from A. Sites `0x8007216c`
+and `0x800722b8` had the same misses. TR changed between the two
+frames from (-6347, 3723, -2743) to (-6617, 3552, -1926). Every
+missing input except 27 was in A with 1024 more in VY. The game draws
+the ground around a local origin, and that origin moved one cell. The
+27 others are a new row at the far edge.
+
+Now, when one site has at least 16 inputs of B missing from A,
+`prepare_frame_blend` votes on the input difference between 16 of those
+misses and every input of that site in A. It checks the best four
+differences against every miss. The one that finds more than half of
+them is used for the rest of that site. The 16 misses keep a site of a
+few new vertices from taking a shift. On frame 3348, moved primitives
+went from 272 to 637 of 896. A normal blend just before it moves 726 of
+916.
+
+Some held primitives share two or more corners with moving ones, but
+not all of them. Their other corners stayed at B while the rest moved,
+which stretched the texture. Such a corner now takes the mean motion of
+its primitive's moving corners. The motion is kept per screen XY and
+averaged over every primitive that has it, so neighbours stay joined.
+It needs at least two moving corners and at least half of the corners.
+On frames 3340 and 3348, 85 and 142 corners moved this way. The cost
+per picture was not measured again.
+
 ## Measured
 
 `build/frontend/alp/t209.tape`, Alpine, 209 VBlanks, SDL dummy video

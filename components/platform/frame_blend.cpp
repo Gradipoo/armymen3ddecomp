@@ -32,6 +32,83 @@ struct InputKeyHash {
 std::int16_t low(std::uint32_t xy) { return std::int16_t(xy & 0xffffu); }
 std::int16_t high(std::uint32_t xy) { return std::int16_t(xy >> 16); }
 
+// The GTE reads 16 bits of VZ. A stored register word can carry more.
+InputKey key_of(const GteProjection& p) { return {p.pc, p.vxy, p.vz & 0xffffu}; }
+
+using InputsOfA = std::unordered_map<InputKey, std::vector<const GteProjection*>, InputKeyHash>;
+
+// A model drawn around a local origin gets new inputs when the origin
+// moves. Terrain does this: one step of the camera across a grid cell adds
+// one cell to every vertex input and takes it back out of TR. The vertex
+// is the same point, so B's input plus the shift is its input in A.
+struct InputShift {
+    int dx = 0, dy = 0, dz = 0;
+    bool operator==(const InputShift& other) const { return dx == other.dx && dy == other.dy && dz == other.dz; }
+};
+
+InputKey shifted(const InputKey& key, const InputShift& shift) {
+    const std::uint32_t x = std::uint16_t(low(key.vxy) + shift.dx);
+    const std::uint32_t y = std::uint16_t(high(key.vxy) + shift.dy);
+    const std::uint32_t z = std::uint16_t(std::int16_t(key.vz & 0xffffu) + shift.dz);
+    return {key.pc, x | y << 16, z};
+}
+
+// For each RTPS or RTPT site with many inputs of B missing from A, the one
+// shift that finds most of them in A. A site keeps no shift unless the
+// shift explains more than half of its misses.
+std::unordered_map<std::uint32_t, InputShift> find_input_shifts(const std::vector<GteProjection>& frame_a,
+                                                                const std::vector<GteProjection>& frame_b,
+                                                                const InputsOfA& in_a) {
+    constexpr std::size_t min_misses = 16, samples = 16, candidates = 4;
+    std::unordered_map<std::uint32_t, std::vector<InputKey>> missing;
+    for (const auto& p : frame_b) {
+        const InputKey key = key_of(p);
+        if (in_a.find(key) == in_a.end()) missing[p.pc].push_back(key);
+    }
+    std::unordered_map<std::uint32_t, std::vector<InputKey>> inputs_a;
+    std::unordered_map<std::uint32_t, InputShift> shifts;
+    for (auto& [pc, keys] : missing) {
+        if (keys.size() < min_misses) continue;
+        if (inputs_a.empty())
+            for (const auto& [key, unused] : in_a) inputs_a[key.pc].push_back(key);
+        const auto site = inputs_a.find(pc);
+        if (site == inputs_a.end()) continue;
+        // Vote with a few misses spread over the list, then check the best
+        // few shifts against every miss.
+        std::unordered_map<std::uint64_t, std::pair<InputShift, std::size_t>> tally;
+        const std::size_t step = std::max<std::size_t>(1, keys.size() / samples);
+        for (std::size_t i = 0; i < keys.size(); i += step) {
+            const InputKey& b = keys[i];
+            for (const InputKey& a : site->second) {
+                const InputShift shift{low(a.vxy) - low(b.vxy), high(a.vxy) - high(b.vxy),
+                                       std::int16_t(a.vz) - std::int16_t(b.vz)};
+                // Each difference fits in 17 bits.
+                const std::uint64_t packed = std::uint64_t(shift.dx + 0x10000) << 40 |
+                                             std::uint64_t(shift.dy + 0x10000) << 20 |
+                                             std::uint64_t(shift.dz + 0x10000);
+                auto& vote = tally[packed];
+                vote.first = shift;
+                ++vote.second;
+            }
+        }
+        std::vector<std::pair<InputShift, std::size_t>> votes;
+        votes.reserve(tally.size());
+        for (const auto& [packed, vote] : tally) votes.push_back(vote);
+        std::partial_sort(votes.begin(), votes.begin() + std::min(candidates, votes.size()), votes.end(),
+                          [](const auto& l, const auto& r) { return l.second > r.second; });
+        std::size_t best_found = 0;
+        for (std::size_t c = 0; c < std::min(candidates, votes.size()); ++c) {
+            std::size_t found = 0;
+            for (const InputKey& key : keys) found += in_a.count(shifted(key, votes[c].first));
+            if (found > best_found) {
+                best_found = found;
+                if (found * 2 > keys.size()) shifts[pc] = votes[c].first;
+            }
+        }
+    }
+    return shifts;
+}
+
 // Offsets of the vertex position words in one GP0 command.
 void position_words(const std::uint32_t* command, std::size_t length, std::vector<std::size_t>& out) {
     out.clear();
@@ -69,7 +146,8 @@ FrameBlend prepare_frame_blend(const std::vector<std::uint32_t>& words_b,
 
     std::unordered_map<InputKey, std::vector<const GteProjection*>, InputKeyHash> in_a;
     in_a.reserve(frame_a.size());
-    for (const auto& p : frame_a) in_a[{p.pc, p.vxy, p.vz}].push_back(&p);
+    for (const auto& p : frame_a) in_a[key_of(p)].push_back(&p);
+    const std::unordered_map<std::uint32_t, InputShift> shifts = find_input_shifts(frame_a, frame_b, in_a);
 
     // Where each projection of B was in A, or nothing.
     constexpr std::uint64_t none = std::numeric_limits<std::uint64_t>::max();
@@ -78,7 +156,11 @@ FrameBlend prepare_frame_blend(const std::vector<std::uint32_t>& words_b,
     constexpr std::uint64_t ambiguous = none - 1;
     for (const auto& p : frame_b) {
         std::uint64_t target = none;
-        const auto found = in_a.find({p.pc, p.vxy, p.vz});
+        auto found = in_a.find(key_of(p));
+        if (found == in_a.end()) {
+            const auto shift = shifts.find(p.pc);
+            if (shift != shifts.end()) found = in_a.find(shifted(key_of(p), shift->second));
+        }
         if (found != in_a.end()) {
             const GteProjection* best = nullptr;
             std::int64_t best_distance = std::numeric_limits<std::int64_t>::max();
@@ -102,6 +184,8 @@ FrameBlend prepare_frame_blend(const std::vector<std::uint32_t>& words_b,
     std::vector<FrameBlendMove> pending;
     // Positions held back on a primitive that did not move, by stream index.
     std::vector<std::size_t> held;
+    // Where each primitive that stays begins in held.
+    std::vector<std::size_t> held_primitives;
     // Screen XY of B that a moved primitive carries back to A.
     std::unordered_map<std::uint32_t, std::uint32_t> moved_xy;
     for (std::size_t i = 0; i < blend.words.size();) {
@@ -133,6 +217,7 @@ FrameBlend prepare_frame_blend(const std::vector<std::uint32_t>& words_b,
                                                                  std::uint32_t(std::uint16_t(move.ay)) << 16);
                 blend.moves.insert(blend.moves.end(), pending.begin(), pending.end());
             } else {
+                held_primitives.push_back(held.size());
                 for (const std::size_t offset : offsets) held.push_back(i + offset);
             }
         }
@@ -147,6 +232,48 @@ FrameBlend prepare_frame_blend(const std::vector<std::uint32_t>& words_b,
         if (found == moved_xy.end()) continue;
         blend.moves.push_back({word, low(found->second), high(found->second), low(xy), high(xy)});
         ++blend.shared;
+    }
+    // A corner that no projection placed, such as a point the game made
+    // between two projected ones, follows the corners around it. One
+    // screen XY gets one motion, the mean over every primitive that has
+    // it, so neighbours that share it stay joined.
+    struct Motion {
+        long dx = 0, dy = 0, count = 0;
+    };
+    std::unordered_map<std::uint32_t, Motion> inferred;
+    held_primitives.push_back(held.size());
+    for (std::size_t p = 0; p + 1 < held_primitives.size(); ++p) {
+        const std::size_t first = held_primitives[p], last = held_primitives[p + 1];
+        long dx = 0, dy = 0, moving = 0;
+        for (std::size_t h = first; h < last; ++h) {
+            const std::uint32_t xy = blend.words[held[h]];
+            const auto found = moved_xy.find(xy);
+            if (found == moved_xy.end()) continue;
+            dx += low(found->second) - low(xy);
+            dy += high(found->second) - high(xy);
+            ++moving;
+        }
+        const long corners = long(last - first);
+        if (moving < 2 || moving == corners || moving * 2 < corners) continue;
+        for (std::size_t h = first; h < last; ++h) {
+            const std::uint32_t xy = blend.words[held[h]];
+            if (moved_xy.count(xy) != 0) continue;
+            Motion& motion = inferred[xy];
+            motion.dx += dx * 1000 / moving;
+            motion.dy += dy * 1000 / moving;
+            ++motion.count;
+        }
+    }
+    for (const std::size_t word : held) {
+        const std::uint32_t xy = blend.words[word];
+        const auto found = inferred.find(xy);
+        if (found == inferred.end()) continue;
+        const Motion& motion = found->second;
+        const long dx = std::lround(double(motion.dx) / (1000.0 * double(motion.count)));
+        const long dy = std::lround(double(motion.dy) / (1000.0 * double(motion.count)));
+        if (std::abs(dx) > max_shift || std::abs(dy) > max_shift) continue;
+        blend.moves.push_back({word, std::int16_t(low(xy) + dx), std::int16_t(high(xy) + dy), low(xy), high(xy)});
+        ++blend.inferred;
     }
     return blend;
 }

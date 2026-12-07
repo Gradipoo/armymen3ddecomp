@@ -21,7 +21,12 @@ namespace am3d::platform {
 // moves only when every one of its positions has exactly one match and
 // none moves farther than max_shift pixels. A primitive that does not move
 // still moves the corners it shares with one that does, so their common
-// edge stays closed. Everything else is drawn where B put it.
+// edge stays closed. When at least two corners and half of a primitive
+// move that way, its other corners take the mean motion of those, so the
+// primitive does not stretch. Everything else is drawn where B put it.
+//
+// A site whose inputs mostly miss in A may have moved its local origin.
+// The one input shift that finds most of them in A is used for the rest.
 struct FrameBlendMove {
     std::size_t word = 0;       // index in the stream
     std::int16_t ax = 0, ay = 0;  // position in A
@@ -34,6 +39,7 @@ struct FrameBlend {
     std::size_t primitives = 0;   // primitives with screen positions
     std::size_t moved = 0;        // primitives that blend
     std::size_t shared = 0;       // corners moved on primitives that stay
+    std::size_t inferred = 0;     // corners given their primitive's mean motion
 };
 
 FrameBlend prepare_frame_blend(const std::vector<std::uint32_t>& words_b,

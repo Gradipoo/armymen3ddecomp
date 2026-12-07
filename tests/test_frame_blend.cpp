@@ -88,15 +88,42 @@ int main() {
         out[13] != xy(50, 20) || out[14] != xy(30, 60))
         return fail(9, "quad and line positions");
 
-    // A quad with a corner nobody projected stays at B, but the two corners
-    // it shares with the moving triangle follow it, so no crack opens.
+    // A quad with corners nobody projected does not blend itself. The two
+    // corners it shares with the moving triangle follow it, so no crack
+    // opens, and the other two take their mean motion, so it does not
+    // stretch.
     std::vector<std::uint32_t> pair = {0x20ff0000u, xy(20, 20), xy(60, 20), xy(40, 60),
                                        0x28ff0000u, xy(20, 20), xy(60, 20), xy(20, 90), xy(60, 90)};
     blend = prepare_frame_blend(pair, a, b);
     apply_frame_blend(blend, 0.0, out);
-    if (blend.moved != 1 || blend.shared != 2 || out[5] != out[1] || out[6] != out[2] ||
-        out[7] != xy(20, 90) || out[8] != xy(60, 90))
+    if (blend.moved != 1 || blend.shared != 2 || blend.inferred != 2 || out[5] != out[1] || out[6] != out[2] ||
+        out[7] != xy(10, 90) || out[8] != xy(50, 90))
         return fail(10, "shared corners follow the moving neighbour");
+
+    // One shared corner is too little to guess the rest from.
+    std::vector<std::uint32_t> one_corner = {0x20ff0000u, xy(20, 20), xy(60, 20), xy(40, 60),
+                                             0x20ff0000u, xy(20, 20), xy(20, 90), xy(60, 90)};
+    blend = prepare_frame_blend(one_corner, a, b);
+    apply_frame_blend(blend, 0.0, out);
+    if (blend.shared != 1 || blend.inferred != 0 || out[6] != xy(20, 90)) return fail(15, "one corner infers nothing");
+
+    // Terrain drawn around a local origin: between A and B the origin moved
+    // one cell, so every input of B is 1024 less in y than the same point in
+    // A. The shift that finds most of them in A matches them all.
+    std::vector<GteProjection> grid_a, grid_b;
+    for (int i = 0; i < 20; ++i) {
+        grid_a.push_back(projection(0x300, xy(i * 64, 1024), 500, xy(i * 10, 100)));
+        grid_b.push_back(projection(0x300, xy(i * 64, 0), 510, xy(i * 10 + 4, 100 + i % 3)));
+    }
+    const std::vector<std::uint32_t> ground = {0x20ff0000u, grid_b[0].sxy, grid_b[1].sxy, grid_b[2].sxy};
+    blend = prepare_frame_blend(ground, grid_a, grid_b);
+    apply_frame_blend(blend, 0.0, out);
+    if (blend.moved != 1 || out[1] != xy(0, 100) || out[3] != xy(20, 100)) return fail(16, "origin shift matches");
+
+    // A few misses are new vertices, not a moved origin.
+    grid_a.resize(10);
+    grid_b.resize(10);
+    if (prepare_frame_blend(ground, grid_a, grid_b).moved != 0) return fail(17, "few misses keep no shift");
 
     // Two 10 by 10 rectangles with a one pixel gap at x = 10. Coverage
     // names the command that drew each pixel and leaves the gap at 0.
