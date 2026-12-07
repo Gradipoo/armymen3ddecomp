@@ -41,6 +41,11 @@ this once in Terminal from the unzipped folder:
 xattr -dr com.apple.quarantine .
 ```
 
+If you approve files one at a time in System Settings instead, approve
+`am3d_launcher`, `zig/zig` and the `libSDL2-2.0.0.dylib` beside the
+launcher. The game loads that same SDL file from the unzipped folder.
+After you move the folder, the launcher offers BUILD GAME again.
+
 The macOS build is for Apple silicon (arm64), macOS 13 or newer.
 
 ### Windows

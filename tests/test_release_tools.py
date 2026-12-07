@@ -81,6 +81,26 @@ class BuildGameTests(unittest.TestCase):
             BUILD.library_path(root, BUILD.LIBRARIES[0]).write_bytes(b"changed")
             self.assertNotEqual(second, BUILD.build_stamp(exe, root))
 
+    def test_copy_replaces_read_only_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "new.dylib"
+            source.write_bytes(b"new")
+            target = Path(folder) / "old.dylib"
+            target.write_bytes(b"old")
+            target.chmod(0o444)
+            BUILD.replace_file(source, target)
+            self.assertEqual(target.read_bytes(), b"new")
+            self.assertTrue(os.access(target, os.W_OK))
+
+    def test_macos_game_uses_bundle_sdl(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            stale = out / "libSDL2-2.0.0.dylib"
+            stale.write_bytes(b"old")
+            stale.chmod(0o444)
+            BUILD.copy_sdl(out / "sdl", "aarch64-macos.13.0", out)
+            self.assertFalse(stale.exists())
+
     def test_executable_names(self):
         self.assertEqual(BUILD.exe_name("am3d_game", "x86_64-windows-gnu"), "am3d_game.exe")
         self.assertEqual(BUILD.exe_name("am3d_game", "aarch64-macos.13.0"), "am3d_game")
