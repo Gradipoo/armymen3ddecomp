@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <iterator>
 #include <vector>
 
 using namespace am3d::platform;
@@ -201,5 +202,33 @@ int main() {
     closed_picture = picture;
     if (close_blend_cracks(closed_picture, one, all, region) != 0)
         return fail(14, "holes inside one command and wide runs stay open");
+
+    // A split screen batch sets the bottom area, draws nothing there, then
+    // draws the top half. Only the top rows count.
+    const auto area_top = [](unsigned y) { return 0xe3000000u | (y << 10); };
+    const auto area_bottom = [](unsigned y) { return 0xe4000000u | 511u | (y << 10); };
+    const std::uint32_t triangle[] = {0x20ff0000u, xy(0, 0), xy(8, 0), xy(0, 8)};
+    std::vector<std::uint32_t> top_half = {area_top(120), area_bottom(239), 0xe5000000u, area_top(0),
+                                           area_bottom(119)};
+    for (int n = 0; n < 3; ++n) top_half.insert(top_half.end(), std::begin(triangle), std::end(triangle));
+    const auto top_rows = batch_draw_rows(top_half);
+    if (top_rows.count() != 120 || !top_rows.test(0) || !top_rows.test(119) || top_rows.test(120))
+        return fail(15, "a batch counts the rows of its busiest area");
+
+    // The next batch clears and draws the bottom half. Together they cover
+    // the buffer.
+    std::vector<std::uint32_t> bottom_half = {area_top(120), area_bottom(239), 0x02000000u, xy(0, 120),
+                                              xy(512, 120)};
+    bottom_half.insert(bottom_half.end(), std::begin(triangle), std::end(triangle));
+    const auto bottom_rows = batch_draw_rows(bottom_half);
+    if (bottom_rows.count() != 120 || !bottom_rows.test(120) || !bottom_rows.test(239) ||
+        (top_rows | bottom_rows).count() != 240)
+        return fail(16, "two half batches cover the buffer");
+
+    // A stream that never sets an area counts every row, and one that
+    // draws nothing counts none.
+    if (batch_draw_rows({triangle, triangle + 4}).count() != 512 ||
+        batch_draw_rows({area_top(0), area_bottom(239)}).any())
+        return fail(17, "the default area and an empty batch");
     return 0;
 }

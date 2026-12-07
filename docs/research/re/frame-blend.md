@@ -192,6 +192,40 @@ The late picture that shows A also needs A's view to be a buffer of the
 same size. Before the first scene it can be empty, and showing it
 stopped the session with "invalid display view".
 
+## Split screen
+
+The owner recorded a MUL1 match from the original menus
+(`build/mul1-frontend.pads`, 12,832 VBlanks) and said the picture was
+very shaky. The match draws one picture in two GP0 batches into the
+same buffer, one VBlank apart. The first batch flips the display. It
+sets the bottom drawing area (E3 `0x01e000`, E4 `0x03bdff`, E5
+`0x03c000`) without drawing, then draws the top half (rows 0 to 119).
+The second batch does not flip and draws the bottom half (rows 120 to
+239). All projections arrive with the first batch. A new picture comes
+every 6 or 7 VBlanks.
+
+The blend took each batch as a whole picture. For one VBlank it showed
+the new top half over an old bottom half, then the next batch, which
+does not flip, turned blending off and the display went back to the
+previous picture. That repeated on every picture.
+
+Now a batch counts the rows of the drawing area that took most of its
+command words. A batch that does not flip and draws inside the buffer
+of a picture still being drawn joins it. A picture is whole when its
+rows cover its buffer. A new batch for another buffer ends an
+unfinished picture as it is.
+
+A joined picture is not blended. Both views project the same world
+points into the same screen range and differ only by the GPU draw
+offset, so a point cannot be matched to its own view. A temporary t = 0
+check with the views joined moved about 62 percent of primitives, but
+the bottom view, which barely moved, came out at 4.5 against 0.02 for B.
+The split screen now shows each picture as the game displays it.
+
+On the owner's Depot Run recording the t = 0 check gave 1,095 blends,
+mean ratio 0.105, 32 above 0.3 and 92 percent of primitives moved, both
+with and without this change.
+
 ## Measured
 
 `build/frontend/alp/t209.tape`, Alpine, 209 VBlanks, SDL dummy video
@@ -222,5 +256,7 @@ Release (152 s against 38 s hidden).
 - A scene that stops coming (a loading screen) falls back to the plain
   display after eight VBlanks.
 - Menus draw smaller lists and do not blend.
+- The split screen does not blend. Blending it needs each projection
+  tagged with its view.
 - Not compared with any retail output. It is a host feature, not a
   retail behavior.

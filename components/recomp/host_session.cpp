@@ -14,6 +14,7 @@
 #include <SDL.h>
 
 #include <algorithm>
+#include <bitset>
 #include <charconv>
 #include <chrono>
 #include <cstdio>
@@ -827,9 +828,14 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             std::vector<am3d::platform::GteProjection> projections;
             am3d::platform::GpuDisplay region;  // the buffer this frame drew
             am3d::platform::Gp0Coverage coverage;  // which command drew each pixel
-            std::uint64_t vblank = 0;  // VBlank when the frame arrived
+            std::uint64_t vblank = 0;  // VBlank when the frame became whole
+            bool flipped = false;      // its first batch flipped the display
+            unsigned batches = 1;      // GP0 batches joined into this picture
+            std::bitset<512> rows;     // rows its batches drew, see batch_draw_rows
         };
         std::optional<GameFrame> frame_a, frame_b;
+        // A picture whose batches do not yet cover its buffer.
+        std::optional<GameFrame> partial;
         am3d::platform::FrameBlend blend;
         bool have_blend = false;
         std::uint64_t blend_frame = 0;  // VBlank when frame B arrived
@@ -870,7 +876,8 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                                           : frame_a->region;
                 // A's view is only usable when it is another buffer of the
                 // same size. Before the game shows a scene it can be empty.
-                const bool show_a = t < 0.5 && (a_region.x != region.x || a_region.y != region.y) &&
+                // A part drawn next picture may already be over A's buffer.
+                const bool show_a = !partial && t < 0.5 && (a_region.x != region.x || a_region.y != region.y) &&
                                     a_region.width == region.width && a_region.height == region.height;
                 const auto& late = show_a ? a_region : region;
                 window.present(vram, late.x, late.y, late.width, late.height);
@@ -1036,16 +1043,48 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                     game_frame->projections.swap(gte_list_projections);
                     gte_list_projections.clear();
                     game_frame->region = view;
-                    game_frame->vblank = frames;
-                    frame_a = std::move(frame_b);
-                    frame_b = std::move(game_frame);
-                    have_blend = false;
-                    blend_frame = frames;
-                    if (flipped && frame_a) {
-                        blend = am3d::platform::prepare_frame_blend(
-                            frame_b->words, frame_a->projections, frame_b->projections);
-                        have_blend = true;
+                    game_frame->flipped = flipped;
+                    const auto rows = am3d::platform::batch_draw_rows(game_frame->words);
+                    // A batch that does not flip draws into the buffer that
+                    // is not shown, so its drawing area, not the display,
+                    // says which picture it continues.
+                    const auto buffer_rows = [](const am3d::platform::GpuDisplay& region) {
+                        std::bitset<512> covered;
+                        for (unsigned y = 0; y < region.height; ++y) covered.set((region.y + y) & 511u);
+                        return covered;
+                    };
+                    const bool same_buffer = partial && !flipped && rows.any() &&
+                                             (rows & ~buffer_rows(partial->region)).none();
+                    const auto promote = [&] {
+                        frame_a = std::move(frame_b);
+                        frame_b = std::move(partial);
+                        partial.reset();
+                        frame_b->vblank = frames;
+                        have_blend = false;
+                        blend_frame = frames;
+                        // A picture drawn in several batches is a split
+                        // screen. Its views project the same points to the
+                        // same screen range and differ only by the GPU draw
+                        // offset, so a point cannot be matched to its view.
+                        // It shows as the game displays it.
+                        if (frame_b->flipped && frame_b->batches == 1 && frame_a) {
+                            blend = am3d::platform::prepare_frame_blend(
+                                frame_b->words, frame_a->projections, frame_b->projections);
+                            have_blend = true;
+                        }
+                    };
+                    if (same_buffer) {
+                        // The rest of the picture. It does not blend, so
+                        // only its rows count.
+                        ++partial->batches;
+                    } else {
+                        // A picture that never covered its buffer is still
+                        // the last one the game drew there.
+                        if (partial) promote();
+                        partial = std::move(game_frame);
                     }
+                    partial->rows |= rows;
+                    if ((buffer_rows(partial->region) & ~partial->rows).none()) promote();
                 }
                 view = stats.display;
             }

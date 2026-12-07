@@ -412,4 +412,41 @@ std::size_t close_blend_cracks(FillVram& picture, const Gp0Coverage& blended, co
     return closed;
 }
 
+std::bitset<512> batch_draw_rows(const std::vector<std::uint32_t>& words) {
+    // E3 and E4 hold X in bits 0 to 9 and Y in bits 10 to 18. See psx-spx,
+    // GPU rendering attributes.
+    struct Area {
+        unsigned top = 0, bottom = 511;
+        std::size_t words = 0;
+    };
+    std::vector<Area> areas;
+    unsigned top = 0, bottom = 511;
+    std::bitset<512> rows;
+    for (std::size_t i = 0; i < words.size();) {
+        const std::size_t length = gp0_command_words(words.data() + i, words.size() - i);
+        if (length == 0) break;
+        const unsigned op = words[i] >> 24;
+        if (op == 0xe3u || op == 0xe4u) {
+            const unsigned y = (words[i] >> 10) & 511u;
+            if (op == 0xe3u) top = y;
+            else bottom = y;
+        } else if (op == 0x02u || (op >= 0x20u && op < 0xe0u)) {
+            // A fill ignores the drawing area, but a game sets the area
+            // of the part it is about to clear.
+            auto area = std::find_if(areas.begin(), areas.end(), [&](const Area& known) {
+                return known.top == top && known.bottom == bottom;
+            });
+            if (area == areas.end()) area = areas.insert(areas.end(), Area{top, bottom, 0});
+            area->words += length;
+        }
+        i += length;
+    }
+    const Area* largest = nullptr;
+    for (const auto& area : areas)
+        if (!largest || area.words > largest->words) largest = &area;
+    if (largest)
+        for (unsigned y = largest->top; y <= largest->bottom && y < 512u; ++y) rows.set(y);
+    return rows;
+}
+
 }  // namespace am3d::platform

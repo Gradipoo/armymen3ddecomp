@@ -4,6 +4,7 @@
 #include "gp0_raster.hpp"
 #include "gte_projection.hpp"
 
+#include <bitset>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -61,5 +62,13 @@ void apply_frame_blend(const FrameBlend& blend, double t, std::vector<std::uint3
 // inside one textured command stays open. Returns the pixels changed.
 std::size_t close_blend_cracks(FillVram& picture, const Gp0Coverage& blended, const Gp0Coverage& frame_b,
                                const GpuDisplay& region);
+
+// Rows of VRAM a batch draws into: the rows of the drawing area (GP0 E3
+// and E4) that took most of the batch's command words. A game can draw
+// one picture in more than one batch. Army Men 3D's split screen sends
+// the top half, then the bottom half one VBlank later, into the same
+// buffer. The first batch also sets the bottom area but draws nothing
+// there, so only the busiest area counts.
+std::bitset<512> batch_draw_rows(const std::vector<std::uint32_t>& words);
 
 }  // namespace am3d::platform
