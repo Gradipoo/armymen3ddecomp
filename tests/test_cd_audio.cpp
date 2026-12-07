@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <system_error>
 #include <vector>
 
 using namespace am3d::recomp::detail;
@@ -49,6 +50,9 @@ int main() {
     if (!read_cd_audio_sector(4, sector) || sector[100] != 0x42) return fail(4, "last audio sector");
     if (read_cd_audio_sector(5, sector)) return fail(5, "past the last file");
     if (mount_cd_audio(dir / "missing.cue")) return fail(6, "a missing cue does not mount");
-    std::filesystem::remove_all(dir);
+    // The reader keeps the last audio file open, and Windows will not
+    // delete an open file, so cleanup may fail there.
+    std::error_code ignored;
+    std::filesystem::remove_all(dir, ignored);
     return 0;
 }
