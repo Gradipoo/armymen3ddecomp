@@ -3,6 +3,7 @@
 #include "resolver.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -29,6 +30,17 @@ struct IsoFile {
 };
 
 std::vector<IsoFile> iso_files;
+
+struct AudioFile {
+  std::filesystem::path path;
+  uint32_t first;    // Setloc position of the file's first sector
+  uint32_t sectors;
+  bool audio;
+};
+
+std::vector<AudioFile> audio_files;
+std::ifstream audio_stream;
+size_t audio_open = SIZE_MAX;
 
 uint32_t load_le32(const uint8_t *bytes) {
   return uint32_t(bytes[0]) | uint32_t(bytes[1]) << 8u | uint32_t(bytes[2]) << 16u |
@@ -158,6 +170,60 @@ bool read_cd_raw_sector(uint32_t lba, CdRawSector &sector) {
   }
   overlay_user_sector(lba, sector.data() + mode2_data_offset);
   return true;
+}
+
+bool mount_cd_audio(const std::filesystem::path &cue) {
+  std::ifstream in(cue, std::ios::binary);
+  if (!in) return false;
+  std::vector<AudioFile> files;
+  std::string line;
+  uint32_t next = 0;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    const auto start = line.find_first_not_of(" \t");
+    if (start == std::string::npos) continue;
+    line.erase(0, start);
+    if (line.rfind("FILE ", 0) == 0) {
+      const auto open = line.find('"'), close = line.rfind('"');
+      if (open == std::string::npos || close <= open) return false;
+      const auto path = cue.parent_path() / std::filesystem::u8path(line.substr(open + 1, close - open - 1));
+      std::error_code error;
+      const auto size = std::filesystem::file_size(path, error);
+      if (error || size % raw_sector_size != 0) return false;
+      files.push_back({path, next, uint32_t(size / raw_sector_size), false});
+      next += uint32_t(size / raw_sector_size);
+    } else if (line.rfind("TRACK ", 0) == 0 && !files.empty()) {
+      files.back().audio = line.find("AUDIO") != std::string::npos;
+    }
+  }
+  if (files.empty()) return false;
+  audio_files = std::move(files);
+  audio_stream.close();
+  audio_open = SIZE_MAX;
+  return true;
+}
+
+bool read_cd_audio_sector(uint32_t lba, CdRawSector &sector) {
+  for (size_t index = 0; index < audio_files.size(); ++index) {
+    const AudioFile &file = audio_files[index];
+    if (lba < file.first || lba >= file.first + file.sectors) continue;
+    if (!file.audio) {
+      sector.fill(0);
+      return true;
+    }
+    if (audio_open != index) {
+      audio_stream.close();
+      audio_stream.clear();
+      audio_stream.open(file.path, std::ios::binary);
+      audio_open = audio_stream ? index : SIZE_MAX;
+      if (!audio_stream) return false;
+    }
+    audio_stream.clear();
+    audio_stream.seekg(static_cast<std::streamoff>(uint64_t(lba - file.first) * raw_sector_size));
+    return bool(audio_stream.read(reinterpret_cast<char *>(sector.data()),
+                                  static_cast<std::streamsize>(sector.size())));
+  }
+  return false;
 }
 
 uint8_t cd_last_track_bcd() {

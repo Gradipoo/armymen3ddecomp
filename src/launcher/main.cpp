@@ -404,6 +404,10 @@ private:
             set_status("THE DISC NEEDS TO BE READ AGAIN. SELECT DISC.", true);
             return;
         }
+        // The CD audio tracks are read from the cue the owner chose.
+        const std::string disc = load_disc_choice(paths_);
+        if (disc.size() > 4 && disc.compare(disc.size() - 4, 4, ".cue") == 0)
+            env.set.emplace_back("AM3D_RECOMP_CUE", disc);
         env.set.emplace_back("AM3D_FRONTEND", "1");
         env.set.emplace_back("AM3D_TWO_PLAYER", "1");
         env.unset = {"AM3D_RECOMP_INPUT_TAPE", "AM3D_RECOMP_INPUT_TAPE2", "AM3D_RECOMP_INPUT_PADS"};

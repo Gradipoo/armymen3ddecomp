@@ -251,6 +251,15 @@ static uint64_t cd_data_due;
 static uint8_t cd_mode;
 static bool cd_reading;
 static bool cd_playing;
+// CD-DA as the host hears it. Not visible to the game.
+static bool cd_audio_playing;
+static uint32_t cd_audio_lba;
+static uint32_t cd_audio_frame;
+static bool cd_audio_have_sector;
+static CdRawSector cd_audio_sector;
+static am3d::recomp::HostAudioSink audio_sink;
+static void *audio_user;
+static uint64_t audio_vblanks;
 static bool cd_sector_ready;
 static CdRawSector cd_pending_raw;
 static uint32_t cd_pending_base;
@@ -807,6 +816,62 @@ static uint64_t counter_ticks(unsigned timer, uint16_t mode, uint64_t cycles) {
 
 static bool take_host_vsync_credit();
 
+// A volume register in fixed mode holds volume / 2 in bits 14 to 0.
+static int32_t fixed_volume(uint16_t value) {
+  if ((value & 0x8000u) != 0u) return 0;  // gap: volume sweep is not rendered
+  return int32_t(int16_t(uint16_t(value << 1u)));
+}
+
+static int16_t clamp_sample(int32_t value) {
+  return int16_t(std::clamp(value, -32768, 32767));
+}
+
+// One VBlank of host sound: NTSC VBlanks come 60000 / 1001 times a
+// second, so the count alternates between 735 and 736 frames.
+static void mix_vblank_sound() {
+  if (!audio_sink) return;
+  const uint64_t rate = am3d::recomp::host_audio_rate;
+  const size_t count = size_t((audio_vblanks + 1u) * rate * 1001u / 60000u - audio_vblanks * rate * 1001u / 60000u);
+  audio_vblanks++;
+  static std::vector<int16_t> frames;
+  frames.assign(count * 2u, 0);
+  const uint16_t control = spu_regs[SPU_CONTROL / 2u];
+  const bool spu_on = (control & 0x8000u) != 0u;
+  const bool unmuted = (control & 0x4000u) != 0u;
+  // CD-DA enters the SPU mixer through the CD input volume when SPUCNT
+  // bit 0 is set. See psx-spx, SPU volume and CD audio input.
+  if (cd_audio_playing && spu_on && (control & 1u) != 0u) {
+    const int32_t cd_left = int16_t(spu_regs[SPU_CD_LEFT / 2u]);
+    const int32_t cd_right = int16_t(spu_regs[SPU_CD_RIGHT / 2u]);
+    for (size_t index = 0; index < count && cd_audio_playing; ++index) {
+      if (!cd_audio_have_sector) {
+        cd_audio_have_sector = read_cd_audio_sector(cd_audio_lba, cd_audio_sector);
+        if (!cd_audio_have_sector) {
+          cd_audio_playing = false;
+          break;
+        }
+      }
+      const uint8_t *bytes = cd_audio_sector.data() + cd_audio_frame * 4u;
+      const int32_t left = int16_t(uint16_t(bytes[0] | bytes[1] << 8u));
+      const int32_t right = int16_t(uint16_t(bytes[2] | bytes[3] << 8u));
+      frames[index * 2u] = clamp_sample(left * cd_left >> 15);
+      frames[index * 2u + 1u] = clamp_sample(right * cd_right >> 15);
+      if (++cd_audio_frame == cd_audio_sector.size() / 4u) {
+        cd_audio_frame = 0;
+        cd_audio_lba++;
+        cd_audio_have_sector = false;
+      }
+    }
+  }
+  const int32_t master_left = unmuted ? fixed_volume(spu_regs[SPU_MASTER_LEFT / 2u]) : 0;
+  const int32_t master_right = unmuted ? fixed_volume(spu_regs[SPU_MASTER_RIGHT / 2u]) : 0;
+  for (size_t index = 0; index < count; ++index) {
+    frames[index * 2u] = clamp_sample(frames[index * 2u] * master_left >> 15);
+    frames[index * 2u + 1u] = clamp_sample(frames[index * 2u + 1u] * master_right >> 15);
+  }
+  audio_sink(frames.data(), count, audio_user);
+}
+
 static bool raise_vblank() {
   while (next_vblank != 0 && clock_now() >= next_vblank) {
     if (host_pacing_active && !take_host_vsync_credit()) {
@@ -814,6 +879,7 @@ static bool raise_vblank() {
       return false;
     }
     next_vblank += CYCLES_PER_FRAME;
+    mix_vblank_sound();
     gpustat_word ^= 0x80000000u;
     irq_status |= IRQ_VBLANK;
     if (span_open) span_vsync++;
@@ -2664,6 +2730,7 @@ static bool control_cd(CPU *c, uint32_t command) {
   if (command == 2u) {
     stop_cd_read();
     cd_playing = false;
+    cd_audio_playing = false;
   }
   if (command == 0x0eu) {
     if (c->r[5] == 0u) return false;
@@ -2671,6 +2738,7 @@ static bool control_cd(CPU *c, uint32_t command) {
     am3d_sb(c, 0x800b5fccu, cd_mode);
   }
   if (cd_stream_command(command)) {
+    cd_audio_playing = false;
     if (!load_pending_sector()) return false;
     cd_reading = true;
     cd_data_due = 0;
@@ -2679,11 +2747,20 @@ static bool control_cd(CPU *c, uint32_t command) {
   if (command == 3u) {
     stop_cd_read();
     cd_playing = true;
+    // Play starts at the Setloc position. libcd sends Play without the
+    // track parameter.
+    if (cd_next_lba) {
+      cd_audio_playing = true;
+      cd_audio_lba = *cd_next_lba;
+      cd_audio_frame = 0;
+      cd_audio_have_sector = false;
+    }
     cd_sync_due = clock_now() + 256u;
   }
   if (command == 9u) {
     stop_cd_read();
     cd_playing = false;
+    cd_audio_playing = false;
     cd_sync_due = clock_now() + 256u;
   }
   if (command == 0x15u) {
@@ -3579,6 +3656,11 @@ void am3d::recomp::apply_host_pad(bool connected, uint16_t buttons) {
 void am3d::recomp::apply_host_pad2(bool connected, uint16_t buttons) {
   detail::digital_pad2_connected = connected;
   detail::digital_pad2_buttons = connected ? buttons : uint16_t(0xffff);
+}
+
+void am3d::recomp::set_host_audio_sink(HostAudioSink sink, void *user) {
+  detail::audio_sink = sink;
+  detail::audio_user = user;
 }
 
 void am3d::recomp::credit_host_vsync(unsigned frames) {

@@ -59,6 +59,7 @@ def track_env(cue: Path) -> dict[str, str]:
             "AM3D_RECOMP_TRACK_FIRST": str(track.start),
             "AM3D_RECOMP_TRACK_COUNT": str(track.count),
             "AM3D_RECOMP_TRACK_TOC": ",".join(map(str, track.track_positions)),
+            "AM3D_RECOMP_CUE": str(cue.resolve()),
         }
 
 

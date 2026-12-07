@@ -49,7 +49,7 @@ class SessionToolTests(unittest.TestCase):
                                               "--print-env")
             self.assertEqual(status, 0)
             for name in ("AM3D_RECOMP_TRACK_FILE", "AM3D_RECOMP_TRACK_FIRST",
-                         "AM3D_RECOMP_TRACK_COUNT", "AM3D_RECOMP_TRACK_TOC", "AM3D_FRONTEND=1",
+                         "AM3D_RECOMP_TRACK_COUNT", "AM3D_RECOMP_TRACK_TOC", "AM3D_RECOMP_CUE", "AM3D_FRONTEND=1",
                          "AM3D_TWO_PLAYER=1", "AM3D_RECOMP_CHECKPOINT_LOG",
                          "AM3D_RECOMP_WATCH_WORDS"):
                 self.assertIn(name, out)

@@ -378,6 +378,59 @@ void print_cell_scan() {
 
 namespace {
 
+// Host sound output. The guest thread queues one VBlank at a time. If the
+// queue runs far ahead of the device (host pacing drifts from the audio
+// clock), a VBlank is dropped instead of letting the delay grow.
+class HostAudio {
+public:
+    HostAudio() {
+        if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
+            std::cerr << "sound: " << SDL_GetError() << '\n';
+            return;
+        }
+        SDL_AudioSpec want{};
+        want.freq = int(am3d::recomp::host_audio_rate);
+        want.format = AUDIO_S16SYS;
+        want.channels = 2;
+        want.samples = 1024;
+        device_ = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0);
+        if (device_ == 0) {
+            std::cerr << "sound: " << SDL_GetError() << '\n';
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);
+            return;
+        }
+        am3d::recomp::set_host_audio_sink(&HostAudio::queue, this);
+    }
+    ~HostAudio() {
+        if (device_ == 0) return;
+        am3d::recomp::set_host_audio_sink(nullptr, nullptr);
+        SDL_CloseAudioDevice(device_);
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    }
+    HostAudio(const HostAudio&) = delete;
+    HostAudio& operator=(const HostAudio&) = delete;
+
+private:
+    static void queue(const std::int16_t* frames, std::size_t count, void* user) {
+        auto* self = static_cast<HostAudio*>(user);
+        constexpr std::uint32_t bytes_per_frame = 4;
+        // About 150 ms queued is the most kept. Play starts with about
+        // 50 ms queued, so short host stalls do not click.
+        constexpr std::uint32_t most = am3d::recomp::host_audio_rate * bytes_per_frame * 3 / 20;
+        constexpr std::uint32_t start = am3d::recomp::host_audio_rate * bytes_per_frame / 20;
+        const std::uint32_t queued = SDL_GetQueuedAudioSize(self->device_);
+        if (queued > most) return;
+        SDL_QueueAudio(self->device_, frames, std::uint32_t(count * bytes_per_frame));
+        if (!self->started_ && queued + count * bytes_per_frame >= start) {
+            SDL_PauseAudioDevice(self->device_, 0);
+            self->started_ = true;
+        }
+    }
+
+    SDL_AudioDeviceID device_ = 0;
+    bool started_ = false;
+};
+
 // The screen while Host game or Join game waits for the other player. The
 // match starts in a new window once the peer is there. A hidden run shows
 // nothing and cannot cancel.
@@ -539,6 +592,11 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     if (!mount_track()) {
         std::cerr << "could not mount the original data track\n";
         return 2;
+    }
+    // CD audio tracks come from the cue. Without it the game is silent.
+    if (const char* cue = std::getenv("AM3D_RECOMP_CUE")) {
+        if (!am3d::recomp::detail::mount_cd_audio(std::filesystem::u8path(cue)))
+            std::cerr << "sound: could not read the CD audio tracks from " << cue << '\n';
     }
 
     int lockstep_fd = -1;
@@ -706,6 +764,10 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     scratch_on = 1;
     have_jump = 1;
 
+    // Hidden runs make no sound. The sink is set before the guest starts
+    // and cleared after it stops.
+    std::optional<HostAudio> audio;
+    if (!hidden) audio.emplace();
     std::thread guest([&] {
         if (setjmp(stop_jump) == 0) am3d_dispatch(&cpu, cpu.pc);
         mark_host_guest_stopped();
