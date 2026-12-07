@@ -70,6 +70,19 @@ with its source line. The variables `tools/session.py` sets:
 | `AM3D_ONLINE_MENU` | `0` leaves out the Online entry in 2 Players. It is on by default with the frontend. |
 | `AM3D_ONLINE_MATCH_TAPE` | Pad 1 tape for the match after Host game or Join game. Without it the match takes live input. |
 
+The release launcher (`src/launcher/`, see [RELEASE.md](../RELEASE.md))
+reads `AM3D_PYTHON`, the Python it runs the release scripts with, and
+`AM3D_LAUNCHER_SHOT=PATH`, which saves a BMP of the idle menu and quits.
+`AM3D_LAUNCHER_TEST` is only set by `test_launcher_core`.
+
+Release bundle by hand on macOS, after `tools/release/fetch_zig.py --out
+build/tools/zig`: `tools/release/configure.py --zig build/tools/zig
+--target aarch64-macos.13.0 --build build/zig-ci --prefix /opt/homebrew`,
+build the targets `.github/workflows/release.yml` names, then
+`tools/release/stage.py`. `build_game.py --selftest` links the session
+against a stub program without a disc. A Homebrew SDL2 keeps its
+absolute install name, so only the CI bundle is portable.
+
 Diagnostic only: `AM3D_RECOMP_GTE_TRACE`, with
 `AM3D_RECOMP_GTE_TRACE_FIRST` and `AM3D_RECOMP_GTE_TRACE_LISTS`, logs GTE projections, screen XY stores and list nodes. See
 [frame-blend.md](../research/re/frame-blend.md). The boot probe writes

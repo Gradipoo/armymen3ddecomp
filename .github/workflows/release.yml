@@ -1,0 +1,144 @@
+name: Release
+
+# Builds the alpha launcher bundle for each platform. The bundle holds our
+# code, our prebuilt libraries, zig, SDL2 and the Python tools. It holds no
+# game file. Each player builds the game from their own disc. See
+# docs/RELEASE.md.
+#
+# Every push uploads the zips as workflow artifacts. A tag such as
+# v0.1.0-alpha also attaches them to a draft release.
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SDL_VERSION: "2.30.11"
+
+jobs:
+  bundle:
+    name: Bundle ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macos-arm64
+            target: aarch64-macos.13.0
+          - os: windows-latest
+            name: windows-x64
+            target: x86_64-windows-gnu
+          - os: ubuntu-22.04
+            name: linux-x64
+            target: x86_64-linux-gnu.2.35
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Ninja
+        run: python -m pip install ninja
+
+      - name: Version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "VERSION=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+          else
+            echo "VERSION=dev-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          fi
+
+      - name: zig
+        run: python tools/release/fetch_zig.py --out build/tools/zig
+
+      - name: SDL2 from source on macOS
+        if: runner.os == 'macOS'
+        run: |
+          curl -fsSL -o build/sdl.tar.gz "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL2-$SDL_VERSION.tar.gz"
+          tar -xzf build/sdl.tar.gz -C build
+          cmake -S "build/SDL2-$SDL_VERSION" -B build/sdl-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST=OFF -DCMAKE_INSTALL_PREFIX="$PWD/build/sdl"
+          cmake --build build/sdl-build
+          cmake --install build/sdl-build
+          echo "SDL_PREFIX=build/sdl" >> "$GITHUB_ENV"
+          echo "SDL_ARGS=--sdl-include build/sdl/include --sdl-lib build/sdl/lib" >> "$GITHUB_ENV"
+
+      - name: SDL2 mingw package on Windows
+        if: runner.os == 'Windows'
+        run: |
+          curl -fsSL -o build/sdl.tar.gz "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL2-devel-$SDL_VERSION-mingw.tar.gz"
+          tar -xzf build/sdl.tar.gz -C build
+          sdl="build/SDL2-$SDL_VERSION/x86_64-w64-mingw32"
+          echo "SDL_PREFIX=$sdl" >> "$GITHUB_ENV"
+          echo "SDL_ARGS=--sdl-include $sdl/include --sdl-lib $sdl/lib --sdl-bin $sdl/bin" >> "$GITHUB_ENV"
+
+      - name: SDL2 package on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev
+          echo "SDL_ARGS=--sdl-include /usr/include --sdl-lib /usr/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
+
+      - name: Configure with zig
+        run: >-
+          python tools/release/configure.py --zig build/tools/zig --target ${{ matrix.target }}
+          --build build/zig-libs --version "$VERSION" ${SDL_PREFIX:+--prefix "$SDL_PREFIX"}
+
+      - name: Build libraries and launcher
+        run: >-
+          cmake --build build/zig-libs --target am3d_platform_sdl2 am3d_net am3d_platform_core
+          am3d_exe am3d_disc_data am3d_recomp_runtime am3d_launcher test_launcher_core
+
+      - name: Launcher tests
+        run: build/zig-libs/test_launcher_core
+
+      - name: Stage the bundle
+        run: >-
+          python tools/release/stage.py --target ${{ matrix.target }} --zig build/tools/zig
+          --libs build/zig-libs --launcher build/zig-libs/am3d_launcher$([ "$RUNNER_OS" = Windows ] && echo .exe)
+          $SDL_ARGS --out build/release/am3d
+
+      - name: Link the game against a stub program from the bundle
+        run: python build/release/am3d/tools/release/build_game.py --selftest --out build/selftest
+
+      - name: Zip
+        run: >-
+          python -c "import shutil, sys; shutil.make_archive(sys.argv[1], 'zip', 'build/release', 'am3d')"
+          "build/am3d-$VERSION-${{ matrix.name }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: am3d-${{ matrix.name }}
+          path: build/am3d-*.zip
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    needs: bundle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" dist/*.zip --draft --prerelease
+          --title "Army Men 3D native $GITHUB_REF_NAME" --notes-file docs/RELEASE.md

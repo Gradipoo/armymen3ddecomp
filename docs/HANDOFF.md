@@ -20,6 +20,7 @@ Updated December 6, 2026, on `agent/decomp`. Stage C2 is active (see
 | 3. Original frontend from the entry | Runs. `AM3D_FRONTEND=1` reaches MUL1 unit placement with no translated stop. See [frontend-entry.md](research/re/frontend-entry.md). |
 | Smooth motion, 60 to 360 Hz | Done. Presentation only. See [frame-blend.md](research/re/frame-blend.md). |
 | 4. Online entry in `2 PLAYERS` | Done for MUL1 on localhost. See [two-player-menu-objects.md](research/re/two-player-menu-objects.md#online-entry). |
+| Alpha launcher and release workflow | Built and checked on macOS. Windows and Linux compile here by cross build, but run only in CI. See [RELEASE.md](RELEASE.md). |
 
 Next, in order:
 

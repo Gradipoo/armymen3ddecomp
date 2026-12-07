@@ -16,6 +16,13 @@ Three ways in, once the matching piece exists:
 
 A gap is a named hole in our code, marked `// gap:`. One gap per change.
 
+## Alpha release
+
+Players can use the launcher from the release page instead of building
+by hand. It holds no game files. You choose your own `.cue` or `.iso`,
+and it builds the game on your computer. See
+[docs/RELEASE.md](docs/RELEASE.md).
+
 ## Play the native build
 
 You need SDL2, CMake, Python 3, and your own disc. Extract it once, then

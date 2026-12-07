@@ -258,6 +258,35 @@ steering pulses. `test_sdl_platform` checks keys, a mouse click, mouse
 steering and integer scaling under the dummy video driver. Neither
 shows agreement with retail play.
 
+## Release launcher
+
+`am3d_launcher` (`src/launcher/`) is the alpha entry for players. See
+[RELEASE.md](RELEASE.md) for the player steps. It reads the player's
+`.cue` or `.iso` with `tools/release/prepare_disc.py`, builds the game
+with `tools/release/build_game.py` and the bundled zig 0.14.1, then
+starts the game with `AM3D_FRONTEND=1` and `AM3D_TWO_PLAYER=1`. The
+menu draws `DATA/AM3D.BG` and `DATA/FRONT.TIM` from the player's disc
+(see [menu-background.md](research/re/menu-background.md)).
+
+CI (`.github/workflows/release.yml`) builds our static libraries and the
+launcher with the same zig for each target, so the player's link of the
+translated game matches them. Generated game code never enters CI.
+
+Checked on macOS arm64, December 6, 2026:
+
+- The launcher read the owner's cue, built the game and reached READY.
+- That zig-built game replayed `build/mul1-keyboard2.pads` (6,265
+  frames) with a checkpoint log identical to
+  `build/mul1-keyboard2.replay1.tsv`, and `build/frontend/fe-tool.pads`
+  (1,200 frames) identical to `fe-tool.replay1.tsv`.
+- An ISO made from the owner's track 1 extracted the same files. The
+  `fe-tool` replay from it ended on the same row, but the sampled `pc`
+  differs from frame 13 and 21 rows of watched words differ between
+  frames 1121 and 1163. The ISO has no CD audio tracks. The cause is not
+  checked.
+- Windows x64 and Linux x86-64 libraries and `test_launcher_core`
+  compiled here with zig as a cross build. They have not run yet.
+
 ## Supported behavior and evidence
 
 `SdlPlatform::poll()` now reports connection separately from its active-low
