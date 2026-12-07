@@ -50,3 +50,22 @@ the GPU upload charge, now fixed (see
 - No movie played on this path. MDEC is not needed yet.
 - The `2 PLAYERS` menu object at `0x800b465c` and its handler
   `FUN_8005ecb0` are where Stage C2 step 4 adds the online entry.
+
+## NEW GAME mission
+
+`1 PLAYER` opens with `NEW GAME` selected. On PCSX-Redux `7637751d`
+from a cold boot, Cross on `NEW GAME` plays the intro, saves, and loads
+Depot Run (`Campaign1_Mission1` in `MISSION.INI`, desert terrain, the
+crate at the start). The table index `0x8009f87c` is 1, Normal.
+
+Ours loaded Alpine. The direct ALP1 shortcut in `am3d_step` writes
+campaign 1 and mission 0 at `0x8009f824` and `0x8009f828` when `pc` is
+`0x80025858` or `0x800259fc`. It ran on the frontend too, so it
+replaced the frontend's choice. It now runs only for the direct entry.
+With that change our `NEW GAME` loads Depot Run with mode 3, campaign
+and mission 0, and index 1, and `BOOTCAMP` loads mode 2, mission 7.
+The menu screens and retail dumps stay under `build/phase6/idle-period/`.
+
+The owner played the old build and saw Alpine, on Normal, as the first
+mission. Enemy fire there felt much faster than the original's first
+mission.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "lockstep.hpp"
 
+#include <cerrno>
 #include <cstddef>
 #include <cstring>
 
@@ -12,6 +13,8 @@ using socklen_t = int;
 #else
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <fcntl.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
 #define SOCKET int
@@ -113,6 +116,75 @@ int lockstep_connect(const char *host, std::uint16_t port) {
     addr.sin_port = htons(port);
     if (inet_pton(AF_INET, host, &addr.sin_addr) != 1 ||
         connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof addr) != 0) {
+        CLOSESOCK(fd);
+        return -1;
+    }
+    return static_cast<int>(fd);
+}
+
+namespace {
+
+// 1 when fd is ready to read (or write), 0 on timeout, -1 on error.
+int wait_ready(SOCKET fd, int timeout_ms, bool write) {
+    fd_set set;
+    FD_ZERO(&set);
+    FD_SET(fd, &set);
+    timeval wait{};
+    wait.tv_sec = timeout_ms / 1000;
+    wait.tv_usec = (timeout_ms % 1000) * 1000;
+    const int n = select(static_cast<int>(fd) + 1, write ? nullptr : &set, write ? &set : nullptr,
+                         nullptr, &wait);
+    return n < 0 ? -1 : (n > 0 ? 1 : 0);
+}
+
+bool set_blocking(SOCKET fd, bool blocking) {
+#ifdef _WIN32
+    u_long mode = blocking ? 0 : 1;
+    return ioctlsocket(fd, FIONBIO, &mode) == 0;
+#else
+    const int flags = fcntl(fd, F_GETFL, 0);
+    if (flags < 0) return false;
+    return fcntl(fd, F_SETFL, blocking ? flags & ~O_NONBLOCK : flags | O_NONBLOCK) == 0;
+#endif
+}
+
+bool connect_pending() {
+#ifdef _WIN32
+    return WSAGetLastError() == WSAEWOULDBLOCK;
+#else
+    return errno == EINPROGRESS;
+#endif
+}
+
+}  // namespace
+
+int lockstep_accept_wait(int listen_fd, int timeout_ms) {
+    if (listen_fd < 0) return -1;
+    const int ready = wait_ready(static_cast<SOCKET>(listen_fd), timeout_ms, false);
+    if (ready <= 0) return ready == 0 ? -2 : -1;
+    return lockstep_accept(listen_fd);
+}
+
+int lockstep_connect_wait(const char *host, std::uint16_t port, int timeout_ms) {
+    if (!startup() || !host) return -1;
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    if (inet_pton(AF_INET, host, &addr.sin_addr) != 1) return -1;
+    const SOCKET fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (fd == INVALID_SOCKET) return -1;
+    if (!set_blocking(fd, false)) {
+        CLOSESOCK(fd);
+        return -1;
+    }
+    bool connected = connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof addr) == 0;
+    if (!connected && connect_pending() && wait_ready(fd, timeout_ms, true) == 1) {
+        int error = 0;
+        socklen_t length = sizeof error;
+        connected = getsockopt(fd, SOL_SOCKET, SO_ERROR, reinterpret_cast<char *>(&error), &length) == 0 &&
+                    error == 0;
+    }
+    if (!connected || !set_blocking(fd, true)) {
         CLOSESOCK(fd);
         return -1;
     }

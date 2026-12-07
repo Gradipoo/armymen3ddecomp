@@ -13,6 +13,12 @@ int lockstep_listen(std::uint16_t *port, const char *bind_host = nullptr);
 int lockstep_accept(int listen_fd);
 int lockstep_connect(const char *host, std::uint16_t port);
 
+// accept, waiting at most timeout_ms. Returns the peer fd, -2 when no
+// peer arrived in time, or -1 on error.
+int lockstep_accept_wait(int listen_fd, int timeout_ms);
+// connect, giving up after timeout_ms. Returns the fd, or -1.
+int lockstep_connect_wait(const char *host, std::uint16_t port, int timeout_ms);
+
 // Exchange version, map index, and a 32-byte hash.
 // Returns 0 when they match, 1 hash mismatch, 2 version mismatch,
 // 3 map mismatch, or -1 on I/O.

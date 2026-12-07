@@ -16,6 +16,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(Threads REQUIRED)
 add_library(am3d_recomp_runtime STATIC components/recomp/runtime.cpp
     components/recomp/cd_track.cpp components/recomp/pad_tape.cpp components/recomp/online_menu.cpp
+    components/recomp/spu_mixer.cpp
     src/platform/resolver.c)
 target_include_directories(am3d_recomp_runtime PUBLIC components/recomp
     PRIVATE components/platform src/platform)
@@ -937,7 +938,8 @@ add_library(am3d_platform_core STATIC
     components/platform/front_tim.cpp
     components/platform/menu_pad_get_state.cpp
     components/platform/menu_submit_frame.cpp
-    components/platform/menu_selection_highlight.cpp)
+    components/platform/menu_selection_highlight.cpp
+    components/platform/menu_font.cpp)
 target_include_directories(am3d_platform_core PUBLIC components/platform)
 target_link_libraries(am3d_platform_core PUBLIC am3d_exe)
 
@@ -987,8 +989,7 @@ endif()
 add_library(am3d_input STATIC components/input/keyboard.cpp)
 target_include_directories(am3d_input PUBLIC components/input)
 
-add_library(am3d_launcher_core STATIC src/launcher/launcher_core.cpp src/launcher/process.cpp
-    src/launcher/font.cpp)
+add_library(am3d_launcher_core STATIC src/launcher/launcher_core.cpp src/launcher/process.cpp)
 target_include_directories(am3d_launcher_core PUBLIC src/launcher)
 target_link_libraries(am3d_launcher_core PUBLIC am3d_platform_core Threads::Threads)
 add_library(am3d_net STATIC components/net/browser.cpp components/net/lockstep.cpp)
@@ -1028,6 +1029,12 @@ if(BUILD_TESTING)
     add_executable(test_cd_overlay tests/test_cd_overlay.cpp)
     target_link_libraries(test_cd_overlay PRIVATE am3d_recomp_runtime)
     add_test(NAME cd_overlay COMMAND test_cd_overlay)
+    add_executable(test_cd_audio tests/test_cd_audio.cpp)
+    target_link_libraries(test_cd_audio PRIVATE am3d_recomp_runtime)
+    add_test(NAME cd_audio COMMAND test_cd_audio)
+    add_executable(test_spu_mixer tests/test_spu_mixer.cpp)
+    target_link_libraries(test_spu_mixer PRIVATE am3d_recomp_runtime)
+    add_test(NAME spu_mixer COMMAND test_spu_mixer)
     add_test(NAME recomp_runtime_unresolved COMMAND test_recomp_runtime --unresolved)
     add_executable(test_online_menu tests/test_online_menu.cpp)
     target_link_libraries(test_online_menu PRIVATE am3d_recomp_runtime)

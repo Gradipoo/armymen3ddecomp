@@ -59,15 +59,23 @@ struct Gp0RasterContext {
     bool display_enabled = false;
 };
 
+// Which command last wrote each VRAM pixel, FillVram::width per row. 0 is
+// a pixel no drawing command wrote. Fills do not count. Presentation
+// uses it to find cracks in blended pictures.
+using Gp0Coverage = std::vector<std::uint16_t>;
+
+// coverage, when given, is resized to the whole VRAM and cleared.
 Gp0RasterStats rasterize_gp0_stream(FillVram& vram, const std::uint32_t* words,
                                     std::size_t count,
                                     const std::vector<GpuControlWrite>& controls = {},
-                                    Gp0RasterContext* context = nullptr);
+                                    Gp0RasterContext* context = nullptr,
+                                    Gp0Coverage* coverage = nullptr);
 
 inline Gp0RasterStats rasterize_gp0_stream(FillVram& vram, const std::vector<std::uint32_t>& words,
                                            const std::vector<GpuControlWrite>& controls = {},
-                                           Gp0RasterContext* context = nullptr) {
-    return rasterize_gp0_stream(vram, words.data(), words.size(), controls, context);
+                                           Gp0RasterContext* context = nullptr,
+                                           Gp0Coverage* coverage = nullptr) {
+    return rasterize_gp0_stream(vram, words.data(), words.size(), controls, context, coverage);
 }
 
 }

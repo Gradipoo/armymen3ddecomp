@@ -4,6 +4,7 @@
 #include "cpu.h"
 
 #include <cstddef>
+#include <cstdint>
 
 namespace am3d::recomp {
 
@@ -71,5 +72,13 @@ void request_host_stop();
 // the host asked to stop. A credited wait is no longer an observable boundary.
 // timeout_ms 0 waits without a deadline.
 bool wait_host_frame_boundary(unsigned timeout_ms = 0);
+
+// Host sound. At each VBlank the guest mixes that VBlank's share of
+// 44,100 Hz stereo and passes it to the sink, on the guest thread.
+// Output only: nothing in it reaches the game, so replays and online play
+// stay in step. With no sink nothing is mixed.
+using HostAudioSink = void (*)(const int16_t* frames, std::size_t count, void* user);
+void set_host_audio_sink(HostAudioSink sink, void* user);
+constexpr unsigned host_audio_rate = 44100;
 
 } // namespace am3d::recomp

@@ -59,6 +59,8 @@ def build_stamp(exe: Path, root: Path) -> str:
     digest.update(exe.read_bytes())
     digest.update(BUILD_VERSION.encode())
     digest.update((root / "target.txt").read_bytes())
+    # The macOS game finds SDL in the bundle by path, so a moved bundle builds again.
+    digest.update(str(root.resolve()).encode())
     for name in LIBRARIES:
         digest.update(hashlib.sha256(library_path(root, name).read_bytes()).digest())
     return digest.hexdigest()
@@ -95,7 +97,9 @@ def link(zig: Path, target: str, objects: list[Path], root: Path, sdl: Path, out
         # zig's -l does not look for the mingw import library name.
         command += [str(sdl / "lib" / "libSDL2.dll.a"), "-lws2_32"]
     elif "macos" in target:
-        command += ["-L", str(sdl / "lib"), "-lSDL2", "-Wl,-rpath,@executable_path"]
+        # Load the libSDL2 the launcher itself loads. The player approved that
+        # file for Gatekeeper; a copy of the unapproved sdl/lib file is blocked.
+        command += ["-L", str(sdl / "lib"), "-lSDL2", "-Xlinker", "-rpath", "-Xlinker", str(root.resolve())]
     else:
         command += ["-L", str(sdl / "lib"), "-lSDL2", "-lpthread", "-Wl,-rpath,$ORIGIN"]
     result = subprocess.run(command, capture_output=True, text=True)
@@ -104,10 +108,25 @@ def link(zig: Path, target: str, objects: list[Path], root: Path, sdl: Path, out
 
 
 def copy_sdl(sdl: Path, target: str, out_dir: Path) -> None:
-    pattern = "SDL2.dll" if "windows" in target else ("libSDL2*.dylib" if "macos" in target else "libSDL2*.so*")
+    if "macos" in target:
+        # The game loads libSDL2 from the bundle root. Remove copies an older
+        # release left here, which would load first or be blocked.
+        for path in out_dir.glob("libSDL2*.dylib"):
+            path.chmod(0o644)
+            path.unlink()
+        return
+    pattern = "SDL2.dll" if "windows" in target else "libSDL2*.so*"
     folder = sdl / ("bin" if "windows" in target else "lib")
     for path in folder.glob(pattern):
-        shutil.copy2(path, out_dir / path.name, follow_symlinks=True)
+        replace_file(path, out_dir / path.name)
+
+
+def replace_file(source: Path, target: Path) -> None:
+    """Copy over an older file, even a read-only one from a previous release."""
+    if target.exists() or target.is_symlink():
+        target.chmod(0o644)
+        target.unlink()
+    shutil.copyfile(source, target)
 
 
 # Stands in for the translated program in --selftest. No game code.

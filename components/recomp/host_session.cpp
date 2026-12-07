@@ -9,7 +9,12 @@
 #include "pad_tape.hpp"
 #include "sdl_platform.hpp"
 #include "lockstep.hpp"
+#include "menu_font.hpp"
 
+#include <SDL.h>
+
+#include <algorithm>
+#include <bitset>
 #include <charconv>
 #include <chrono>
 #include <cstdio>
@@ -372,6 +377,128 @@ void print_cell_scan() {
 
 }  // namespace
 
+namespace {
+
+// Host sound output. The guest thread queues one VBlank at a time. If the
+// queue runs far ahead of the device (host pacing drifts from the audio
+// clock), a VBlank is dropped instead of letting the delay grow.
+class HostAudio {
+public:
+    HostAudio() {
+        if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
+            std::cerr << "sound: " << SDL_GetError() << '\n';
+            return;
+        }
+        SDL_AudioSpec want{};
+        want.freq = int(am3d::recomp::host_audio_rate);
+        want.format = AUDIO_S16SYS;
+        want.channels = 2;
+        want.samples = 1024;
+        device_ = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0);
+        if (device_ == 0) {
+            std::cerr << "sound: " << SDL_GetError() << '\n';
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);
+            return;
+        }
+        am3d::recomp::set_host_audio_sink(&HostAudio::queue, this);
+    }
+    ~HostAudio() {
+        if (device_ == 0) return;
+        am3d::recomp::set_host_audio_sink(nullptr, nullptr);
+        SDL_CloseAudioDevice(device_);
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    }
+    HostAudio(const HostAudio&) = delete;
+    HostAudio& operator=(const HostAudio&) = delete;
+
+private:
+    static void queue(const std::int16_t* frames, std::size_t count, void* user) {
+        auto* self = static_cast<HostAudio*>(user);
+        constexpr std::uint32_t bytes_per_frame = 4;
+        // About 150 ms queued is the most kept. Play starts with about
+        // 50 ms queued, so short host stalls do not click.
+        constexpr std::uint32_t most = am3d::recomp::host_audio_rate * bytes_per_frame * 3 / 20;
+        constexpr std::uint32_t start = am3d::recomp::host_audio_rate * bytes_per_frame / 20;
+        const std::uint32_t queued = SDL_GetQueuedAudioSize(self->device_);
+        if (queued > most) return;
+        SDL_QueueAudio(self->device_, frames, std::uint32_t(count * bytes_per_frame));
+        if (!self->started_ && queued + count * bytes_per_frame >= start) {
+            SDL_PauseAudioDevice(self->device_, 0);
+            self->started_ = true;
+        }
+    }
+
+    SDL_AudioDeviceID device_ = 0;
+    bool started_ = false;
+};
+
+// The screen while Host game or Join game waits for the other player. The
+// match starts in a new window once the peer is there. A hidden run shows
+// nothing and cannot cancel.
+class PeerWait {
+public:
+    PeerWait(const am3d::platform::HostSettings& settings, bool hidden, std::string headline,
+             std::string detail)
+        : settings_(settings), hidden_(hidden), headline_(std::move(headline)), detail_(std::move(detail)) {}
+
+    // Draws the screen and reads input. True once the player cancels with
+    // Escape, Triangle or by closing the window.
+    bool cancelled() {
+        if (hidden_) return false;
+        if (!window_) {
+            window_.emplace("Army Men 3D - online", settings_, false);
+            draw();
+        }
+        const auto pad = window_->poll();
+        const Uint8* keys = SDL_GetKeyboardState(nullptr);
+        constexpr std::uint16_t triangle = 0x1000u;
+        if (pad.quit || (pad.pressed & triangle) != 0 || (keys && keys[SDL_SCANCODE_ESCAPE])) return true;
+        window_->present(vram_, 0, 0, kWidth, kHeight);
+        return false;
+    }
+
+private:
+    static constexpr unsigned kWidth = 512, kHeight = 240;
+
+    void text(const std::string& line, unsigned y, int scale, std::uint16_t color) {
+        using namespace am3d::platform;
+        const unsigned width = unsigned(line.size()) * kGlyphAdvance * unsigned(scale);
+        unsigned x = width < kWidth ? (kWidth - width) / 2 : 0;
+        for (const char c : line) {
+            if (const std::uint8_t* rows = glyph_rows(c)) {
+                for (int row = 0; row < kGlyphHeight; ++row)
+                    for (int col = 0; col < kGlyphWidth; ++col)
+                        if (rows[row] >> (kGlyphWidth - 1 - col) & 1)
+                            for (int dy = 0; dy < scale; ++dy)
+                                for (int dx = 0; dx < scale; ++dx) {
+                                    const unsigned px = x + unsigned(col * scale + dx);
+                                    const unsigned py = y + unsigned(row * scale + dy);
+                                    if (px < kWidth && py < kHeight) vram_.write_pixel(px, py, color);
+                                }
+            }
+            x += kGlyphAdvance * unsigned(scale);
+        }
+    }
+
+    void draw() {
+        // 15-bit colors, red in the low bits: the launcher's green panel.
+        constexpr std::uint16_t panel = (6u << 10) | (6u << 5) | 4u, white = 0x7fffu, gray = 0x5294u;
+        for (unsigned y = 0; y < kHeight; ++y)
+            for (unsigned x = 0; x < kWidth; ++x) vram_.write_pixel(x, y, panel);
+        text(headline_, 80, 3, white);
+        text(detail_, 120, 2, white);
+        text("ESC OR TRIANGLE TO GO BACK", 170, 2, gray);
+    }
+
+    const am3d::platform::HostSettings& settings_;
+    bool hidden_;
+    std::string headline_, detail_;
+    std::optional<am3d::platform::SdlPlatform> window_;
+    am3d::platform::FillVram vram_;
+};
+
+}  // namespace
+
 int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                                          std::uint64_t frame_limit, bool capture,
                                          const std::filesystem::path& exe_path,
@@ -467,6 +594,11 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         std::cerr << "could not mount the original data track\n";
         return 2;
     }
+    // CD audio tracks come from the cue. Without it the game is silent.
+    if (const char* cue = std::getenv("AM3D_RECOMP_CUE")) {
+        if (!am3d::recomp::detail::mount_cd_audio(std::filesystem::u8path(cue)))
+            std::cerr << "sound: could not read the CD audio tracks from " << cue << '\n';
+    }
 
     int lockstep_fd = -1;
     bool lockstep_host = false;
@@ -505,7 +637,16 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             return 2;
         }
         const int listen_fd = am3d::net::lockstep_listen(&port, bind_host);
-        lockstep_fd = listen_fd < 0 ? -1 : am3d::net::lockstep_accept(listen_fd);
+        PeerWait wait(settings, hidden, "WAITING FOR PLAYER 2", std::string("HOSTING ON ") + listen);
+        while (listen_fd >= 0) {
+            lockstep_fd = am3d::net::lockstep_accept_wait(listen_fd, 50);
+            if (lockstep_fd != -2) break;
+            if (wait.cancelled()) {
+                am3d::net::lockstep_close(listen_fd);
+                if (online) *online = OnlineChoice::cancelled;
+                return 0;
+            }
+        }
         am3d::net::lockstep_close(listen_fd);
         const int compared =
             lockstep_fd < 0
@@ -532,11 +673,23 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             return 2;
         }
         const std::string host(peer, colon);
-        // The host may still be in its menus. Try for 30 seconds.
-        for (int attempt = 0; attempt < 60; ++attempt) {
-            lockstep_fd = am3d::net::lockstep_connect(host.c_str(), port);
+        // The host may still be in its menus. A window keeps trying until the
+        // player goes back. A hidden run tries for 30 seconds.
+        PeerWait wait(settings, hidden, "JOINING PLAYER 1", std::string("AT ") + peer);
+        const auto give_up = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        while (true) {
+            lockstep_fd = am3d::net::lockstep_connect_wait(host.c_str(), port, 250);
             if (lockstep_fd >= 0) break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            if (hidden && std::chrono::steady_clock::now() >= give_up) break;
+            bool back = false;
+            for (int step = 0; step < 5 && !back; ++step) {
+                back = wait.cancelled();
+                if (!back) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            if (back) {
+                if (online) *online = OnlineChoice::cancelled;
+                return 0;
+            }
         }
         const int compared =
             lockstep_fd < 0
@@ -612,6 +765,10 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     scratch_on = 1;
     have_jump = 1;
 
+    // Hidden runs make no sound. The sink is set before the guest starts
+    // and cleared after it stops.
+    std::optional<HostAudio> audio;
+    if (!hidden) audio.emplace();
     std::thread guest([&] {
         if (setjmp(stop_jump) == 0) am3d_dispatch(&cpu, cpu.pc);
         mark_host_guest_stopped();
@@ -661,6 +818,8 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         const auto present_period = std::chrono::nanoseconds(1000000000LL / settings.video.fps);
         Clock::time_point next_vblank{};
         bool paced = false;
+        // Where the picture being drawn falls in its VBlank, 0 to 1.
+        double picture_phase = 0.0;
         struct GameFrame {
             FillVram before;
             am3d::platform::Gp0RasterContext context;
@@ -668,14 +827,21 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             std::vector<am3d::platform::GpuControlWrite> controls;
             std::vector<am3d::platform::GteProjection> projections;
             am3d::platform::GpuDisplay region;  // the buffer this frame drew
-            Clock::time_point at;
+            am3d::platform::Gp0Coverage coverage;  // which command drew each pixel
+            std::uint64_t vblank = 0;  // VBlank when the frame became whole
+            bool flipped = false;      // its first batch flipped the display
+            unsigned batches = 1;      // GP0 batches joined into this picture
+            std::bitset<512> rows;     // rows its batches drew, see batch_draw_rows
         };
         std::optional<GameFrame> frame_a, frame_b;
+        // A picture whose batches do not yet cover its buffer.
+        std::optional<GameFrame> partial;
         am3d::platform::FrameBlend blend;
         bool have_blend = false;
         std::uint64_t blend_frame = 0;  // VBlank when frame B arrived
         std::vector<std::uint32_t> blended_words;
         FillVram blended;
+        am3d::platform::Gp0Coverage blended_coverage;
         bool closed = false;
         // Seconds one blended picture took, smoothed. A picture that would
         // not finish before the next VBlank shows B as drawn instead, so
@@ -685,21 +851,45 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             const auto region = local_slot <= 1u
                                     ? am3d::platform::local_slot_display(frame_b->region, local_slot)
                                     : frame_b->region;
-            const double span = std::chrono::duration<double>(frame_b->at - frame_a->at).count();
-            const double t = span > 0.0 ? std::chrono::duration<double>(now - frame_b->at).count() / span : 1.0;
+            // Time counts in VBlanks and pictures, not in when the host
+            // happened to receive a frame or start a picture. Both jitter,
+            // and uneven steps shake the screen. B arrived at the start of
+            // a VBlank and is shown at t = 0. It moves evenly to t = 1 over
+            // as many VBlanks as A took to become B.
+            const double span = double(frame_b->vblank - frame_a->vblank);
+            const double t = span > 0.0 ? (double(frames - frame_b->vblank - 1) + picture_phase) / span : 1.0;
             const auto cost = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(blend_cost));
-            if (t >= 1.0 || now + cost >= next_vblank) {
+            if (t >= 1.0) {
                 // VRAM still holds B in that buffer until the next batch.
-                // Let the estimate decay so one slow picture does not stop
-                // blending for good.
                 window.present(vram, region.x, region.y, region.width, region.height);
-                if (t < 1.0) blend_cost *= 0.9;
+                return;
+            }
+            if (now + cost >= next_vblank) {
+                // No time for a blended picture. B is a whole step ahead,
+                // and the next picture would move back from it. Until
+                // halfway, show A, which VRAM still holds in the other
+                // buffer, so the picture never moves backward. Let the
+                // estimate decay so one slow picture does not stop
+                // blending for good.
+                const auto a_region = local_slot <= 1u
+                                          ? am3d::platform::local_slot_display(frame_a->region, local_slot)
+                                          : frame_a->region;
+                // A's view is only usable when it is another buffer of the
+                // same size. Before the game shows a scene it can be empty.
+                // A part drawn next picture may already be over A's buffer.
+                const bool show_a = !partial && t < 0.5 && (a_region.x != region.x || a_region.y != region.y) &&
+                                    a_region.width == region.width && a_region.height == region.height;
+                const auto& late = show_a ? a_region : region;
+                window.present(vram, late.x, late.y, late.width, late.height);
+                blend_cost *= 0.9;
                 return;
             }
             am3d::platform::apply_frame_blend(blend, t, blended_words);
             blended = frame_b->before;
             auto context = frame_b->context;
-            am3d::platform::rasterize_gp0_stream(blended, blended_words, frame_b->controls, &context);
+            am3d::platform::rasterize_gp0_stream(blended, blended_words, frame_b->controls, &context,
+                                                 &blended_coverage);
+            am3d::platform::close_blend_cracks(blended, blended_coverage, frame_b->coverage, frame_b->region);
             window.present(blended, region.x, region.y, region.width, region.height);
             const double took = std::chrono::duration<double>(Clock::now() - now).count();
             blend_cost = blend_cost == 0.0 ? took : blend_cost * 0.75 + took * 0.25;
@@ -711,8 +901,9 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             if (!paced || next_vblank < start - vblank_period * 4) next_vblank = start;
             paced = true;
             next_vblank += vblank_period;
-            for (;;) {
+            for (int picture = 0;; ++picture) {
                 const auto now = Clock::now();
+                picture_phase = std::min(1.0, double(picture) * present_period.count() / vblank_period.count());
                 draw(now);
                 if (window.pump()) return false;
                 const auto next_picture = now + present_period;
@@ -775,6 +966,12 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                 applied2 = controlled           ? control_pad2
                            : input_tape2.empty() ? uint16_t(0xffff)
                                                  : uint16_t(input_tape2[frames]);
+                // One person with one controller: the controller drives
+                // pad 1 and the keyboard and mouse drive pad 2.
+                if (!controlled && input_tape.empty() && pad.has_controller) {
+                    applied1 = pad.controller;
+                    applied2 = pad.keyboard;
+                }
                 apply_pad2 = true;
             }
             apply_host_pad(connected, applied1);
@@ -812,7 +1009,8 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                     have_last_start = true;
                 }
                 const auto stats = am3d::platform::rasterize_gp0_stream(
-                    vram, gpu_data_words, gpu_control_words, &gp0);
+                    vram, gpu_data_words, gpu_control_words, &gp0,
+                    game_frame ? &game_frame->coverage : nullptr);
                 const std::size_t drawn = gpu_data_words.size() - stats.leftover;
                 gp0_sizes.push_back(static_cast<std::uint32_t>(drawn));
                 if (drawn > max_drawn) max_drawn = drawn;
@@ -845,16 +1043,48 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                     game_frame->projections.swap(gte_list_projections);
                     gte_list_projections.clear();
                     game_frame->region = view;
-                    game_frame->at = Clock::now();
-                    frame_a = std::move(frame_b);
-                    frame_b = std::move(game_frame);
-                    have_blend = false;
-                    blend_frame = frames;
-                    if (flipped && frame_a) {
-                        blend = am3d::platform::prepare_frame_blend(
-                            frame_b->words, frame_a->projections, frame_b->projections);
-                        have_blend = true;
+                    game_frame->flipped = flipped;
+                    const auto rows = am3d::platform::batch_draw_rows(game_frame->words);
+                    // A batch that does not flip draws into the buffer that
+                    // is not shown, so its drawing area, not the display,
+                    // says which picture it continues.
+                    const auto buffer_rows = [](const am3d::platform::GpuDisplay& region) {
+                        std::bitset<512> covered;
+                        for (unsigned y = 0; y < region.height; ++y) covered.set((region.y + y) & 511u);
+                        return covered;
+                    };
+                    const bool same_buffer = partial && !flipped && rows.any() &&
+                                             (rows & ~buffer_rows(partial->region)).none();
+                    const auto promote = [&] {
+                        frame_a = std::move(frame_b);
+                        frame_b = std::move(partial);
+                        partial.reset();
+                        frame_b->vblank = frames;
+                        have_blend = false;
+                        blend_frame = frames;
+                        // A picture drawn in several batches is a split
+                        // screen. Its views project the same points to the
+                        // same screen range and differ only by the GPU draw
+                        // offset, so a point cannot be matched to its view.
+                        // It shows as the game displays it.
+                        if (frame_b->flipped && frame_b->batches == 1 && frame_a) {
+                            blend = am3d::platform::prepare_frame_blend(
+                                frame_b->words, frame_a->projections, frame_b->projections);
+                            have_blend = true;
+                        }
+                    };
+                    if (same_buffer) {
+                        // The rest of the picture. It does not blend, so
+                        // only its rows count.
+                        ++partial->batches;
+                    } else {
+                        // A picture that never covered its buffer is still
+                        // the last one the game drew there.
+                        if (partial) promote();
+                        partial = std::move(game_frame);
                     }
+                    partial->rows |= rows;
+                    if ((buffer_rows(partial->region) & ~partial->rows).none()) promote();
                 }
                 view = stats.display;
             }

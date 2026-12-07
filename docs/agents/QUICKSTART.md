@@ -63,6 +63,7 @@ with its source line. The variables `tools/session.py` sets:
 | Variable | Meaning |
 | --- | --- |
 | `AM3D_RECOMP_TRACK_FILE`, `AM3D_RECOMP_TRACK_FIRST`, `AM3D_RECOMP_TRACK_COUNT`, `AM3D_RECOMP_TRACK_TOC` | The data track and table of contents from the cue. |
+| `AM3D_RECOMP_CUE` | The cue itself. A window session reads the CD audio tracks from it. |
 | `AM3D_RECOMP_INPUT_TAPE`, `AM3D_RECOMP_INPUT_TAPE2`, `AM3D_RECOMP_INPUT_PADS` | Pad input, one word per VBlank. The pads file holds both pads. |
 | `AM3D_RECOMP_RECORD_PADS` | Record the applied pad words. |
 | `AM3D_RECOMP_CHECKPOINT_LOG`, `AM3D_RECOMP_WATCH_WORDS` | One TSV row per VBlank, with the watched guest words as columns. |

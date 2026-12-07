@@ -267,11 +267,14 @@ PadState SdlPlatform::poll() {
     impl_->open_controller();
     SDL_GameControllerUpdate();
     // Keyboard and mouse share the pad word with a controller.
-    state.buttons = static_cast<std::uint16_t>(~impl_->input.frame_mask());
+    const auto keyboard = static_cast<std::uint16_t>(~impl_->input.frame_mask());
+    state.buttons = keyboard;
     if (!impl_->controller) {
         impl_->pad = advance_pad_state(impl_->pad, impl_->input.bound(), state.buttons, state.quit);
+        impl_->pad.keyboard = keyboard;
         return impl_->pad;
     }
+    std::uint16_t controller = 0xffff;
     const std::array<SDL_GameControllerButton, 16> mapping{
         SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSTICK, SDL_CONTROLLER_BUTTON_RIGHTSTICK,
         SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_RIGHT,
@@ -283,14 +286,18 @@ PadState SdlPlatform::poll() {
     for (unsigned bit = 0; bit < mapping.size(); ++bit) {
         if (mapping[bit] != SDL_CONTROLLER_BUTTON_INVALID &&
             SDL_GameControllerGetButton(impl_->controller, mapping[bit])) {
-            state.buttons &= static_cast<std::uint16_t>(~(1u << bit));
+            controller &= static_cast<std::uint16_t>(~(1u << bit));
         }
     }
     if (SDL_GameControllerGetAxis(impl_->controller, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 8192)
-        state.buttons &= static_cast<std::uint16_t>(~(1u << 8));
+        controller &= static_cast<std::uint16_t>(~(1u << 8));
     if (SDL_GameControllerGetAxis(impl_->controller, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 8192)
-        state.buttons &= static_cast<std::uint16_t>(~(1u << 9));
+        controller &= static_cast<std::uint16_t>(~(1u << 9));
+    state.buttons &= controller;
     impl_->pad = advance_pad_state(impl_->pad, true, state.buttons, state.quit);
+    impl_->pad.keyboard = keyboard;
+    impl_->pad.controller = controller;
+    impl_->pad.has_controller = true;
     return impl_->pad;
 }
 

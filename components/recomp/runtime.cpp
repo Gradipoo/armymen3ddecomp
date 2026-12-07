@@ -4,6 +4,7 @@
 #include "cd_track.hpp"
 #include "gp0_commands.hpp"
 #include "ordering_table.hpp"
+#include "spu_mixer.hpp"
 
 #include <algorithm>
 #include <array>
@@ -223,6 +224,19 @@ static constexpr uint64_t CYCLES_PER_GP0_WORD = 96;
 // presses. This rate is not measured on retail. Two cycles per word
 // puts that upload near a fifth of a frame.
 static constexpr uint64_t CYCLES_PER_UPLOAD_WORD = 2;
+// CPU time beyond one cycle per instruction. Without it an Alpine game
+// loop took 0.81M native cycles and ran every 2 VBlanks. PCSX-Redux takes
+// 1.15M and runs every 3. See docs/research/re/cpu-cycle-model.md.
+// A data load from main RAM stalls the R3000A. MULT takes 6 to 13 cycles
+// and DIV 36 (psx-spx). The scratchpad does not stall.
+static constexpr uint64_t CYCLES_PER_RAM_LOAD_STALL = 4;
+static constexpr uint64_t CYCLES_MULT_EXTRA = 8;
+static constexpr uint64_t CYCLES_DIV_EXTRA = 35;
+// Instruction fetch and cache refill, on average, in 32nds of a cycle per
+// instruction. Calibrated on the Alpine Up walk of
+// build/phase6/retail-final.tsv. Not measured per instruction.
+static constexpr uint32_t FETCH_32NDS_PER_INSTRUCTION = 24;
+static uint32_t fetch_fraction;
 struct RootCounter {
   uint16_t count;
   uint16_t mode;
@@ -238,6 +252,16 @@ static uint64_t cd_data_due;
 static uint8_t cd_mode;
 static bool cd_reading;
 static bool cd_playing;
+// CD-DA as the host hears it. Not visible to the game.
+static bool cd_audio_playing;
+static uint32_t cd_audio_lba;
+static uint32_t cd_audio_frame;
+static bool cd_audio_have_sector;
+static CdRawSector cd_audio_sector;
+static SpuMixer spu_mixer;
+static am3d::recomp::HostAudioSink audio_sink;
+static void *audio_user;
+static uint64_t audio_vblanks;
 static bool cd_sector_ready;
 static CdRawSector cd_pending_raw;
 static uint32_t cd_pending_base;
@@ -537,6 +561,8 @@ static void io_stop(CPU *c, uint32_t addr, const char *op, const char *why) {
 static constexpr uint32_t SPU_BASE = 0x1f801c00u;
 static constexpr uint32_t SPU_MASTER_LEFT = 0x180u;
 static constexpr uint32_t SPU_MASTER_RIGHT = 0x182u;
+static constexpr uint32_t SPU_KEY_ON = 0x188u;
+static constexpr uint32_t SPU_KEY_OFF = 0x18cu;
 static constexpr uint32_t SPU_CD_LEFT = 0x1b0u;
 static constexpr uint32_t SPU_CD_RIGHT = 0x1b2u;
 static constexpr uint32_t SPU_REVERB_WORK_AREA = 0x1a2u;
@@ -572,6 +598,13 @@ static bool spu_store(uint32_t offset, uint16_t value) {
     return true;
   }
   if (!spu_config_register(offset)) return false;
+  // Key on and key off reach the host mixer as events. The registers
+  // still hold what the game wrote.
+  if (audio_sink && offset >= SPU_KEY_ON && offset <= SPU_KEY_OFF + 2u) {
+    const uint32_t mask = (offset & 2u) != 0u ? uint32_t(value & 0xffu) << 16u : uint32_t(value);
+    if (offset < SPU_KEY_OFF) spu_mixer.key_on(mask, spu_regs.data());
+    else spu_mixer.key_off(mask);
+  }
   if (offset == SPU_TRANSFER_ADDRESS) {
     spu_transfer_word = uint32_t(value) * 4u;
   } else if (offset == SPU_CONTROL) {
@@ -603,6 +636,29 @@ static int timer_slot(uint32_t phys, unsigned *timer, unsigned *reg) {
 
 static uint64_t clock_now() {
   return uint64_t(steps) + clock_offset;
+}
+
+// CPU time beyond one cycle per instruction. Interrupt handlers stay at one
+// cycle per instruction: libpad checks the scanline counter in the VBlank
+// handler, and our counter is not aligned to the frame.
+static void charge_cpu(uint64_t cycles) {
+  if (!vsync_dispatching) clock_offset += cycles;
+}
+
+// GTE command cycles from the psx-spx command table, less the issue cycle.
+static uint64_t gte_extra_cycles(uint32_t cmd) {
+  switch (cmd) {
+    case 0x01u: return 14;  // RTPS 15
+    case 0x06u: return 7;   // NCLIP 8
+    case 0x0cu: return 5;   // OP 6
+    case 0x12u: return 7;   // MVMVA 8
+    case 0x1eu: return 13;  // NCS 14
+    case 0x28u: return 4;   // SQR 5
+    case 0x30u: return 22;  // RTPT 23
+    case 0x3du: return 4;   // GPF 5
+    case 0x3eu: return 4;   // GPL 5
+    default: return 0;
+  }
 }
 
 static void occupy_gpu(uint64_t words, uint64_t upload_words = 0) {
@@ -649,10 +705,10 @@ static void span_finish() {
   span_index++;
   const uint64_t now = clock_now();
   fprintf(span_log_fp,
-          "span n=%u cycles=%llu steps=%llu ram_loads=%llu io_loads=%llu "
+          "span n=%u start=%llu cycles=%llu steps=%llu ram_loads=%llu io_loads=%llu "
           "gpustat=%llu gte=%llu dma_words=%llu walk=%u drawsync=%u "
           "drawsync_wait=%u vsync=%u gpu_idle_left=%llu\n",
-          span_index,
+          span_index, (unsigned long long)span_start_cycles,
           (unsigned long long)(now - span_start_cycles),
           (unsigned long long)(uint64_t(steps) - span_start_steps),
           (unsigned long long)span_ram_loads,
@@ -771,6 +827,65 @@ static uint64_t counter_ticks(unsigned timer, uint16_t mode, uint64_t cycles) {
 
 static bool take_host_vsync_credit();
 
+// A volume register in fixed mode holds volume / 2 in bits 14 to 0.
+static int32_t fixed_volume(uint16_t value) {
+  if ((value & 0x8000u) != 0u) return 0;  // gap: volume sweep is not rendered
+  return int32_t(int16_t(uint16_t(value << 1u)));
+}
+
+static int16_t clamp_sample(int32_t value) {
+  return int16_t(std::clamp(value, -32768, 32767));
+}
+
+// One VBlank of host sound: NTSC VBlanks come 60000 / 1001 times a
+// second, so the count alternates between 735 and 736 frames.
+static void mix_vblank_sound() {
+  if (!audio_sink) return;
+  const uint64_t rate = am3d::recomp::host_audio_rate;
+  const size_t count = size_t((audio_vblanks + 1u) * rate * 1001u / 60000u - audio_vblanks * rate * 1001u / 60000u);
+  audio_vblanks++;
+  static std::vector<int32_t> mix;
+  static std::vector<int16_t> frames;
+  mix.assign(count * 2u, 0);
+  frames.resize(count * 2u);
+  const uint16_t control = spu_regs[SPU_CONTROL / 2u];
+  const bool spu_on = (control & 0x8000u) != 0u;
+  const bool unmuted = (control & 0x4000u) != 0u;
+  if (spu_on) spu_mixer.mix(spu_regs.data(), spu_ram, mix.data(), count);
+  // CD-DA enters the SPU mixer through the CD input volume when SPUCNT
+  // bit 0 is set. See psx-spx, SPU volume and CD audio input.
+  if (cd_audio_playing && spu_on && (control & 1u) != 0u) {
+    const int32_t cd_left = int16_t(spu_regs[SPU_CD_LEFT / 2u]);
+    const int32_t cd_right = int16_t(spu_regs[SPU_CD_RIGHT / 2u]);
+    for (size_t index = 0; index < count && cd_audio_playing; ++index) {
+      if (!cd_audio_have_sector) {
+        cd_audio_have_sector = read_cd_audio_sector(cd_audio_lba, cd_audio_sector);
+        if (!cd_audio_have_sector) {
+          cd_audio_playing = false;
+          break;
+        }
+      }
+      const uint8_t *bytes = cd_audio_sector.data() + cd_audio_frame * 4u;
+      const int32_t left = int16_t(uint16_t(bytes[0] | bytes[1] << 8u));
+      const int32_t right = int16_t(uint16_t(bytes[2] | bytes[3] << 8u));
+      mix[index * 2u] += left * cd_left >> 15;
+      mix[index * 2u + 1u] += right * cd_right >> 15;
+      if (++cd_audio_frame == cd_audio_sector.size() / 4u) {
+        cd_audio_frame = 0;
+        cd_audio_lba++;
+        cd_audio_have_sector = false;
+      }
+    }
+  }
+  const int32_t master_left = unmuted ? fixed_volume(spu_regs[SPU_MASTER_LEFT / 2u]) : 0;
+  const int32_t master_right = unmuted ? fixed_volume(spu_regs[SPU_MASTER_RIGHT / 2u]) : 0;
+  for (size_t index = 0; index < count; ++index) {
+    frames[index * 2u] = clamp_sample(clamp_sample(mix[index * 2u]) * master_left >> 15);
+    frames[index * 2u + 1u] = clamp_sample(clamp_sample(mix[index * 2u + 1u]) * master_right >> 15);
+  }
+  audio_sink(frames.data(), count, audio_user);
+}
+
 static bool raise_vblank() {
   while (next_vblank != 0 && clock_now() >= next_vblank) {
     if (host_pacing_active && !take_host_vsync_credit()) {
@@ -778,6 +893,7 @@ static bool raise_vblank() {
       return false;
     }
     next_vblank += CYCLES_PER_FRAME;
+    mix_vblank_sound();
     gpustat_word ^= 0x80000000u;
     irq_status |= IRQ_VBLANK;
     if (span_open) span_vsync++;
@@ -1289,7 +1405,10 @@ uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const char *
   for (uint32_t i = 0; i < size; i++) value |= (uint32_t)src[off + i] << (8u * i);
   if (sign && size < 4 && (value & (1u << (size * 8 - 1))))
     value |= 0xffffffffu << (size * 8);
-  if (span_open && pad < 0) span_ram_loads++;
+  if (pad < 0) {
+    charge_cpu(CYCLES_PER_RAM_LOAD_STALL);
+    if (span_open) span_ram_loads++;
+  }
   return value;
 }
 
@@ -2289,6 +2408,11 @@ extern "C" void am3d_step(CPU *c, uint32_t pc) {
   active_cpu = c;
   c->pc = pc;
   steps++;
+  fetch_fraction += FETCH_32NDS_PER_INSTRUCTION;
+  if (fetch_fraction >= 32u) {
+    fetch_fraction -= 32u;
+    charge_cpu(1);
+  }
   if (pad_serial.ack_at != 0) update_pad_irq();
   /* Soldier slot at the lw that previously reloaded the clobbered pointer. */
   if (slot_watch && !reload_seen && pc == 0x80022380u) {
@@ -2323,10 +2447,11 @@ extern "C" void am3d_step(CPU *c, uint32_t pc) {
   // Keep the startup shortcut on the unpaced probe. During play, only the
   // registered VBlank callback can advance the original counter wait.
   if (pc == 0x8007d45cu && !host_pacing_active) counter3_between(c);
-  if (config.retail_startup && (pc == 0x80025858u || pc == 0x800259fcu) &&
+  if (config.retail_startup && !config.frontend && (pc == 0x80025858u || pc == 0x800259fcu) &&
       am3d_lw(c, 0x8009f820u) != 4u) {
     // Direct ALP1: terrain 1, mission 0 formats alp1.pad. See alpine-slice-deps.md.
-    // Mode 4 is the original two-player arm. Do not rewrite it.
+    // Mode 4 is the original two-player arm. Do not rewrite it. The
+    // frontend chose its own mission: NEW GAME is Depot Run, not Alpine.
     am3d_sw(c, c->r[17] + 4u, 1u);
     am3d_sw(c, c->r[17] + 8u, 0u);
   }
@@ -2619,6 +2744,7 @@ static bool control_cd(CPU *c, uint32_t command) {
   if (command == 2u) {
     stop_cd_read();
     cd_playing = false;
+    cd_audio_playing = false;
   }
   if (command == 0x0eu) {
     if (c->r[5] == 0u) return false;
@@ -2626,6 +2752,7 @@ static bool control_cd(CPU *c, uint32_t command) {
     am3d_sb(c, 0x800b5fccu, cd_mode);
   }
   if (cd_stream_command(command)) {
+    cd_audio_playing = false;
     if (!load_pending_sector()) return false;
     cd_reading = true;
     cd_data_due = 0;
@@ -2634,11 +2761,20 @@ static bool control_cd(CPU *c, uint32_t command) {
   if (command == 3u) {
     stop_cd_read();
     cd_playing = true;
+    // Play starts at the Setloc position. libcd sends Play without the
+    // track parameter.
+    if (cd_next_lba) {
+      cd_audio_playing = true;
+      cd_audio_lba = *cd_next_lba;
+      cd_audio_frame = 0;
+      cd_audio_have_sector = false;
+    }
     cd_sync_due = clock_now() + 256u;
   }
   if (command == 9u) {
     stop_cd_read();
     cd_playing = false;
+    cd_audio_playing = false;
     cd_sync_due = clock_now() + 256u;
   }
   if (command == 0x15u) {
@@ -3185,6 +3321,7 @@ extern "C" void am3d_bios(CPU *c, uint32_t table) {
   note_fail("bios", (table << 8u) | selector);
 }
 extern "C" void am3d_mult(CPU *c, uint32_t rs, uint32_t rt) {
+  charge_cpu(CYCLES_MULT_EXTRA);
   int64_t prod = (int64_t)(int32_t)rs * (int64_t)(int32_t)rt;
   c->lo = (uint32_t)prod;
   c->hi = (uint32_t)((uint64_t)prod >> 32);
@@ -3192,6 +3329,7 @@ extern "C" void am3d_mult(CPU *c, uint32_t rs, uint32_t rt) {
   lo_defined = 1;
 }
 extern "C" void am3d_multu(CPU *c, uint32_t rs, uint32_t rt) {
+  charge_cpu(CYCLES_MULT_EXTRA);
   uint64_t prod = (uint64_t)rs * (uint64_t)rt;
   c->lo = (uint32_t)prod;
   c->hi = (uint32_t)(prod >> 32);
@@ -3218,6 +3356,7 @@ extern "C" void am3d_sub(CPU *c, int rd, uint32_t rs, uint32_t rt) {
   if (rd != 0) c->r[rd] = diff;
 }
 extern "C" void am3d_div(CPU *c, uint32_t rs, uint32_t rt) {
+  charge_cpu(CYCLES_DIV_EXTRA);
   int32_t divisor = (int32_t)rt;
   int32_t dividend = (int32_t)rs;
   if (divisor == 0) {
@@ -3240,6 +3379,7 @@ extern "C" void am3d_div(CPU *c, uint32_t rs, uint32_t rt) {
   lo_defined = 1;
 }
 extern "C" void am3d_divu(CPU *c, uint32_t rs, uint32_t rt) {
+  charge_cpu(CYCLES_DIV_EXTRA);
   if (rt == 0u) {
     c->lo = 0xffffffffu;
     c->hi = rs;
@@ -3311,6 +3451,7 @@ extern "C" void am3d_cop(CPU *c, uint32_t word) {
   if (op == 0x12u && ((word >> 25) & 1u)) {
     uint32_t cmd = word & 0x3fu;
     if (span_open) span_gte++;
+    charge_cpu(gte_extra_cycles(cmd));
     if (cmd == 0x06u) { nclip_run(); return; }
     if (cmd == 0x01u) { rtps_run(c, word); return; }
     if (cmd == 0x30u) { rtpt_run(word); return; }
@@ -3529,6 +3670,11 @@ void am3d::recomp::apply_host_pad(bool connected, uint16_t buttons) {
 void am3d::recomp::apply_host_pad2(bool connected, uint16_t buttons) {
   detail::digital_pad2_connected = connected;
   detail::digital_pad2_buttons = connected ? buttons : uint16_t(0xffff);
+}
+
+void am3d::recomp::set_host_audio_sink(HostAudioSink sink, void *user) {
+  detail::audio_sink = sink;
+  detail::audio_user = user;
 }
 
 void am3d::recomp::credit_host_vsync(unsigned frames) {

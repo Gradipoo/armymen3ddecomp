@@ -266,6 +266,25 @@ int main() {
     am3d::net::lockstep_close(listen5);
     if (drop_status != 0) return drop_status;
 
+    // The waiting forms: no peer yet, then a peer, then a closed port.
+    std::uint16_t port6 = 0;
+    const int listen6 = am3d::net::lockstep_listen(&port6);
+    if (listen6 < 0) return fail(37, "listen6");
+    if (am3d::net::lockstep_accept_wait(listen6, 20) != -2) return fail(38, "accept timeout");
+    const int client6 = am3d::net::lockstep_connect_wait("127.0.0.1", port6, 1000);
+    const int host6 = am3d::net::lockstep_accept_wait(listen6, 1000);
+    if (client6 < 0 || host6 < 0) return fail(39, "connect wait");
+    std::uint16_t e1 = 0, e2 = 0;
+    std::thread host6_side([&] { am3d::net::lockstep_exchange(host6, 0x1234, 0xffff, &e1, &e2); });
+    std::uint16_t f1 = 0, f2 = 0;
+    const int exchanged = am3d::net::lockstep_exchange(client6, 0xffff, 0xffff, &f1, &f2);
+    host6_side.join();
+    am3d::net::lockstep_close(client6);
+    am3d::net::lockstep_close(host6);
+    am3d::net::lockstep_close(listen6);
+    if (exchanged != 0 || f1 != 0x1234) return fail(40, "blocking after connect wait");
+    if (am3d::net::lockstep_connect_wait("127.0.0.1", port6, 300) >= 0) return fail(41, "closed port");
+
     std::printf("lockstep ok\n");
     return 0;
 }

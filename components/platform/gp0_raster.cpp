@@ -71,6 +71,12 @@ struct Raster {
     int left = 0, top = 0, right = 0, bottom = 0;
     int offset_x = 0, offset_y = 0;
     Word page = 0, texture_window = 0, mask = 0;
+    std::uint16_t* coverage = nullptr;
+    std::uint16_t command = 0;  // id written to coverage, never 0
+
+    void next_command() {
+        if (++command == 0) command = 1;
+    }
 
     void reset() {
         left = top = right = bottom = offset_x = offset_y = 0;
@@ -100,6 +106,7 @@ struct Raster {
         if ((mask & 2u) != 0 && (read(x, y) & 0x8000u) != 0) return;
         if ((mask & 1u) != 0) pixel |= 0x8000u;
         vram.write_pixel(x & x_mask, y & y_mask, pixel);
+        if (coverage) coverage[(y & y_mask) * FillVram::width + (x & x_mask)] = command;
     }
 
     Pixel texel(unsigned u, unsigned v, Word clut) const {
@@ -325,8 +332,12 @@ std::size_t command_words(const Word* words, std::size_t remaining, unsigned) {
 
 Gp0RasterStats rasterize_gp0_stream(FillVram& vram, const Word* words, std::size_t count,
                                     const std::vector<GpuControlWrite>& controls,
-                                    Gp0RasterContext* context) {
+                                    Gp0RasterContext* context, Gp0Coverage* coverage) {
     Raster raster{vram};
+    if (coverage) {
+        coverage->assign(std::size_t(FillVram::width) * FillVram::height, 0);
+        raster.coverage = coverage->data();
+    }
     DisplayControl display;
     if (context) {
         raster.left = context->left;
@@ -361,6 +372,7 @@ Gp0RasterStats rasterize_gp0_stream(FillVram& vram, const Word* words, std::size
         const unsigned op = packet[0] >> 24;
         const std::size_t length = command_words(packet, count - i, op);
         if (length == 0 || length > count - i) break;
+        if (op >= 0x20u && op < 0xe0u) raster.next_command();
         switch (op >> 5) {
         case 0:
             if (op == 2) {

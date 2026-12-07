@@ -16,6 +16,12 @@ bool mount_cd_track(const std::filesystem::path &path, uint32_t first, uint32_t 
                     const std::vector<uint32_t> &positions);
 bool read_cd_sector(uint32_t lba, CdSector &sector);
 bool read_cd_raw_sector(uint32_t lba, CdRawSector &sector);
+// CD audio. The cue lists one file per track. Each file starts where the
+// one before it ends, so a Setloc position (absolute minus 150, as the
+// data track uses it) falls in exactly one file. Data tracks read as
+// silence.
+bool mount_cd_audio(const std::filesystem::path &cue);
+bool read_cd_audio_sector(uint32_t lba, CdRawSector &sector);
 uint8_t cd_last_track_bcd();
 bool cd_track_time(uint8_t track_bcd, uint8_t &minutes, uint8_t &seconds);
 

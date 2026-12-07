@@ -98,6 +98,33 @@ std::string quote_argument(const std::string& arg) {
 // starts again from the EXE entry through the direct two-player entry
 // (original FUN_8005ecb0), with lockstep on, so both peers begin from the
 // same state. The handshake compares the MUL1 files both sides load.
+// Starts this program again, the same way, but at the original menus.
+int restart(char** argv) {
+#ifdef _WIN32
+    std::vector<std::string> quoted;
+    std::vector<const char*> args;
+    for (char** arg = argv; *arg; ++arg) quoted.push_back(quote_argument(*arg));
+    for (const auto& arg : quoted) args.push_back(arg.c_str());
+    args.push_back(nullptr);
+    const auto status = _spawnvp(_P_WAIT, argv[0], args.data());
+    if (status != -1) return static_cast<int>(status);
+#else
+    execvp(argv[0], argv);
+#endif
+    std::cerr << "could not restart: " << argv[0] << '\n';
+    return 2;
+}
+
+// The player left the wait for the other player. Back to the menus.
+int restart_frontend(char** argv) {
+    for (const char* name : {"AM3D_LOCKSTEP_LISTEN", "AM3D_LOCKSTEP_CONNECT", "AM3D_LOCKSTEP_HASH",
+                             "AM3D_LOCKSTEP_MAP", "AM3D_RECOMP_INPUT_TAPE"})
+        unset_env(name);
+    set_env("AM3D_FRONTEND", "1");
+    std::cout << "online: back to the menus" << std::endl;
+    return restart(argv);
+}
+
 int start_online_match(char** argv, const std::filesystem::path& exe,
                        am3d::recomp::OnlineChoice choice,
                        const am3d::platform::OnlineSettings& online) {
@@ -126,19 +153,7 @@ int start_online_match(char** argv, const std::filesystem::path& exe,
         set_env("AM3D_RECOMP_INPUT_TAPE", tape);
     std::cout << (host ? "online: host game, waiting on " : "online: joining ")
               << (host ? online.listen : online.join) << std::endl;
-#ifdef _WIN32
-    std::vector<std::string> quoted;
-    std::vector<const char*> args;
-    for (char** arg = argv; *arg; ++arg) quoted.push_back(quote_argument(*arg));
-    for (const auto& arg : quoted) args.push_back(arg.c_str());
-    args.push_back(nullptr);
-    const auto status = _spawnvp(_P_WAIT, argv[0], args.data());
-    if (status != -1) return static_cast<int>(status);
-#else
-    execvp(argv[0], argv);
-#endif
-    std::cerr << "could not start the online match: " << argv[0] << '\n';
-    return 2;
+    return restart(argv);
 }
 #endif
 
@@ -202,6 +217,7 @@ int main(int argc, char** argv) {
             const int status = am3d::recomp::run_translated_session(
                 "Army Men 3D translated ALP1", hidden, frame_limit, capture, exe, settings, &online);
             if (status != 0 || online == am3d::recomp::OnlineChoice::none) return status;
+            if (online == am3d::recomp::OnlineChoice::cancelled) return restart_frontend(argv);
             return start_online_match(argv, exe, online, settings.online);
 #else
             throw std::invalid_argument("translated session requires AM3D_RECOMP_EXE at configure time");

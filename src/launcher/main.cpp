@@ -3,7 +3,7 @@
 // reads it, builds the game from the player's executable with the bundled
 // toolchain, and starts it. It is styled after the game's own menus and
 // shows the menu background and soldier from the player's disc.
-#include "font.hpp"
+#include "menu_font.hpp"
 #include "host_settings.hpp"
 #include "launcher_core.hpp"
 #include "process.hpp"
@@ -25,6 +25,7 @@
 namespace {
 
 using namespace am3d::launcher;
+using namespace am3d::platform;
 
 constexpr int kWidth = 640;
 constexpr int kHeight = 480;
@@ -403,6 +404,10 @@ private:
             set_status("THE DISC NEEDS TO BE READ AGAIN. SELECT DISC.", true);
             return;
         }
+        // The CD audio tracks are read from the cue the owner chose.
+        const std::string disc = load_disc_choice(paths_);
+        if (disc.size() > 4 && disc.compare(disc.size() - 4, 4, ".cue") == 0)
+            env.set.emplace_back("AM3D_RECOMP_CUE", disc);
         env.set.emplace_back("AM3D_FRONTEND", "1");
         env.set.emplace_back("AM3D_TWO_PLAYER", "1");
         env.unset = {"AM3D_RECOMP_INPUT_TAPE", "AM3D_RECOMP_INPUT_TAPE2", "AM3D_RECOMP_INPUT_PADS"};
