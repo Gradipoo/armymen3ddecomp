@@ -13,6 +13,7 @@
 
 #include <SDL.h>
 
+#include <algorithm>
 #include <charconv>
 #include <chrono>
 #include <cstdio>
@@ -754,6 +755,8 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         const auto present_period = std::chrono::nanoseconds(1000000000LL / settings.video.fps);
         Clock::time_point next_vblank{};
         bool paced = false;
+        // Where the picture being drawn falls in its VBlank, 0 to 1.
+        double picture_phase = 0.0;
         struct GameFrame {
             FillVram before;
             am3d::platform::Gp0RasterContext context;
@@ -762,7 +765,7 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             std::vector<am3d::platform::GteProjection> projections;
             am3d::platform::GpuDisplay region;  // the buffer this frame drew
             am3d::platform::Gp0Coverage coverage;  // which command drew each pixel
-            Clock::time_point at;
+            std::uint64_t vblank = 0;  // VBlank when the frame arrived
         };
         std::optional<GameFrame> frame_a, frame_b;
         am3d::platform::FrameBlend blend;
@@ -780,15 +783,33 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             const auto region = local_slot <= 1u
                                     ? am3d::platform::local_slot_display(frame_b->region, local_slot)
                                     : frame_b->region;
-            const double span = std::chrono::duration<double>(frame_b->at - frame_a->at).count();
-            const double t = span > 0.0 ? std::chrono::duration<double>(now - frame_b->at).count() / span : 1.0;
+            // Time counts in VBlanks and pictures, not in when the host
+            // happened to receive a frame or start a picture. Both jitter,
+            // and uneven steps shake the screen. B arrived at the start of
+            // a VBlank and is shown at t = 0. It moves evenly to t = 1 over
+            // as many VBlanks as A took to become B.
+            const double span = double(frame_b->vblank - frame_a->vblank);
+            const double t = span > 0.0 ? (double(frames - frame_b->vblank - 1) + picture_phase) / span : 1.0;
             const auto cost = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(blend_cost));
-            if (t >= 1.0 || now + cost >= next_vblank) {
+            if (t >= 1.0) {
                 // VRAM still holds B in that buffer until the next batch.
-                // Let the estimate decay so one slow picture does not stop
-                // blending for good.
                 window.present(vram, region.x, region.y, region.width, region.height);
-                if (t < 1.0) blend_cost *= 0.9;
+                return;
+            }
+            if (now + cost >= next_vblank) {
+                // No time for a blended picture. B is a whole step ahead,
+                // and the next picture would move back from it. Until
+                // halfway, show A, which VRAM still holds in the other
+                // buffer, so the picture never moves backward. Let the
+                // estimate decay so one slow picture does not stop
+                // blending for good.
+                const auto a_region = local_slot <= 1u
+                                          ? am3d::platform::local_slot_display(frame_a->region, local_slot)
+                                          : frame_a->region;
+                const bool show_a = t < 0.5 && (a_region.x != region.x || a_region.y != region.y);
+                const auto& late = show_a ? a_region : region;
+                window.present(vram, late.x, late.y, late.width, late.height);
+                blend_cost *= 0.9;
                 return;
             }
             am3d::platform::apply_frame_blend(blend, t, blended_words);
@@ -808,8 +829,9 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             if (!paced || next_vblank < start - vblank_period * 4) next_vblank = start;
             paced = true;
             next_vblank += vblank_period;
-            for (;;) {
+            for (int picture = 0;; ++picture) {
                 const auto now = Clock::now();
+                picture_phase = std::min(1.0, double(picture) * present_period.count() / vblank_period.count());
                 draw(now);
                 if (window.pump()) return false;
                 const auto next_picture = now + present_period;
@@ -943,7 +965,7 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                     game_frame->projections.swap(gte_list_projections);
                     gte_list_projections.clear();
                     game_frame->region = view;
-                    game_frame->at = Clock::now();
+                    game_frame->vblank = frames;
                     frame_a = std::move(frame_b);
                     frame_b = std::move(game_frame);
                     have_blend = false;

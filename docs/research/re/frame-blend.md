@@ -107,6 +107,39 @@ It needs at least two moving corners and at least half of the corners.
 On frames 3340 and 3348, 85 and 142 corners moved this way. The cost
 per picture was not measured again.
 
+## Even steps
+
+The owner played the build with moved origins and said the ground was
+worse: still shaky, with more white lines. A temporary dump wrote every
+picture the window showed on the Depot Run tape (SDL dummy video, 60
+pictures per second). Two timing faults showed.
+
+t came from host wall time: when the host received A and B, and when
+the picture started. Scenes came every second VBlank, but pictures
+showed t = 0.01 and then t = 0.38 on every scene. The measured span was
+about 2.6 VBlanks, because a heavy guest VBlank delays when the host
+receives a scene. So the ground moved 0.38 of a step and then 0.62, on
+every scene. t now counts VBlanks. Each scene keeps the VBlank it
+arrived on. A picture's place in its VBlank is its index times the
+picture period. At 60 pictures per second the dump then showed t = 0
+and 0.5 on every scene, the same on every run.
+
+A picture that would be late showed B, a whole step ahead, and the
+next picture went back to t = 0.5. In 901 pictures, 33 were late. A
+late picture now shows A until halfway and B after. VRAM still holds A
+in the other buffer until the next batch, and the dump showed a whole A
+between its neighbours. So the picture never moves backward.
+
+The same dump counted cracks after closing, over 896 pictures from
+VBlank 3000. Pixels that no command drew, where B drew, with drawn
+pixels on both sides: 185 with moved origins and mean corners, 186
+without mean corners, 189 with neither. Most other undrawn pixels are
+sky above a moving horizon, where the clear fill is the right colour.
+So the dump did not show more white lines. Thin runs of an earlier
+command between two later ones were 509,142 with moved origins and
+498,574 without, against 489,672 in the B pictures themselves. That
+count is mostly ordinary ordering inside B and does not settle it.
+
 ## Measured
 
 `build/frontend/alp/t209.tape`, Alpine, 209 VBlanks, SDL dummy video
@@ -127,8 +160,8 @@ measured before the shared corner pass and are not measured again.
 
 The same build without optimization took 18 to 20 ms per blended
 picture, more than a VBlank. A picture that would not finish before the
-next VBlank now shows the plain scene instead, so a slow host never
-slows the game. Single-config builds now default to Release. A 6,265
+next VBlank is not blended, so a slow host never slows the game. See
+"Even steps" for what it shows instead. Single-config builds now default to Release. A 6,265
 frame keyboard tape gives a byte-identical checkpoint log at -O0 and
 Release (152 s against 38 s hidden).
 
