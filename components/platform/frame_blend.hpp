@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "gp0_raster.hpp"
 #include "gte_projection.hpp"
 
 #include <cstddef>
@@ -41,5 +42,14 @@ FrameBlend prepare_frame_blend(const std::vector<std::uint32_t>& words_b,
 
 // t = 0 draws the moved primitives at A's positions, t = 1 is B itself.
 void apply_frame_blend(const FrameBlend& blend, double t, std::vector<std::uint32_t>& out);
+
+// Closes cracks in a blended picture. Neighbours that both move do not
+// always share a corner (a long edge beside two short ones), so a line of
+// the picture underneath can open between them. A run of one or two
+// pixels that no command drew, between pixels of two different commands,
+// where B itself drew, takes the colour of the pixels beside it. A hole
+// inside one textured command stays open. Returns the pixels changed.
+std::size_t close_blend_cracks(FillVram& picture, const Gp0Coverage& blended, const Gp0Coverage& frame_b,
+                               const GpuDisplay& region);
 
 }  // namespace am3d::platform

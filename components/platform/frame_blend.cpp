@@ -3,7 +3,9 @@
 
 #include "gp0_commands.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <limits>
 #include <unordered_map>
@@ -158,6 +160,58 @@ void apply_frame_blend(const FrameBlend& blend, double t, std::vector<std::uint3
         const long y = std::lround(move.ay + (move.by - move.ay) * t);
         out[move.word] = (std::uint32_t(y) << 16) | (std::uint32_t(x) & 0xffffu);
     }
+}
+
+std::size_t close_blend_cracks(FillVram& picture, const Gp0Coverage& blended, const Gp0Coverage& frame_b,
+                               const GpuDisplay& region) {
+    constexpr std::size_t width = FillVram::width, height = FillVram::height;
+    if (blended.size() < width * height || frame_b.size() < width * height) return 0;
+    const std::size_t x0 = std::min<std::size_t>(region.x, width);
+    const std::size_t y0 = std::min<std::size_t>(region.y, height);
+    const std::size_t x1 = std::min<std::size_t>(x0 + region.width, width);
+    const std::size_t y1 = std::min<std::size_t>(y0 + region.height, height);
+    if (x1 - x0 < 3 || y1 - y0 < 3) return 0;
+    std::vector<std::uint8_t> closed_here((x1 - x0) * (y1 - y0), 0);
+    std::size_t closed = 0;
+    // One pass along rows (step 1) or columns (step width). first and last
+    // are the covered pixels around a run of uncovered ones.
+    const auto close_run = [&](std::size_t first, std::size_t last, std::size_t step) {
+        const std::size_t length = (last - first) / step - 1;
+        if (length == 0 || length > 2) return;
+        if (blended[first] == blended[last]) return;
+        bool drawn_in_b = false;
+        for (std::size_t p = first + step; p < last; p += step) drawn_in_b = drawn_in_b || frame_b[p] != 0;
+        if (!drawn_in_b) return;
+        std::size_t k = 0;
+        for (std::size_t p = first + step; p < last; p += step, ++k) {
+            const std::size_t x = p % width, y = p / width;
+            std::uint8_t& mark = closed_here[(y - y0) * (x1 - x0) + (x - x0)];
+            if (mark) continue;
+            const std::size_t from = k * 2 < length ? first : last;
+            picture.write_pixel(unsigned(x), unsigned(y), picture.pixel(unsigned(from % width), unsigned(from / width)));
+            mark = 1;
+            ++closed;
+        }
+    };
+    for (std::size_t y = y0; y < y1; ++y) {
+        std::size_t last_covered = SIZE_MAX;
+        for (std::size_t x = x0; x < x1; ++x) {
+            const std::size_t p = y * width + x;
+            if (blended[p] == 0) continue;
+            if (last_covered != SIZE_MAX && p - last_covered > 1) close_run(last_covered, p, 1);
+            last_covered = p;
+        }
+    }
+    for (std::size_t x = x0; x < x1; ++x) {
+        std::size_t last_covered = SIZE_MAX;
+        for (std::size_t y = y0; y < y1; ++y) {
+            const std::size_t p = y * width + x;
+            if (blended[p] == 0) continue;
+            if (last_covered != SIZE_MAX && p - last_covered > width) close_run(last_covered, p, width);
+            last_covered = p;
+        }
+    }
+    return closed;
 }
 
 }  // namespace am3d::platform

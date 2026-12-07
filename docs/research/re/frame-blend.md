@@ -48,6 +48,31 @@ edge stays closed. `shared` counts those corners. Case 10 of
 `tests/test_frame_blend.cpp` checks a quad that shares two corners with
 a moving triangle.
 
+## Closing cracks
+
+Neighbours that both move do not always share a corner. A long edge can
+sit beside two short ones, and the middle corner does not stay on the
+long edge while it moves. The rasterizer can now record which command
+last drew each pixel (`Gp0Coverage`). Fills do not count. Frame B keeps
+its coverage. After each blended picture, `close_blend_cracks` finds
+runs of one or two pixels that no command drew, between pixels of two
+different commands, where B itself drew. Each such pixel takes the
+colour of the pixel beside it. A hole inside one textured command, such
+as the clear texels of a tree card, stays open. A gap B also has stays
+open.
+
+A temporary census rendered every blend at t = 0.5 with the clear fill
+swapped for magenta. It counted magenta pixels in runs of one or two
+with no magenta within two pixels in A or B. On a 1,150 VBlank Alpine tape that
+turns left and right after the briefing (506 blends, SDL dummy video),
+closing cut that count from 10,057 to 8,828. Crops of the largest
+remaining marks show tree cards crossing each other, which is the
+motion itself and not a crack. Plain frames show no lines. Rasterizing
+one captured Alpine scene took 1.751 ms, and 1.757 ms with coverage and
+closing (Apple M3, Release).
+
+NEW GAME starts Alpine, so these tapes cover the first mission.
+
 ## Measured
 
 `build/frontend/alp/t209.tape`, Alpine, 209 VBlanks, SDL dummy video

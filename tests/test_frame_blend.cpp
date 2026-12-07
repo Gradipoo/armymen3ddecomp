@@ -97,5 +97,47 @@ int main() {
     if (blend.moved != 1 || blend.shared != 2 || out[5] != out[1] || out[6] != out[2] ||
         out[7] != xy(20, 90) || out[8] != xy(60, 90))
         return fail(10, "shared corners follow the moving neighbour");
+
+    // Two 10 by 10 rectangles with a one pixel gap at x = 10. Coverage
+    // names the command that drew each pixel and leaves the gap at 0.
+    const std::uint32_t whole_area = 0xe4000000u | 1023u | (511u << 10);
+    const std::vector<std::uint32_t> gap = {0xe3000000u, whole_area,
+                                            0x600000ffu, xy(0, 0), xy(10, 10),
+                                            0x60ff0000u, xy(11, 0), xy(10, 10)};
+    FillVram picture;
+    Gp0Coverage drawn;
+    rasterize_gp0_stream(picture, gap, {}, nullptr, &drawn);
+    const auto at = [](unsigned x, unsigned y) { return std::size_t(y) * FillVram::width + x; };
+    if (drawn.size() != std::size_t(FillVram::width) * FillVram::height || drawn[at(5, 5)] == 0 ||
+        drawn[at(15, 5)] == 0 || drawn[at(5, 5)] == drawn[at(15, 5)] || drawn[at(10, 5)] != 0 ||
+        drawn[at(25, 5)] != 0)
+        return fail(11, "coverage names the command per pixel");
+
+    // B drew the gap, so the blended picture closes it from its neighbours.
+    const std::vector<std::uint32_t> solid = {0xe3000000u, whole_area, 0x600000ffu, xy(0, 0), xy(21, 10)};
+    FillVram b_picture;
+    Gp0Coverage b_drawn;
+    rasterize_gp0_stream(b_picture, solid, {}, nullptr, &b_drawn);
+    GpuDisplay region;
+    region.width = 32;
+    region.height = 16;
+    FillVram closed_picture = picture;
+    if (close_blend_cracks(closed_picture, drawn, b_drawn, region) != 10 ||
+        closed_picture.pixel(10, 5) != picture.pixel(9, 5) || closed_picture.pixel(25, 5) != picture.pixel(25, 5))
+        return fail(12, "a one pixel crack between two commands closes");
+
+    // A gap B did not draw is a real gap and stays.
+    closed_picture = picture;
+    if (close_blend_cracks(closed_picture, drawn, drawn, region) != 0) return fail(13, "a gap in B stays open");
+
+    // A hole inside one command (a clear texel) and a run of three stay.
+    Gp0Coverage one(drawn.size(), 0), all(drawn.size(), 1);
+    one[at(4, 2)] = 7;
+    one[at(6, 2)] = 7;
+    one[at(4, 4)] = 7;
+    one[at(8, 4)] = 8;
+    closed_picture = picture;
+    if (close_blend_cracks(closed_picture, one, all, region) != 0)
+        return fail(14, "holes inside one command and wide runs stay open");
     return 0;
 }

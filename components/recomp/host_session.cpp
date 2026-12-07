@@ -761,6 +761,7 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             std::vector<am3d::platform::GpuControlWrite> controls;
             std::vector<am3d::platform::GteProjection> projections;
             am3d::platform::GpuDisplay region;  // the buffer this frame drew
+            am3d::platform::Gp0Coverage coverage;  // which command drew each pixel
             Clock::time_point at;
         };
         std::optional<GameFrame> frame_a, frame_b;
@@ -769,6 +770,7 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         std::uint64_t blend_frame = 0;  // VBlank when frame B arrived
         std::vector<std::uint32_t> blended_words;
         FillVram blended;
+        am3d::platform::Gp0Coverage blended_coverage;
         bool closed = false;
         // Seconds one blended picture took, smoothed. A picture that would
         // not finish before the next VBlank shows B as drawn instead, so
@@ -792,7 +794,9 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             am3d::platform::apply_frame_blend(blend, t, blended_words);
             blended = frame_b->before;
             auto context = frame_b->context;
-            am3d::platform::rasterize_gp0_stream(blended, blended_words, frame_b->controls, &context);
+            am3d::platform::rasterize_gp0_stream(blended, blended_words, frame_b->controls, &context,
+                                                 &blended_coverage);
+            am3d::platform::close_blend_cracks(blended, blended_coverage, frame_b->coverage, frame_b->region);
             window.present(blended, region.x, region.y, region.width, region.height);
             const double took = std::chrono::duration<double>(Clock::now() - now).count();
             blend_cost = blend_cost == 0.0 ? took : blend_cost * 0.75 + took * 0.25;
@@ -905,7 +909,8 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                     have_last_start = true;
                 }
                 const auto stats = am3d::platform::rasterize_gp0_stream(
-                    vram, gpu_data_words, gpu_control_words, &gp0);
+                    vram, gpu_data_words, gpu_control_words, &gp0,
+                    game_frame ? &game_frame->coverage : nullptr);
                 const std::size_t drawn = gpu_data_words.size() - stats.leftover;
                 gp0_sizes.push_back(static_cast<std::uint32_t>(drawn));
                 if (drawn > max_drawn) max_drawn = drawn;
