@@ -29,7 +29,11 @@ Next, in order:
 2. Stage C2 step 4, the online entry in the original two-player menu.
    It hands off to the existing lockstep pair. Lockstep refuses
    frontend tapes until this entry exists.
-3. Replay the new tape on Linux x86-64 and Windows x86-64.
+3. Replay the new tape on Linux x86-64 and Windows x64. Windows x64
+   already matched the macOS log of `build/mul1-keyboard2` on every
+   line (see
+   [mul1-two-player-map.md](research/re/mul1-two-player-map.md#windows-replay)).
+   The Windows game build needs `-T ClangCL`.
 
 ## Regression tapes
 
@@ -39,7 +43,7 @@ trimmed or edited.
 | Tape | Entry | What it shows now |
 | --- | --- | --- |
 | `build/mul1-human-win1.pads` (8,362 frames) | direct | Owner's controller win. Reached the flag return (event 4) at 8064 and the win screen at 8068 before the image upload charge. Now replays consistently but no longer reaches the flag. |
-| `build/mul1-keyboard2.pads` (6,265 frames) | direct | Owner's keyboard and mouse win. Reached the flag return at 6033 before the same change. Now replays consistently. Release and unoptimized builds give byte-identical logs. |
+| `build/mul1-keyboard2.pads` (6,265 frames) | direct | Owner's keyboard and mouse win. Reached the flag return at 6033 before the same change. Now replays consistently. Release and unoptimized builds give byte-identical logs. The Windows x64 replay log matches macOS on every line. |
 | `build/mul1-frontend.pads` | frontend | Not recorded yet. Becomes the Stage C2 regression tape. |
 | Alpine 209 and 706 frame owner tapes | direct | Shared runtime regressions. Matched on macOS ARM64 and Linux x86-64 before the image upload charge. Not rechecked since. |
 
@@ -73,7 +77,7 @@ Short form. [PLAN.md](PLAN.md#current-position) has the evidence.
 | 4 Boot from the entry | Passed on macOS. |
 | 5 First retail frame | Passed on macOS. |
 | 6 Playable Alpine | Parked by the owner on December 5, 2026. |
-| 7 Online play and an override | Localhost lockstep matched the owner's win on all 8,362 frames. Two computers and Windows remain. |
+| 7 Online play and an override | Localhost lockstep matched the owner's win on all 8,362 frames. Two computers remain. A Windows x64 replay matches macOS. |
 | 8 Readable decompilation | Six starters pass `tools/batch_diff.py --tier 8`. |
 
 ## Owner decisions

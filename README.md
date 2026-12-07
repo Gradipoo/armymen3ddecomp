@@ -29,13 +29,15 @@ cmake --build build/program -j8 --target am3d_native_session
 ```
 
 On Windows, install Visual Studio 2022 Build Tools with the C++ desktop
-workload, CMake, Python 3 and vcpkg, run `vcpkg install sdl2:x64-windows`,
-then configure from a Developer PowerShell. Replace `C:\vcpkg` with your
-vcpkg folder.
+workload and the components **C++ Clang Compiler for Windows** and
+**MSBuild support for LLVM (clang-cl) toolset**. Also install CMake,
+Python 3 and vcpkg, and run `vcpkg install sdl2:x64-windows`. Replace
+`C:\vcpkg` with your vcpkg folder. The game build uses Clang because the
+Microsoft compiler crashes on the generated game code.
 
 ```powershell
 python tools\disc.py "D:\path\to\Army Men 3D (USA).cue"
-cmake -S . -B build\program -A x64 -DAM3D_WITH_SDL2=ON "-DAM3D_RECOMP_EXE=$PWD\build\disc\SLUS_004.91" "-DCMAKE_TOOLCHAIN_FILE=C:\vcpkg\scripts\buildsystems\vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
+cmake -S . -B build\program -G "Visual Studio 17 2022" -A x64 -T ClangCL -DAM3D_WITH_SDL2=ON "-DAM3D_RECOMP_EXE=$PWD\build\disc\SLUS_004.91" "-DCMAKE_TOOLCHAIN_FILE=C:\vcpkg\scripts\buildsystems\vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
 cmake --build build\program --config Release --target am3d_native_session
 ```
 
@@ -144,8 +146,9 @@ flowchart LR
 ```
 
 Green is done on macOS. Yellow is in progress. Gray is parked at the
-owner's request. White has not started. Stage A and C still need their
-Windows replays. Stage C has an owner-played MUL1 win that replays from
+owner's request. White has not started. Windows x64 replays the owner's
+keyboard match line for line the same as macOS. Linux replays of the
+current tapes remain. Stage C has an owner-played MUL1 win that replays from
 a cold start and through a localhost lockstep pair.
 
 ### Stage C2

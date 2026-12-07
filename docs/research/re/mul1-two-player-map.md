@@ -131,6 +131,25 @@ without a window. Both checkpoint logs matched each other and the live
 log, with the same two frames. This is native evidence for the
 original flag return and match end. It is not a retail comparison.
 
+### Windows replay
+
+On December 6, 2026 the owner built the translated session on a Windows
+x64 PC with Visual Studio 2022 Build Tools, the ClangCL toolset and
+vcpkg SDL2, at `agent/decomp` `7a203f4c`. `tools/mul1_native.py check
+build/mul1-keyboard2` replayed the owner's 6,265-frame keyboard and
+mouse tape (sha256 `d8f7cda2...3d`) twice from cold entry, and both
+replays matched. Its `replay1.tsv` matched the macOS ARM64 reference log
+(sha256 `9c37782c...23bb` there) on every line. Only the line endings
+differ. Under the current GPU timing this tape no longer reaches the
+flag return, so the comparison covers 6,265 frames of input, position
+and event words, not the win. The same comparison with a tape that
+reaches the win is still open.
+
+MSVC `CL.exe` crashed with an access violation (`-1073741819`) while
+generating code for the generated `functions_*.cpp` shards, so the
+Windows game build uses `-T ClangCL`. The disc-free CI build still uses
+MSVC.
+
 A 60-frame idle tape keeps `0x8009f860` at 6 and `0x800a0200` at 0.
 Flag1 words are `0x5d, 0xc7` (93, 199). Flag2 words are `0x23, 0x75`
 (35, 117). Player records at `0x800a8408` / `0x800a840c` point at

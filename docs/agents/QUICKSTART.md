@@ -29,6 +29,9 @@ ROADMAP.md, docs/NEXT.md and docs/stage_plan.md are historical.
 | `build` | Disc-free build and most CTest tests. | `cmake -S . -B build` |
 | `build/host-sdl` | SDL2 platform test without the game. | see [PLATFORM.md](../PLATFORM.md) |
 
+On Windows the game build needs `-G "Visual Studio 17 2022" -T ClangCL`.
+MSVC crashes on the generated shards. See the README.
+
 A single-config build with no type is Release. An unoptimized session
 runs about four times slower, which skews any timing conclusion.
 An incremental `am3d_native_session` build takes seconds. A clean
