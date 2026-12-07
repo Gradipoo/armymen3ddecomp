@@ -11,7 +11,9 @@ namespace am3d::recomp {
 // The Online entry in the original 2 Players menu. The original menu code
 // draws and runs both screens. See
 // docs/research/re/two-player-menu-objects.md for the objects and offsets.
-enum class OnlineChoice : std::uint32_t { none = 0, host = 1, join = 2 };
+// cancelled: the player left the wait for the other player. The session
+// restarts into the menus.
+enum class OnlineChoice : std::uint32_t { none = 0, host = 1, join = 2, cancelled = 3 };
 
 // Guest addresses of the installed objects, in RAM the game leaves unused.
 inline constexpr std::uint32_t kOnlineMenuBase = 0x8000e000u;

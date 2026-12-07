@@ -9,6 +9,9 @@
 #include "pad_tape.hpp"
 #include "sdl_platform.hpp"
 #include "lockstep.hpp"
+#include "menu_font.hpp"
+
+#include <SDL.h>
 
 #include <charconv>
 #include <chrono>
@@ -372,6 +375,75 @@ void print_cell_scan() {
 
 }  // namespace
 
+namespace {
+
+// The screen while Host game or Join game waits for the other player. The
+// match starts in a new window once the peer is there. A hidden run shows
+// nothing and cannot cancel.
+class PeerWait {
+public:
+    PeerWait(const am3d::platform::HostSettings& settings, bool hidden, std::string headline,
+             std::string detail)
+        : settings_(settings), hidden_(hidden), headline_(std::move(headline)), detail_(std::move(detail)) {}
+
+    // Draws the screen and reads input. True once the player cancels with
+    // Escape, Triangle or by closing the window.
+    bool cancelled() {
+        if (hidden_) return false;
+        if (!window_) {
+            window_.emplace("Army Men 3D - online", settings_, false);
+            draw();
+        }
+        const auto pad = window_->poll();
+        const Uint8* keys = SDL_GetKeyboardState(nullptr);
+        constexpr std::uint16_t triangle = 0x1000u;
+        if (pad.quit || (pad.pressed & triangle) != 0 || (keys && keys[SDL_SCANCODE_ESCAPE])) return true;
+        window_->present(vram_, 0, 0, kWidth, kHeight);
+        return false;
+    }
+
+private:
+    static constexpr unsigned kWidth = 512, kHeight = 240;
+
+    void text(const std::string& line, unsigned y, int scale, std::uint16_t color) {
+        using namespace am3d::platform;
+        const unsigned width = unsigned(line.size()) * kGlyphAdvance * unsigned(scale);
+        unsigned x = width < kWidth ? (kWidth - width) / 2 : 0;
+        for (const char c : line) {
+            if (const std::uint8_t* rows = glyph_rows(c)) {
+                for (int row = 0; row < kGlyphHeight; ++row)
+                    for (int col = 0; col < kGlyphWidth; ++col)
+                        if (rows[row] >> (kGlyphWidth - 1 - col) & 1)
+                            for (int dy = 0; dy < scale; ++dy)
+                                for (int dx = 0; dx < scale; ++dx) {
+                                    const unsigned px = x + unsigned(col * scale + dx);
+                                    const unsigned py = y + unsigned(row * scale + dy);
+                                    if (px < kWidth && py < kHeight) vram_.write_pixel(px, py, color);
+                                }
+            }
+            x += kGlyphAdvance * unsigned(scale);
+        }
+    }
+
+    void draw() {
+        // 15-bit colors, red in the low bits: the launcher's green panel.
+        constexpr std::uint16_t panel = (6u << 10) | (6u << 5) | 4u, white = 0x7fffu, gray = 0x5294u;
+        for (unsigned y = 0; y < kHeight; ++y)
+            for (unsigned x = 0; x < kWidth; ++x) vram_.write_pixel(x, y, panel);
+        text(headline_, 80, 3, white);
+        text(detail_, 120, 2, white);
+        text("ESC OR TRIANGLE TO GO BACK", 170, 2, gray);
+    }
+
+    const am3d::platform::HostSettings& settings_;
+    bool hidden_;
+    std::string headline_, detail_;
+    std::optional<am3d::platform::SdlPlatform> window_;
+    am3d::platform::FillVram vram_;
+};
+
+}  // namespace
+
 int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                                          std::uint64_t frame_limit, bool capture,
                                          const std::filesystem::path& exe_path,
@@ -505,7 +577,16 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             return 2;
         }
         const int listen_fd = am3d::net::lockstep_listen(&port, bind_host);
-        lockstep_fd = listen_fd < 0 ? -1 : am3d::net::lockstep_accept(listen_fd);
+        PeerWait wait(settings, hidden, "WAITING FOR PLAYER 2", std::string("HOSTING ON ") + listen);
+        while (listen_fd >= 0) {
+            lockstep_fd = am3d::net::lockstep_accept_wait(listen_fd, 50);
+            if (lockstep_fd != -2) break;
+            if (wait.cancelled()) {
+                am3d::net::lockstep_close(listen_fd);
+                if (online) *online = OnlineChoice::cancelled;
+                return 0;
+            }
+        }
         am3d::net::lockstep_close(listen_fd);
         const int compared =
             lockstep_fd < 0
@@ -532,11 +613,23 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             return 2;
         }
         const std::string host(peer, colon);
-        // The host may still be in its menus. Try for 30 seconds.
-        for (int attempt = 0; attempt < 60; ++attempt) {
-            lockstep_fd = am3d::net::lockstep_connect(host.c_str(), port);
+        // The host may still be in its menus. A window keeps trying until the
+        // player goes back. A hidden run tries for 30 seconds.
+        PeerWait wait(settings, hidden, "JOINING PLAYER 1", std::string("AT ") + peer);
+        const auto give_up = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        while (true) {
+            lockstep_fd = am3d::net::lockstep_connect_wait(host.c_str(), port, 250);
             if (lockstep_fd >= 0) break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            if (hidden && std::chrono::steady_clock::now() >= give_up) break;
+            bool back = false;
+            for (int step = 0; step < 5 && !back; ++step) {
+                back = wait.cancelled();
+                if (!back) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            if (back) {
+                if (online) *online = OnlineChoice::cancelled;
+                return 0;
+            }
         }
         const int compared =
             lockstep_fd < 0

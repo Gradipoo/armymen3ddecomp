@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "font.hpp"
+#include "menu_font.hpp"
 
 #include <cctype>
 
-namespace am3d::launcher {
+namespace am3d::platform {
 namespace {
 
 struct Glyph {

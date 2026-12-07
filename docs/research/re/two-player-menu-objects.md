@@ -193,6 +193,14 @@ the original 2 Players screen without Online.
 
 - Only MUL1. Choose Map is not offered on the online path.
 - The address comes from the settings file. There is no text entry.
-- The host's window is closed while it waits for the joiner. Join
-  retries for 30 seconds.
+- While the host waits, or Join connects, a wait screen in our own
+  lettering is shown. Before December 7, 2026 no window was open
+  during the wait, so on macOS Online looked like a crash. Join now
+  retries until a host answers. Esc or Triangle on the wait screen
+  restarts into the original menus. Hidden runs still give up after
+  30 seconds. `test_lockstep` checks the timed accept and connect. A
+  hidden host and join pair after this change gave matching logs. The
+  wait screen itself is not checked by a test.
+- The evidence above was taken before the CPU cycle model change of
+  [cpu-cycle-model.md](cpu-cycle-model.md). It is not run again.
 - `listen` and `join` take an IPv4 address.

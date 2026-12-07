@@ -246,7 +246,9 @@ join = 127.0.0.1:47391
 `[online]` serves the Online entry in the original 2 Players menu.
 Host game listens on `listen`. Use `0.0.0.0` to accept another
 computer. Join game connects to `join`. Both take an IPv4 address and
-a port. See
+a port. While the host waits for a peer, or Join tries to connect,
+the game shows a wait screen. Join keeps trying until a host answers.
+Esc or Triangle goes back to the menus. See
 [two-player-menu-objects.md](research/re/two-player-menu-objects.md#online-entry).
 
 Key names are SDL scancode names. Button names are `up`, `down`,

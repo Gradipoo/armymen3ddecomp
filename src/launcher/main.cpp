@@ -3,7 +3,7 @@
 // reads it, builds the game from the player's executable with the bundled
 // toolchain, and starts it. It is styled after the game's own menus and
 // shows the menu background and soldier from the player's disc.
-#include "font.hpp"
+#include "menu_font.hpp"
 #include "host_settings.hpp"
 #include "launcher_core.hpp"
 #include "process.hpp"
@@ -25,6 +25,7 @@
 namespace {
 
 using namespace am3d::launcher;
+using namespace am3d::platform;
 
 constexpr int kWidth = 640;
 constexpr int kHeight = 480;

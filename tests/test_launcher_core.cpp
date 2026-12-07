@@ -2,7 +2,7 @@
 // Disc-free checks of the launcher's own logic. The pictures are synthetic
 // bytes in the layouts recorded in docs/research/re/menu-background.md and
 // docs/research/re/front-tim.md.
-#include "font.hpp"
+#include "menu_font.hpp"
 #include "launcher_core.hpp"
 #include "process.hpp"
 
@@ -12,6 +12,7 @@
 #include <vector>
 
 using namespace am3d::launcher;
+using namespace am3d::platform;
 
 namespace {
 

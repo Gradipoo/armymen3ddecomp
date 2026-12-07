@@ -4,9 +4,10 @@
 #include <cstdint>
 #include <string_view>
 
-namespace am3d::launcher {
+namespace am3d::platform {
 
-// Our own 5 by 7 capital font for the launcher. Lowercase letters draw as
+// Our own 5 by 7 capital font, for the launcher and host screens. It is
+// not the game's font. Lowercase letters draw as
 // capitals, like the game's menus. Each row is 5 bits, bit 4 on the left.
 constexpr int kGlyphWidth = 5;
 constexpr int kGlyphHeight = 7;

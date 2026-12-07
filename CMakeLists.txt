@@ -937,7 +937,8 @@ add_library(am3d_platform_core STATIC
     components/platform/front_tim.cpp
     components/platform/menu_pad_get_state.cpp
     components/platform/menu_submit_frame.cpp
-    components/platform/menu_selection_highlight.cpp)
+    components/platform/menu_selection_highlight.cpp
+    components/platform/menu_font.cpp)
 target_include_directories(am3d_platform_core PUBLIC components/platform)
 target_link_libraries(am3d_platform_core PUBLIC am3d_exe)
 
@@ -987,8 +988,7 @@ endif()
 add_library(am3d_input STATIC components/input/keyboard.cpp)
 target_include_directories(am3d_input PUBLIC components/input)
 
-add_library(am3d_launcher_core STATIC src/launcher/launcher_core.cpp src/launcher/process.cpp
-    src/launcher/font.cpp)
+add_library(am3d_launcher_core STATIC src/launcher/launcher_core.cpp src/launcher/process.cpp)
 target_include_directories(am3d_launcher_core PUBLIC src/launcher)
 target_link_libraries(am3d_launcher_core PUBLIC am3d_platform_core Threads::Threads)
 add_library(am3d_net STATIC components/net/browser.cpp components/net/lockstep.cpp)
