@@ -59,14 +59,29 @@ jobs:
       - name: zig
         run: python tools/release/fetch_zig.py --out build/tools/zig
 
-      - name: SDL2 from source on macOS
-        if: runner.os == 'macOS'
+      - name: SDL2 build dependencies on Linux
+        if: runner.os == 'Linux'
         run: |
+          # SDL loads these at run time. The headers only turn the backends on.
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
+            libxfixes-dev libxss-dev libxkbcommon-dev libwayland-dev wayland-protocols libegl-dev \
+            libgl-dev libgles-dev libdrm-dev libgbm-dev libpulse-dev libasound2-dev libudev-dev \
+            libdbus-1-dev libibus-1.0-dev
+
+      - name: SDL2 from source on macOS and Linux
+        if: runner.os != 'Windows'
+        run: |
+          # Ubuntu's SDL2 headers keep SDL_config.h in a multiarch folder zig does not search.
           curl -fsSL -o build/sdl.tar.gz "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL2-$SDL_VERSION.tar.gz"
           tar -xzf build/sdl.tar.gz -C build
-          cmake -S "build/SDL2-$SDL_VERSION" -B build/sdl-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
-            -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST=OFF -DCMAKE_INSTALL_PREFIX="$PWD/build/sdl"
+          extra=""
+          if [ "$RUNNER_OS" = macOS ]; then
+            extra="-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0"
+          fi
+          cmake -S "build/SDL2-$SDL_VERSION" -B build/sdl-build -G Ninja -DCMAKE_BUILD_TYPE=Release $extra \
+            -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST=OFF -DCMAKE_INSTALL_LIBDIR=lib \
+            -DCMAKE_INSTALL_PREFIX="$PWD/build/sdl"
           cmake --build build/sdl-build
           cmake --install build/sdl-build
           echo "SDL_PREFIX=build/sdl" >> "$GITHUB_ENV"
@@ -81,19 +96,10 @@ jobs:
           echo "SDL_PREFIX=$sdl" >> "$GITHUB_ENV"
           echo "SDL_ARGS=--sdl-include $sdl/include --sdl-lib $sdl/lib --sdl-bin $sdl/bin" >> "$GITHUB_ENV"
 
-      - name: SDL2 package on Linux
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libsdl2-dev
-          echo "SDL_ARGS=--sdl-include /usr/include --sdl-lib /usr/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
-          echo "SDL_DIR=/usr/lib/x86_64-linux-gnu/cmake/SDL2" >> "$GITHUB_ENV"
-
       - name: Configure with zig
         run: >-
           python tools/release/configure.py --zig build/tools/zig --target ${{ matrix.target }}
           --build build/zig-libs --version "$VERSION" ${SDL_PREFIX:+--prefix "$SDL_PREFIX"}
-          ${SDL_DIR:+--sdl-dir "$SDL_DIR"}
 
       - name: Build libraries and launcher
         run: >-

@@ -51,7 +51,7 @@ then Run anyway. The Windows build is for x64.
 ### Linux
 
 The Linux build is for x86-64 with glibc 2.35 or newer (Ubuntu 22.04
-and later). It ships `libSDL2` from Ubuntu 22.04 beside the launcher.
+and later). It ships its own `libSDL2` beside the launcher.
 If the zenity file dialog is missing, drop the disc file on the window.
 
 ## Where files go
