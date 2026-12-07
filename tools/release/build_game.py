@@ -91,13 +91,13 @@ def compile_one(zig: Path, target: str, source: Path, obj: Path, root: Path, sdl
 def link(zig: Path, target: str, objects: list[Path], root: Path, sdl: Path, out: Path) -> None:
     command = [str(zig), "c++", "-target", target, "-o", str(out)] + [str(o) for o in objects]
     command += [str(library_path(root, name)) for name in LIBRARIES]
-    command += ["-L", str(sdl / "lib"), "-lSDL2"]
     if "windows" in target:
-        command += ["-lws2_32"]
+        # zig's -l does not look for the mingw import library name.
+        command += [str(sdl / "lib" / "libSDL2.dll.a"), "-lws2_32"]
     elif "macos" in target:
-        command += ["-Wl,-rpath,@executable_path"]
+        command += ["-L", str(sdl / "lib"), "-lSDL2", "-Wl,-rpath,@executable_path"]
     else:
-        command += ["-lpthread", "-Wl,-rpath,$ORIGIN"]
+        command += ["-L", str(sdl / "lib"), "-lSDL2", "-lpthread", "-Wl,-rpath,$ORIGIN"]
     result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode != 0:
         raise RuntimeError(f"link failed:\n{result.stderr[-4000:]}")

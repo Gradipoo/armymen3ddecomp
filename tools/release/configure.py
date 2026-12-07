@@ -39,7 +39,7 @@ def write_wrapper(folder: Path, name: str, zig: Path, command: str) -> Path:
 
 
 def cmake_command(zig: Path, target: str, build: Path, prefix: Path | None, version: str,
-                  sdl: bool, system: str | None) -> list[str]:
+                  sdl: bool, system: str | None, sdl_dir: Path | None = None) -> list[str]:
     tools = build / "zig-tools"
     archiver = write_wrapper(tools, "zig-ar", zig, "ar")
     ranlib = write_wrapper(tools, "zig-ranlib", zig, "ranlib")
@@ -54,6 +54,9 @@ def cmake_command(zig: Path, target: str, build: Path, prefix: Path | None, vers
     ]
     if prefix is not None:
         command.append(f"-DCMAKE_PREFIX_PATH={prefix.resolve()}")
+    if sdl_dir is not None:
+        # zig reports no multiarch folder, so CMake misses lib/x86_64-linux-gnu/cmake.
+        command.append(f"-DSDL2_DIR={sdl_dir.resolve()}")
     if system is not None:
         # A cross build on the developer machine, to compile another platform's code.
         command.append(f"-DCMAKE_SYSTEM_NAME={system}")
@@ -66,12 +69,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--target", required=True, help="zig target, such as x86_64-windows-gnu")
     parser.add_argument("--build", type=Path, required=True, help="CMake build folder")
     parser.add_argument("--prefix", type=Path, help="SDL2 install prefix for find_package")
+    parser.add_argument("--sdl-dir", type=Path, help="folder that holds SDL2Config.cmake")
     parser.add_argument("--version", default="dev", help="shown in the launcher corner")
     parser.add_argument("--no-sdl", action="store_true", help="skip SDL2 targets")
     parser.add_argument("--system", help="CMAKE_SYSTEM_NAME for a cross build")
     args = parser.parse_args(argv)
     command = cmake_command(zig_program(args.zig), args.target, args.build.resolve(), args.prefix,
-                            args.version, not args.no_sdl, args.system)
+                            args.version, not args.no_sdl, args.system, args.sdl_dir)
     print(" ".join(command), flush=True)
     return subprocess.call(command)
 

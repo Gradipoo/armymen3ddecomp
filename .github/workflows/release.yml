@@ -87,11 +87,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libsdl2-dev
           echo "SDL_ARGS=--sdl-include /usr/include --sdl-lib /usr/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
+          echo "SDL_DIR=/usr/lib/x86_64-linux-gnu/cmake/SDL2" >> "$GITHUB_ENV"
 
       - name: Configure with zig
         run: >-
           python tools/release/configure.py --zig build/tools/zig --target ${{ matrix.target }}
           --build build/zig-libs --version "$VERSION" ${SDL_PREFIX:+--prefix "$SDL_PREFIX"}
+          ${SDL_DIR:+--sdl-dir "$SDL_DIR"}
 
       - name: Build libraries and launcher
         run: >-
