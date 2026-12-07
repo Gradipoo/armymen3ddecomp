@@ -2185,7 +2185,8 @@ static void dispatch_vblank(CPU *c) {
 }
 
 static void dispatch_cd_callback(CPU *c, uint32_t slot, uint32_t intr, uint32_t status) {
-  constexpr uint32_t result_buffer = 0x800e1c58u;
+  // static: MSVC will not use a local constexpr in the lambda without a capture.
+  static constexpr uint32_t result_buffer = 0x800e1c58u;
   dispatch_interrupt(c, IRQ_CD, [c, slot, intr, status](const CPU &) {
     const auto callback = am3d_lw(c, slot);
     am3d_sw(c, result_buffer, status);
