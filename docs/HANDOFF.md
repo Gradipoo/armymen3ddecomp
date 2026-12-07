@@ -10,7 +10,7 @@ into the history file.
 
 ## Continuation
 
-Updated December 6, 2026, on `agent/decomp`. Stage C2 is active (see
+Updated December 7, 2026, on `agent/decomp`. Stage C2 is active (see
 [PLAN.md](PLAN.md#product-stages)).
 
 | C2 step | State |
@@ -51,6 +51,14 @@ trimmed or edited.
 The owner chose one GPU timing model (image uploads at a copy rate,
 drawing at 96 cycles per GP0 word). Any later change to guest timing
 moves every tape. Say so and ask for a new recording.
+
+On December 7, 2026 the CPU cycle model changed (see
+[cpu-cycle-model.md](research/re/cpu-cycle-model.md)). The Alpine loop
+now runs every 3 VBlanks, as on retail, so AI fire is no longer fast.
+Every tape above moved again, including `build/mul1-keyboard2.pads`,
+the Alpine 209 and 706 tapes and `fe-tool`. They replay consistently
+but do not reach their recorded milestones. The owner records again
+with `python3 tools/mul1_native.py record --frontend build/mul1-frontend`.
 
 Run `python3 tools/mul1_native.py check OUT` after any runtime change
 that can alter guest behavior. A changed milestone is a regression
@@ -101,7 +109,9 @@ Short form. [PLAN.md](PLAN.md#current-position) has the evidence.
 - Do not follow the `break` `0x1c00` handler into BIOS ROM.
 - Do not extend the diagnostic Alpine mover or draw a substitute mesh.
 - Do not raise the GPU draw charge above 96 cycles per word or change
-  the timer addends.
+  the timer addends. Loop speed now comes from the CPU cycle model.
+- Do not charge CPU cost inside the VBlank interrupt. libpad stops
+  reading the pad.
 - Do not arm the VSync frame credit before CD-DA play.
 - Do not Square after mounting GreenTank2 in MUL1.
 - Do not cut GTE projections at the VBlank. A scene list owns the

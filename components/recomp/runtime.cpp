@@ -223,6 +223,19 @@ static constexpr uint64_t CYCLES_PER_GP0_WORD = 96;
 // presses. This rate is not measured on retail. Two cycles per word
 // puts that upload near a fifth of a frame.
 static constexpr uint64_t CYCLES_PER_UPLOAD_WORD = 2;
+// CPU time beyond one cycle per instruction. Without it an Alpine game
+// loop took 0.81M native cycles and ran every 2 VBlanks. PCSX-Redux takes
+// 1.15M and runs every 3. See docs/research/re/cpu-cycle-model.md.
+// A data load from main RAM stalls the R3000A. MULT takes 6 to 13 cycles
+// and DIV 36 (psx-spx). The scratchpad does not stall.
+static constexpr uint64_t CYCLES_PER_RAM_LOAD_STALL = 4;
+static constexpr uint64_t CYCLES_MULT_EXTRA = 8;
+static constexpr uint64_t CYCLES_DIV_EXTRA = 35;
+// Instruction fetch and cache refill, on average, in 32nds of a cycle per
+// instruction. Calibrated on the Alpine Up walk of
+// build/phase6/retail-final.tsv. Not measured per instruction.
+static constexpr uint32_t FETCH_32NDS_PER_INSTRUCTION = 24;
+static uint32_t fetch_fraction;
 struct RootCounter {
   uint16_t count;
   uint16_t mode;
@@ -605,6 +618,29 @@ static uint64_t clock_now() {
   return uint64_t(steps) + clock_offset;
 }
 
+// CPU time beyond one cycle per instruction. Interrupt handlers stay at one
+// cycle per instruction: libpad checks the scanline counter in the VBlank
+// handler, and our counter is not aligned to the frame.
+static void charge_cpu(uint64_t cycles) {
+  if (!vsync_dispatching) clock_offset += cycles;
+}
+
+// GTE command cycles from the psx-spx command table, less the issue cycle.
+static uint64_t gte_extra_cycles(uint32_t cmd) {
+  switch (cmd) {
+    case 0x01u: return 14;  // RTPS 15
+    case 0x06u: return 7;   // NCLIP 8
+    case 0x0cu: return 5;   // OP 6
+    case 0x12u: return 7;   // MVMVA 8
+    case 0x1eu: return 13;  // NCS 14
+    case 0x28u: return 4;   // SQR 5
+    case 0x30u: return 22;  // RTPT 23
+    case 0x3du: return 4;   // GPF 5
+    case 0x3eu: return 4;   // GPL 5
+    default: return 0;
+  }
+}
+
 static void occupy_gpu(uint64_t words, uint64_t upload_words = 0) {
   if (words == 0) return;
   const uint64_t now = clock_now();
@@ -649,10 +685,10 @@ static void span_finish() {
   span_index++;
   const uint64_t now = clock_now();
   fprintf(span_log_fp,
-          "span n=%u cycles=%llu steps=%llu ram_loads=%llu io_loads=%llu "
+          "span n=%u start=%llu cycles=%llu steps=%llu ram_loads=%llu io_loads=%llu "
           "gpustat=%llu gte=%llu dma_words=%llu walk=%u drawsync=%u "
           "drawsync_wait=%u vsync=%u gpu_idle_left=%llu\n",
-          span_index,
+          span_index, (unsigned long long)span_start_cycles,
           (unsigned long long)(now - span_start_cycles),
           (unsigned long long)(uint64_t(steps) - span_start_steps),
           (unsigned long long)span_ram_loads,
@@ -1289,7 +1325,10 @@ uint32_t load_bytes(CPU *c, uint32_t addr, uint32_t size, int sign, const char *
   for (uint32_t i = 0; i < size; i++) value |= (uint32_t)src[off + i] << (8u * i);
   if (sign && size < 4 && (value & (1u << (size * 8 - 1))))
     value |= 0xffffffffu << (size * 8);
-  if (span_open && pad < 0) span_ram_loads++;
+  if (pad < 0) {
+    charge_cpu(CYCLES_PER_RAM_LOAD_STALL);
+    if (span_open) span_ram_loads++;
+  }
   return value;
 }
 
@@ -2289,6 +2328,11 @@ extern "C" void am3d_step(CPU *c, uint32_t pc) {
   active_cpu = c;
   c->pc = pc;
   steps++;
+  fetch_fraction += FETCH_32NDS_PER_INSTRUCTION;
+  if (fetch_fraction >= 32u) {
+    fetch_fraction -= 32u;
+    charge_cpu(1);
+  }
   if (pad_serial.ack_at != 0) update_pad_irq();
   /* Soldier slot at the lw that previously reloaded the clobbered pointer. */
   if (slot_watch && !reload_seen && pc == 0x80022380u) {
@@ -3185,6 +3229,7 @@ extern "C" void am3d_bios(CPU *c, uint32_t table) {
   note_fail("bios", (table << 8u) | selector);
 }
 extern "C" void am3d_mult(CPU *c, uint32_t rs, uint32_t rt) {
+  charge_cpu(CYCLES_MULT_EXTRA);
   int64_t prod = (int64_t)(int32_t)rs * (int64_t)(int32_t)rt;
   c->lo = (uint32_t)prod;
   c->hi = (uint32_t)((uint64_t)prod >> 32);
@@ -3192,6 +3237,7 @@ extern "C" void am3d_mult(CPU *c, uint32_t rs, uint32_t rt) {
   lo_defined = 1;
 }
 extern "C" void am3d_multu(CPU *c, uint32_t rs, uint32_t rt) {
+  charge_cpu(CYCLES_MULT_EXTRA);
   uint64_t prod = (uint64_t)rs * (uint64_t)rt;
   c->lo = (uint32_t)prod;
   c->hi = (uint32_t)(prod >> 32);
@@ -3218,6 +3264,7 @@ extern "C" void am3d_sub(CPU *c, int rd, uint32_t rs, uint32_t rt) {
   if (rd != 0) c->r[rd] = diff;
 }
 extern "C" void am3d_div(CPU *c, uint32_t rs, uint32_t rt) {
+  charge_cpu(CYCLES_DIV_EXTRA);
   int32_t divisor = (int32_t)rt;
   int32_t dividend = (int32_t)rs;
   if (divisor == 0) {
@@ -3240,6 +3287,7 @@ extern "C" void am3d_div(CPU *c, uint32_t rs, uint32_t rt) {
   lo_defined = 1;
 }
 extern "C" void am3d_divu(CPU *c, uint32_t rs, uint32_t rt) {
+  charge_cpu(CYCLES_DIV_EXTRA);
   if (rt == 0u) {
     c->lo = 0xffffffffu;
     c->hi = rs;
@@ -3311,6 +3359,7 @@ extern "C" void am3d_cop(CPU *c, uint32_t word) {
   if (op == 0x12u && ((word >> 25) & 1u)) {
     uint32_t cmd = word & 0x3fu;
     if (span_open) span_gte++;
+    charge_cpu(gte_extra_cycles(cmd));
     if (cmd == 0x06u) { nclip_run(); return; }
     if (cmd == 0x01u) { rtps_run(c, word); return; }
     if (cmd == 0x30u) { rtpt_run(word); return; }
