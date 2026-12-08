@@ -33,7 +33,11 @@ Next, in order:
    0.0.0.0:47391` on the host and `join` to its address on the other.
    Full view is on by default. Both players need the same `full_view`.
    `python3 tools/mul1_native.py online OUT [--map N]` is the localhost check, and
-   `lockstep OUT --full-view` checks full view on a direct tape.
+   `lockstep OUT --full-view` checks full view on a direct tape. A
+   macOS ARM64 host and a Linux x86-64 joiner in Docker already matched
+   on all 12,832 frames of `build/mul1-frontend` (see
+   [mul1-two-player-map.md](research/re/mul1-two-player-map.md#macos-and-linux-pair)).
+   The join address must be numeric IPv4.
 3. Replay the new tape on Windows x64. Linux x86-64 is done: its log of
    `build/mul1-frontend` is byte identical to macOS, with the flag at
    12154 and the win at 12158 (see

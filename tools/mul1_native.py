@@ -17,7 +17,14 @@ listener feeds pad 1, the connector pad 2. The handshake hash is the
 resolver_hash layout over every file under build/disc/DATA, MISSION.INI
 and SLUS_004.91, with AM3D_MODS first when it is set. Both peers get the
 same AM3D_MODS. The connector takes the listener's map. A tape recorded
-from the frontend plays the menus in lockstep too.
+from the frontend plays the menus in lockstep too. --side runs only
+one peer, so the two can run on different computers. Its --address is
+where the listener binds or the connector dials, as a numeric IPv4
+address and port. Compare the two OUT.*.tsv logs afterwards with
+compare.
+
+compare: checks two checkpoint logs line by line, skipping the pc
+column, and reports the milestones of the first.
 
 online: plays the Online entry of the original 2 Players menu on a
 localhost pair. Each peer replays --menu up to --at, the frame where
@@ -217,7 +224,9 @@ def lockstep(args) -> int:
     tag = ((".full" if args.full_view else "") + (f".map{args.map}" if args.map != 1 else "")
            + (".mods" if os.environ.get("AM3D_MODS") else ""))
     peers = {}
-    for side, column in (("listen", 0), ("connect", 1)):
+    sides = [(side, column) for side, column in (("listen", 0), ("connect", 1))
+             if args.side in (None, side)]
+    for side, column in sides:
         tape = out.with_name(f"{out.name}{tag}.{side}.tape")
         tape.write_text("".join(pair[column] + "\n" for pair in pairs), encoding="ascii")
         env = session_env(args.disc, watch, frontend)
@@ -228,12 +237,12 @@ def lockstep(args) -> int:
                    AM3D_RECOMP_CHECKPOINT_LOG=str(out.with_name(f"{out.name}{tag}.{side}.tsv")),
                    AM3D_RECOMP_RECORD_PADS=str(out.with_name(f"{out.name}{tag}.{side}.pads")),
                    AM3D_FULL_VIEW="1" if args.full_view else "0")
-        address = f"127.0.0.1:{args.port}"
+        address = args.address or f"127.0.0.1:{args.port}"
         env["AM3D_LOCKSTEP_LISTEN" if side == "listen" else "AM3D_LOCKSTEP_CONNECT"] = address
         peers[side] = subprocess.Popen(
             [str(SESSION), "--translated", "--hidden", "--frames", str(len(pairs))],
             cwd=REPO, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        if side == "listen":
+        if side == "listen" and args.side is None:
             time.sleep(1)
     status = 0
     for side, proc in peers.items():
@@ -244,6 +253,11 @@ def lockstep(args) -> int:
         status = status or proc.returncode
     if status != 0:
         return 1
+    if args.side is not None:
+        log = out.with_name(f"{out.name}{tag}.{args.side}.tsv")
+        print(f"{args.side} log: {log}")
+        print_milestones(milestones(read_log(log)))
+        return 0
     logs = {side: read_log(out.with_name(f"{out.name}{tag}.{side}.tsv")) for side in peers}
     first, second = ([row[:4] + row[5:] for row in logs[side]] for side in peers)
     if first != second:
@@ -344,13 +358,26 @@ def online(args) -> int:
     return 0
 
 
+def compare(args) -> int:
+    """Compare two checkpoint logs, as lockstep does for its two peers."""
+    first, second = ([row[:4] + row[5:] for row in read_log(path)] for path in (args.out, args.other))
+    if first != second:
+        frame = next((i for i, (a, b) in enumerate(zip(first, second)) if a != b), min(len(first), len(second))) + 1
+        print(f"logs differ first at frame {frame}")
+        return 1
+    print(f"logs match for {len(first)} frames")
+    print_milestones(milestones(read_log(args.out)))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--disc", type=Path, default=os.environ.get("AM3D_DISC"),
                         help="the owner's cue file (default AM3D_DISC)")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name, func in (("record", record), ("check", check), ("lockstep", lockstep), ("online", online)):
+    for name, func in (("record", record), ("check", check), ("lockstep", lockstep), ("online", online),
+                       ("compare", compare)):
         command = sub.add_parser(name)
         command.add_argument("out", type=Path, nargs="?", default=REPO / "build" / "mul1-human",
                              help="output stem, default build/mul1-human")
@@ -364,6 +391,13 @@ def main() -> int:
                                  help="each peer shows its own view at full height (outputs get .full)")
             command.add_argument("--map", type=int, choices=range(1, 6), default=1,
                                  help="two-player map the host picks, 1 to 5 (default 1)")
+        if name == "lockstep":
+            command.add_argument("--side", choices=("listen", "connect"),
+                                 help="run only this peer, for a pair on two computers")
+            command.add_argument("--address",
+                                 help="IPv4:port to bind (listen) or dial (connect), default 127.0.0.1:PORT")
+        if name == "compare":
+            command.add_argument("other", type=Path, help="second checkpoint log")
         if name == "online":
             command.add_argument("--menu", type=Path, default=REPO / "build" / "frontend" / "fe-tool.pads",
                                  help="two-pad frontend tape that reaches the 2 Players screen")
@@ -372,6 +406,8 @@ def main() -> int:
             command.add_argument("--frames", type=int, default=0,
                                  help="frames to run, default all of OUT.pads")
     args = parser.parse_args()
+    if args.func is compare:
+        return compare(args)
     if args.disc is None:
         print("error: pass --disc or set AM3D_DISC to the cue file", file=sys.stderr)
         return 2
