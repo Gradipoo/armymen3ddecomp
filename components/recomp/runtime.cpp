@@ -2941,6 +2941,8 @@ static bool full_view_dispatch(CPU *c, uint32_t addr) {
     c->r[6] -= 120u;
     am3d_sw(c, c->r[29] + 0x10u, 240u);
     break;
+  case FullViewCall::help_offset: c->r[5] = help_offset_y; break;
+  case FullViewCall::select_prompt: c->r[5] += prompt_shift; break;
   case FullViewCall::none: break;
   }
   full_view_projecting_view = full_view_projecting(addr, ra, full_view_projecting_view);

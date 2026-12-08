@@ -37,7 +37,18 @@ enum class FullViewCall {
     bottom_rect,   // view rectangle of the bottom view: a2 becomes 0
     top_env,       // SetDefDrawEnv of the top view: height 240
     bottom_env,    // SetDefDrawEnv of the bottom view: from the buffer top, height 240
+    help_offset,   // SetGeomOffset of the placement help panel: a1 becomes help_offset_y
+    select_prompt, // the PRESS SELECT BUTTON FOR HELP text: a1 moves down prompt_shift
 };
+
+// Unit placement (FUN_8001be8c) lays its HUD out in a 120-line half. In
+// a full view the title, unit list and map stay at the top, the help
+// panel moves to the middle and the prompt to the bottom. The panel's
+// text and its box both take the GTE offset, so one SetGeomOffset moves
+// both.
+constexpr std::uint32_t help_offset_y = 0x78u;
+constexpr std::uint32_t prompt_shift = 120u;
+
 FullViewCall full_view_call(std::uint32_t target, std::uint32_t ra);
 
 // The view whose ordering table this call draws, 0 or 1, else -1.

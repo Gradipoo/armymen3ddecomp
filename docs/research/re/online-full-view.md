@@ -79,6 +79,8 @@ While the mode word is 4, by callee and return address:
 | SetDefDrawEnv from `0x80022eb8` | top at the buffer, height `0xf0` |
 | `FUN_800216e0` | runs with mode 3 |
 | `FUN_8007c11c` from `0x80024fd8` and `0x80022ed0` | tags the top and bottom table |
+| SetGeomOffset from `0x8001ca1c` | OFY `0x78` (placement help panel) |
+| `FUN_8007c4ec` from `0x8001c890` | Y plus 120 (placement prompt) |
 
 The campaign's OFY is `0x78`. With it the split-screen camera showed
 the sky fill on lines 233 to 239 of the picture: polygons reached past
@@ -125,10 +127,43 @@ A capture with Select held on both pads at VBlank 1,590 of
 `build/mulmaps/help.pads` (MUL1 from the menus) shows the panel in each
 split half. With full view as slot 0 and as slot 1 the placement view
 fills the screen, and the unit list, map and help panel sit in the top
-120 lines for both players. Full view does not change this block.
+120 lines for both players.
+
+### Layout in full view
+
+A trace of every call `FUN_8001be8c` made at VBlank 1,590, with its
+arguments, showed where each part goes. `FUN_8007c4ec` draws text with
+X in a0, Y in a1 and the string in the stack word at `sp+24`:
+
+| Call | Y | Text |
+| --- | --- | --- |
+| `0x8001c860` | 16 | `PLACE THESE UNITS` (`0x800bee84`) |
+| `0x8001c890` | 100 | `PRESS SELECT BUTTON FOR HELP` (`0x800bee98`) |
+| `0x8001c8e0` and `0x8001c91c` | 30, 40, 50 | unit names and counts |
+
+The help panel's text goes through the GTE after SetGeomOffset
+`0x100, 0x3c` at `0x8001ca1c`. Its box is four corners at
+`0x8001cb64` to `0x8001cb94` (`FUN_8007100c`, `FUN_8007103c`,
+`FUN_8007106c`, `FUN_8007109c`) with X 145 to 360 and Y 35 to 97. Each
+corner function loads a GTE screen register. The map at the top right
+is drawn by `FUN_8007b150` from `0x8001c5e4`.
+
+Full view now changes two of these calls. SetGeomOffset at `0x8001ca1c`
+gets OFY `0x78`, so the help panel sits in the middle of the screen.
+The prompt at `0x8001c890` moves down 120 lines to Y 220. The title,
+unit list and map stay at the top. A first try also moved the four box
+corners down 60. The box then landed 120 lines lower, below its text,
+so the corners take the GTE offset too. Only the offset changes.
+
+The same capture with full view as slot 0 and as slot 1 shows the title
+and unit list at the top left, the map at the top right, the help panel
+with its box in the middle and the prompt at the bottom for both
+players. Only arguments change, so the game does the same work. A
+lockstep pair of `build/mul1-frontend` with full view logged the same
+checkpoints as before the change on every frame.
 
 ## Open
 
-- The placement HUD keeps the 120-line layout of a split half in full
-  view. It sits at the top of the screen.
+- The placement title, unit list and map keep their split-half places
+  at the top. They are not spread over the whole screen.
 - Local split screen on one computer keeps the original halves.

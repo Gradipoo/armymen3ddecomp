@@ -11,12 +11,18 @@ namespace {
 constexpr std::uint32_t set_geom_offset = 0x8007e130u;
 constexpr std::uint32_t set_def_draw_env = 0x8008aafcu;
 constexpr std::uint32_t view_rect = 0x80076020u;
+// The text call of unit placement FUN_8001be8c.
+constexpr std::uint32_t draw_text = 0x8007c4ecu;
 }  // namespace
 
 FullViewCall full_view_call(std::uint32_t target, std::uint32_t ra) {
     switch (target) {
     case set_geom_offset:
         if (ra == 0x80024788u || ra == 0x80024844u) return FullViewCall::view_offset;
+        if (ra == 0x8001ca24u) return FullViewCall::help_offset;
+        break;
+    case draw_text:
+        if (ra == 0x8001c898u) return FullViewCall::select_prompt;
         break;
     case view_rect:
         if (ra == 0x800247acu) return FullViewCall::top_rect;

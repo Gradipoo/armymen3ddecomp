@@ -69,6 +69,19 @@ int main() {
     check(full_view_projecting(0x80076020u, 0x8001ca38u, 1) == -1, "other rectangle ends it");
     check(full_view_projecting(draw_list, 0x80024fe0u, 1) == -1, "frame list ends it");
 
+    // 6. Unit placement FUN_8001be8c: the help panel offset and the
+    //    prompt text. The help box corners take the GTE offset and stay.
+    //    The other text calls (title and unit list) stay.
+    check(full_view_call(0x8007e130u, 0x8001ca24u) == FullViewCall::help_offset, "help panel offset");
+    check(full_view_call(0x8007100cu, 0x8001cb6cu) == FullViewCall::none, "help box corner stays");
+    check(full_view_call(0x8007c4ecu, 0x8001c898u) == FullViewCall::select_prompt, "select prompt");
+    check(full_view_call(0x8007c4ecu, 0x8001c868u) == FullViewCall::none, "title text stays");
+    check(full_view_call(0x8007c4ecu, 0x8001c8e8u) == FullViewCall::none, "unit names stay");
+    check(full_view_call(0x8007c4ecu, 0x8001c924u) == FullViewCall::none, "unit counts stay");
+    // The box rows 35 to 97 move with the offset (60 to help_offset_y),
+    // and the prompt row 100 moves down. Both stay inside 240 lines.
+    check(97u + help_offset_y - 60u < 240u && 100u + prompt_shift < 240u, "moved HUD stays on screen");
+
     if (failures == 0) std::printf("full_view: ok\n");
     return failures == 0 ? 0 : 1;
 }
