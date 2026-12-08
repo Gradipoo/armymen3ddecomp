@@ -17,7 +17,7 @@ find_package(Threads REQUIRED)
 add_library(am3d_recomp_runtime STATIC components/recomp/runtime.cpp
     components/recomp/cd_track.cpp components/recomp/pad_tape.cpp components/recomp/online_menu.cpp
     components/recomp/spu_mixer.cpp components/recomp/full_view.cpp
-    src/platform/resolver.c)
+    components/recomp/gameplay_inputs.cpp src/platform/resolver.c)
 target_include_directories(am3d_recomp_runtime PUBLIC components/recomp
     PRIVATE components/platform src/platform)
 target_link_libraries(am3d_recomp_runtime PUBLIC Threads::Threads)
@@ -1710,6 +1710,10 @@ if(BUILD_TESTING)
     target_link_libraries(test_lockstep PRIVATE am3d_net)
     target_include_directories(test_lockstep PRIVATE src/platform)
     add_test(NAME lockstep COMMAND test_lockstep)
+    add_executable(test_gameplay_inputs tests/test_gameplay_inputs.cpp)
+    target_link_libraries(test_gameplay_inputs PRIVATE am3d_recomp_runtime)
+    target_include_directories(test_gameplay_inputs PRIVATE src/platform)
+    add_test(NAME gameplay_inputs COMMAND test_gameplay_inputs)
     add_executable(test_mdl_directory tests/test_mdl_directory.cpp)
     target_link_libraries(test_mdl_directory PRIVATE am3d_exe)
     add_test(NAME mdl_directory COMMAND test_mdl_directory)

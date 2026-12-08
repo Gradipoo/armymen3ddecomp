@@ -5,7 +5,7 @@
 #include "disc_front_tim_load.hpp"
 #ifdef AM3D_RECOMP_SESSION
 #include "host_session.hpp"
-#include "resolver.h"
+#include "gameplay_inputs.hpp"
 #endif
 #include <chrono>
 #include <cstdlib>
@@ -98,7 +98,7 @@ std::string quote_argument(const std::string& arg) {
 // The process starts again from the EXE entry through the direct
 // two-player entry (original FUN_8005ecb0), with lockstep on, so both
 // peers begin from the same state. Join plays the host's map. The
-// handshake compares the files of every two-player map.
+// handshake compares every file a match can read, after mods.
 // Starts this program again, the same way, but at the original menus.
 int restart(char** argv) {
 #ifdef _WIN32
@@ -129,14 +129,11 @@ int restart_frontend(char** argv) {
 int start_online_match(char** argv, const std::filesystem::path& exe,
                        am3d::recomp::OnlineChoice choice, std::uint32_t map,
                        const am3d::platform::OnlineSettings& online) {
-    const char* names[] = {"DATA/MUL1.TXT", "DATA/MUL1.MAP", "DATA/MUL2.TXT", "DATA/MUL2.MAP",
-                           "DATA/MUL3.TXT", "DATA/MUL3.MAP", "DATA/MUL4.TXT", "DATA/MUL4.MAP",
-                           "DATA/MUL5.TXT", "DATA/MUL5.MAP"};
     const char* mods = std::getenv("AM3D_MODS");
-    const std::string disc_dir = exe.parent_path().string();
-    char hash[65];
-    if (resolver_hash(mods ? mods : "", disc_dir.c_str(), names, 10, hash) != 0) {
-        std::cerr << "online needs DATA/MUL1.TXT to DATA/MUL5.MAP beside " << exe.string() << '\n';
+    const std::string hash =
+        am3d::recomp::gameplay_hash(mods ? mods : "", exe.parent_path(), exe.filename().string());
+    if (hash.empty()) {
+        std::cerr << "online needs MISSION.INI and DATA beside " << exe.string() << '\n';
         return 2;
     }
     const bool host = choice == am3d::recomp::OnlineChoice::host;

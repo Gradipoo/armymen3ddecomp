@@ -5,12 +5,13 @@
 
 namespace am3d::net {
 
-// Version 3: the hash covers every two-player map and Join takes the
-// host's map. Versions 1 and 2 hashed MUL1 only.
-constexpr std::uint32_t kLockstepVersion = 3u;
+// Version 5: the hash covers every file under DATA, MISSION.INI and the
+// executable, and Join takes the host's map. Versions 3 and 4 hashed the
+// TXT and MAP files of the five maps, versions 1 and 2 those of MUL1.
+constexpr std::uint32_t kLockstepVersion = 5u;
 // Full view draws both views at full height, which changes the game's
 // timing, so a full-view peer only plays another full-view peer.
-constexpr std::uint32_t kLockstepFullViewVersion = 4u;
+constexpr std::uint32_t kLockstepFullViewVersion = 6u;
 // A peer that sends this map takes the other peer's map.
 constexpr std::uint32_t kLockstepAnyMap = 0xffffffffu;
 

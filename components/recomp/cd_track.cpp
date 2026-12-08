@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -27,6 +28,7 @@ struct IsoFile {
   uint32_t lba;
   uint32_t size;
   std::string path;
+  bool reported = false;  // its first modded read was logged
 };
 
 std::vector<IsoFile> iso_files;
@@ -106,12 +108,16 @@ void index_iso() {
 bool overlay_user_sector(uint32_t lba, uint8_t *user) {
   if (mods_root.empty()) return false;
   const std::string mods = mods_root.string();
-  for (const auto &file : iso_files) {
+  for (auto &file : iso_files) {
     const uint32_t sectors = (file.size + user_sector_size - 1u) / user_sector_size;
     if (lba < file.lba || lba >= file.lba + sectors) continue;
     uint8_t *payload = nullptr;
     size_t size = 0;
     if (resolver_read(mods.c_str(), "", file.path.c_str(), &payload, &size) != 0) return false;
+    if (!file.reported) {
+      file.reported = true;
+      std::fprintf(stderr, "mods: %s from %s\n", file.path.c_str(), mods.c_str());
+    }
     const uint32_t skip = (lba - file.lba) * user_sector_size;
     std::memset(user, 0, user_sector_size);
     if (skip < size) {

@@ -177,8 +177,9 @@ The session then starts again from the EXE entry through the direct
 two-player entry (`FUN_8005ecb0`) with lockstep on. Host game listens
 on `[online] listen` with the chosen map. Join game connects to
 `[online] join` and sends map `any`, so it plays the host's map. The
-handshake hash covers `DATA/MUL1.TXT` to `DATA/MUL5.MAP` (TXT and MAP
-of each map) beside the EXE, through `AM3D_MODS` when set.
+handshake hash covers every file under `DATA`, `MISSION.INI` and the
+EXE beside it, through `AM3D_MODS` when set. See
+[two-player-maps.md](two-player-maps.md#gameplay-inputs).
 
 Known quirk: after a failed load, `FUN_8005fc54` sets the parent of
 `0x800b4090` to the original screen, so going back from there shows

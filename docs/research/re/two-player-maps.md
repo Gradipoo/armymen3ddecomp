@@ -83,8 +83,9 @@ the map index at `0x8009f828` after `FUN_8005e640` and before
 `FUN_8005ecb0`, the same word `FUN_8005eed4` writes. Guest stores do
 not charge CPU time, so map 1 keeps its timing.
 
-The handshake is version 3, or 4 with full view. The hash covers the
-TXT and MAP files of all five maps. The host sends its map. Join sends
+The handshake was version 3, or 4 with full view, with a hash of the
+TXT and MAP files of all five maps. It is now version 5, or 6 with full
+view, with the hash below. The host sends its map. Join sends
 `any` (`0xffffffff`) and takes the host's map. Two `any` peers, or two
 different maps, are refused. A map of 10 or more from the host is
 refused.
@@ -104,9 +105,54 @@ refused.
   At frame 3,000 the watched MUL1 sarge and tank words hold other data,
   so map 3 loaded, not map 1.
 
+## Gameplay inputs
+
+The game reads the disc image. `AM3D_MODS` replaces the bytes of any
+file in its ISO index (`overlay_user_sector` in `cd_track.cpp`), so a
+mod can change any file a match reads. The handshake hash once covered
+only `MUL1.TXT` and `MUL1.MAP`, later the TXT and MAP of each map. A
+mod of `MUL2.AI` or `MISSION.INI` would have joined and then drifted.
+
+`gameplay_inputs` now lists every file under `DATA`, `MISSION.INI` and
+the executable, in byte order, from the extracted disc folder beside the
+executable. The release launcher extracts the whole ISO there. Movies
+are left out because a match does not play them. Names that start with
+`.` are left out. `gameplay_hash` runs `resolver_hash` over that list,
+mods first. That is 293 files and 25 MB on the USA disc. The handshake
+is version 5, or 6 with full view. A texture mod now counts too, so
+both players need it.
+
+The overlay prints `mods: PATH from DIR` the first time it serves each
+modded file.
+
+### Evidence
+
+- `test_gameplay_inputs` builds a synthetic folder. It checks the list
+  and order, that movies and dot files are left out, that the hash
+  equals `resolver_hash` over the list, that a mod changes it, and that
+  a missing executable fails. Disc-free.
+- On the owner's files the C++ hash and `tools/mul1_native.py` give the
+  same digest, with and without a mod.
+- One peer with a one-byte change to `DATA/MUL2.AI` (not hashed before)
+  and one without: both printed `lockstep gameplay hash mismatch` and
+  exited 2. The same with the `MUL1.TXT` mod below.
+- `python3 tools/mul1_native.py lockstep build/mul1-frontend`: both
+  peers played the owner's frontend tape from the EXE entry through the
+  original menus, unit placement and the match. They matched on all
+  12,832 frames and applied the recorded pads. Player 1 returned the
+  flag at 12154 and the win screen showed at 12158, as in `check`.
+- The same with `AM3D_MODS` set on both peers to a same-size
+  `DATA/MUL1.TXT` that moves `flame3` from `(99,156)` to `(98,156)`.
+  The overlay printed `mods: DATA/MUL1.TXT`. Both peers matched on all
+  12,832 frames and the flag and win frames did not move. The log
+  equals the one without the mod on every line. No watched word comes
+  near that pickup.
+
 ## Limits
 
 - The joining player does not see the host's map until it loads.
+- The shared mod run changed a pickup nobody took. A mod that changes
+  the watched words has not run through a match.
 - Only map 1 has owner tapes. The other maps were played only by the
   synthetic tapes above. Nobody has won a match on them here.
 - The MUL1 tape replayed on map 3 is not a match anyone played. It

@@ -14,8 +14,10 @@ checkpoint logs must match. Reports the flag return (event 4 or 5 at
 
 lockstep: replays OUT.pads through a localhost lockstep pair. The
 listener feeds pad 1, the connector pad 2. The handshake hash is the
-resolver_hash layout over the extracted build/disc/DATA/MUL1.TXT to
-MUL5.MAP. The connector takes the listener's map.
+resolver_hash layout over every file under build/disc/DATA, MISSION.INI
+and SLUS_004.91, with AM3D_MODS first when it is set. Both peers get the
+same AM3D_MODS. The connector takes the listener's map. A tape recorded
+from the frontend plays the menus in lockstep too.
 
 online: plays the Online entry of the original 2 Players menu on a
 localhost pair. Each peer replays --menu up to --at, the frame where
@@ -176,16 +178,21 @@ def check(args) -> int:
 
 def gameplay_hash():
     """Same layout as resolver_hash in src/platform/resolver.c over the files
-    start_online_match names: each relative path, its size as 8
-    little-endian bytes, then its bytes."""
+    gameplay_inputs names (components/recomp/gameplay_inputs.cpp): each
+    relative path, its size as 8 little-endian bytes, then its bytes. A
+    file under AM3D_MODS wins over the disc copy."""
+    disc = REPO / "build" / "disc"
+    mods = Path(os.environ["AM3D_MODS"]) if os.environ.get("AM3D_MODS") else None
+    names = ["MISSION.INI", "SLUS_004.91"]
+    names += [f"DATA/{p.name}" for p in (disc / "DATA").iterdir()
+              if p.is_file() and not p.name.startswith(".")]
     digest = hashlib.sha256()
-    for map_number in range(1, 6):
-        for ext in ("TXT", "MAP"):
-            name = f"DATA/MUL{map_number}.{ext}"
-            payload = (REPO / "build" / "disc" / name).read_bytes()
-            digest.update(name.encode("ascii"))
-            digest.update(len(payload).to_bytes(8, "little"))
-            digest.update(payload)
+    for name in sorted(names, key=lambda n: n.encode("ascii")):
+        source = mods / name if mods and (mods / name).is_file() else disc / name
+        payload = source.read_bytes()
+        digest.update(name.encode("ascii"))
+        digest.update(len(payload).to_bytes(8, "little"))
+        digest.update(payload)
     return digest
 
 
@@ -196,15 +203,8 @@ def lockstep(args) -> int:
     pad 2 and presents slot 1. Both peers must apply the recorded pads,
     log the same checkpoints, and match the single-process milestones.
     """
-    if os.environ.get("AM3D_MODS"):
-        print("error: unset AM3D_MODS. The handshake hash here covers the unmodified files.",
-              file=sys.stderr)
-        return 2
     out = args.out
-    if recorded_from_frontend(out):
-        print("error: lockstep replays direct-entry tapes. Use online for the menu path.",
-              file=sys.stderr)
-        return 2
+    frontend = recorded_from_frontend(out)
     pads_path = out.with_suffix(".pads")
     pairs = [line.split() for line in pads_path.read_text(encoding="ascii").splitlines() if line.strip()]
     if not pairs:
@@ -214,12 +214,13 @@ def lockstep(args) -> int:
     watch = write_watch(out)
     # Full view changes the game's timing, so its logs get their own names
     # and the recorded milestones are not expected.
-    tag = (".full" if args.full_view else "") + (f".map{args.map}" if args.map != 1 else "")
+    tag = ((".full" if args.full_view else "") + (f".map{args.map}" if args.map != 1 else "")
+           + (".mods" if os.environ.get("AM3D_MODS") else ""))
     peers = {}
     for side, column in (("listen", 0), ("connect", 1)):
         tape = out.with_name(f"{out.name}{tag}.{side}.tape")
         tape.write_text("".join(pair[column] + "\n" for pair in pairs), encoding="ascii")
-        env = session_env(args.disc, watch)
+        env = session_env(args.disc, watch, frontend)
         env.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", SDL_RENDER_DRIVER="software",
                    AM3D_LOCKSTEP_HASH=digest.hexdigest(),
                    AM3D_LOCKSTEP_MAP=str(args.map - 1) if side == "listen" else "any",
@@ -289,7 +290,8 @@ def online(args) -> int:
         print(f"error: --frames must be {args.at + len(to_online) + 30} to {len(pairs)}", file=sys.stderr)
         return 2
     watch = write_watch(out)
-    tag = (".full" if args.full_view else "") + (f".map{args.map}" if args.map != 1 else "")
+    tag = ((".full" if args.full_view else "") + (f".map{args.map}" if args.map != 1 else "")
+           + (".mods" if os.environ.get("AM3D_MODS") else ""))
     config = out.with_name(f"{out.name}{tag}.online.ini")
     full_view = "on" if args.full_view else "off"
     config.write_text(f"[online]\nlisten = 127.0.0.1:{args.port}\njoin = 127.0.0.1:{args.port}\n"
