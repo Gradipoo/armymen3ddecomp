@@ -145,6 +145,22 @@ flag return, so the comparison covers 6,265 frames of input, position
 and event words, not the win. The same comparison with a tape that
 reaches the win is still open.
 
+### Linux replay
+
+On December 8, 2026 the translated session was built for Linux x86-64
+in Docker (`am3d-phase6:x86-64`, Ubuntu 24.04, GCC 13.3, Release,
+`-DAM3D_WITH_SDL2=ON`) at `agent/decomp` `668f4205`. The host was
+macOS ARM64, so the container ran under x86-64 emulation.
+`tools/mul1_native.py check` replayed the owner's frontend tape
+`build/mul1-frontend.pads` (sha256 `3f9837fc...ea64`) twice from the
+original menus. Both replays matched each other and the live recording
+milestones. The flag return was at frame 12154 and the win screen at
+12158. The Linux `replay1.tsv` is byte identical to the macOS ARM64 log
+at the same commit (sha256 `513d96a8...825c`), pc column included, on
+all 12,832 frames. ctest in the container passed 850 tests. 11 tests
+that need extracted retail files were skipped, because that build tree
+had no extracted disc.
+
 MSVC `CL.exe` crashed with an access violation (`-1073741819`) while
 generating code for the generated `functions_*.cpp` shards, so the
 Windows game build uses `-T ClangCL`. The disc-free CI build still uses
