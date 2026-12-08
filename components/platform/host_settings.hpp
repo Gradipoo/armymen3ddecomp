@@ -43,6 +43,9 @@ struct OnlineSettings {
     std::string listen = "127.0.0.1:47391";
     // Join game connects here.
     std::string join = "127.0.0.1:47391";
+    // Each player sees their own view on the whole screen. Both players
+    // need the same setting.
+    bool full_view = true;
 };
 
 struct HostSettings {

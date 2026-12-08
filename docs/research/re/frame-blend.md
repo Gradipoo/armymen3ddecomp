@@ -256,6 +256,8 @@ Release (152 s against 38 s hidden).
 - A scene that stops coming (a loading screen) falls back to the plain
   display after eight VBlanks.
 - Menus draw smaller lists and do not blend.
+- Online full view does not blend either. Its projections also hold both
+  views. See [online-full-view.md](online-full-view.md).
 - The split screen does not blend. Blending it needs each projection
   tagged with its view.
 - Not compared with any retail output. It is a host feature, not a

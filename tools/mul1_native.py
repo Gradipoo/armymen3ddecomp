@@ -203,16 +203,20 @@ def lockstep(args) -> int:
         digest.update(len(payload).to_bytes(8, "little"))
         digest.update(payload)
     watch = write_watch(out)
+    # Full view changes the game's timing, so its logs get their own names
+    # and the recorded milestones are not expected.
+    tag = ".full" if args.full_view else ""
     peers = {}
     for side, column in (("listen", 0), ("connect", 1)):
-        tape = out.with_name(f"{out.name}.{side}.tape")
+        tape = out.with_name(f"{out.name}{tag}.{side}.tape")
         tape.write_text("".join(pair[column] + "\n" for pair in pairs), encoding="ascii")
         env = session_env(args.disc, watch)
         env.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", SDL_RENDER_DRIVER="software",
                    AM3D_LOCKSTEP_HASH=digest.hexdigest(), AM3D_LOCKSTEP_MAP="0",
                    AM3D_RECOMP_INPUT_TAPE=str(tape),
-                   AM3D_RECOMP_CHECKPOINT_LOG=str(out.with_name(f"{out.name}.{side}.tsv")),
-                   AM3D_RECOMP_RECORD_PADS=str(out.with_name(f"{out.name}.{side}.pads")))
+                   AM3D_RECOMP_CHECKPOINT_LOG=str(out.with_name(f"{out.name}{tag}.{side}.tsv")),
+                   AM3D_RECOMP_RECORD_PADS=str(out.with_name(f"{out.name}{tag}.{side}.pads")),
+                   AM3D_FULL_VIEW="1" if args.full_view else "0")
         address = f"127.0.0.1:{args.port}"
         env["AM3D_LOCKSTEP_LISTEN" if side == "listen" else "AM3D_LOCKSTEP_CONNECT"] = address
         peers[side] = subprocess.Popen(
@@ -229,19 +233,22 @@ def lockstep(args) -> int:
         status = status or proc.returncode
     if status != 0:
         return 1
-    logs = {side: read_log(out.with_name(f"{out.name}.{side}.tsv")) for side in peers}
+    logs = {side: read_log(out.with_name(f"{out.name}{tag}.{side}.tsv")) for side in peers}
     first, second = ([row[:4] + row[5:] for row in logs[side]] for side in peers)
     if first != second:
         frame = next(i for i, (a, b) in enumerate(zip(first, second)) if a != b) + 1
         print(f"peers differ first at frame {frame}")
         return 1
-    applied = {side: out.with_name(f"{out.name}.{side}.pads").read_text(encoding="ascii") for side in peers}
+    applied = {side: out.with_name(f"{out.name}{tag}.{side}.pads").read_text(encoding="ascii")
+               for side in peers}
     if applied["listen"] != applied["connect"] or applied["listen"] != pads_path.read_text(encoding="ascii"):
         print("applied pads differ from the recorded tape")
         return 1
     print(f"both peers match for {len(pairs)} frames and applied the recorded pads")
     found = milestones(logs["listen"])
     print_milestones(found)
+    if args.full_view:
+        return 0
     recorded = out.with_suffix(".tsv")
     if recorded.exists() and milestones(read_log(recorded)) != found:
         print("milestones differ from the live recording")
@@ -268,13 +275,15 @@ def online(args) -> int:
         print(f"error: --frames must be {args.at + len(to_online) + 30} to {len(pairs)}", file=sys.stderr)
         return 2
     watch = write_watch(out)
-    config = out.with_name(f"{out.name}.online.ini")
-    config.write_text(f"[online]\nlisten = 127.0.0.1:{args.port}\njoin = 127.0.0.1:{args.port}\n",
-                      encoding="ascii")
+    tag = ".full" if args.full_view else ""
+    config = out.with_name(f"{out.name}{tag}.online.ini")
+    full_view = "on" if args.full_view else "off"
+    config.write_text(f"[online]\nlisten = 127.0.0.1:{args.port}\njoin = 127.0.0.1:{args.port}\n"
+                      f"full_view = {full_view}\n", encoding="ascii")
     peers = {}
     for side, column in (("listen", 0), ("connect", 1)):
         def stem(ext: str, side=side) -> Path:
-            return out.with_name(f"{out.name}.online-{side}.{ext}")
+            return out.with_name(f"{out.name}{tag}.online-{side}.{ext}")
         lines = menu + to_online + picks[side]
         stem("menu").write_text("\n".join(lines + [idle] * (frames - len(lines))) + "\n",
                                              encoding="ascii")
@@ -297,7 +306,7 @@ def online(args) -> int:
         status = status or proc.returncode
     if status != 0:
         return 1
-    logs = {side: read_log(out.with_name(f"{out.name}.online-{side}.tsv")) for side in peers}
+    logs = {side: read_log(out.with_name(f"{out.name}{tag}.online-{side}.tsv")) for side in peers}
     first, second = ([row[:4] + row[5:] for row in logs[side]] for side in peers)
     if len(first) != frames or first != second:
         frame = next((i for i, (a, b) in enumerate(zip(first, second)) if a != b), len(first)) + 1
@@ -305,12 +314,12 @@ def online(args) -> int:
         return 1
     expected = "".join(f"{a} {b}\n" for a, b in pairs[:frames])
     for side in peers:
-        if out.with_name(f"{out.name}.online-{side}.pads").read_text(encoding="ascii") != expected:
+        if out.with_name(f"{out.name}{tag}.online-{side}.pads").read_text(encoding="ascii") != expected:
             print(f"{side} applied pads differ from the recorded tape")
             return 1
     print(f"both peers match for {frames} frames and applied the recorded pads")
     replay = out.with_suffix(".replay1.tsv")
-    if replay.exists():
+    if replay.exists() and not args.full_view:
         direct = [row[:4] + row[5:] for row in read_log(replay)[:frames]]
         if direct != first:
             print("the match differs from the direct replay")
@@ -335,6 +344,8 @@ def main() -> int:
                                  help="start from the original frontend instead of the direct MUL1 entry")
         if name in ("lockstep", "online"):
             command.add_argument("--port", type=int, default=47391, help="loopback port")
+            command.add_argument("--full-view", action="store_true",
+                                 help="each peer shows its own view at full height (outputs get .full)")
         if name == "online":
             command.add_argument("--menu", type=Path, default=REPO / "build" / "frontend" / "fe-tool.pads",
                                  help="two-pad frontend tape that reaches the 2 Players screen")

@@ -600,6 +600,15 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             std::cerr << "sound: could not read the CD audio tracks from " << cue << '\n';
     }
 
+    // Online full view, see full_view.hpp. It needs a slot to show.
+    const char *full_view_env = std::getenv("AM3D_FULL_VIEW");
+    const bool full_view_wanted = full_view_env && std::strcmp(full_view_env, "1") == 0;
+    const bool lockstep_wanted = std::getenv("AM3D_LOCKSTEP_LISTEN") || std::getenv("AM3D_LOCKSTEP_CONNECT");
+    const bool slot_given = std::getenv("AM3D_LOCAL_SLOT") != nullptr;
+    const bool full_view = full_view_wanted && (lockstep_wanted || slot_given);
+    const std::uint32_t lockstep_version =
+        full_view ? am3d::net::kLockstepFullViewVersion : am3d::net::kLockstepVersion;
+
     int lockstep_fd = -1;
     bool lockstep_host = false;
     std::uint32_t lockstep_map = 0;
@@ -612,7 +621,7 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     }
     const auto handshake_fail = [](int result, const char *side) {
         if (result == 1) std::cerr << "lockstep gameplay hash mismatch\n";
-        else if (result == 2) std::cerr << "lockstep version mismatch\n";
+        else if (result == 2) std::cerr << "lockstep version mismatch (both players need the same full_view)\n";
         else if (result == 3) std::cerr << "lockstep map mismatch\n";
         else std::cerr << "lockstep " << side << " handshake failed\n";
     };
@@ -651,7 +660,7 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         const int compared =
             lockstep_fd < 0
                 ? -1
-                : am3d::net::lockstep_handshake(lockstep_fd, am3d::net::kLockstepVersion, lockstep_map,
+                : am3d::net::lockstep_handshake(lockstep_fd, lockstep_version, lockstep_map,
                                                 local_hash, remote_hash);
         if (compared != 0) {
             am3d::net::lockstep_close(lockstep_fd);
@@ -694,7 +703,7 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         const int compared =
             lockstep_fd < 0
                 ? -1
-                : am3d::net::lockstep_handshake(lockstep_fd, am3d::net::kLockstepVersion, lockstep_map,
+                : am3d::net::lockstep_handshake(lockstep_fd, lockstep_version, lockstep_map,
                                                 local_hash, remote_hash);
         if (compared != 0) {
             am3d::net::lockstep_close(lockstep_fd);
@@ -724,6 +733,12 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     if (const char *frontend = std::getenv("AM3D_FRONTEND")) {
         config.frontend = frontend[0] == '1' && frontend[1] == '\0';
     }
+    if (full_view && local_slot <= 1u) {
+        config.full_view = true;
+        config.shown_view = static_cast<int>(local_slot);
+    }
+    // A full view fills the display. The split screen shows its half.
+    const unsigned split_slot = config.full_view ? 0xffffffffu : local_slot;
     // The Online entry. AM3D_ONLINE_MENU=0 keeps the original 2 Players menu.
     static std::vector<Override> overrides;
     overrides.assign(config.overrides, config.overrides + config.override_count);
@@ -848,8 +863,8 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         // a slow host never slows the game.
         double blend_cost = 0.0;
         const auto present_blended = [&](Clock::time_point now) {
-            const auto region = local_slot <= 1u
-                                    ? am3d::platform::local_slot_display(frame_b->region, local_slot)
+            const auto region = split_slot <= 1u
+                                    ? am3d::platform::local_slot_display(frame_b->region, split_slot)
                                     : frame_b->region;
             // Time counts in VBlanks and pictures, not in when the host
             // happened to receive a frame or start a picture. Both jitter,
@@ -871,8 +886,8 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                 // buffer, so the picture never moves backward. Let the
                 // estimate decay so one slow picture does not stop
                 // blending for good.
-                const auto a_region = local_slot <= 1u
-                                          ? am3d::platform::local_slot_display(frame_a->region, local_slot)
+                const auto a_region = split_slot <= 1u
+                                          ? am3d::platform::local_slot_display(frame_a->region, split_slot)
                                           : frame_a->region;
                 // A's view is only usable when it is another buffer of the
                 // same size. Before the game shows a scene it can be empty.
@@ -1067,7 +1082,9 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                         // same screen range and differ only by the GPU draw
                         // offset, so a point cannot be matched to its view.
                         // It shows as the game displays it.
-                        if (frame_b->flipped && frame_b->batches == 1 && frame_a) {
+                        // A full view's projections hold both views.
+                        if (frame_b->flipped && frame_b->batches == 1 && frame_a &&
+                            !am3d::recomp::full_view_live()) {
                             blend = am3d::platform::prepare_frame_blend(
                                 frame_b->words, frame_a->projections, frame_b->projections);
                             have_blend = true;
@@ -1091,8 +1108,8 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             const bool can_show = view.enabled && !view.rgb24 && !view.interlaced &&
                                   view.width != 0 && view.height != 0;
             if (can_show) {
-                shown = local_slot <= 1u
-                            ? am3d::platform::local_slot_display(view, local_slot)
+                shown = split_slot <= 1u
+                            ? am3d::platform::local_slot_display(view, split_slot)
                             : view;
             }
             ++frames;
@@ -1161,7 +1178,8 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             display_log << "shown_x=" << shown.x << " shown_y=" << shown.y
                         << " shown_w=" << shown.width << " shown_h=" << shown.height << '\n';
             display_log << "local_slot=";
-            if (local_slot <= 1u) display_log << local_slot;
+            if (split_slot <= 1u) display_log << split_slot;
+            else if (config.full_view) display_log << "full view " << config.shown_view;
             else display_log << "full";
             display_log << "\nframes=" << frames << " skipped=" << gp0_skipped
                         << " leftover=" << gp0_leftover << " last_gp0=" << last_gp0.size()

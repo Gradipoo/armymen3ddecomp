@@ -5,6 +5,7 @@
 #include "gp0_commands.hpp"
 #include "ordering_table.hpp"
 #include "spu_mixer.hpp"
+#include "full_view.hpp"
 
 #include <algorithm>
 #include <array>
@@ -295,6 +296,8 @@ int dma2_chcr_busy_reads;
 uint32_t dma2_madr;
 uint32_t dma2_bcr;
 uint32_t dma2_header;
+// Full view: the view whose ordering table is being sent, or -1.
+static int full_view_list = -1;
 static uint32_t dma0_madr;
 static uint32_t dma0_bcr;
 static uint32_t dma0_chcr;
@@ -1178,6 +1181,11 @@ static void dma2_chcr_store(uint32_t value) {
       gte_projections.clear();
     }
     if (!payload.empty()) gpu_info_latch.reset();
+    // The other player's view keeps its words and GPU time, so both
+    // peers stay in step, but draws nothing here.
+    if (config.full_view && config.shown_view >= 0 && full_view_list >= 0 &&
+        full_view_list != config.shown_view)
+      am3d::recomp::detail::hide_drawing(payload);
     gpu_data_words.insert(gpu_data_words.end(), payload.begin(), payload.end());
     occupy_gpu(payload.size(),
                am3d::platform::gp0_upload_data_words(payload.data(), payload.size()));
@@ -2879,6 +2887,9 @@ extern "C" void am3d_poll_interrupts(CPU *c) {
   drain_cd_dma(c);
 }
 
+static void dispatch_target(CPU *c, uint32_t addr);
+static bool full_view_dispatch(CPU *c, uint32_t addr);
+
 extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   if (config.dispatch_limit > 0 && call_depth >= config.dispatch_limit) {
     note_fail("dispatch-limit", addr);
@@ -2886,6 +2897,50 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   }
   if (config.host_paced_vsync && config.host_pacing_entry == addr) host_pacing_active = true;
   am3d_poll_interrupts(c);
+  if (config.full_view && full_view_dispatch(c, addr)) return;
+  dispatch_target(c, addr);
+}
+
+// Full view, see full_view.hpp. Changes the arguments of the calls that
+// size the split views. Runs the soldier submit as the campaign so the
+// HUD takes its full-frame places, and tags each view's ordering table.
+// Returns true when it ran the call itself.
+static bool full_view_dispatch(CPU *c, uint32_t addr) {
+  using namespace am3d::recomp::detail;
+  static bool soldier_as_single = false;
+  // guest_word charges no load time, so the check itself does not move timing.
+  if (!soldier_as_single && guest_word(mode_word) != split_mode) return false;
+  const uint32_t ra = c->r[31];
+  switch (full_view_call(addr, ra)) {
+  case FullViewCall::view_offset: c->r[5] = view_offset_y; break;
+  case FullViewCall::top_rect: c->r[7] = 240u; break;
+  case FullViewCall::bottom_rect: c->r[6] = 0u; break;
+  case FullViewCall::top_env: am3d_sw(c, c->r[29] + 0x10u, 240u); break;
+  case FullViewCall::bottom_env:
+    c->r[6] -= 120u;
+    am3d_sw(c, c->r[29] + 0x10u, 240u);
+    break;
+  case FullViewCall::none: break;
+  }
+  if (addr == soldier_submit && !soldier_as_single) {
+    soldier_as_single = true;
+    am3d_sw(c, mode_word, single_mode);
+    dispatch_target(c, addr);
+    am3d_sw(c, mode_word, split_mode);
+    soldier_as_single = false;
+    return true;
+  }
+  if (addr == draw_list) {
+    const int outer = full_view_list;
+    full_view_list = full_view_draw(addr, ra);
+    dispatch_target(c, addr);
+    full_view_list = outer;
+    return true;
+  }
+  return false;
+}
+
+static void dispatch_target(CPU *c, uint32_t addr) {
   for (size_t i = 0; i < config.override_count; ++i) {
     if (config.overrides[i].address == addr) {
       note_enter(addr);
@@ -3654,6 +3709,11 @@ void print_measure(const char *phase) {
 }
 
 } // namespace am3d::recomp::detail
+
+bool am3d::recomp::full_view_live() {
+  using namespace am3d::recomp::detail;
+  return config.full_view && guest_word(mode_word) == split_mode;
+}
 
 void am3d::recomp::configure_runtime(const RuntimeConfig& options) {
   detail::config = options;

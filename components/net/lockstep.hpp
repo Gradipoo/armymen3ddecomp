@@ -6,6 +6,9 @@
 namespace am3d::net {
 
 constexpr std::uint32_t kLockstepVersion = 1u;
+// Full view draws both views at full height, which changes the game's
+// timing, so a full-view peer only plays another full-view peer.
+constexpr std::uint32_t kLockstepFullViewVersion = 2u;
 
 // Bind bind_host (default 127.0.0.1) and listen. port 0 picks ephemeral.
 // Returns a listen fd, or -1.

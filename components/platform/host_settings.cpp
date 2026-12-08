@@ -174,7 +174,9 @@ HostSettings parse_host_settings(std::string_view text, std::vector<std::string>
                 settings.input.mouse_buttons.emplace_back(key, lower(value));
             }
         } else if (section == "online") {
-            if (key != "listen" && key != "join") warn("unknown online setting " + key);
+            if (key == "full_view") {
+                if (!parse_switch(value, settings.online.full_view)) warn("full_view must be on or off");
+            } else if (key != "listen" && key != "join") warn("unknown online setting " + key);
             else if (!valid_endpoint(value)) warn(key + " must be host:port");
             else (key == "listen" ? settings.online.listen : settings.online.join) = std::string(value);
         } else {
@@ -257,7 +259,10 @@ std::string format_host_settings(const HostSettings& settings) {
            "# 2 Players, Online. IPv4 address and port. Host game listens on listen.\n"
            "# Use 0.0.0.0 to accept another computer. Join game connects to join.\n"
         << "listen = " << settings.online.listen << '\n'
-        << "join = " << settings.online.join << '\n';
+        << "join = " << settings.online.join << '\n'
+        << "# on: your own view fills the screen. off: the original split screen.\n"
+           "# Both players need the same setting.\n"
+        << "full_view = " << (settings.online.full_view ? "on" : "off") << '\n';
     return out.str();
 }
 

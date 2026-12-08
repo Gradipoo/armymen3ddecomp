@@ -86,6 +86,12 @@ int main() {
         warnings.size() != 2 || round.online.listen != defaults.online.listen ||
         round.online.join != defaults.online.join)
         return fail(40, "online section");
+    // Full view is on unless the file turns it off, and it round-trips.
+    warnings.clear();
+    const auto split = parse_host_settings("[online]\nfull_view = off\nfull_view = maybe\n", &warnings);
+    if (!defaults.online.full_view || !round.online.full_view || split.online.full_view ||
+        warnings.size() != 1 || parse_host_settings(format_host_settings(split)).online.full_view)
+        return fail(41, "online full view");
 
     // Keys and mouse buttons fold into held pad bits.
     HostInputMap map;

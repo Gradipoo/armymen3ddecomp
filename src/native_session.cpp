@@ -118,7 +118,7 @@ int restart(char** argv) {
 // The player left the wait for the other player. Back to the menus.
 int restart_frontend(char** argv) {
     for (const char* name : {"AM3D_LOCKSTEP_LISTEN", "AM3D_LOCKSTEP_CONNECT", "AM3D_LOCKSTEP_HASH",
-                             "AM3D_LOCKSTEP_MAP", "AM3D_RECOMP_INPUT_TAPE"})
+                             "AM3D_LOCKSTEP_MAP", "AM3D_FULL_VIEW", "AM3D_RECOMP_INPUT_TAPE"})
         unset_env(name);
     set_env("AM3D_FRONTEND", "1");
     std::cout << "online: back to the menus" << std::endl;
@@ -141,6 +141,7 @@ int start_online_match(char** argv, const std::filesystem::path& exe,
     set_env("AM3D_TWO_PLAYER", "1");
     set_env("AM3D_LOCKSTEP_HASH", hash);
     set_env("AM3D_LOCKSTEP_MAP", "0");
+    set_env("AM3D_FULL_VIEW", online.full_view ? "1" : "0");
     unset_env(host ? "AM3D_LOCKSTEP_CONNECT" : "AM3D_LOCKSTEP_LISTEN");
     set_env(host ? "AM3D_LOCKSTEP_LISTEN" : "AM3D_LOCKSTEP_CONNECT", host ? online.listen : online.join);
     // Pad 2 comes from the peer. A frontend tape does not continue into the

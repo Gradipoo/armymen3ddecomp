@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace am3d::recomp::detail {
+
+// Full view for online play. The split screen draws each player's view
+// into a 120-line half. In full view both peers draw both views at full
+// height with the single-player HUD, so the game does the same work on
+// both and lockstep holds. Each host then rasterizes only its own
+// player's view. See docs/research/re/online-full-view.md.
+
+// The mode word. 4 is the two-player split screen, 3 the campaign.
+constexpr std::uint32_t mode_word = 0x8009f820u;
+constexpr std::uint32_t split_mode = 4u;
+constexpr std::uint32_t single_mode = 3u;
+
+// The soldier submit. It places the HUD from the mode word.
+constexpr std::uint32_t soldier_submit = 0x800216e0u;
+// Waits for the GPU, then sends one ordering table with DrawOTag.
+constexpr std::uint32_t draw_list = 0x8007c11cu;
+
+// Projection centre of a full view, in lines from the top. The split
+// screen centres each half (60). The campaign centres its frame (120),
+// but the split-screen camera then shows ground the game culls as too
+// close along the bottom lines, so a full view sits the centre lower.
+constexpr std::uint32_t view_offset_y = 0x90u;
+
+// Argument changes, by callee and return address.
+enum class FullViewCall {
+    none,
+    view_offset,   // SetGeomOffset of a view: a1 becomes view_offset_y
+    top_rect,      // view rectangle of the top view: a3 becomes 240
+    bottom_rect,   // view rectangle of the bottom view: a2 becomes 0
+    top_env,       // SetDefDrawEnv of the top view: height 240
+    bottom_env,    // SetDefDrawEnv of the bottom view: from the buffer top, height 240
+};
+FullViewCall full_view_call(std::uint32_t target, std::uint32_t ra);
+
+// The view whose ordering table this call draws, 0 or 1, else -1.
+int full_view_draw(std::uint32_t target, std::uint32_t ra);
+
+// Replaces the polygons, lines, rectangles and fills in a GP0 stream with
+// NOP words, so the stream keeps its length and its GPU time. Transfers
+// and drawing state stay.
+void hide_drawing(std::vector<std::uint32_t>& words);
+
+}  // namespace am3d::recomp::detail
