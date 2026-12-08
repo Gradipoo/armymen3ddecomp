@@ -5,6 +5,7 @@
 #include "cd_track.hpp"
 #include "fill_vram.hpp"
 #include "frame_blend.hpp"
+#include "full_view.hpp"
 #include "gp0_raster.hpp"
 #include "pad_tape.hpp"
 #include "sdl_platform.hpp"
@@ -869,6 +870,10 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         std::optional<GameFrame> frame_a, frame_b;
         // A picture whose batches do not yet cover its buffer.
         std::optional<GameFrame> partial;
+        // Full view: the buffer and projections of the picture view 0
+        // started, for view 1's list.
+        am3d::platform::GpuDisplay full_view_region;
+        std::vector<am3d::platform::GteProjection> full_view_projections;
         am3d::platform::FrameBlend blend;
         bool have_blend = false;
         std::uint64_t blend_frame = 0;  // VBlank when frame B arrived
@@ -1066,7 +1071,52 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                 gp0_words_drawn += drawn;
                 gp0_skipped += stats.skipped;
                 gp0_leftover = stats.leftover;
-                if (game_frame && drawn >= 256u) {
+                // Full view. Each picture is two scene lists, view 0 then
+                // view 1, and a host batch can end inside a picture. The
+                // runtime marks where each list starts. The picture this
+                // player sees ends with the shown view's list. The other
+                // list draws nothing, so the words before that end are
+                // the picture.
+                std::vector<am3d::recomp::detail::FullViewList> batch_lists;
+                while (!full_view_lists.empty() && full_view_lists.front().gp0_offset < drawn) {
+                    batch_lists.push_back(std::move(full_view_lists.front()));
+                    full_view_lists.erase(full_view_lists.begin());
+                }
+                for (auto& list : full_view_lists) list.gp0_offset -= drawn;
+                const bool full_view_batch = !batch_lists.empty();
+                if (full_view_batch) partial.reset();
+                for (auto& list : batch_lists) {
+                    std::optional<GameFrame> picture;
+                    if (list.view == config.shown_view && game_frame) {
+                        const std::size_t end = std::min(list.gp0_offset + list.words, last_gp0.size());
+                        picture = std::move(game_frame);
+                        game_frame.reset();
+                        picture->words.assign(last_gp0.begin(), last_gp0.begin() + end);
+                        for (const auto& control : last_gp1)
+                            if (control.gp0_offset <= end) picture->controls.push_back(control);
+                        picture->flipped = true;
+                        picture->region = list.view == 0 ? view : full_view_region;
+                        picture->projections = list.view == 0 ? list.projections : full_view_projections;
+                    }
+                    // View 0 starts a picture: the display flips to the
+                    // last one and the projections up to here are its.
+                    if (list.view == 0) {
+                        full_view_region = view;
+                        full_view_projections.swap(list.projections);
+                    }
+                    if (!picture) continue;
+                    frame_a = std::move(frame_b);
+                    frame_b = std::move(picture);
+                    frame_b->vblank = frames;
+                    have_blend = false;
+                    blend_frame = frames;
+                    if (frame_a) {
+                        blend = am3d::platform::prepare_frame_blend(
+                            frame_b->words, frame_a->projections, frame_b->projections);
+                        have_blend = true;
+                    }
+                }
+                if (game_frame && drawn >= 256u && !full_view_batch) {
                     // The batch flips the display to the previous frame,
                     // so this frame drew into the buffer shown before it.
                     const bool flipped = view.enabled && stats.display.enabled &&
@@ -1100,7 +1150,7 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                         // same screen range and differ only by the GPU draw
                         // offset, so a point cannot be matched to its view.
                         // It shows as the game displays it.
-                        // A full view's projections hold both views.
+                        // A full view's pictures blend above.
                         if (frame_b->flipped && frame_b->batches == 1 && frame_a &&
                             !am3d::recomp::full_view_live()) {
                             blend = am3d::platform::prepare_frame_blend(

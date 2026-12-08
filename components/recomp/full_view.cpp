@@ -39,6 +39,16 @@ int full_view_draw(std::uint32_t target, std::uint32_t ra) {
     return -1;
 }
 
+int full_view_projecting(std::uint32_t target, std::uint32_t ra, int view) {
+    if (target == draw_list) return -1;
+    if (target != view_rect) return view;
+    switch (full_view_call(target, ra)) {
+    case FullViewCall::top_rect: return 0;
+    case FullViewCall::bottom_rect: return 1;
+    default: return -1;
+    }
+}
+
 void hide_drawing(std::vector<std::uint32_t>& words) {
     for (std::size_t i = 0; i < words.size();) {
         const std::size_t length = am3d::platform::gp0_command_words(words.data() + i, words.size() - i);

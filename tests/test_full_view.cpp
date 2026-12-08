@@ -60,6 +60,15 @@ int main() {
     for (std::size_t i = 17; i <= 20; ++i) check(words[i] == 0u, "rectangle hidden");
     for (std::size_t i = 21; i < words.size(); ++i) check(words[i] == before[i], "upload and state kept");
 
+    // 5. The projecting view: each view's rectangle starts it, the help
+    //    overlay's rectangle at 0x8001ca30 and the frame's list end it,
+    //    other calls keep it.
+    check(full_view_projecting(0x80076020u, 0x800247acu, -1) == 0, "top view projects");
+    check(full_view_projecting(0x80035e8cu, 0x8002482cu, 0) == 0, "world draw keeps the view");
+    check(full_view_projecting(0x80076020u, 0x80024858u, 0) == 1, "bottom view projects");
+    check(full_view_projecting(0x80076020u, 0x8001ca38u, 1) == -1, "other rectangle ends it");
+    check(full_view_projecting(draw_list, 0x80024fe0u, 1) == -1, "frame list ends it");
+
     if (failures == 0) std::printf("full_view: ok\n");
     return failures == 0 ? 0 : 1;
 }

@@ -263,7 +263,7 @@ Esc or Triangle goes back to the menus. See
 With `full_view = on`, each player sees their own view on the whole
 screen with the single-player HUD. `off` keeps the original split
 screen and shows the player's half. Both players need the same setting.
-The handshake refuses a mismatch. Full view does not blend yet. See
+The handshake refuses a mismatch. Full view blends like the campaign. See
 [online-full-view.md](research/re/online-full-view.md).
 
 Key names are SDL scancode names. Button names are `up`, `down`,

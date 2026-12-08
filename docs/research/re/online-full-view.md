@@ -102,13 +102,33 @@ VRAM copy of `0,0` to itself. It stays.
   applied the recorded pads. The flag return was not reached.
 - Full view changes the game's timing. A tape recorded with the split
   screen does not reach its recorded milestones with full view, and the
-  handshake sends version 2 so a full-view peer only plays another one.
+  handshake sends a version of its own (now 4) so a full-view peer only
+  plays another one.
+
+## Blending
+
+A full view blends between pictures like the campaign. See
+[frame-blend.md](frame-blend.md#online-full-view).
+
+## Placement help
+
+`FUN_8001be8c` runs only while the event word `0x8009f860` is 6, unit
+placement. `jal` at `0x80023e60` calls it for player 0 and `jal` at
+`0x80023e6c` for player 1, each with that player's table. The block at
+`0x8001c9f0` runs when bit 0 of the halfword at `0x800dd74c + 124 *
+player` is set. That bit is Select. The block sets OFY `0x3c` at
+`0x8001ca1c` and the bottom rectangle at `0x8001ca30`, then draws the
+help panel: Triangle previous unit, X next unit, Circle place attack,
+Square place defend. The screen says PRESS SELECT BUTTON FOR HELP.
+
+A capture with Select held on both pads at VBlank 1,590 of
+`build/mulmaps/help.pads` (MUL1 from the menus) shows the panel in each
+split half. With full view as slot 0 and as slot 1 the placement view
+fills the screen, and the unit list, map and help panel sit in the top
+120 lines for both players. Full view does not change this block.
 
 ## Open
 
-- Full view does not blend. The recorded projections hold both views.
-- `FUN_8001be8c` at `0x8001ca1c` draws a model with OFY `0x3c` and the
-  bottom rectangle when bit 0 of the halfword at `0x800dd74c + 124 *
-  player` is set. Full view does not move it. What it shows is not
-  known.
+- The placement HUD keeps the 120-line layout of a split half in full
+  view. It sits at the top of the screen.
 - Local split screen on one computer keeps the original halves.

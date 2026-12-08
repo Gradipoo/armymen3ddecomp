@@ -102,6 +102,15 @@ extern std::vector<uint32_t> gpu_data_words;
 // gte_list_projections, which the host takes with that list's words.
 extern std::vector<am3d::platform::GteProjection> gte_projections;
 extern std::vector<am3d::platform::GteProjection> gte_list_projections;
+// Full view with record_projections: each view's scene list, where it
+// starts in gpu_data_words, and for view 0 the projections made before it.
+struct FullViewList {
+  std::size_t gp0_offset = 0;
+  std::size_t words = 0;
+  int view = -1;
+  std::vector<am3d::platform::GteProjection> projections;
+};
+extern std::vector<FullViewList> full_view_lists;
 extern std::vector<platform::GpuControlWrite> gpu_control_words;
 extern int gpu_ctrl_stores;
 extern uint32_t timer1_count;

@@ -43,6 +43,12 @@ FullViewCall full_view_call(std::uint32_t target, std::uint32_t ra);
 // The view whose ordering table this call draws, 0 or 1, else -1.
 int full_view_draw(std::uint32_t target, std::uint32_t ra);
 
+// The view whose world the game is projecting after this call, from the
+// view before it. A view rectangle starts view 0 or 1, any other
+// rectangle or the frame's ordering table ends it (-1). Frame blending
+// keeps only the shown view's projections.
+int full_view_projecting(std::uint32_t target, std::uint32_t ra, int view);
+
 // Replaces the polygons, lines, rectangles and fills in a GP0 stream with
 // NOP words, so the stream keeps its length and its GPU time. Transfers
 // and drawing state stay.

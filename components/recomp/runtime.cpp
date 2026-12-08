@@ -132,6 +132,7 @@ uint32_t slot_clobber_width;
 std::vector<uint32_t> gpu_data_words;
 std::vector<am3d::platform::GteProjection> gte_projections;
 std::vector<am3d::platform::GteProjection> gte_list_projections;
+std::vector<FullViewList> full_view_lists;
 std::vector<platform::GpuControlWrite> gpu_control_words;
 int gpu_ctrl_stores;
 static std::optional<uint32_t> gpu_info_latch;
@@ -298,6 +299,8 @@ uint32_t dma2_bcr;
 uint32_t dma2_header;
 // Full view: the view whose ordering table is being sent, or -1.
 static int full_view_list = -1;
+// The view whose world is being projected in full view, 0 or 1, else -1.
+static int full_view_projecting_view = -1;
 static uint32_t dma0_madr;
 static uint32_t dma0_bcr;
 static uint32_t dma0_chcr;
@@ -1173,7 +1176,16 @@ static void dma2_chcr_store(uint32_t value) {
       ++gte_trace_list_index;
       fflush(gte_trace_fp);
     }
-    if (config.record_projections && payload.size() >= 256u) {
+    if (config.record_projections && payload.size() >= 256u && full_view_list >= 0) {
+      // Full view: a picture is two lists, and the game projects the next
+      // picture before the second, so only view 0's list ends a picture.
+      FullViewList list{gpu_data_words.size(), payload.size(), full_view_list, {}};
+      if (full_view_list == 0) {
+        list.projections.swap(gte_projections);
+        gte_projections.clear();
+      }
+      full_view_lists.push_back(std::move(list));
+    } else if (config.record_projections && payload.size() >= 256u) {
       // The game projects frame N+1 after it sends list N and before the
       // next VBlank, so the projections that belong to a scene list are
       // the ones before its submission.
@@ -1841,7 +1853,12 @@ static void note_projection(unsigned xy_register) {
   gte_sxy_id[0] = gte_sxy_id[1];
   gte_sxy_id[1] = gte_sxy_id[2];
   gte_sxy_id[2] = 0;
-  if (config.record_projections) {
+  // In full view the other player's view is not shown, so its points are
+  // not blended.
+  const bool hidden_view = config.full_view && config.shown_view >= 0 &&
+                           full_view_projecting_view >= 0 &&
+                           full_view_projecting_view != config.shown_view;
+  if (config.record_projections && !hidden_view) {
     gte_projections.push_back({gte_trace_pc, cop2[xy_register], cop2[xy_register + 1],
                                (int32_t)cop2c[5], (int32_t)cop2c[6], (int32_t)cop2c[7], cop2[14]});
   }
@@ -2375,6 +2392,7 @@ static void reset_host_clock() {
   gte_trace_list_index = 0;
   gte_projections.clear();
   gte_list_projections.clear();
+  full_view_lists.clear();
   if (config.gte_trace_path && config.gte_trace_path[0]) {
     gte_trace_fp = fopen(config.gte_trace_path, "w");
   }
@@ -2909,7 +2927,10 @@ static bool full_view_dispatch(CPU *c, uint32_t addr) {
   using namespace am3d::recomp::detail;
   static bool soldier_as_single = false;
   // guest_word charges no load time, so the check itself does not move timing.
-  if (!soldier_as_single && guest_word(mode_word) != split_mode) return false;
+  if (!soldier_as_single && guest_word(mode_word) != split_mode) {
+    full_view_projecting_view = -1;
+    return false;
+  }
   const uint32_t ra = c->r[31];
   switch (full_view_call(addr, ra)) {
   case FullViewCall::view_offset: c->r[5] = view_offset_y; break;
@@ -2922,6 +2943,7 @@ static bool full_view_dispatch(CPU *c, uint32_t addr) {
     break;
   case FullViewCall::none: break;
   }
+  full_view_projecting_view = full_view_projecting(addr, ra, full_view_projecting_view);
   if (addr == soldier_submit && !soldier_as_single) {
     soldier_as_single = true;
     am3d_sw(c, mode_word, single_mode);
