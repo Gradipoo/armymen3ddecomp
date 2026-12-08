@@ -94,10 +94,11 @@ std::string quote_argument(const std::string& arg) {
 }
 #endif
 
-// Host game or Join game was confirmed in the original menu. The process
-// starts again from the EXE entry through the direct two-player entry
-// (original FUN_8005ecb0), with lockstep on, so both peers begin from the
-// same state. The handshake compares the MUL1 files both sides load.
+// Host game and a map, or Join game, was confirmed in the original menu.
+// The process starts again from the EXE entry through the direct
+// two-player entry (original FUN_8005ecb0), with lockstep on, so both
+// peers begin from the same state. Join plays the host's map. The
+// handshake compares the files of every two-player map.
 // Starts this program again, the same way, but at the original menus.
 int restart(char** argv) {
 #ifdef _WIN32
@@ -126,21 +127,23 @@ int restart_frontend(char** argv) {
 }
 
 int start_online_match(char** argv, const std::filesystem::path& exe,
-                       am3d::recomp::OnlineChoice choice,
+                       am3d::recomp::OnlineChoice choice, std::uint32_t map,
                        const am3d::platform::OnlineSettings& online) {
-    const char* names[] = {"DATA/MUL1.TXT", "DATA/MUL1.MAP"};
+    const char* names[] = {"DATA/MUL1.TXT", "DATA/MUL1.MAP", "DATA/MUL2.TXT", "DATA/MUL2.MAP",
+                           "DATA/MUL3.TXT", "DATA/MUL3.MAP", "DATA/MUL4.TXT", "DATA/MUL4.MAP",
+                           "DATA/MUL5.TXT", "DATA/MUL5.MAP"};
     const char* mods = std::getenv("AM3D_MODS");
     const std::string disc_dir = exe.parent_path().string();
     char hash[65];
-    if (resolver_hash(mods ? mods : "", disc_dir.c_str(), names, 2, hash) != 0) {
-        std::cerr << "online needs DATA/MUL1.TXT and DATA/MUL1.MAP beside " << exe.string() << '\n';
+    if (resolver_hash(mods ? mods : "", disc_dir.c_str(), names, 10, hash) != 0) {
+        std::cerr << "online needs DATA/MUL1.TXT to DATA/MUL5.MAP beside " << exe.string() << '\n';
         return 2;
     }
     const bool host = choice == am3d::recomp::OnlineChoice::host;
     unset_env("AM3D_FRONTEND");
     set_env("AM3D_TWO_PLAYER", "1");
     set_env("AM3D_LOCKSTEP_HASH", hash);
-    set_env("AM3D_LOCKSTEP_MAP", "0");
+    set_env("AM3D_LOCKSTEP_MAP", host ? std::to_string(map) : std::string("any"));
     set_env("AM3D_FULL_VIEW", online.full_view ? "1" : "0");
     unset_env(host ? "AM3D_LOCKSTEP_CONNECT" : "AM3D_LOCKSTEP_LISTEN");
     set_env(host ? "AM3D_LOCKSTEP_LISTEN" : "AM3D_LOCKSTEP_CONNECT", host ? online.listen : online.join);
@@ -152,8 +155,10 @@ int start_online_match(char** argv, const std::filesystem::path& exe,
         unset_env(name);
     if (const char* tape = std::getenv("AM3D_ONLINE_MATCH_TAPE"))
         set_env("AM3D_RECOMP_INPUT_TAPE", tape);
-    std::cout << (host ? "online: host game, waiting on " : "online: joining ")
-              << (host ? online.listen : online.join) << std::endl;
+    if (host)
+        std::cout << "online: host game, map " << map + 1 << ", waiting on " << online.listen << std::endl;
+    else
+        std::cout << "online: joining " << online.join << std::endl;
     return restart(argv);
 }
 #endif
@@ -219,7 +224,8 @@ int main(int argc, char** argv) {
                 "Army Men 3D translated ALP1", hidden, frame_limit, capture, exe, settings, &online);
             if (status != 0 || online == am3d::recomp::OnlineChoice::none) return status;
             if (online == am3d::recomp::OnlineChoice::cancelled) return restart_frontend(argv);
-            return start_online_match(argv, exe, online, settings.online);
+            return start_online_match(argv, exe, online, am3d::recomp::online_menu_map(),
+                                      settings.online);
 #else
             throw std::invalid_argument("translated session requires AM3D_RECOMP_EXE at configure time");
 #endif

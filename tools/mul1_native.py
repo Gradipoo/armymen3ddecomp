@@ -14,15 +14,16 @@ checkpoint logs must match. Reports the flag return (event 4 or 5 at
 
 lockstep: replays OUT.pads through a localhost lockstep pair. The
 listener feeds pad 1, the connector pad 2. The handshake hash is the
-resolver_hash layout over the extracted build/disc/DATA/MUL1.TXT and
-MUL1.MAP.
+resolver_hash layout over the extracted build/disc/DATA/MUL1.TXT to
+MUL5.MAP. The connector takes the listener's map.
 
 online: plays the Online entry of the original 2 Players menu on a
 localhost pair. Each peer replays --menu up to --at, the frame where
 the 2 Players screen shows with the cursor on New Game, then picks
-Online and Host game or Join game. Both restart into the match and
-feed their column of OUT.pads. Both logs must match each other and,
-when it exists, OUT.replay1.tsv from check.
+Online and Host game or Join game. The host then picks --map in Choose
+Map. Both restart into that map and feed their column of OUT.pads.
+Both logs must match each other and, for map 1 when it exists,
+OUT.replay1.tsv from check.
 
 The cue comes from --disc or AM3D_DISC. Outputs stay under build/.
 """
@@ -173,6 +174,21 @@ def check(args) -> int:
     return 0 if "flag_return" in found and "win_screen" in found else 1
 
 
+def gameplay_hash():
+    """Same layout as resolver_hash in src/platform/resolver.c over the files
+    start_online_match names: each relative path, its size as 8
+    little-endian bytes, then its bytes."""
+    digest = hashlib.sha256()
+    for map_number in range(1, 6):
+        for ext in ("TXT", "MAP"):
+            name = f"DATA/MUL{map_number}.{ext}"
+            payload = (REPO / "build" / "disc" / name).read_bytes()
+            digest.update(name.encode("ascii"))
+            digest.update(len(payload).to_bytes(8, "little"))
+            digest.update(payload)
+    return digest
+
+
 def lockstep(args) -> int:
     """Replay OUT.pads through a localhost lockstep pair.
 
@@ -194,25 +210,19 @@ def lockstep(args) -> int:
     if not pairs:
         print(f"error: {pads_path} is empty", file=sys.stderr)
         return 2
-    # Same layout as resolver_hash in src/platform/resolver.c: each
-    # relative path, its size as 8 little-endian bytes, then its bytes.
-    digest = hashlib.sha256()
-    for name in ("DATA/MUL1.TXT", "DATA/MUL1.MAP"):
-        payload = (REPO / "build" / "disc" / name).read_bytes()
-        digest.update(name.encode("ascii"))
-        digest.update(len(payload).to_bytes(8, "little"))
-        digest.update(payload)
+    digest = gameplay_hash()
     watch = write_watch(out)
     # Full view changes the game's timing, so its logs get their own names
     # and the recorded milestones are not expected.
-    tag = ".full" if args.full_view else ""
+    tag = (".full" if args.full_view else "") + (f".map{args.map}" if args.map != 1 else "")
     peers = {}
     for side, column in (("listen", 0), ("connect", 1)):
         tape = out.with_name(f"{out.name}{tag}.{side}.tape")
         tape.write_text("".join(pair[column] + "\n" for pair in pairs), encoding="ascii")
         env = session_env(args.disc, watch)
         env.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", SDL_RENDER_DRIVER="software",
-                   AM3D_LOCKSTEP_HASH=digest.hexdigest(), AM3D_LOCKSTEP_MAP="0",
+                   AM3D_LOCKSTEP_HASH=digest.hexdigest(),
+                   AM3D_LOCKSTEP_MAP=str(args.map - 1) if side == "listen" else "any",
                    AM3D_RECOMP_INPUT_TAPE=str(tape),
                    AM3D_RECOMP_CHECKPOINT_LOG=str(out.with_name(f"{out.name}{tag}.{side}.tsv")),
                    AM3D_RECOMP_RECORD_PADS=str(out.with_name(f"{out.name}{tag}.{side}.pads")),
@@ -247,7 +257,8 @@ def lockstep(args) -> int:
     print(f"both peers match for {len(pairs)} frames and applied the recorded pads")
     found = milestones(logs["listen"])
     print_milestones(found)
-    if args.full_view:
+    # The recorded milestones belong to map 1 at the split screen timing.
+    if args.full_view or args.map != 1:
         return 0
     recorded = out.with_suffix(".tsv")
     if recorded.exists() and milestones(read_log(recorded)) != found:
@@ -268,14 +279,17 @@ def online(args) -> int:
     frames = args.frames or len(pairs)
     idle, down, cross = "ffff ffff", "ffbf ffff", "bfff ffff"
     # Online is the row under New Game. Host game is the first row of the
-    # Online screen, Join game the second. Presses last 3 VBlanks.
+    # Online screen, Join game the second. Host game opens Choose Map with
+    # the cursor on map 1. Presses last 3 VBlanks.
     to_online = [idle] * 20 + [down] * 3 + [idle] * 20 + [cross] * 3 + [idle] * 40
-    picks = {"listen": [cross] * 3, "connect": [down] * 3 + [idle] * 20 + [cross] * 3}
+    to_map = ([down] * 3 + [idle] * 20) * (args.map - 1)
+    picks = {"listen": [cross] * 3 + [idle] * 40 + to_map + [cross] * 3,
+             "connect": [down] * 3 + [idle] * 20 + [cross] * 3}
     if frames > len(pairs) or frames < args.at + len(to_online) + 30:
         print(f"error: --frames must be {args.at + len(to_online) + 30} to {len(pairs)}", file=sys.stderr)
         return 2
     watch = write_watch(out)
-    tag = ".full" if args.full_view else ""
+    tag = (".full" if args.full_view else "") + (f".map{args.map}" if args.map != 1 else "")
     config = out.with_name(f"{out.name}{tag}.online.ini")
     full_view = "on" if args.full_view else "off"
     config.write_text(f"[online]\nlisten = 127.0.0.1:{args.port}\njoin = 127.0.0.1:{args.port}\n"
@@ -319,7 +333,7 @@ def online(args) -> int:
             return 1
     print(f"both peers match for {frames} frames and applied the recorded pads")
     replay = out.with_suffix(".replay1.tsv")
-    if replay.exists() and not args.full_view:
+    if replay.exists() and not args.full_view and args.map == 1:
         direct = [row[:4] + row[5:] for row in read_log(replay)[:frames]]
         if direct != first:
             print("the match differs from the direct replay")
@@ -346,6 +360,8 @@ def main() -> int:
             command.add_argument("--port", type=int, default=47391, help="loopback port")
             command.add_argument("--full-view", action="store_true",
                                  help="each peer shows its own view at full height (outputs get .full)")
+            command.add_argument("--map", type=int, choices=range(1, 6), default=1,
+                                 help="two-player map the host picks, 1 to 5 (default 1)")
         if name == "online":
             command.add_argument("--menu", type=Path, default=REPO / "build" / "frontend" / "fe-tool.pads",
                                  help="two-pad frontend tape that reaches the 2 Players screen")

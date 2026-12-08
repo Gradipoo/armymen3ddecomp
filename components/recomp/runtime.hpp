@@ -32,6 +32,10 @@ struct RuntimeConfig {
   // sprintf. During those calls the native card kernel reports
   // NewCard on Exist so FUN_80059de4 can return 7.
   bool two_player = false;
+  // The map index, from 0, that the direct two-player entry plays. It is
+  // stored at 0x8009f828, the value word of the original Choose Map, as
+  // that screen's confirm FUN_8005eed4 does.
+  std::uint32_t two_player_map = 0;
   // When set with retail_startup, the original frontend at 0x8005d374
   // runs instead of the direct-entry skip. The direct ALP1 name rewrite
   // and the two-player event and Continue patches are off, because the

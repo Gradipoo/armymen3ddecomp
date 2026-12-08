@@ -38,6 +38,10 @@
 
 namespace {
 
+// Rows of the original Choose Map screen 0x800b4510. See
+// docs/research/re/two-player-menu-objects.md.
+constexpr std::uint32_t kTwoPlayerMaps = 10u;
+
 uint32_t read_word(const uint8_t *bytes) {
     return uint32_t(bytes[0]) | uint32_t(bytes[1]) << 8u |
            uint32_t(bytes[2]) << 16u | uint32_t(bytes[3]) << 24u;
@@ -611,17 +615,24 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
 
     int lockstep_fd = -1;
     bool lockstep_host = false;
+    // The two-player map index, from 0. "any" takes the host's map.
     std::uint32_t lockstep_map = 0;
     if (const char *map_env = std::getenv("AM3D_LOCKSTEP_MAP")) {
-        const auto parsed = std::from_chars(map_env, map_env + std::strlen(map_env), lockstep_map);
-        if (parsed.ec != std::errc{} || parsed.ptr != map_env + std::strlen(map_env)) {
-            std::cerr << "invalid AM3D_LOCKSTEP_MAP\n";
-            return 2;
+        if (std::strcmp(map_env, "any") == 0) {
+            lockstep_map = am3d::net::kLockstepAnyMap;
+        } else {
+            const auto parsed = std::from_chars(map_env, map_env + std::strlen(map_env), lockstep_map);
+            if (parsed.ec != std::errc{} || parsed.ptr != map_env + std::strlen(map_env) ||
+                lockstep_map >= kTwoPlayerMaps) {
+                std::cerr << "invalid AM3D_LOCKSTEP_MAP\n";
+                return 2;
+            }
         }
     }
     const auto handshake_fail = [](int result, const char *side) {
         if (result == 1) std::cerr << "lockstep gameplay hash mismatch\n";
-        else if (result == 2) std::cerr << "lockstep version mismatch (both players need the same full_view)\n";
+        else if (result == 2)
+            std::cerr << "lockstep version mismatch (both players need the same build and full_view)\n";
         else if (result == 3) std::cerr << "lockstep map mismatch\n";
         else std::cerr << "lockstep " << side << " handshake failed\n";
     };
@@ -660,7 +671,7 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         const int compared =
             lockstep_fd < 0
                 ? -1
-                : am3d::net::lockstep_handshake(lockstep_fd, lockstep_version, lockstep_map,
+                : am3d::net::lockstep_handshake_map(lockstep_fd, lockstep_version, &lockstep_map,
                                                 local_hash, remote_hash);
         if (compared != 0) {
             am3d::net::lockstep_close(lockstep_fd);
@@ -703,11 +714,16 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         const int compared =
             lockstep_fd < 0
                 ? -1
-                : am3d::net::lockstep_handshake(lockstep_fd, lockstep_version, lockstep_map,
+                : am3d::net::lockstep_handshake_map(lockstep_fd, lockstep_version, &lockstep_map,
                                                 local_hash, remote_hash);
         if (compared != 0) {
             am3d::net::lockstep_close(lockstep_fd);
             handshake_fail(compared, "connect");
+            return 2;
+        }
+        if (lockstep_map >= kTwoPlayerMaps) {
+            am3d::net::lockstep_close(lockstep_fd);
+            std::cerr << "lockstep host sent map " << lockstep_map << '\n';
             return 2;
         }
     }
@@ -737,6 +753,8 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         config.full_view = true;
         config.shown_view = static_cast<int>(local_slot);
     }
+    // The direct two-player entry plays this map. Without a peer, "any" is map 1.
+    if (lockstep_map < kTwoPlayerMaps) config.two_player_map = lockstep_map;
     // A full view fills the display. The split screen shows its half.
     const unsigned split_slot = config.full_view ? 0xffffffffu : local_slot;
     // The Online entry. AM3D_ONLINE_MENU=0 keeps the original 2 Players menu.

@@ -159,14 +159,26 @@ dispatches them as overrides.
 - Both then set the copy's `+0x16` to the original's plus 1 and keep
   the cursor below it. With no save, New Game and Online are
   selectable. With a save, Load game is too.
-- `0x8000e1f8`, the Online rows' confirm function, stores the row's
+- `0x8000e1f8`, the Join game confirm function, stores the row's
   value. The host ends the session at the next VBlank.
+
+Host game leads to `0x8000e200`, a copy of the New Game `Choose Map`
+screen `0x800b4510` with the same rows, title and value word
+`0x8009f828`. See [two-player-maps.md](two-player-maps.md).
+
+- `0x8000e1fc`, the copy's enter function, dispatches the original
+  enter `FUN_8005ec24`, then copies the ten row labels and the
+  selectable count from `0x800b4510`.
+- `0x8000e34c`, the copy's row confirm, stores the row's value as the
+  map and chooses Host game. The host ends the session at the next
+  VBlank.
 
 The session then starts again from the EXE entry through the direct
 two-player entry (`FUN_8005ecb0`) with lockstep on. Host game listens
-on `[online] listen`, Join game connects to `[online] join`. The
-handshake hash covers `DATA/MUL1.TXT` and `DATA/MUL1.MAP` beside the
-EXE, through `AM3D_MODS` when set. The map index is 0.
+on `[online] listen` with the chosen map. Join game connects to
+`[online] join` and sends map `any`, so it plays the host's map. The
+handshake hash covers `DATA/MUL1.TXT` to `DATA/MUL5.MAP` (TXT and MAP
+of each map) beside the EXE, through `AM3D_MODS` when set.
 
 Known quirk: after a failed load, `FUN_8005fc54` sets the parent of
 `0x800b4090` to the original screen, so going back from there shows
@@ -191,7 +203,8 @@ the original 2 Players screen without Online.
 
 ### Limits
 
-- Only MUL1. Choose Map is not offered on the online path.
+- The joining player does not see which map the host picked until the
+  match loads.
 - The address comes from the settings file. There is no text entry.
 - While the host waits, or Join connects, a wait screen in our own
   lettering is shown. Before December 7, 2026 no window was open

@@ -3000,6 +3000,8 @@ static void dispatch_target(CPU *c, uint32_t addr) {
       const uint32_t ra = c->r[31];
       card_dummy_present = true;
       am3d_dispatch(c, 0x8005e640u);
+      // FUN_8005ecb0 saves and restores the map index word.
+      am3d_sw(c, 0x8009f828u, config.two_player_map);
       am3d_dispatch(c, 0x8005ecb0u);
       if (config.lookup != nullptr && config.lookup(0x800660c0u) != nullptr) {
         c->r[4] = 0;

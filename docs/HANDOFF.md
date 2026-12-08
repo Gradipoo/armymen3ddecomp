@@ -19,7 +19,8 @@ Updated December 7, 2026, on `agent/decomp`. Stage C2 is active (see
 | 2. Output size, fullscreen, 4:3 scaling | Done. |
 | 3. Original frontend from the entry | Runs. `AM3D_FRONTEND=1` reaches MUL1 unit placement with no translated stop. See [frontend-entry.md](research/re/frontend-entry.md). |
 | Smooth motion, 60 to 360 Hz | Done. Presentation only. See [frame-blend.md](research/re/frame-blend.md). |
-| 4. Online entry in `2 PLAYERS` | Done for MUL1 on localhost. See [two-player-menu-objects.md](research/re/two-player-menu-objects.md#online-entry). |
+| 4. Online entry in `2 PLAYERS` | Done on localhost. The host picks the map in Choose Map and Join plays it. See [two-player-menu-objects.md](research/re/two-player-menu-objects.md#online-entry). |
+| Maps 2 to 5 | All five two-player maps load from the original Choose Map and play on synthetic tapes with no translated stop. Online pairs matched on maps 1 and 3. See [two-player-maps.md](research/re/two-player-maps.md). |
 | Full view online | Each peer shows its own player's view on the whole screen. On by default, `[online] full_view`. A localhost pair matched on all 8,362 frames of the win tape. No blending yet. See [online-full-view.md](research/re/online-full-view.md). |
 | Alpha launcher and release workflow | Built and checked on macOS. Windows and Linux compile here by cross build, but run only in CI. See [RELEASE.md](RELEASE.md). |
 
@@ -30,7 +31,7 @@ Next, in order:
 2. Stage D: the online entry on two computers. Set `[online] listen =
    0.0.0.0:47391` on the host and `join` to its address on the other.
    Full view is on by default. Both players need the same `full_view`.
-   `python3 tools/mul1_native.py online OUT` is the localhost check, and
+   `python3 tools/mul1_native.py online OUT [--map N]` is the localhost check, and
    `lockstep OUT --full-view` checks full view on a direct tape.
 3. Replay the new tape on Linux x86-64 and Windows x64. Windows x64
    already matched the macOS log of `build/mul1-keyboard2` on every

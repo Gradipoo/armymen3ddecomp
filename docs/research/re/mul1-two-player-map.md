@@ -211,6 +211,9 @@ Watch `0x8009f860` and `0x800a0200` on that replay. Do not add
 
 Peers hash `DATA/MUL1.TXT` and `DATA/MUL1.MAP` through `resolver_hash`
 (mods first). The handshake also sends version `1` and map index 0.
+Since December 8, 2026 the hash covers all five maps, the version is 3
+(4 with full view), and Join takes the host's map. See
+[two-player-maps.md](two-player-maps.md#online).
 A hash, version, or map mismatch rejects the join. `AM3D_LOCKSTEP_LISTEN`
 is a port on `127.0.0.1`, or `host:port` for an explicit bind.
 `AM3D_LOCKSTEP_CONNECT` is `host:port`. A dropped peer ends the session.

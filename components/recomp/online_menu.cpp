@@ -15,6 +15,12 @@ constexpr std::uint32_t kMainTwoPlayersNext = 0x800b4020u;
 constexpr std::uint32_t kTwoPlayersEnter = 0x8005e908u;
 constexpr std::uint32_t kTwoPlayersFrame = 0x8005e930u;
 constexpr std::uint32_t kTwoPlayersValue = 0x8009f824u;
+constexpr std::uint32_t kChooseMap = 0x800b4510u;      // original New Game Choose Map
+constexpr std::uint32_t kChooseMapEnter = 0x8005ec24u;
+constexpr std::uint32_t kChooseMapValue = 0x8009f828u;  // map index
+constexpr std::uint32_t kChooseMapConfirm = 0x8005eed4u;
+constexpr std::uint32_t kChooseMapItems = 11u;          // ten map rows and the title
+constexpr std::uint32_t kChooseMapRows = 10u;
 
 constexpr std::uint32_t kScreenEnter = 0x00u;
 constexpr std::uint32_t kScreenFrame = 0x04u;
@@ -45,9 +51,12 @@ constexpr std::uint32_t kLabels = kOnlineMenuBase + 0x180u;
 constexpr std::uint32_t kCopyEnter = kOnlineMenuBase + 0x1f0u;
 constexpr std::uint32_t kCopyFrame = kOnlineMenuBase + 0x1f4u;
 constexpr std::uint32_t kOnlineConfirm = kOnlineMenuBase + 0x1f8u;
-constexpr std::uint32_t kOnlineMenuEnd = kOnlineMenuBase + 0x200u;
+constexpr std::uint32_t kMapEnter = kOnlineMenuBase + 0x1fcu;
+constexpr std::uint32_t kMapConfirm = kChooseMapCopy + kScreenItems + kChooseMapItems * kItemSize;
+constexpr std::uint32_t kOnlineMenuEnd = kMapConfirm + 4u;
 
 std::atomic<std::uint32_t> choice{0};
+std::atomic<std::uint32_t> map{0};
 
 std::uint32_t physical(std::uint32_t address) { return address & 0x1fffffffu; }
 
@@ -112,17 +121,39 @@ void copy_frame(CPU* c) {
     sync_copy(c);
 }
 
-// Confirm on Host game or Join game. The row's value is the choice.
-void online_confirm(CPU* c) {
+std::uint32_t confirmed_value(CPU* c) {
     const std::uint32_t screen = am3d_lw(c, kMenuState);
     const std::uint32_t row = am3d_lbu(c, screen + kScreenCursor);
-    choice.store(am3d_lw(c, item(screen, row) + kItemValue));
+    return am3d_lw(c, item(screen, row) + kItemValue);
+}
+
+// Confirm on Join game. The row's value is the choice.
+void online_confirm(CPU* c) { choice.store(confirmed_value(c)); }
+
+// The original enter FUN_8005ec24 names the rows of the original Choose
+// Map from the INI map names and stores how many there are. The copy
+// takes the same names and count.
+void map_enter(CPU* c) {
+    am3d_dispatch(c, kChooseMapEnter);
+    for (std::uint32_t row = 0; row < kChooseMapRows; ++row) {
+        am3d_sw(c, item(kChooseMapCopy, row) + kItemLabel,
+                am3d_lw(c, item(kChooseMap, row) + kItemLabel));
+    }
+    am3d_sb(c, kChooseMapCopy + kScreenSelectable, am3d_lbu(c, kChooseMap + kScreenSelectable));
+}
+
+// Confirm on a map row. The row's value is the map index. Hosting starts.
+void map_confirm(CPU* c) {
+    map.store(confirmed_value(c));
+    choice.store(std::uint32_t(OnlineChoice::host));
 }
 
 const Override kOverrides[] = {
     {kCopyEnter, copy_enter},
     {kCopyFrame, copy_frame},
     {kOnlineConfirm, online_confirm},
+    {kMapEnter, map_enter},
+    {kMapConfirm, map_confirm},
 };
 
 }  // namespace
@@ -138,6 +169,17 @@ bool install_online_menu(std::uint8_t* ram) {
         !original(0, 0x800c38a0u) || !original(1, 0x800c3900u) || !original(2, 0x800c38f4u) ||
         read_word(ram, kMainTwoPlayersNext) != kTwoPlayers) {
         return false;
+    }
+    if (read_word(ram, kChooseMap + kScreenEnter) != kChooseMapEnter ||
+        read_word(ram, kChooseMap + kScreenValue) != kChooseMapValue ||
+        ram[physical(kChooseMap + kScreenItemCount)] != kChooseMapItems) {
+        return false;
+    }
+    for (std::uint32_t row = 0; row < kChooseMapRows; ++row) {
+        if (read_word(ram, item(kChooseMap, row) + kItemFunction) != kChooseMapConfirm ||
+            read_word(ram, item(kChooseMap, row) + kItemValue) != row) {
+            return false;
+        }
     }
     for (std::uint32_t at = kOnlineMenuBase; at < kOnlineMenuEnd; at += 4) {
         if (read_word(ram, at) != 0u) return false;
@@ -164,14 +206,25 @@ bool install_online_menu(std::uint8_t* ram) {
     copy_item(ram, item(kTwoPlayers, 2), item(kTwoPlayersCopy, 3), kTitleRow);
 
     // Online: Host game, Join game, title. No enter or per-frame function.
+    // Host game leads to the Choose Map copy. Join game ends the menus.
     std::memset(ram + physical(kOnlineScreen), 0, kScreenItems);
     ram[physical(kOnlineScreen + kScreenSelectable)] = 2;
     ram[physical(kOnlineScreen + kScreenItemCount)] = 3;
-    write_item(ram, item(kOnlineScreen, 0), kRow0, kTypeSelectable, host, kOnlineConfirm,
+    write_item(ram, item(kOnlineScreen, 0), kRow0, kTypeSelectable, host, 0,
                std::uint32_t(OnlineChoice::host));
+    write_word(ram, item(kOnlineScreen, 0) + kItemNext, kChooseMapCopy);
     write_item(ram, item(kOnlineScreen, 1), kRow0 + (kRowStep << 16), kTypeSelectable, join,
                kOnlineConfirm, std::uint32_t(OnlineChoice::join));
     write_item(ram, item(kOnlineScreen, 2), kTitleRow, kTypeTitle, online, 0, 0);
+
+    // Choose Map copy: the original rows and title, with host functions
+    // for enter and confirm.
+    std::memcpy(ram + physical(kChooseMapCopy), ram + physical(kChooseMap),
+                kScreenItems + kChooseMapItems * kItemSize);
+    write_word(ram, kChooseMapCopy + kScreenEnter, kMapEnter);
+    for (std::uint32_t row = 0; row < kChooseMapRows; ++row) {
+        write_word(ram, item(kChooseMapCopy, row) + kItemFunction, kMapConfirm);
+    }
 
     write_word(ram, kMainTwoPlayersNext, kTwoPlayersCopy);
     reset_online_menu_choice();
@@ -185,6 +238,11 @@ const Override* online_menu_overrides(std::size_t* count) {
 
 OnlineChoice online_menu_choice() { return OnlineChoice(choice.load()); }
 
-void reset_online_menu_choice() { choice.store(0); }
+std::uint32_t online_menu_map() { return map.load(); }
+
+void reset_online_menu_choice() {
+    choice.store(0);
+    map.store(0);
+}
 
 }  // namespace am3d::recomp

@@ -5,10 +5,14 @@
 
 namespace am3d::net {
 
-constexpr std::uint32_t kLockstepVersion = 1u;
+// Version 3: the hash covers every two-player map and Join takes the
+// host's map. Versions 1 and 2 hashed MUL1 only.
+constexpr std::uint32_t kLockstepVersion = 3u;
 // Full view draws both views at full height, which changes the game's
 // timing, so a full-view peer only plays another full-view peer.
-constexpr std::uint32_t kLockstepFullViewVersion = 2u;
+constexpr std::uint32_t kLockstepFullViewVersion = 4u;
+// A peer that sends this map takes the other peer's map.
+constexpr std::uint32_t kLockstepAnyMap = 0xffffffffu;
 
 // Bind bind_host (default 127.0.0.1) and listen. port 0 picks ephemeral.
 // Returns a listen fd, or -1.
@@ -27,6 +31,10 @@ int lockstep_connect_wait(const char *host, std::uint16_t port, int timeout_ms);
 // 3 map mismatch, or -1 on I/O.
 int lockstep_handshake(int fd, std::uint32_t version, std::uint32_t map,
                        const std::uint8_t local[32], std::uint8_t remote[32]);
+// The same exchange. When *map is kLockstepAnyMap and the peer sent a map,
+// *map becomes the peer's map. Two kLockstepAnyMap peers are a map mismatch.
+int lockstep_handshake_map(int fd, std::uint32_t version, std::uint32_t *map,
+                           const std::uint8_t local[32], std::uint8_t remote[32]);
 
 // Exchange one frame of two active-low pads. Returns 0, or -1 on I/O.
 int lockstep_exchange(int fd, std::uint16_t local_pad1, std::uint16_t local_pad2,

@@ -48,8 +48,9 @@ at the VBlank input boundary, after lockstep slot assignment. Disc-free
 `pad_tape` checks a short press, hold, and release on each slot.
 `AM3D_LOCKSTEP_LISTEN`, `AM3D_LOCKSTEP_CONNECT`, and `AM3D_LOCKSTEP_HASH`
 run a private pair on that same session. Listen is a port on loopback
-or `host:port`. The handshake carries version 1, map index
-(`AM3D_LOCKSTEP_MAP`, default 0), and the 32-byte file hash. `AM3D_MODS` overlays ISO user
+or `host:port`. The handshake carries the version (3, or 4 with full view), the map
+index (`AM3D_LOCKSTEP_MAP`, default 0, `any` takes the peer's map), and
+the 32-byte file hash. `AM3D_MODS` overlays ISO user
 bytes for indexed files.
 `AM3D_RECOMP_WATCH_WORDS` lists aligned guest RAM addresses in hex.
 `AM3D_RECOMP_CHECKPOINT_LOG` writes the frame, both applied pad words,

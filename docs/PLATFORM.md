@@ -128,8 +128,10 @@ pair printed slot 0 `0,240,512x120` and slot 1 `0,360,512x120`.
 stops it prints matching object bases whose `+0x18` / `+0x1c` cells
 agree.
 `AM3D_LOCKSTEP_LISTEN` is a port or
-`host:port`. `AM3D_LOCKSTEP_MAP` is the map index in the handshake
-(default 0). A hash, version, or map mismatch rejects the join. `AM3D_RECOMP_SPAN_LOG` writes
+`host:port`. `AM3D_LOCKSTEP_MAP` is the map index from 0 in the
+handshake (default 0). The direct two-player entry plays that map.
+`any` takes the other peer's map. Join from the Online menu sends
+`any`. A hash, version, or map mismatch rejects the join. `AM3D_RECOMP_SPAN_LOG` writes
 cycle counts from `0x80023d54` to `0x80024f08`. See
 [native-host-vsync.md](research/re/native-host-vsync.md).
 
