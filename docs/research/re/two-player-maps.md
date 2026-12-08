@@ -147,12 +147,26 @@ modded file.
   12,832 frames and the flag and win frames did not move. The log
   equals the one without the mod on every line. No watched word comes
   near that pickup.
+- The same with `AM3D_MODS` set on both peers to a same-size
+  `MISSION.INI` that moves `2Player_Map1_Flag1` from `(93, 199)` to
+  `(88, 197)`, a cell the sarge walks through near frame 12021 on its
+  way home. A direct run with the mod reads Flag1 words `0x58, 0xc5`
+  at `0x8009fd58` and `0x8009fd80` by frame 3000, against `0x5d, 0xc7`
+  without it. Both peers matched each other on all 12,832 frames and
+  applied the recorded pads. The match did not end on that tape. The
+  home flag is drawn at the new cell, so the GPU work changed. From
+  frame 4630 the game loop runs one VBlank later than without the mod,
+  the recorded inputs drift against it, and the sarge never reaches the
+  flag. So the win frame cannot be predicted from the plain log. A mod
+  that moves something on screen changes the timing. A tape that
+  reaches a modded flag has to be recorded with the mod.
 
 ## Limits
 
 - The joining player does not see the host's map until it loads.
-- The shared mod run changed a pickup nobody took. A mod that changes
-  the watched words has not run through a match.
+- A shared mod changed the watched words through all of the owner's
+  tape with both peers in step, but no modded match has ended. Nobody
+  has recorded a tape with a mod.
 - Only map 1 has owner tapes. The other maps were played only by the
   synthetic tapes above. Nobody has won a match on them here.
 - The MUL1 tape replayed on map 3 is not a match anyone played. It
