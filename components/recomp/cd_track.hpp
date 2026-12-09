@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <string>
 #include <vector>
 
 namespace am3d::recomp::detail {
@@ -15,6 +16,9 @@ void set_cd_mods_dir(const std::filesystem::path &path);
 bool mount_cd_track(const std::filesystem::path &path, uint32_t first, uint32_t count,
                     const std::vector<uint32_t> &positions);
 bool read_cd_sector(uint32_t lba, CdSector &sector);
+// The bytes of a mounted mod file by its disc path, such as
+// "DATA/BIGSHOE.INI", in any case. False when no mod supplies it.
+bool read_cd_mod_file(const std::string &path, std::vector<uint8_t> &bytes);
 bool read_cd_raw_sector(uint32_t lba, CdRawSector &sector);
 // CD audio. The cue lists one file per track. Each file starts where the
 // one before it ends, so a Setloc position (absolute minus 150, as the

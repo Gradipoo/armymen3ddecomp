@@ -87,8 +87,8 @@ works.
 ### 1. The Big Shoe (radio)
 
 Built for Cabin Fever: [big-shoe.md](big-shoe.md). It differs from this
-sketch: the radio is the map's unused `note`, and the shoe lands on the
-other sarge's spot instead of the flag.
+sketch: the radio is the map's unused `note`, and the caller aims the
+shoe inside a ring around them instead of it landing on the flag.
 
 *"Sarge, I've got the kid on the line."*
 

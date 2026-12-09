@@ -2,8 +2,9 @@
 
 USA SLUS-00491. Host hook: `mod_script_dispatch` in
 `components/recomp/runtime.cpp`. Test: `runs_mod_explode_as_blast` in
-`tests/test_recomp_runtime.cpp`. First use: the Big Shoe mod,
-[../../mods/big-shoe.md](../../mods/big-shoe.md).
+`tests/test_recomp_runtime.cpp`. The Big Shoe mod used it first and now
+runs the same blast from the host
+([big-shoe-host.md](big-shoe-host.md)).
 
 ## The command on the disc
 

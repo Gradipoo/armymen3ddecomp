@@ -2,6 +2,7 @@
 #include "cd_track.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -443,6 +444,22 @@ bool mount_cd_track(const std::filesystem::path &path, uint32_t first, uint32_t 
   if (const char *mods = std::getenv("AM3D_MODS")) mods_root = mods;
   build_mod_layout();
   return true;
+}
+
+bool read_cd_mod_file(const std::string &path, std::vector<uint8_t> &bytes) {
+  const auto same = [](const std::string &a, const std::string &b) {
+    return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
+      return std::toupper(static_cast<unsigned char>(x)) == std::toupper(static_cast<unsigned char>(y));
+    });
+  };
+  for (const auto &file : mod_files) {
+    if (!same(file.path, path)) continue;
+    std::ifstream stream(file.source, std::ios::binary);
+    if (!stream) return false;
+    bytes.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+    return true;
+  }
+  return false;
 }
 
 bool read_cd_sector(uint32_t lba, CdSector &sector) {
