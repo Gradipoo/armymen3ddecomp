@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "cd_track.hpp"
-#include "resolver.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -8,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <utility>
 #include <vector>
@@ -24,14 +24,46 @@ uint32_t track_count;
 std::vector<uint32_t> track_positions;
 std::filesystem::path mods_root{"mods"};
 
+// The ISO 9660 tree as the disc has it.
 struct IsoFile {
   uint32_t lba;
   uint32_t size;
   std::string path;
-  bool reported = false;  // its first modded read was logged
+};
+
+struct IsoDirectory {
+  std::string path;    // "" is the root
+  std::string parent;  // the root has none
+  uint32_t lba;
+  uint32_t size;
 };
 
 std::vector<IsoFile> iso_files;
+std::vector<IsoDirectory> iso_directories;
+uint32_t volume_sectors = 0;
+
+// Mods. See docs/research/re/mod-files.md. A mod file replaces the disc
+// file with its path, or adds one. The game finds files through the
+// disc's directories (FUN_8005c514), so the host serves changed copies of
+// them that give each mod file its size and place.
+struct ModFile {
+  std::string path;
+  std::filesystem::path source;
+  uint32_t lba = 0;
+  uint32_t size = 0;
+  std::vector<uint8_t> bytes;
+  bool loaded = false;
+};
+
+struct ServedDirectory {
+  uint32_t lba;
+  std::vector<uint8_t> bytes;
+};
+
+std::vector<ModFile> mod_files;
+std::vector<ServedDirectory> served_directories;
+// A CD position stops at 99:59:74.
+constexpr uint32_t last_position = 100u * 60u * 75u;
 
 struct AudioFile {
   std::filesystem::path path;
@@ -89,8 +121,12 @@ void walk_directory(uint32_t lba, uint32_t size, const std::string &prefix, int 
       const uint32_t file_lba = load_le32(sector.data() + offset + 2);
       const uint32_t file_size = load_le32(sector.data() + offset + 10);
       const std::string rel = prefix.empty() ? name : prefix + "/" + name;
-      if ((flags & 2u) != 0u) walk_directory(file_lba, file_size, rel, depth + 1);
-      else iso_files.push_back({file_lba, file_size, rel});
+      if ((flags & 2u) != 0u) {
+        iso_directories.push_back({rel, prefix, file_lba, file_size});
+        walk_directory(file_lba, file_size, rel, depth + 1);
+      } else {
+        iso_files.push_back({file_lba, file_size, rel});
+      }
       offset += rec_len;
     }
   }
@@ -98,42 +134,268 @@ void walk_directory(uint32_t lba, uint32_t size, const std::string &prefix, int 
 
 void index_iso() {
   iso_files.clear();
+  iso_directories.clear();
   CdSector descriptor{};
   if (!read_sector(track, uint64_t(track_first) + 16, descriptor)) return;
+  volume_sectors = load_le32(descriptor.data() + 80);
   const uint32_t root_lba = load_le32(descriptor.data() + 158);
   const uint32_t root_size = load_le32(descriptor.data() + 166);
+  iso_directories.push_back({"", "", root_lba, root_size});
   walk_directory(root_lba, root_size, "", 0);
 }
 
-bool overlay_user_sector(uint32_t lba, uint8_t *user) {
-  if (mods_root.empty()) return false;
+uint32_t sectors_of(uint32_t size) {
+  return (size + user_sector_size - 1u) / user_sector_size;
+}
+
+// ISO 9660 keeps a word both little and big endian.
+void put_both(uint8_t *bytes, uint32_t value) {
+  for (int i = 0; i < 4; ++i) {
+    bytes[i] = uint8_t(value >> (8 * i));
+    bytes[7 - i] = uint8_t(value >> (8 * i));
+  }
+}
+
+std::vector<uint8_t> disc_bytes(uint32_t lba, uint32_t size) {
+  std::vector<uint8_t> bytes(size_t(sectors_of(size)) * user_sector_size, 0);
+  for (uint32_t i = 0; i < sectors_of(size); ++i) {
+    CdSector sector{};
+    if (read_sector(track, uint64_t(track_first) + lba + i, sector))
+      std::memcpy(bytes.data() + size_t(i) * user_sector_size, sector.data(), user_sector_size);
+  }
+  return bytes;
+}
+
+// The offset of the record named name (without ";1") in a directory, or
+// SIZE_MAX. Records never cross a sector.
+size_t find_record(const std::vector<uint8_t> &directory, const std::string &name) {
+  for (size_t sector = 0; sector < directory.size(); sector += user_sector_size) {
+    for (size_t offset = 0; offset < user_sector_size;) {
+      const uint8_t *record = directory.data() + sector + offset;
+      if (record[0] < 34u || offset + record[0] > user_sector_size) break;
+      std::string id(reinterpret_cast<const char *>(record + 33), record[32]);
+      if (const auto semi = id.find(';'); semi != std::string::npos) id.resize(semi);
+      if (id == name) return sector + offset;
+      offset += record[0];
+    }
+  }
+  return SIZE_MAX;
+}
+
+// The used bytes of a directory sector.
+size_t sector_used(const uint8_t *sector) {
+  size_t offset = 0;
+  while (offset < user_sector_size && sector[offset] >= 34u && offset + sector[offset] <= user_sector_size)
+    offset += sector[offset];
+  return offset;
+}
+
+// An 8.3 name in upper case, as the disc and FUN_8005c254 have them.
+bool iso_name(const std::string &name) {
+  const auto dot = name.find('.');
+  const std::string base = name.substr(0, dot);
+  const std::string extension = dot == std::string::npos ? "" : name.substr(dot + 1);
+  const auto good = [](const std::string &part, size_t most) {
+    if (part.size() > most) return false;
+    return std::all_of(part.begin(), part.end(), [](char c) {
+      return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+    });
+  };
+  return !base.empty() && good(base, 8) && good(extension, 3) && name.find('.', dot + 1) == std::string::npos;
+}
+
+void build_mod_layout() {
+  mod_files.clear();
+  served_directories.clear();
+  std::error_code error;
+  if (mods_root.empty() || !std::filesystem::is_directory(mods_root, error) || iso_directories.empty()) return;
+
+  struct Directory {
+    IsoDirectory disc;
+    uint32_t lba;
+    std::vector<uint8_t> bytes;
+    bool changed = false;
+  };
+  std::vector<Directory> directories;
+  for (const auto &directory : iso_directories)
+    directories.push_back({directory, directory.lba, disc_bytes(directory.lba, directory.size)});
+  const auto directory_at = [&](const std::string &path) -> Directory * {
+    for (auto &directory : directories)
+      if (directory.disc.path == path) return &directory;
+    return nullptr;
+  };
+  CdSector descriptor{};
+  read_sector(track, uint64_t(track_first) + 16, descriptor);
+  bool descriptor_changed = false;
+
+  uint32_t next = std::max(volume_sectors, track_positions.empty() ? 0u : track_positions[0]);
+  const auto place = [&](uint32_t size, uint32_t &lba) {
+    if (next + sectors_of(size) + 150u > last_position) return false;
+    lba = next;
+    next += std::max(1u, sectors_of(size));
+    return true;
+  };
   const std::string mods = mods_root.string();
-  for (auto &file : iso_files) {
-    const uint32_t sectors = (file.size + user_sector_size - 1u) / user_sector_size;
-    if (lba < file.lba || lba >= file.lba + sectors) continue;
-    uint8_t *payload = nullptr;
-    size_t size = 0;
-    if (resolver_read(mods.c_str(), "", file.path.c_str(), &payload, &size) != 0) return false;
-    if (!file.reported) {
-      file.reported = true;
-      std::fprintf(stderr, "mods: %s from %s\n", file.path.c_str(), mods.c_str());
+
+  std::vector<std::filesystem::path> sources;
+  for (auto it = std::filesystem::recursive_directory_iterator(mods_root, error);
+       !error && it != std::filesystem::recursive_directory_iterator(); it.increment(error)) {
+    if (it->is_regular_file(error)) sources.push_back(it->path());
+  }
+  std::sort(sources.begin(), sources.end());
+  for (const auto &source : sources) {
+    const std::string path = std::filesystem::relative(source, mods_root, error).generic_string();
+    const std::string name = source.filename().string();
+    if (error || name.empty() || name[0] == '.') continue;
+    const auto slash = path.rfind('/');
+    const std::string folder = slash == std::string::npos ? "" : path.substr(0, slash);
+    Directory *directory = directory_at(folder);
+    if (!directory) {
+      std::fprintf(stderr, "mods: skipped %s, the disc has no folder %s\n", path.c_str(), folder.c_str());
+      continue;
     }
-    const uint32_t skip = (lba - file.lba) * user_sector_size;
+    const auto size64 = std::filesystem::file_size(source, error);
+    if (error || size64 >= 0x80000000u) continue;
+    ModFile file{path, source, 0, uint32_t(size64)};
+    const size_t record = find_record(directory->bytes, name);
+    const char *how = "replaces the disc file";
+    if (record != SIZE_MAX) {
+      uint8_t *at = directory->bytes.data() + record;
+      if ((at[25] & 2u) != 0u) continue;
+      file.lba = load_le32(at + 2);
+      if (sectors_of(file.size) > sectors_of(load_le32(at + 10))) {
+        if (!place(file.size, file.lba)) {
+          std::fprintf(stderr, "mods: skipped %s, no room past the disc\n", path.c_str());
+          continue;
+        }
+        how = "is larger, placed past the disc";
+      }
+      put_both(at + 2, file.lba);
+      put_both(at + 10, file.size);
+    } else {
+      if (!iso_name(name)) {
+        std::fprintf(stderr, "mods: skipped %s, a new file needs an upper case 8.3 name\n", path.c_str());
+        continue;
+      }
+      if (!place(file.size, file.lba)) {
+        std::fprintf(stderr, "mods: skipped %s, no room past the disc\n", path.c_str());
+        continue;
+      }
+      // Copy the date of the directory's own record.
+      const std::string id = name + ";1";
+      std::vector<uint8_t> entry(33u + id.size() + (id.size() % 2u == 0u ? 1u : 0u), 0);
+      entry[0] = uint8_t(entry.size());
+      put_both(entry.data() + 2, file.lba);
+      put_both(entry.data() + 10, file.size);
+      std::memcpy(entry.data() + 18, directory->bytes.data() + 18, 7);
+      entry[28] = 1;
+      entry[31] = 1;
+      entry[32] = uint8_t(id.size());
+      std::memcpy(entry.data() + 33, id.data(), id.size());
+      size_t last = directory->bytes.size() - user_sector_size;
+      size_t used = sector_used(directory->bytes.data() + last);
+      if (used + entry.size() > user_sector_size) {
+        directory->bytes.resize(directory->bytes.size() + user_sector_size, 0);
+        last += user_sector_size;
+        used = 0;
+      }
+      std::memcpy(directory->bytes.data() + last + used, entry.data(), entry.size());
+      how = "is new, placed past the disc";
+    }
+    directory->changed = true;
+    std::fprintf(stderr, "mods: %s from %s %s\n", path.c_str(), mods.c_str(), how);
+    mod_files.push_back(std::move(file));
+  }
+
+  // A directory that grew moves past the disc. Its own record, its
+  // parent's record of it and its folders' parent records follow it.
+  for (auto &directory : directories) {
+    const uint32_t size = uint32_t(directory.bytes.size());
+    if (sectors_of(size) <= sectors_of(directory.disc.size)) continue;
+    if (!place(size, directory.lba)) {
+      std::fprintf(stderr, "mods: no room past the disc for folder %s\n", directory.disc.path.c_str());
+      mod_files.clear();
+      return;
+    }
+    put_both(directory.bytes.data() + 2, directory.lba);
+    put_both(directory.bytes.data() + 10, size);
+    if (directory.disc.path.empty()) {
+      put_both(descriptor.data() + 158, directory.lba);
+      put_both(descriptor.data() + 166, size);
+      descriptor_changed = true;
+    } else {
+      Directory *parent = directory_at(directory.disc.parent);
+      const auto slash = directory.disc.path.rfind('/');
+      const std::string name = slash == std::string::npos ? directory.disc.path : directory.disc.path.substr(slash + 1);
+      const size_t record = parent ? find_record(parent->bytes, name) : SIZE_MAX;
+      if (record == SIZE_MAX) continue;
+      put_both(parent->bytes.data() + record + 2, directory.lba);
+      put_both(parent->bytes.data() + record + 10, size);
+      parent->changed = true;
+    }
+    for (auto &child : directories) {
+      if (&child == &directory || child.disc.parent != directory.disc.path || child.disc.path.empty()) continue;
+      // The second record of a folder is its parent.
+      uint8_t *dot = child.bytes.data();
+      uint8_t *parent_record = dot + dot[0];
+      put_both(parent_record + 2, directory.lba);
+      put_both(parent_record + 10, size);
+      child.changed = true;
+    }
+  }
+  for (auto &directory : directories)
+    if (directory.changed) served_directories.push_back({directory.lba, std::move(directory.bytes)});
+  if (descriptor_changed)
+    served_directories.push_back({16u, std::vector<uint8_t>(descriptor.begin(), descriptor.end())});
+}
+
+// The user data of a modded sector: a changed directory, or a mod file.
+bool overlay_user_sector(uint32_t lba, uint8_t *user) {
+  for (const auto &directory : served_directories) {
+    const uint32_t sectors = uint32_t(directory.bytes.size() / user_sector_size);
+    if (lba < directory.lba || lba >= directory.lba + sectors) continue;
+    std::memcpy(user, directory.bytes.data() + size_t(lba - directory.lba) * user_sector_size, user_sector_size);
+    return true;
+  }
+  for (auto &file : mod_files) {
+    if (lba < file.lba || lba >= file.lba + sectors_of(file.size)) continue;
+    if (!file.loaded) {
+      std::ifstream in(file.source, std::ios::binary);
+      file.bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+      file.loaded = true;
+    }
+    const size_t skip = size_t(lba - file.lba) * user_sector_size;
     std::memset(user, 0, user_sector_size);
-    if (skip < size) {
-      const size_t take = std::min<size_t>(user_sector_size, size - skip);
-      std::memcpy(user, payload + skip, take);
-    }
-    std::free(payload);
+    if (skip < file.bytes.size())
+      std::memcpy(user, file.bytes.data() + skip, std::min<size_t>(user_sector_size, file.bytes.size() - skip));
     return true;
   }
   return false;
+}
+
+// Past the disc a sector exists only as a mod's. Its header gives its
+// position; the subheader is the volume descriptor's.
+bool mod_raw_sector(uint32_t lba, CdRawSector &sector) {
+  CdRawSector shape{};
+  track.clear();
+  track.seekg(static_cast<std::streamoff>((uint64_t(track_first) + 16u) * raw_sector_size));
+  if (!track.read(reinterpret_cast<char *>(shape.data()), static_cast<std::streamsize>(shape.size()))) return false;
+  sector.fill(0);
+  if (!overlay_user_sector(lba, sector.data() + mode2_data_offset)) return false;
+  std::memcpy(sector.data(), shape.data(), mode2_data_offset);
+  const uint32_t position = lba + 150u;
+  sector[12] = to_bcd(position / 75u / 60u);
+  sector[13] = to_bcd(position / 75u % 60u);
+  sector[14] = to_bcd(position % 75u);
+  sector[15] = 2;
+  return true;
 }
 
 }  // namespace
 
 void set_cd_mods_dir(const std::filesystem::path &path) {
   mods_root = path;
+  build_mod_layout();
 }
 
 bool mount_cd_track(const std::filesystem::path &path, uint32_t first, uint32_t count,
@@ -154,18 +416,19 @@ bool mount_cd_track(const std::filesystem::path &path, uint32_t first, uint32_t 
   track_count = count;
   track_positions = positions;
   index_iso();
-  if (const char *mods = std::getenv("AM3D_MODS")) set_cd_mods_dir(mods);
+  if (const char *mods = std::getenv("AM3D_MODS")) mods_root = mods;
+  build_mod_layout();
   return true;
 }
 
 bool read_cd_sector(uint32_t lba, CdSector &sector) {
-  if (lba >= track_count) return false;
   if (overlay_user_sector(lba, sector.data())) return true;
+  if (lba >= track_count) return false;
   return read_sector(track, uint64_t(track_first) + lba, sector);
 }
 
 bool read_cd_raw_sector(uint32_t lba, CdRawSector &sector) {
-  if (lba >= track_count) return false;
+  if (lba >= track_count) return mod_raw_sector(lba, sector);
   const auto offset =
       static_cast<std::streamoff>((uint64_t(track_first) + lba) * raw_sector_size);
   track.clear();

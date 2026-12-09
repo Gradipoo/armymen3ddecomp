@@ -9,22 +9,33 @@
 namespace am3d::recomp {
 
 std::vector<std::string> gameplay_inputs(const std::filesystem::path& disc_dir,
-                                         const std::string& exe_name) {
+                                         const std::string& exe_name,
+                                         const std::filesystem::path& mods_dir) {
     std::vector<std::string> names = {"MISSION.INI", exe_name};
     std::error_code error;
-    for (const auto& entry : std::filesystem::directory_iterator(disc_dir / "DATA", error)) {
-        if (!entry.is_regular_file(error)) continue;
-        const std::string name = entry.path().filename().string();
-        if (name.empty() || name[0] == '.') continue;
-        names.push_back("DATA/" + name);
+    const auto add_files = [&](const std::filesystem::path& folder, const std::string& prefix) {
+        if (folder.empty()) return;
+        for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
+            if (!entry.is_regular_file(error)) continue;
+            const std::string name = entry.path().filename().string();
+            if (name.empty() || name[0] == '.') continue;
+            names.push_back(prefix + name);
+        }
+        error.clear();
+    };
+    add_files(disc_dir / "DATA", "DATA/");
+    if (!mods_dir.empty()) {
+        add_files(mods_dir / "DATA", "DATA/");
+        add_files(mods_dir, "");
     }
     std::sort(names.begin(), names.end());
+    names.erase(std::unique(names.begin(), names.end()), names.end());
     return names;
 }
 
 std::string gameplay_hash(const std::string& mods_dir, const std::filesystem::path& disc_dir,
                           const std::string& exe_name) {
-    const auto names = gameplay_inputs(disc_dir, exe_name);
+    const auto names = gameplay_inputs(disc_dir, exe_name, mods_dir.empty() ? std::filesystem::path() : std::filesystem::path(mods_dir));
     std::vector<const char*> paths;
     for (const auto& name : names) paths.push_back(name.c_str());
     char hex[65];

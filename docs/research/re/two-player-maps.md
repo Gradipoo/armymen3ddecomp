@@ -109,7 +109,8 @@ refused.
 
 The game reads the disc image. `AM3D_MODS` replaces the bytes of any
 file in its ISO index (`overlay_user_sector` in `cd_track.cpp`), so a
-mod can change any file a match reads. The handshake hash once covered
+mod can change any file a match reads. Since
+[mod-files.md](mod-files.md) a mod file can also change size or be new. The handshake hash once covered
 only `MUL1.TXT` and `MUL1.MAP`, later the TXT and MAP of each map. A
 mod of `MUL2.AI` or `MISSION.INI` would have joined and then drifted.
 

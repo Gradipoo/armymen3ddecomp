@@ -109,7 +109,7 @@ reads one `pad1 pad2` line. End of input stops the session. The
 original update still owns all game state. A controlled run recorded
 with `AM3D_RECOMP_RECORD_PADS` replays to the same frames. A MUL1
 mount at frame 834 matched on cold replay.
-`AM3D_MODS` overlays ISO files through the shared resolver. Each modded file prints `mods: PATH from DIR` once. Online, both players need the same mods: the handshake hashes every file under `DATA`, `MISSION.INI` and the executable.
+`AM3D_MODS` names a mods folder laid out like the disc. A file there replaces the disc file with the same path, at any size, and a file with a new upper case 8.3 name in a disc folder is added. Larger and new files are placed past the end of the disc, and the host serves changed directories that point at them. Each mod file prints one `mods:` line at mount. Online, both players need the same mods: the handshake hashes every file under `DATA`, `MISSION.INI`, the executable, and the files the mods add. See [mod-files.md](research/re/mod-files.md).
 `AM3D_RECOMP_WATCH_WORDS` and `AM3D_RECOMP_CHECKPOINT_LOG` select
 guest words and the local TSV output. The TSV logs both applied pad
 words (`buttons` and `buttons2`). `AM3D_LOCAL_SLOT` is 0 or 1 and

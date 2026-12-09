@@ -65,7 +65,19 @@ int main() {
     check(!modded.empty() && modded != plain, "a mod changes the hash");
     check(gameplay_hash(mods.string(), disc, "SLUS_004.91") == modded, "same mod, same hash");
 
-    // 4. A missing executable fails.
+    // 4. A file only the mod has is an input, under DATA or beside
+    //    MISSION.INI, so a peer without it cannot join.
+    write(mods / "DATA" / "NEW8.MAP", "new map");
+    write(mods / "EXTRA.INI", "extra");
+    const std::vector<std::string> with_new = {"DATA/ALP1.AI", "DATA/MUL2.TXT", "DATA/NEW8.MAP", "EXTRA.INI",
+                                               "MISSION.INI", "SLUS_004.91"};
+    check(gameplay_inputs(disc, "SLUS_004.91", mods) == with_new, "new mod files listed");
+    const std::string added = gameplay_hash(mods.string(), disc, "SLUS_004.91");
+    check(!added.empty() && added != modded, "a new file changes the hash");
+    write(mods / "DATA" / "NEW8.MAP", "another new map");
+    check(gameplay_hash(mods.string(), disc, "SLUS_004.91") != added, "its bytes count");
+
+    // 5. A missing executable fails.
     check(gameplay_hash("", disc, "MISSING.EXE").empty(), "missing executable");
 
     fs::remove_all(root);
