@@ -99,6 +99,13 @@ int main() {
         warnings.size() != 1 || parse_host_settings(format_host_settings(split)).online.full_view)
         return fail(41, "online full view");
 
+    // [game] speed is 100 to 200, 200 by default, and survives a round trip.
+    warnings.clear();
+    const auto speed = parse_host_settings("[game]\nspeed = 150\nspeed = 300\npace = 2\n", &warnings);
+    if (defaults.game.speed != 200 || round.game.speed != 200 || speed.game.speed != 150 || warnings.size() != 2 ||
+        parse_host_settings(format_host_settings(speed)).game.speed != 150)
+        return fail(42, "game speed");
+
     // Keys and mouse buttons fold into held pad bits.
     HostInputMap map;
     map.bind_key(26, pad_button_bit("up"));

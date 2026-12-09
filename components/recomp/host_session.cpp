@@ -76,6 +76,16 @@ bool load_image(CPU &cpu, const std::filesystem::path &exe_path) {
     return true;
 }
 
+// A tape recorded at another game speed keeps it in TAPE.speed, one
+// number. Returns 0 when there is none or it is not 100 to 200.
+std::uint32_t tape_speed(const char *tape) {
+    if (!tape) return 0;
+    std::ifstream in(std::filesystem::u8path(std::string(tape) + ".speed"));
+    unsigned speed = 0;
+    if (!(in >> speed) || speed < 100u || speed > 200u) return 0;
+    return speed;
+}
+
 bool parse_hash_hex(const char *hex, std::uint8_t out[32]) {
     if (!hex || std::strlen(hex) != 64) return false;
     for (int i = 0; i < 32; i++) {
@@ -544,6 +554,22 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     if (!input_tape2.empty() && frame_limit > input_tape2.size()) {
         throw std::invalid_argument("second input tape ends before the requested frame count");
     }
+    // Game speed, see docs/research/re/cpu-speed.md. Play in a window uses
+    // [game] speed. A replay runs at the speed it was recorded at, from
+    // TAPE.speed, else at 100 like every other hidden run. AM3D_SPEED wins.
+    const char *replay = std::getenv("AM3D_RECOMP_INPUT_PADS");
+    if (!replay) replay = std::getenv("AM3D_RECOMP_INPUT_TAPE");
+    const bool live = !replay && !std::getenv("AM3D_RECOMP_CONTROL_STATE") && !hidden;
+    std::uint32_t speed = live ? std::uint32_t(settings.game.speed) : 100u;
+    if (const std::uint32_t recorded = tape_speed(replay)) speed = recorded;
+    if (const char *speed_env = std::getenv("AM3D_SPEED")) {
+        unsigned wanted = 0;
+        const auto parsed = std::from_chars(speed_env, speed_env + std::strlen(speed_env), wanted);
+        if (parsed.ec != std::errc{} || wanted < 100u || wanted > 200u)
+            throw std::invalid_argument("AM3D_SPEED must be 100 to 200");
+        speed = wanted;
+    }
+    if (speed != 100u) std::cerr << "speed: " << speed << " percent\n";
     const auto watch = read_hex_words("AM3D_RECOMP_WATCH_WORDS", UINT32_MAX);
     for (const auto address : watch) {
         const auto physical = address & 0x1fffffffu;
@@ -563,6 +589,11 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     if (const char *path = std::getenv("AM3D_RECOMP_RECORD_PADS")) {
         record_pads.exceptions(std::ios::failbit | std::ios::badbit);
         record_pads.open(std::filesystem::u8path(path), std::ios::binary | std::ios::trunc);
+        // The speed goes beside the tape, so the replay runs at it.
+        const auto speed_path = std::filesystem::u8path(std::string(path) + ".speed");
+        std::error_code ignored;
+        if (speed == 100u) std::filesystem::remove(speed_path, ignored);
+        else std::ofstream(speed_path, std::ios::binary | std::ios::trunc) << speed << '\n';
     }
     // An external controller chooses both pads from the watched words.
     // Each frame the session writes "frame word..." to CONTROL_STATE,
@@ -611,8 +642,10 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     const bool lockstep_wanted = std::getenv("AM3D_LOCKSTEP_LISTEN") || std::getenv("AM3D_LOCKSTEP_CONNECT");
     const bool slot_given = std::getenv("AM3D_LOCAL_SLOT") != nullptr;
     const bool full_view = full_view_wanted && (lockstep_wanted || slot_given);
+    // Another speed changes the game's timing, so it is part of the version.
     const std::uint32_t lockstep_version =
-        full_view ? am3d::net::kLockstepFullViewVersion : am3d::net::kLockstepVersion;
+        (full_view ? am3d::net::kLockstepFullViewVersion : am3d::net::kLockstepVersion) |
+        (speed == 100u ? 0u : speed << 16);
 
     int lockstep_fd = -1;
     bool lockstep_host = false;
@@ -633,7 +666,7 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     const auto handshake_fail = [](int result, const char *side) {
         if (result == 1) std::cerr << "lockstep gameplay hash mismatch\n";
         else if (result == 2)
-            std::cerr << "lockstep version mismatch (both players need the same build and full_view)\n";
+            std::cerr << "lockstep version mismatch (both players need the same build, full_view and speed)\n";
         else if (result == 3) std::cerr << "lockstep map mismatch\n";
         else std::cerr << "lockstep " << side << " handshake failed\n";
     };
@@ -774,6 +807,8 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     config.overrides = overrides.data();
     config.override_count = overrides.size();
     config.host_paced_vsync = true;
+    config.cpu_speed_percent = speed;
+
     // The frontend reads the pad, so host pacing starts at its entry.
     config.host_pacing_entry = config.frontend ? 0x8005d374u : 0x80023c18u;
     config.trace_gpu_display = true;
@@ -1335,3 +1370,4 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     }
     return status;
 }
+

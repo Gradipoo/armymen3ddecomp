@@ -59,6 +59,10 @@ SETTINGS opens the game's `settings.ini` in a text editor. It holds the
 key bindings, window size, frame rate and the `[online]` addresses.
 `full_view = on` in `[online]` shows your own view on the whole screen.
 Both players need the same `full_view`.
+`speed` in `[game]` runs the console's CPU and GPU faster, 100 to 200
+percent, 200 by default. The split screen then draws about 21 pictures
+a second instead of 12, and the game keeps its own pace. Online, both
+players need the same `speed`.
 
 ### macOS
 

@@ -265,7 +265,12 @@ struct RootCounter {
   uint64_t start;
 };
 static RootCounter timers[3];
-static uint64_t clock_offset;
+static uint64_t clock_offset;  // CPU cycles beyond one per instruction
+// Cycles the clock skipped forward to a wait's end. Not CPU time, so the
+// CPU speed does not scale it.
+static uint64_t clock_skipped;
+// CPU speed in percent of the console's. 100 keeps every charged cycle.
+static uint32_t cpu_speed_percent = 100;
 static uint64_t clock_now();
 static uint64_t next_vblank;
 static uint64_t cd_sync_due;
@@ -445,7 +450,7 @@ void note_return(uint32_t addr) {
   if (addr == VSYNC_BODY && !host_pacing_active && clock_now() < gpu_idle_at) {
     // Unpaced replays have no host VBlank credit. Finish the GPU budget
     // on this VSync(-1) so DrawSync does not trip vsync-loop.
-    clock_offset += gpu_idle_at - clock_now();
+    clock_skipped += gpu_idle_at - clock_now();
   }
   if (addr == VSYNC_BODY && timer1_matched) {
     timer1_reads = 0;
@@ -660,7 +665,8 @@ static int timer_slot(uint32_t phys, unsigned *timer, unsigned *reg) {
 }
 
 static uint64_t clock_now() {
-  return uint64_t(steps) + clock_offset;
+  const uint64_t cpu = uint64_t(steps) + clock_offset;
+  return (cpu_speed_percent == 100u ? cpu : cpu * 100u / cpu_speed_percent) + clock_skipped;
 }
 
 // CPU time beyond one cycle per instruction. Interrupt handlers stay at one
@@ -690,8 +696,8 @@ static void occupy_gpu(uint64_t words, uint64_t upload_words = 0) {
   if (words == 0) return;
   const uint64_t now = clock_now();
   if (now >= gpu_idle_at) gpu_idle_at = now;
-  gpu_idle_at += (words - upload_words) * CYCLES_PER_GP0_WORD +
-                 upload_words * CYCLES_PER_UPLOAD_WORD;
+  gpu_idle_at += ((words - upload_words) * CYCLES_PER_GP0_WORD +
+                  upload_words * CYCLES_PER_UPLOAD_WORD) * 100u / cpu_speed_percent;
   if (span_open) span_dma_words += words;
   if (span_log_fp && words > 16u) {
     fprintf(span_log_fp, "gpu occupy words=%llu now=%llu idle_at=%llu span=%d\n",
@@ -909,6 +915,10 @@ static void mix_vblank_sound() {
     frames[index * 2u + 1u] = clamp_sample(clamp_sample(mix[index * 2u + 1u]) * master_right >> 15);
   }
   audio_sink(frames.data(), count, audio_user);
+}
+
+static uint32_t clamp_speed(uint32_t percent) {
+  return percent < 100u ? 100u : percent > 200u ? 200u : percent;
 }
 
 static bool raise_vblank() {
@@ -2408,6 +2418,8 @@ static void reset_host_clock() {
   host_stop = false;
   guest_stopped = false;
   gpu_idle_at = 0;
+  clock_skipped = 0;
+  cpu_speed_percent = clamp_speed(config.cpu_speed_percent);
   span_open = false;
   span_index = 0;
   if (span_log_fp) {
@@ -2451,7 +2463,7 @@ static void wait_for_vblank(CPU *c) {
     return;
   }
   for (int64_t frame = 0; frame < remaining; ++frame) {
-    if (clock_now() < next_vblank) clock_offset += next_vblank - clock_now();
+    if (clock_now() < next_vblank) clock_skipped += next_vblank - clock_now();
     if (!raise_vblank()) return;
     dispatch_vblank(c);
   }

@@ -52,6 +52,11 @@ struct RuntimeConfig {
   // startup use the autonomous clock until that function is dispatched.
   bool host_paced_vsync = false;
   uint32_t host_pacing_entry = 0;
+  // CPU and GPU speed in percent of the console's, 100 to 200. Above 100
+  // every charged CPU cycle and GPU word takes less time, so the game loop
+  // finishes in fewer VBlanks. VBlank, timer, CD and pad time do not
+  // change. See docs/research/re/cpu-speed.md.
+  uint32_t cpu_speed_percent = 100;
   // When set, log cycle and device counts from 0x80023d54 to 0x80024f08.
   const char *span_log_path = "";
   // When set, log GTE projections, screen XY stores and linked-list
