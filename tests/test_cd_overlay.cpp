@@ -98,7 +98,8 @@ int main() {
     using namespace am3d::recomp::detail;
     const auto iso = std::filesystem::path("cd-overlay-fixture.iso");
     const auto mods = std::filesystem::path("cd-overlay-mods");
-    std::filesystem::remove_all(mods);
+    std::error_code stale;
+    std::filesystem::remove_all(mods, stale);
     std::filesystem::create_directories(mods / "DATA");
     if (!write_iso(iso)) return 1;
     if (!mount_cd_track(iso, data_start, 22, {120250, 151, 34572})) return 2;
@@ -188,7 +189,10 @@ int main() {
     const uint8_t *parent = first.data() + first[0];
     if (le32(parent + 2) != root_lba) return 25;
 
-    std::filesystem::remove_all(mods);
-    std::filesystem::remove(iso);
+    // The mounted track keeps the image open, and Windows will not
+    // delete an open file. Cleanup is best effort.
+    std::error_code ignored;
+    std::filesystem::remove_all(mods, ignored);
+    std::filesystem::remove(iso, ignored);
     return 0;
 }
