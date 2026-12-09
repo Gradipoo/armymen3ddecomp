@@ -35,6 +35,17 @@ struct SdlPlatform::Impl {
     VideoSettings video;
     bool mouse_capture = false;
     bool captured = false;
+    PromptLabels prompt_labels;
+    bool keyboard_prompts = false;
+    std::uint16_t last_keyboard = 0xffff;
+    std::uint16_t last_controller = 0xffff;
+
+    void follow_device(std::uint16_t keyboard, std::uint16_t controller) {
+        keyboard_prompts = prompts_follow_keyboard(keyboard_prompts, last_keyboard, keyboard, last_controller,
+                                                   controller);
+        last_keyboard = keyboard;
+        last_controller = controller;
+    }
 
     ~Impl() {
         if (captured) SDL_SetRelativeMouseMode(SDL_FALSE);
@@ -120,6 +131,7 @@ struct SdlPlatform::Impl {
         }
         input.set_mouse_steer(settings.mouse_steer);
         mouse_capture = settings.mouse_capture;
+        prompt_labels = am3d::platform::prompt_labels(settings.keys, settings.mouse_buttons);
     }
 
     void handle(const SDL_Event& event, PadState& state) {
@@ -251,6 +263,14 @@ void SdlPlatform::present(const FillVram& vram) {
         impl_->display.width, impl_->display.height);
 }
 
+const PromptLabels* SdlPlatform::prompts() const {
+    switch (impl_->video.prompts) {
+    case PromptMode::keyboard: return &impl_->prompt_labels;
+    case PromptMode::controller: return nullptr;
+    default: return impl_->keyboard_prompts ? &impl_->prompt_labels : nullptr;
+    }
+}
+
 bool SdlPlatform::pump() {
     PadState ignored;
     SDL_Event event;
@@ -272,6 +292,7 @@ PadState SdlPlatform::poll() {
     if (!impl_->controller) {
         impl_->pad = advance_pad_state(impl_->pad, impl_->input.bound(), state.buttons, state.quit);
         impl_->pad.keyboard = keyboard;
+        impl_->follow_device(keyboard, 0xffff);
         return impl_->pad;
     }
     std::uint16_t controller = 0xffff;
@@ -298,6 +319,7 @@ PadState SdlPlatform::poll() {
     impl_->pad.keyboard = keyboard;
     impl_->pad.controller = controller;
     impl_->pad.has_controller = true;
+    impl_->follow_device(keyboard, controller);
     return impl_->pad;
 }
 

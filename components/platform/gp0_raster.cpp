@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "gp0_raster.hpp"
 #include "gp0_commands.hpp"
+#include "prompt_glyphs.hpp"
 
 #include <algorithm>
 #include <array>
@@ -73,6 +74,9 @@ struct Raster {
     Word page = 0, texture_window = 0, mask = 0;
     std::uint16_t* coverage = nullptr;
     std::uint16_t command = 0;  // id written to coverage, never 0
+    // Key cap prompts: glyph parts are collected here instead of drawn.
+    const PromptLabels* prompts = nullptr;
+    std::vector<PromptBox> prompt_boxes;
 
     void next_command() {
         if (++command == 0) command = 1;
@@ -230,8 +234,27 @@ struct Raster {
             }
             vertices[index] = point;
         }
+        if (prompts && !textured && !gouraud && (op & 2) == 0 && prompt_part(vertices.data(), count, flat)) return;
         triangle(vertices[0], vertices[1], vertices[2], clut, op);
         if (count == 4) triangle(vertices[1], vertices[2], vertices[3], clut, op);
+    }
+
+    // A face button glyph drawn as an opaque flat polygon becomes part of
+    // a key cap box. See prompt_glyphs.hpp.
+    bool prompt_part(const Vertex* vertices, unsigned count, Word flat) {
+        int x0 = vertices[0].x, x1 = x0, y0 = vertices[0].y, y1 = y0;
+        for (unsigned i = 1; i < count; ++i) {
+            x0 = std::min(x0, vertices[i].x);
+            x1 = std::max(x1, vertices[i].x);
+            y0 = std::min(y0, vertices[i].y);
+            y1 = std::max(y1, vertices[i].y);
+        }
+        return add_prompt_part(prompt_boxes, flat, x0, y0, x1, y1, left, top, right, bottom);
+    }
+
+    void draw_prompts() {
+        for (const auto& box : prompt_boxes) draw_key_cap(vram, box, prompts->label[box.glyph]);
+        prompt_boxes.clear();
     }
 
     void rectangle(const Word* words, unsigned op) {
@@ -349,6 +372,7 @@ Gp0RasterStats rasterize_gp0_stream(FillVram& vram, const Word* words, std::size
         raster.page = context->page;
         raster.texture_window = context->texture_window;
         raster.mask = context->mask;
+        raster.prompts = context->prompts;
         display.x = context->display_x;
         display.y = context->display_y;
         display.horizontal = context->display_horizontal;
@@ -401,6 +425,7 @@ Gp0RasterStats rasterize_gp0_stream(FillVram& vram, const Word* words, std::size
         i += length;
     }
     consume_controls();
+    if (raster.prompts) raster.draw_prompts();
     stats.leftover = count - i;
     stats.controls_consumed = control;
     stats.display = display.view();

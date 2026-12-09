@@ -934,6 +934,7 @@ add_library(am3d_platform_core STATIC
     components/platform/host_input.cpp
     components/platform/fill_vram.cpp
     components/platform/gp0_raster.cpp
+    components/platform/prompt_glyphs.cpp
     components/platform/frame_blend.cpp
     components/platform/front_tim.cpp
     components/platform/menu_pad_get_state.cpp
@@ -3767,6 +3768,9 @@ if(BUILD_TESTING)
     add_executable(test_gp0_raster tests/test_gp0_raster.cpp)
     target_link_libraries(test_gp0_raster PRIVATE am3d_platform_core)
     add_test(NAME gp0_raster COMMAND test_gp0_raster)
+    add_executable(test_prompt_glyphs tests/test_prompt_glyphs.cpp)
+    target_link_libraries(test_prompt_glyphs PRIVATE am3d_platform_core)
+    add_test(NAME prompt_glyphs COMMAND test_prompt_glyphs)
     add_executable(am3d_rasterize_gp0 tests/rasterize_gp0_file.cpp)
     if(AM3D_WITH_SDL2)
         target_link_libraries(am3d_rasterize_gp0 PRIVATE am3d_platform_sdl2)

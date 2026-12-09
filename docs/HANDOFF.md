@@ -19,6 +19,7 @@ Updated December 7, 2026, on `agent/decomp`. Stage C2 is active (see
 | 2. Output size, fullscreen, 4:3 scaling | Done. |
 | 3. Original frontend from the entry | Runs. `AM3D_FRONTEND=1` reaches MUL1 unit placement with no translated stop. See [frontend-entry.md](research/re/frontend-entry.md). |
 | Smooth motion, 60 to 360 Hz | Done. Presentation only. See [frame-blend.md](research/re/frame-blend.md). |
+| Keyboard and mouse prompts | The four face button glyphs show as key caps after a key or mouse press. Presentation only. Button words are not changed yet. See [keyboard-prompts.md](research/re/keyboard-prompts.md). |
 | 4. Online entry in `2 PLAYERS` | Done on localhost. The host picks the map in Choose Map and Join plays it. See [two-player-menu-objects.md](research/re/two-player-menu-objects.md#online-entry). |
 | Gameplay inputs | The handshake hashes every file under `DATA`, `MISSION.INI` and the executable, mods first. A localhost pair played the owner's frontend tape through the menus to the win, with and without one shared mod. A shared `MISSION.INI` mod that moves Flag1 kept both peers in step on all 12,832 frames, but it moves the loop timing, so that tape no longer reaches the flag. See [two-player-maps.md](research/re/two-player-maps.md#gameplay-inputs). |
 | Maps 2 to 5 | All five two-player maps load from the original Choose Map and play on synthetic tapes with no translated stop. Online pairs matched on maps 1 and 3. See [two-player-maps.md](research/re/two-player-maps.md). |

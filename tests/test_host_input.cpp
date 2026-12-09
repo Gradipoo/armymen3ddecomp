@@ -77,6 +77,12 @@ int main() {
         return fail(24, "fps and interpolate options");
     if (parse_host_settings("[video]\nfps = 144\ninterpolate = off\n").video.fps != 144)
         return fail(25, "fps in the file");
+    if (defaults.video.prompts != PromptMode::automatic ||
+        !apply_video_option(video, "--prompts", "keyboard", error) || video.prompts != PromptMode::keyboard ||
+        apply_video_option(video, "--prompts", "mouse", error) ||
+        parse_host_settings("[video]\nprompts = controller\n").video.prompts != PromptMode::controller ||
+        round.video.prompts != PromptMode::automatic)
+        return fail(26, "prompts option");
 
     // [online] takes host:port. A bad port or name is reported, not applied.
     warnings.clear();

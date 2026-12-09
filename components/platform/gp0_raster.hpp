@@ -10,6 +10,8 @@
 
 namespace am3d::platform {
 
+struct PromptLabels;
+
 struct GpuDisplay {
     unsigned x = 0, y = 0;
     unsigned width = 0, height = 0;
@@ -57,6 +59,9 @@ struct Gp0RasterContext {
     std::uint32_t display_vertical = 0x40010u;
     std::uint32_t display_mode = 0;
     bool display_enabled = false;
+    // When set, face button glyphs are drawn as key caps with these
+    // labels. Host presentation only. See prompt_glyphs.hpp.
+    const PromptLabels* prompts = nullptr;
 };
 
 // Which command last wrote each VRAM pixel, FillVram::width per row. 0 is

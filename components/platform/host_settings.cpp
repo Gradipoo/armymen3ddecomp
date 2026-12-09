@@ -74,6 +74,14 @@ const char* fullscreen_name(FullscreenMode mode) {
     }
 }
 
+const char* prompt_mode_name(PromptMode mode) {
+    switch (mode) {
+    case PromptMode::keyboard: return "keyboard";
+    case PromptMode::controller: return "controller";
+    default: return "auto";
+    }
+}
+
 const char* scaling_name(ScalingMode mode) {
     switch (mode) {
     case ScalingMode::linear: return "linear";
@@ -222,6 +230,15 @@ bool apply_video_option(VideoSettings& video, std::string_view option, std::stri
     } else if (option == "--interpolate") {
         if (parse_switch(value, video.interpolate)) return true;
         error = "interpolate must be on or off";
+    } else if (option == "--prompts") {
+        if (mode == "auto") video.prompts = PromptMode::automatic;
+        else if (mode == "keyboard") video.prompts = PromptMode::keyboard;
+        else if (mode == "controller") video.prompts = PromptMode::controller;
+        else {
+            error = "prompts must be auto, keyboard or controller";
+            return false;
+        }
+        return true;
     } else {
         error = "unknown video setting " + std::string(option.substr(option.rfind('-') + 1));
     }
@@ -244,6 +261,9 @@ std::string format_host_settings(const HostSettings& settings) {
         << "fps = " << settings.video.fps << '\n'
         << "# on blends the last two game frames into the extra pictures.\n"
         << "interpolate = " << (settings.video.interpolate ? "on" : "off") << '\n'
+        << "# Button glyphs: auto follows the last device you pressed a button on,\n"
+           "# keyboard always shows key caps, controller always shows the original.\n"
+        << "prompts = " << prompt_mode_name(settings.video.prompts) << '\n'
         << "\n[keys]\n"
            "# Key names are SDL scancode names. Buttons: up down left right cross circle\n"
            "# square triangle l1 r1 l2 r2 l3 r3 start select.\n";

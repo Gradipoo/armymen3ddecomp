@@ -174,7 +174,7 @@ int main(int argc, char** argv) {
             else if (arg == "--config" && i + 1 < argc) config = argv[++i];
             else if ((arg == "--width" || arg == "--height" || arg == "--display" ||
                       arg == "--fullscreen" || arg == "--scaling" || arg == "--fps" ||
-                      arg == "--interpolate") && i + 1 < argc)
+                      arg == "--interpolate" || arg == "--prompts") && i + 1 < argc)
                 video_options.emplace_back(arg, argv[++i]);
             else if (arg == "--capture") capture = true;
             else if (arg == "--synthetic") synthetic = true;
@@ -196,7 +196,7 @@ int main(int argc, char** argv) {
                 "use --mission ALP1, --disc-root PATH, --synthetic, --translated, --frames NUMBER, "
                 "--hidden, --capture, --config PATH, --width N, --height N, --display N, "
                 "--fullscreen off|desktop|exclusive, --scaling nearest|linear|integer, "
-                "--fps 30-360, or --interpolate on|off");
+                "--fps 30-360, --interpolate on|off, or --prompts auto|keyboard|controller");
         }
         if (hidden && frame_limit == 0)
             throw std::invalid_argument("hidden sessions require --frames NUMBER");
