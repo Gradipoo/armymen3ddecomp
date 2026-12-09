@@ -16,8 +16,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(Threads REQUIRED)
 add_library(am3d_recomp_runtime STATIC components/recomp/runtime.cpp
     components/recomp/cd_track.cpp components/recomp/pad_tape.cpp components/recomp/online_menu.cpp
-    components/recomp/spu_mixer.cpp
-    src/platform/resolver.c)
+    components/recomp/spu_mixer.cpp components/recomp/full_view.cpp
+    components/recomp/gameplay_inputs.cpp src/platform/resolver.c)
 target_include_directories(am3d_recomp_runtime PUBLIC components/recomp
     PRIVATE components/platform src/platform)
 target_link_libraries(am3d_recomp_runtime PUBLIC Threads::Threads)
@@ -934,6 +934,7 @@ add_library(am3d_platform_core STATIC
     components/platform/host_input.cpp
     components/platform/fill_vram.cpp
     components/platform/gp0_raster.cpp
+    components/platform/prompt_glyphs.cpp
     components/platform/frame_blend.cpp
     components/platform/front_tim.cpp
     components/platform/menu_pad_get_state.cpp
@@ -1035,6 +1036,10 @@ if(BUILD_TESTING)
     add_executable(test_spu_mixer tests/test_spu_mixer.cpp)
     target_link_libraries(test_spu_mixer PRIVATE am3d_recomp_runtime)
     add_test(NAME spu_mixer COMMAND test_spu_mixer)
+    add_executable(test_full_view tests/test_full_view.cpp)
+    target_link_libraries(test_full_view PRIVATE am3d_recomp_runtime)
+    target_include_directories(test_full_view PRIVATE components/platform)
+    add_test(NAME full_view COMMAND test_full_view)
     add_test(NAME recomp_runtime_unresolved COMMAND test_recomp_runtime --unresolved)
     add_executable(test_online_menu tests/test_online_menu.cpp)
     target_link_libraries(test_online_menu PRIVATE am3d_recomp_runtime)
@@ -1706,6 +1711,10 @@ if(BUILD_TESTING)
     target_link_libraries(test_lockstep PRIVATE am3d_net)
     target_include_directories(test_lockstep PRIVATE src/platform)
     add_test(NAME lockstep COMMAND test_lockstep)
+    add_executable(test_gameplay_inputs tests/test_gameplay_inputs.cpp)
+    target_link_libraries(test_gameplay_inputs PRIVATE am3d_recomp_runtime)
+    target_include_directories(test_gameplay_inputs PRIVATE src/platform)
+    add_test(NAME gameplay_inputs COMMAND test_gameplay_inputs)
     add_executable(test_mdl_directory tests/test_mdl_directory.cpp)
     target_link_libraries(test_mdl_directory PRIVATE am3d_exe)
     add_test(NAME mdl_directory COMMAND test_mdl_directory)
@@ -3759,6 +3768,9 @@ if(BUILD_TESTING)
     add_executable(test_gp0_raster tests/test_gp0_raster.cpp)
     target_link_libraries(test_gp0_raster PRIVATE am3d_platform_core)
     add_test(NAME gp0_raster COMMAND test_gp0_raster)
+    add_executable(test_prompt_glyphs tests/test_prompt_glyphs.cpp)
+    target_link_libraries(test_prompt_glyphs PRIVATE am3d_platform_core)
+    add_test(NAME prompt_glyphs COMMAND test_prompt_glyphs)
     add_executable(am3d_rasterize_gp0 tests/rasterize_gp0_file.cpp)
     if(AM3D_WITH_SDL2)
         target_link_libraries(am3d_rasterize_gp0 PRIVATE am3d_platform_sdl2)

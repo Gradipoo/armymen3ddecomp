@@ -74,6 +74,14 @@ const char* fullscreen_name(FullscreenMode mode) {
     }
 }
 
+const char* prompt_mode_name(PromptMode mode) {
+    switch (mode) {
+    case PromptMode::keyboard: return "keyboard";
+    case PromptMode::controller: return "controller";
+    default: return "auto";
+    }
+}
+
 const char* scaling_name(ScalingMode mode) {
     switch (mode) {
     case ScalingMode::linear: return "linear";
@@ -174,7 +182,9 @@ HostSettings parse_host_settings(std::string_view text, std::vector<std::string>
                 settings.input.mouse_buttons.emplace_back(key, lower(value));
             }
         } else if (section == "online") {
-            if (key != "listen" && key != "join") warn("unknown online setting " + key);
+            if (key == "full_view") {
+                if (!parse_switch(value, settings.online.full_view)) warn("full_view must be on or off");
+            } else if (key != "listen" && key != "join") warn("unknown online setting " + key);
             else if (!valid_endpoint(value)) warn(key + " must be host:port");
             else (key == "listen" ? settings.online.listen : settings.online.join) = std::string(value);
         } else {
@@ -220,6 +230,15 @@ bool apply_video_option(VideoSettings& video, std::string_view option, std::stri
     } else if (option == "--interpolate") {
         if (parse_switch(value, video.interpolate)) return true;
         error = "interpolate must be on or off";
+    } else if (option == "--prompts") {
+        if (mode == "auto") video.prompts = PromptMode::automatic;
+        else if (mode == "keyboard") video.prompts = PromptMode::keyboard;
+        else if (mode == "controller") video.prompts = PromptMode::controller;
+        else {
+            error = "prompts must be auto, keyboard or controller";
+            return false;
+        }
+        return true;
     } else {
         error = "unknown video setting " + std::string(option.substr(option.rfind('-') + 1));
     }
@@ -242,6 +261,9 @@ std::string format_host_settings(const HostSettings& settings) {
         << "fps = " << settings.video.fps << '\n'
         << "# on blends the last two game frames into the extra pictures.\n"
         << "interpolate = " << (settings.video.interpolate ? "on" : "off") << '\n'
+        << "# Button glyphs: auto follows the last device you pressed a button on,\n"
+           "# keyboard always shows key caps, controller always shows the original.\n"
+        << "prompts = " << prompt_mode_name(settings.video.prompts) << '\n'
         << "\n[keys]\n"
            "# Key names are SDL scancode names. Buttons: up down left right cross circle\n"
            "# square triangle l1 r1 l2 r2 l3 r3 start select.\n";
@@ -257,7 +279,10 @@ std::string format_host_settings(const HostSettings& settings) {
            "# 2 Players, Online. IPv4 address and port. Host game listens on listen.\n"
            "# Use 0.0.0.0 to accept another computer. Join game connects to join.\n"
         << "listen = " << settings.online.listen << '\n'
-        << "join = " << settings.online.join << '\n';
+        << "join = " << settings.online.join << '\n'
+        << "# on: your own view fills the screen. off: the original split screen.\n"
+           "# Both players need the same setting.\n"
+        << "full_view = " << (settings.online.full_view ? "on" : "off") << '\n';
     return out.str();
 }
 

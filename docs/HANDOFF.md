@@ -19,7 +19,12 @@ Updated December 7, 2026, on `agent/decomp`. Stage C2 is active (see
 | 2. Output size, fullscreen, 4:3 scaling | Done. |
 | 3. Original frontend from the entry | Runs. `AM3D_FRONTEND=1` reaches MUL1 unit placement with no translated stop. See [frontend-entry.md](research/re/frontend-entry.md). |
 | Smooth motion, 60 to 360 Hz | Done. Presentation only. See [frame-blend.md](research/re/frame-blend.md). |
-| 4. Online entry in `2 PLAYERS` | Done for MUL1 on localhost. See [two-player-menu-objects.md](research/re/two-player-menu-objects.md#online-entry). |
+| Keyboard and mouse prompts | After a key or mouse press, the four face button glyphs and words like SELECT, R1 and directional before BUTTON show as key caps. Presentation only. See [keyboard-prompts.md](research/re/keyboard-prompts.md). |
+| 4. Online entry in `2 PLAYERS` | Done on localhost. The host picks the map in Choose Map and Join plays it. See [two-player-menu-objects.md](research/re/two-player-menu-objects.md#online-entry). |
+| Gameplay inputs | The handshake hashes every file under `DATA`, `MISSION.INI` and the executable, mods first. A localhost pair played the owner's frontend tape through the menus to the win, with and without one shared mod. A shared `MISSION.INI` mod that moves Flag1 kept both peers in step on all 12,832 frames, but it moves the loop timing, so that tape no longer reaches the flag. See [two-player-maps.md](research/re/two-player-maps.md#gameplay-inputs). |
+| Mod files | A mod file can be larger than the disc file or new. The host places it past the disc and serves changed directories. The bootcamp ran from 18 new files. See [mod-files.md](research/re/mod-files.md). |
+| Maps 2 to 5 | All five two-player maps load from the original Choose Map and play on synthetic tapes with no translated stop. Online pairs matched on maps 1 and 3. See [two-player-maps.md](research/re/two-player-maps.md). |
+| Full view online | Each peer shows its own player's view on the whole screen. On by default, `[online] full_view`. A localhost pair matched on all 8,362 frames of the win tape. It blends like the campaign. In unit placement the help panel sits in the middle and the prompt at the bottom. See [online-full-view.md](research/re/online-full-view.md). |
 | Alpha launcher and release workflow | Built and checked on macOS. Windows and Linux compile here by cross build, but run only in CI. See [RELEASE.md](RELEASE.md). |
 
 Next, in order:
@@ -28,10 +33,19 @@ Next, in order:
    original menus and `check` passes. See the tape table below.
 2. Stage D: the online entry on two computers. Set `[online] listen =
    0.0.0.0:47391` on the host and `join` to its address on the other.
-   `python3 tools/mul1_native.py online OUT` is the localhost check.
-3. Replay the new tape on Linux x86-64 and Windows x64. Windows x64
-   already matched the macOS log of `build/mul1-keyboard2` on every
-   line (see
+   Full view is on by default. Both players need the same `full_view`.
+   `python3 tools/mul1_native.py online OUT [--map N]` is the localhost check, and
+   `lockstep OUT --full-view` checks full view on a direct tape. A
+   macOS ARM64 host and a Linux x86-64 joiner in Docker already matched
+   on all 12,832 frames of `build/mul1-frontend` (see
+   [mul1-two-player-map.md](research/re/mul1-two-player-map.md#macos-and-linux-pair)).
+   The join address must be numeric IPv4.
+3. Replay the new tape on Windows x64. Linux x86-64 is done: its log of
+   `build/mul1-frontend` is byte identical to macOS, with the flag at
+   12154 and the win at 12158 (see
+   [mul1-two-player-map.md](research/re/mul1-two-player-map.md#linux-replay)).
+   Windows x64 already matched the macOS log of `build/mul1-keyboard2`
+   on every line (see
    [mul1-two-player-map.md](research/re/mul1-two-player-map.md#windows-replay)).
    The Windows game build needs `-T ClangCL`.
 
@@ -44,7 +58,7 @@ trimmed or edited.
 | --- | --- | --- |
 | `build/mul1-human-win1.pads` (8,362 frames) | direct | Owner's controller win. Reached the flag return (event 4) at 8064 and the win screen at 8068 before the image upload charge. Now replays consistently but no longer reaches the flag. |
 | `build/mul1-keyboard2.pads` (6,265 frames) | direct | Owner's keyboard and mouse win. Reached the flag return at 6033 before the same change. Now replays consistently. Release and unoptimized builds give byte-identical logs. The Windows x64 replay log matches macOS on every line. Its live recording log `build/mul1-keyboard2.tsv` was overwritten on December 6, 2026 by a tool bug, so `check` reports its milestones as different. The tape itself was restored and its sha256 matches. |
-| `build/mul1-frontend.pads` (12,832 frames) | frontend | Owner's recording from the original menus on December 7, 2026, after the CPU cycle model change. Controller on pad 1, keyboard on pad 2 for unit placement. Player 1 returned the flag (event 4) at frame 12154 and the win screen showed at 12158. `check` replays it twice with the same log and the same milestones. sha256 `3f9837fc4a6d2d56b8e631b9ab9aa264ae35f306873d49f8379deccbb50eea64`. A copy is in `build/owner-tapes/`. This is the Stage C2 regression tape. |
+| `build/mul1-frontend.pads` (12,832 frames) | frontend | Owner's recording from the original menus on December 7, 2026, after the CPU cycle model change. Controller on pad 1, keyboard on pad 2 for unit placement. Player 1 returned the flag (event 4) at frame 12154 and the win screen showed at 12158. `check` replays it twice with the same log and the same milestones. The Linux x86-64 log is byte identical to macOS ARM64 at `668f4205`. sha256 `3f9837fc4a6d2d56b8e631b9ab9aa264ae35f306873d49f8379deccbb50eea64`. A copy is in `build/owner-tapes/`. This is the Stage C2 regression tape. |
 | Alpine 209 and 706 frame owner tapes | direct | Shared runtime regressions. Matched on macOS ARM64 and Linux x86-64 before the image upload charge. Not rechecked since. |
 
 The owner chose one GPU timing model (image uploads at a copy rate,

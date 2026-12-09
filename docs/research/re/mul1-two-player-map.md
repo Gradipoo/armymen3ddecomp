@@ -145,6 +145,42 @@ flag return, so the comparison covers 6,265 frames of input, position
 and event words, not the win. The same comparison with a tape that
 reaches the win is still open.
 
+### Linux replay
+
+On December 8, 2026 the translated session was built for Linux x86-64
+in Docker (`am3d-phase6:x86-64`, Ubuntu 24.04, GCC 13.3, Release,
+`-DAM3D_WITH_SDL2=ON`) at `agent/decomp` `668f4205`. The host was
+macOS ARM64, so the container ran under x86-64 emulation.
+`tools/mul1_native.py check` replayed the owner's frontend tape
+`build/mul1-frontend.pads` (sha256 `3f9837fc...ea64`) twice from the
+original menus. Both replays matched each other and the live recording
+milestones. The flag return was at frame 12154 and the win screen at
+12158. The Linux `replay1.tsv` is byte identical to the macOS ARM64 log
+at the same commit (sha256 `513d96a8...825c`), pc column included, on
+all 12,832 frames. ctest in the container passed 850 tests. 11 tests
+that need extracted retail files were skipped, because that build tree
+had no extracted disc.
+
+### macOS and Linux pair
+
+The same day a lockstep pair ran across the two builds. `lockstep
+--side listen --address 0.0.0.0:47391` ran the macOS ARM64 build on the
+Mac. `lockstep --side connect` ran the Linux x86-64 build in the Docker
+container and dialed the Mac at `192.168.65.254:47391`, the address
+`host.docker.internal` resolves to there. The TCP connection left the
+Linux VM through Docker Desktop's network. It did not use loopback in
+either process. The listener fed pad 1 of `build/mul1-frontend.pads`
+and the connector pad 2, from the original menus. `tools/mul1_native.py
+compare` found both checkpoint logs equal on all 12,832 frames, and
+equal to the single-process `replay1.tsv`. Both applied pad logs equal
+the tape. Both peers saw the flag return at 12154 and the win screen at
+12158. This is two CPU types and two compilers in step. It is not two
+physical computers, and nobody played live.
+
+The join address must be a numeric IPv4 address. `lockstep_connect_wait`
+parses it with `inet_pton`, so a host name such as
+`host.docker.internal` fails.
+
 MSVC `CL.exe` crashed with an access violation (`-1073741819`) while
 generating code for the generated `functions_*.cpp` shards, so the
 Windows game build uses `-T ClangCL`. The disc-free CI build still uses
@@ -211,6 +247,10 @@ Watch `0x8009f860` and `0x800a0200` on that replay. Do not add
 
 Peers hash `DATA/MUL1.TXT` and `DATA/MUL1.MAP` through `resolver_hash`
 (mods first). The handshake also sends version `1` and map index 0.
+Since December 8, 2026 Join takes the host's map, and the hash covers
+every file under `DATA`, `MISSION.INI` and the executable. The version
+is 5 (6 with full view). See
+[two-player-maps.md](two-player-maps.md#gameplay-inputs).
 A hash, version, or map mismatch rejects the join. `AM3D_LOCKSTEP_LISTEN`
 is a port on `127.0.0.1`, or `host:port` for an explicit bind.
 `AM3D_LOCKSTEP_CONNECT` is `host:port`. A dropped peer ends the session.

@@ -32,11 +32,20 @@ struct RuntimeConfig {
   // sprintf. During those calls the native card kernel reports
   // NewCard on Exist so FUN_80059de4 can return 7.
   bool two_player = false;
+  // The map index, from 0, that the direct two-player entry plays. It is
+  // stored at 0x8009f828, the value word of the original Choose Map, as
+  // that screen's confirm FUN_8005eed4 does.
+  std::uint32_t two_player_map = 0;
   // When set with retail_startup, the original frontend at 0x8005d374
   // runs instead of the direct-entry skip. The direct ALP1 name rewrite
   // and the two-player event and Continue patches are off, because the
   // frontend makes those choices itself.
   bool frontend = false;
+  // Online full view. In the two-player match both peers draw each
+  // player's view at full height with the single-player HUD, and only
+  // shown_view (0 top, 1 bottom) is rasterized. See full_view.hpp.
+  bool full_view = false;
+  int shown_view = -1;
   bool native_interrupts = false;
   bool trace_gpu_display = false;
   // When set, each VBlank waits for a host credit. A nonzero entry lets
@@ -72,6 +81,9 @@ void request_host_stop();
 // the host asked to stop. A credited wait is no longer an observable boundary.
 // timeout_ms 0 waits without a deadline.
 bool wait_host_frame_boundary(unsigned timeout_ms = 0);
+
+// True while full view is on and the two-player match is running.
+bool full_view_live();
 
 // Host sound. At each VBlank the guest mixes that VBlank's share of
 // 44,100 Hz stereo and passes it to the sink, on the guest thread.

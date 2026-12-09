@@ -5,7 +5,7 @@
 #include "disc_front_tim_load.hpp"
 #ifdef AM3D_RECOMP_SESSION
 #include "host_session.hpp"
-#include "resolver.h"
+#include "gameplay_inputs.hpp"
 #endif
 #include <chrono>
 #include <cstdlib>
@@ -94,10 +94,11 @@ std::string quote_argument(const std::string& arg) {
 }
 #endif
 
-// Host game or Join game was confirmed in the original menu. The process
-// starts again from the EXE entry through the direct two-player entry
-// (original FUN_8005ecb0), with lockstep on, so both peers begin from the
-// same state. The handshake compares the MUL1 files both sides load.
+// Host game and a map, or Join game, was confirmed in the original menu.
+// The process starts again from the EXE entry through the direct
+// two-player entry (original FUN_8005ecb0), with lockstep on, so both
+// peers begin from the same state. Join plays the host's map. The
+// handshake compares every file a match can read, after mods.
 // Starts this program again, the same way, but at the original menus.
 int restart(char** argv) {
 #ifdef _WIN32
@@ -118,7 +119,7 @@ int restart(char** argv) {
 // The player left the wait for the other player. Back to the menus.
 int restart_frontend(char** argv) {
     for (const char* name : {"AM3D_LOCKSTEP_LISTEN", "AM3D_LOCKSTEP_CONNECT", "AM3D_LOCKSTEP_HASH",
-                             "AM3D_LOCKSTEP_MAP", "AM3D_RECOMP_INPUT_TAPE"})
+                             "AM3D_LOCKSTEP_MAP", "AM3D_FULL_VIEW", "AM3D_RECOMP_INPUT_TAPE"})
         unset_env(name);
     set_env("AM3D_FRONTEND", "1");
     std::cout << "online: back to the menus" << std::endl;
@@ -126,21 +127,21 @@ int restart_frontend(char** argv) {
 }
 
 int start_online_match(char** argv, const std::filesystem::path& exe,
-                       am3d::recomp::OnlineChoice choice,
+                       am3d::recomp::OnlineChoice choice, std::uint32_t map,
                        const am3d::platform::OnlineSettings& online) {
-    const char* names[] = {"DATA/MUL1.TXT", "DATA/MUL1.MAP"};
     const char* mods = std::getenv("AM3D_MODS");
-    const std::string disc_dir = exe.parent_path().string();
-    char hash[65];
-    if (resolver_hash(mods ? mods : "", disc_dir.c_str(), names, 2, hash) != 0) {
-        std::cerr << "online needs DATA/MUL1.TXT and DATA/MUL1.MAP beside " << exe.string() << '\n';
+    const std::string hash =
+        am3d::recomp::gameplay_hash(mods ? mods : "", exe.parent_path(), exe.filename().string());
+    if (hash.empty()) {
+        std::cerr << "online needs MISSION.INI and DATA beside " << exe.string() << '\n';
         return 2;
     }
     const bool host = choice == am3d::recomp::OnlineChoice::host;
     unset_env("AM3D_FRONTEND");
     set_env("AM3D_TWO_PLAYER", "1");
     set_env("AM3D_LOCKSTEP_HASH", hash);
-    set_env("AM3D_LOCKSTEP_MAP", "0");
+    set_env("AM3D_LOCKSTEP_MAP", host ? std::to_string(map) : std::string("any"));
+    set_env("AM3D_FULL_VIEW", online.full_view ? "1" : "0");
     unset_env(host ? "AM3D_LOCKSTEP_CONNECT" : "AM3D_LOCKSTEP_LISTEN");
     set_env(host ? "AM3D_LOCKSTEP_LISTEN" : "AM3D_LOCKSTEP_CONNECT", host ? online.listen : online.join);
     // Pad 2 comes from the peer. A frontend tape does not continue into the
@@ -151,8 +152,10 @@ int start_online_match(char** argv, const std::filesystem::path& exe,
         unset_env(name);
     if (const char* tape = std::getenv("AM3D_ONLINE_MATCH_TAPE"))
         set_env("AM3D_RECOMP_INPUT_TAPE", tape);
-    std::cout << (host ? "online: host game, waiting on " : "online: joining ")
-              << (host ? online.listen : online.join) << std::endl;
+    if (host)
+        std::cout << "online: host game, map " << map + 1 << ", waiting on " << online.listen << std::endl;
+    else
+        std::cout << "online: joining " << online.join << std::endl;
     return restart(argv);
 }
 #endif
@@ -171,7 +174,7 @@ int main(int argc, char** argv) {
             else if (arg == "--config" && i + 1 < argc) config = argv[++i];
             else if ((arg == "--width" || arg == "--height" || arg == "--display" ||
                       arg == "--fullscreen" || arg == "--scaling" || arg == "--fps" ||
-                      arg == "--interpolate") && i + 1 < argc)
+                      arg == "--interpolate" || arg == "--prompts") && i + 1 < argc)
                 video_options.emplace_back(arg, argv[++i]);
             else if (arg == "--capture") capture = true;
             else if (arg == "--synthetic") synthetic = true;
@@ -193,7 +196,7 @@ int main(int argc, char** argv) {
                 "use --mission ALP1, --disc-root PATH, --synthetic, --translated, --frames NUMBER, "
                 "--hidden, --capture, --config PATH, --width N, --height N, --display N, "
                 "--fullscreen off|desktop|exclusive, --scaling nearest|linear|integer, "
-                "--fps 30-360, or --interpolate on|off");
+                "--fps 30-360, --interpolate on|off, or --prompts auto|keyboard|controller");
         }
         if (hidden && frame_limit == 0)
             throw std::invalid_argument("hidden sessions require --frames NUMBER");
@@ -218,7 +221,8 @@ int main(int argc, char** argv) {
                 "Army Men 3D translated ALP1", hidden, frame_limit, capture, exe, settings, &online);
             if (status != 0 || online == am3d::recomp::OnlineChoice::none) return status;
             if (online == am3d::recomp::OnlineChoice::cancelled) return restart_frontend(argv);
-            return start_online_match(argv, exe, online, settings.online);
+            return start_online_match(argv, exe, online, am3d::recomp::online_menu_map(),
+                                      settings.online);
 #else
             throw std::invalid_argument("translated session requires AM3D_RECOMP_EXE at configure time");
 #endif

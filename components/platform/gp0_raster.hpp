@@ -3,12 +3,14 @@
 
 #include "fill_vram.hpp"
 #include "gpu_control_write.hpp"
+#include "prompt_glyphs.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <vector>
 
 namespace am3d::platform {
+
 
 struct GpuDisplay {
     unsigned x = 0, y = 0;
@@ -57,6 +59,12 @@ struct Gp0RasterContext {
     std::uint32_t display_vertical = 0x40010u;
     std::uint32_t display_mode = 0;
     bool display_enabled = false;
+    // When set, face button glyphs are drawn as key caps with these
+    // labels. Host presentation only. See prompt_glyphs.hpp.
+    const PromptLabels* prompts = nullptr;
+    // Boxes of button words in game text. Grey or white text inside one is
+    // not drawn, and a key cap takes its place. Needs prompts.
+    std::vector<PromptWordBox> words;
 };
 
 // Which command last wrote each VRAM pixel, FillVram::width per row. 0 is

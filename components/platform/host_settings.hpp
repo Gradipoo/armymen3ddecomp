@@ -14,6 +14,9 @@ namespace am3d::platform {
 // except as the PS1 pad word, so tapes and lockstep stay deterministic.
 enum class FullscreenMode { off, desktop, exclusive };
 enum class ScalingMode { nearest, linear, integer };
+// Which button glyphs the picture shows. automatic follows the last
+// device the player pressed a button on.
+enum class PromptMode { automatic, keyboard, controller };
 
 struct VideoSettings {
     int width = 1280;
@@ -26,6 +29,8 @@ struct VideoSettings {
     // Draw extra pictures between game frames by blending the screen
     // positions of the last two. Presentation only.
     bool interpolate = true;
+    // Key caps for the face button glyphs. Presentation only.
+    PromptMode prompts = PromptMode::automatic;
 };
 
 struct InputSettings {
@@ -43,6 +48,9 @@ struct OnlineSettings {
     std::string listen = "127.0.0.1:47391";
     // Join game connects here.
     std::string join = "127.0.0.1:47391";
+    // Each player sees their own view on the whole screen. Both players
+    // need the same setting.
+    bool full_view = true;
 };
 
 struct HostSettings {

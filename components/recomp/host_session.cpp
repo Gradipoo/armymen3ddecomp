@@ -5,6 +5,7 @@
 #include "cd_track.hpp"
 #include "fill_vram.hpp"
 #include "frame_blend.hpp"
+#include "full_view.hpp"
 #include "gp0_raster.hpp"
 #include "pad_tape.hpp"
 #include "sdl_platform.hpp"
@@ -37,6 +38,10 @@
 #endif
 
 namespace {
+
+// Rows of the original Choose Map screen 0x800b4510. See
+// docs/research/re/two-player-menu-objects.md.
+constexpr std::uint32_t kTwoPlayerMaps = 10u;
 
 uint32_t read_word(const uint8_t *bytes) {
     return uint32_t(bytes[0]) | uint32_t(bytes[1]) << 8u |
@@ -600,19 +605,35 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             std::cerr << "sound: could not read the CD audio tracks from " << cue << '\n';
     }
 
+    // Online full view, see full_view.hpp. It needs a slot to show.
+    const char *full_view_env = std::getenv("AM3D_FULL_VIEW");
+    const bool full_view_wanted = full_view_env && std::strcmp(full_view_env, "1") == 0;
+    const bool lockstep_wanted = std::getenv("AM3D_LOCKSTEP_LISTEN") || std::getenv("AM3D_LOCKSTEP_CONNECT");
+    const bool slot_given = std::getenv("AM3D_LOCAL_SLOT") != nullptr;
+    const bool full_view = full_view_wanted && (lockstep_wanted || slot_given);
+    const std::uint32_t lockstep_version =
+        full_view ? am3d::net::kLockstepFullViewVersion : am3d::net::kLockstepVersion;
+
     int lockstep_fd = -1;
     bool lockstep_host = false;
+    // The two-player map index, from 0. "any" takes the host's map.
     std::uint32_t lockstep_map = 0;
     if (const char *map_env = std::getenv("AM3D_LOCKSTEP_MAP")) {
-        const auto parsed = std::from_chars(map_env, map_env + std::strlen(map_env), lockstep_map);
-        if (parsed.ec != std::errc{} || parsed.ptr != map_env + std::strlen(map_env)) {
-            std::cerr << "invalid AM3D_LOCKSTEP_MAP\n";
-            return 2;
+        if (std::strcmp(map_env, "any") == 0) {
+            lockstep_map = am3d::net::kLockstepAnyMap;
+        } else {
+            const auto parsed = std::from_chars(map_env, map_env + std::strlen(map_env), lockstep_map);
+            if (parsed.ec != std::errc{} || parsed.ptr != map_env + std::strlen(map_env) ||
+                lockstep_map >= kTwoPlayerMaps) {
+                std::cerr << "invalid AM3D_LOCKSTEP_MAP\n";
+                return 2;
+            }
         }
     }
     const auto handshake_fail = [](int result, const char *side) {
         if (result == 1) std::cerr << "lockstep gameplay hash mismatch\n";
-        else if (result == 2) std::cerr << "lockstep version mismatch\n";
+        else if (result == 2)
+            std::cerr << "lockstep version mismatch (both players need the same build and full_view)\n";
         else if (result == 3) std::cerr << "lockstep map mismatch\n";
         else std::cerr << "lockstep " << side << " handshake failed\n";
     };
@@ -651,7 +672,7 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         const int compared =
             lockstep_fd < 0
                 ? -1
-                : am3d::net::lockstep_handshake(lockstep_fd, am3d::net::kLockstepVersion, lockstep_map,
+                : am3d::net::lockstep_handshake_map(lockstep_fd, lockstep_version, &lockstep_map,
                                                 local_hash, remote_hash);
         if (compared != 0) {
             am3d::net::lockstep_close(lockstep_fd);
@@ -694,11 +715,16 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         const int compared =
             lockstep_fd < 0
                 ? -1
-                : am3d::net::lockstep_handshake(lockstep_fd, am3d::net::kLockstepVersion, lockstep_map,
+                : am3d::net::lockstep_handshake_map(lockstep_fd, lockstep_version, &lockstep_map,
                                                 local_hash, remote_hash);
         if (compared != 0) {
             am3d::net::lockstep_close(lockstep_fd);
             handshake_fail(compared, "connect");
+            return 2;
+        }
+        if (lockstep_map >= kTwoPlayerMaps) {
+            am3d::net::lockstep_close(lockstep_fd);
+            std::cerr << "lockstep host sent map " << lockstep_map << '\n';
             return 2;
         }
     }
@@ -724,6 +750,14 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     if (const char *frontend = std::getenv("AM3D_FRONTEND")) {
         config.frontend = frontend[0] == '1' && frontend[1] == '\0';
     }
+    if (full_view && local_slot <= 1u) {
+        config.full_view = true;
+        config.shown_view = static_cast<int>(local_slot);
+    }
+    // The direct two-player entry plays this map. Without a peer, "any" is map 1.
+    if (lockstep_map < kTwoPlayerMaps) config.two_player_map = lockstep_map;
+    // A full view fills the display. The split screen shows its half.
+    const unsigned split_slot = config.full_view ? 0xffffffffu : local_slot;
     // The Online entry. AM3D_ONLINE_MENU=0 keeps the original 2 Players menu.
     static std::vector<Override> overrides;
     overrides.assign(config.overrides, config.overrides + config.override_count);
@@ -836,6 +870,10 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         std::optional<GameFrame> frame_a, frame_b;
         // A picture whose batches do not yet cover its buffer.
         std::optional<GameFrame> partial;
+        // Full view: the buffer and projections of the picture view 0
+        // started, for view 1's list.
+        am3d::platform::GpuDisplay full_view_region;
+        std::vector<am3d::platform::GteProjection> full_view_projections;
         am3d::platform::FrameBlend blend;
         bool have_blend = false;
         std::uint64_t blend_frame = 0;  // VBlank when frame B arrived
@@ -848,8 +886,8 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         // a slow host never slows the game.
         double blend_cost = 0.0;
         const auto present_blended = [&](Clock::time_point now) {
-            const auto region = local_slot <= 1u
-                                    ? am3d::platform::local_slot_display(frame_b->region, local_slot)
+            const auto region = split_slot <= 1u
+                                    ? am3d::platform::local_slot_display(frame_b->region, split_slot)
                                     : frame_b->region;
             // Time counts in VBlanks and pictures, not in when the host
             // happened to receive a frame or start a picture. Both jitter,
@@ -871,8 +909,8 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                 // buffer, so the picture never moves backward. Let the
                 // estimate decay so one slow picture does not stop
                 // blending for good.
-                const auto a_region = local_slot <= 1u
-                                          ? am3d::platform::local_slot_display(frame_a->region, local_slot)
+                const auto a_region = split_slot <= 1u
+                                          ? am3d::platform::local_slot_display(frame_a->region, split_slot)
                                           : frame_a->region;
                 // A's view is only usable when it is another buffer of the
                 // same size. Before the game shows a scene it can be empty.
@@ -994,6 +1032,12 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                 trace << '\n';
             }
             if (!gpu_data_words.empty() || !gpu_control_words.empty()) {
+                // Key caps for the button glyphs while the player uses the
+                // keyboard or mouse. Host picture only (prompt_glyphs.hpp).
+                gp0.prompts = window.prompts();
+                am3d::recomp::detail::prompt_words_on = gp0.prompts != nullptr;
+                gp0.words.swap(am3d::recomp::detail::prompt_words_ready);
+                am3d::recomp::detail::prompt_words_ready.clear();
                 const bool keep_scene = do_capture && gpu_data_words.size() >= 256u;
                 FillVram scene_before;
                 if (keep_scene) scene_before = vram;
@@ -1033,7 +1077,52 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                 gp0_words_drawn += drawn;
                 gp0_skipped += stats.skipped;
                 gp0_leftover = stats.leftover;
-                if (game_frame && drawn >= 256u) {
+                // Full view. Each picture is two scene lists, view 0 then
+                // view 1, and a host batch can end inside a picture. The
+                // runtime marks where each list starts. The picture this
+                // player sees ends with the shown view's list. The other
+                // list draws nothing, so the words before that end are
+                // the picture.
+                std::vector<am3d::recomp::detail::FullViewList> batch_lists;
+                while (!full_view_lists.empty() && full_view_lists.front().gp0_offset < drawn) {
+                    batch_lists.push_back(std::move(full_view_lists.front()));
+                    full_view_lists.erase(full_view_lists.begin());
+                }
+                for (auto& list : full_view_lists) list.gp0_offset -= drawn;
+                const bool full_view_batch = !batch_lists.empty();
+                if (full_view_batch) partial.reset();
+                for (auto& list : batch_lists) {
+                    std::optional<GameFrame> picture;
+                    if (list.view == config.shown_view && game_frame) {
+                        const std::size_t end = std::min(list.gp0_offset + list.words, last_gp0.size());
+                        picture = std::move(game_frame);
+                        game_frame.reset();
+                        picture->words.assign(last_gp0.begin(), last_gp0.begin() + end);
+                        for (const auto& control : last_gp1)
+                            if (control.gp0_offset <= end) picture->controls.push_back(control);
+                        picture->flipped = true;
+                        picture->region = list.view == 0 ? view : full_view_region;
+                        picture->projections = list.view == 0 ? list.projections : full_view_projections;
+                    }
+                    // View 0 starts a picture: the display flips to the
+                    // last one and the projections up to here are its.
+                    if (list.view == 0) {
+                        full_view_region = view;
+                        full_view_projections.swap(list.projections);
+                    }
+                    if (!picture) continue;
+                    frame_a = std::move(frame_b);
+                    frame_b = std::move(picture);
+                    frame_b->vblank = frames;
+                    have_blend = false;
+                    blend_frame = frames;
+                    if (frame_a) {
+                        blend = am3d::platform::prepare_frame_blend(
+                            frame_b->words, frame_a->projections, frame_b->projections);
+                        have_blend = true;
+                    }
+                }
+                if (game_frame && drawn >= 256u && !full_view_batch) {
                     // The batch flips the display to the previous frame,
                     // so this frame drew into the buffer shown before it.
                     const bool flipped = view.enabled && stats.display.enabled &&
@@ -1067,7 +1156,9 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                         // same screen range and differ only by the GPU draw
                         // offset, so a point cannot be matched to its view.
                         // It shows as the game displays it.
-                        if (frame_b->flipped && frame_b->batches == 1 && frame_a) {
+                        // A full view's pictures blend above.
+                        if (frame_b->flipped && frame_b->batches == 1 && frame_a &&
+                            !am3d::recomp::full_view_live()) {
                             blend = am3d::platform::prepare_frame_blend(
                                 frame_b->words, frame_a->projections, frame_b->projections);
                             have_blend = true;
@@ -1091,8 +1182,8 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             const bool can_show = view.enabled && !view.rgb24 && !view.interlaced &&
                                   view.width != 0 && view.height != 0;
             if (can_show) {
-                shown = local_slot <= 1u
-                            ? am3d::platform::local_slot_display(view, local_slot)
+                shown = split_slot <= 1u
+                            ? am3d::platform::local_slot_display(view, split_slot)
                             : view;
             }
             ++frames;
@@ -1161,7 +1252,8 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             display_log << "shown_x=" << shown.x << " shown_y=" << shown.y
                         << " shown_w=" << shown.width << " shown_h=" << shown.height << '\n';
             display_log << "local_slot=";
-            if (local_slot <= 1u) display_log << local_slot;
+            if (split_slot <= 1u) display_log << split_slot;
+            else if (config.full_view) display_log << "full view " << config.shown_view;
             else display_log << "full";
             display_log << "\nframes=" << frames << " skipped=" << gp0_skipped
                         << " leftover=" << gp0_leftover << " last_gp0=" << last_gp0.size()

@@ -70,6 +70,7 @@ with its source line. The variables `tools/session.py` sets:
 | `AM3D_FRONTEND`, `AM3D_TWO_PLAYER` | Start at the original menus. Plug in pad 2. |
 | `AM3D_ONLINE_MENU` | `0` leaves out the Online entry in 2 Players. It is on by default with the frontend. |
 | `AM3D_ONLINE_MATCH_TAPE` | Pad 1 tape for the match after Host game or Join game. Without it the match takes live input. |
+| `AM3D_FULL_VIEW` | `1` turns on the online full view for a lockstep peer or an `AM3D_LOCAL_SLOT` run. The Online entry sets it from `[online] full_view`. See [online-full-view.md](../research/re/online-full-view.md). |
 
 The release launcher (`src/launcher/`, see [RELEASE.md](../RELEASE.md))
 reads `AM3D_PYTHON`, the Python it runs the release scripts with, and
@@ -100,6 +101,11 @@ and `AM3D_RECOMP_GP1_OUT`, and `AM3D_RECOMP_SHOW_FRAME=1` opens a window.
   a localhost pair. Each peer goes through the original menus, then
   feeds its column of `OUT.pads`. Pass `--menu` and `--at` for a
   frontend tape other than `build/frontend/fe-tool.pads` at frame 700.
+- `python3 tools/mul1_native.py lockstep OUT --side listen --address
+  0.0.0.0:PORT` on one machine and `--side connect --address IP:PORT`
+  on another run one peer each. `mul1_native.py compare A B` then
+  compares their logs. The Linux Docker image can be the second
+  machine (see `mul1-two-player-map.md`, macOS and Linux pair).
 - Compare two builds or two changes by writing a checkpoint log from
   each and running `cmp`. Identical logs over a long tape are strong
   evidence that a host change did not touch the guest.

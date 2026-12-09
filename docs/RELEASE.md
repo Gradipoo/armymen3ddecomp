@@ -31,6 +31,8 @@ running.
 
 SETTINGS opens the game's `settings.ini` in a text editor. It holds the
 key bindings, window size, frame rate and the `[online]` addresses.
+`full_view = on` in `[online]` shows your own view on the whole screen.
+Both players need the same `full_view`.
 
 ### macOS
 

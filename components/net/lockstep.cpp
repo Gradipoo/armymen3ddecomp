@@ -193,7 +193,13 @@ int lockstep_connect_wait(const char *host, std::uint16_t port, int timeout_ms) 
 
 int lockstep_handshake(int fd, std::uint32_t version, std::uint32_t map,
                        const std::uint8_t local[32], std::uint8_t remote[32]) {
-    if (fd < 0 || !local || !remote) return -1;
+    return lockstep_handshake_map(fd, version, &map, local, remote);
+}
+
+int lockstep_handshake_map(int fd, std::uint32_t version, std::uint32_t *map_inout,
+                           const std::uint8_t local[32], std::uint8_t remote[32]) {
+    if (fd < 0 || !map_inout || !local || !remote) return -1;
+    const std::uint32_t map = *map_inout;
     std::uint8_t local_msg[40];
     local_msg[0] = static_cast<std::uint8_t>(version);
     local_msg[1] = static_cast<std::uint8_t>(version >> 8);
@@ -219,7 +225,11 @@ int lockstep_handshake(int fd, std::uint32_t version, std::uint32_t map,
                                      (static_cast<std::uint32_t>(remote_msg[7]) << 24);
     std::memcpy(remote, remote_msg + 8, 32);
     if (remote_version != version) return 2;
-    if (remote_map != map) return 3;
+    const bool takes = map == kLockstepAnyMap;
+    const bool gives = remote_map == kLockstepAnyMap;
+    if (takes && gives) return 3;
+    if (takes) *map_inout = remote_map;
+    else if (!gives && remote_map != map) return 3;
     return std::memcmp(local, remote, 32) == 0 ? 0 : 1;
 }
 

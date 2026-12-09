@@ -285,6 +285,37 @@ int main() {
     if (exchanged != 0 || f1 != 0x1234) return fail(40, "blocking after connect wait");
     if (am3d::net::lockstep_connect_wait("127.0.0.1", port6, 300) >= 0) return fail(41, "closed port");
 
+    // Join sends kLockstepAnyMap and takes the host's map. Two such peers
+    // have no map to play.
+    const auto pair_maps = [&](std::uint32_t host_map, std::uint32_t join_map, int* host_result,
+                               int* join_result) {
+        std::uint16_t port = 0;
+        const int listen = am3d::net::lockstep_listen(&port);
+        if (listen < 0) return false;
+        std::thread host([&] {
+            const int fd = am3d::net::lockstep_accept(listen);
+            std::uint8_t remote_hash[32];
+            *host_result = am3d::net::lockstep_handshake_map(fd, am3d::net::kLockstepVersion,
+                                                             &host_map, local, remote_hash);
+            am3d::net::lockstep_close(fd);
+        });
+        const int client = am3d::net::lockstep_connect("127.0.0.1", port);
+        std::uint8_t remote_hash[32];
+        *join_result = am3d::net::lockstep_handshake_map(client, am3d::net::kLockstepVersion,
+                                                         &join_map, local, remote_hash);
+        host.join();
+        am3d::net::lockstep_close(client);
+        am3d::net::lockstep_close(listen);
+        return host_map == 3u && join_map == 3u;
+    };
+    int host_result = -1, join_result = -1;
+    if (!pair_maps(3u, am3d::net::kLockstepAnyMap, &host_result, &join_result) ||
+        host_result != 0 || join_result != 0) {
+        return fail(42, "join takes the host map");
+    }
+    pair_maps(am3d::net::kLockstepAnyMap, am3d::net::kLockstepAnyMap, &host_result, &join_result);
+    if (host_result != 3 || join_result != 3) return fail(43, "two joins");
+
     std::printf("lockstep ok\n");
     return 0;
 }

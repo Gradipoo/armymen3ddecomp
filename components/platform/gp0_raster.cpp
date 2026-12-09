@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "gp0_raster.hpp"
 #include "gp0_commands.hpp"
+#include "prompt_glyphs.hpp"
 
 #include <algorithm>
 #include <array>
@@ -73,6 +74,12 @@ struct Raster {
     Word page = 0, texture_window = 0, mask = 0;
     std::uint16_t* coverage = nullptr;
     std::uint16_t command = 0;  // id written to coverage, never 0
+    // Key cap prompts: glyph parts are collected here instead of drawn.
+    const PromptLabels* prompts = nullptr;
+    std::vector<PromptBox> prompt_boxes;
+    // Button words: the boxes, and for each one drawn its cap.
+    std::vector<PromptWordBox> words;
+    std::vector<std::pair<int, PromptBox>> word_caps;
 
     void next_command() {
         if (++command == 0) command = 1;
@@ -230,13 +237,71 @@ struct Raster {
             }
             vertices[index] = point;
         }
+        if (prompts && !textured && !gouraud && (op & 2) == 0 && prompt_part(vertices.data(), count, flat)) return;
+        if (!textured && !gouraud && word_part(vertices.data(), count, flat)) return;
         triangle(vertices[0], vertices[1], vertices[2], clut, op);
         if (count == 4) triangle(vertices[1], vertices[2], vertices[3], clut, op);
+    }
+
+    // A face button glyph drawn as an opaque flat polygon becomes part of
+    // a key cap box. See prompt_glyphs.hpp.
+    bool prompt_part(const Vertex* vertices, unsigned count, Word flat) {
+        int x0 = vertices[0].x, x1 = x0, y0 = vertices[0].y, y1 = y0;
+        for (unsigned i = 1; i < count; ++i) {
+            x0 = std::min(x0, vertices[i].x);
+            x1 = std::max(x1, vertices[i].x);
+            y0 = std::min(y0, vertices[i].y);
+            y1 = std::max(y1, vertices[i].y);
+        }
+        return add_prompt_part(prompt_boxes, flat, x0, y0, x1, y1, left, top, right, bottom);
+    }
+
+    void draw_prompts() {
+        for (const auto& box : prompt_boxes) draw_key_cap(vram, box, prompts->label[box.glyph]);
+        prompt_boxes.clear();
+        for (auto [index, box] : word_caps) {
+            // The cap hugs its label inside the old word's box.
+            const std::string& label = prompts->button(words[std::size_t(index)].button);
+            const int width = int(label.size()) * 4 + 5;
+            if (box.x1 - box.x0 + 1 > width) {
+                box.x0 = (box.x0 + box.x1 + 1 - width) / 2;
+                box.x1 = box.x0 + width - 1;
+            }
+            draw_key_cap(vram, box, label);
+        }
+        word_caps.clear();
+    }
+
+    // Opaque grey or white text inside a button word's box is not drawn.
+    // The word's cap covers the box as it is in VRAM, in the drawing area
+    // of its first part.
+    bool word_part(const Vertex* vertices, unsigned count, Word rgb) {
+        if (!prompts || words.empty() || !prompt_text_color(rgb) || ((rgb >> 24) & 2u) != 0) return false;
+        std::array<int, 64> xs{}, ys{};
+        if (count > xs.size()) return false;
+        for (unsigned i = 0; i < count; ++i) {
+            xs[i] = vertices[i].x - offset_x;
+            ys[i] = vertices[i].y - offset_y;
+        }
+        const int index = prompt_word_part(words, xs.data(), ys.data(), count);
+        if (index < 0) return false;
+        // The split screen draws the same word for each view at another
+        // drawing offset, so one box can need a cap in each place.
+        const auto& word = words[std::size_t(index)];
+        const PromptBox box{0, 0xc0c0c0u, word.x0 + offset_x, word.y0 + offset_y, word.x1 + offset_x,
+                            word.y1 + offset_y, left, top, right, bottom};
+        const bool drawn = std::any_of(word_caps.begin(), word_caps.end(), [&](const auto& cap) {
+            return cap.first == index && cap.second.x0 == box.x0 && cap.second.y0 == box.y0;
+        });
+        if (!drawn) word_caps.emplace_back(index, box);
+        return true;
     }
 
     void rectangle(const Word* words, unsigned op) {
         const Vertex start = vertex(words[1], words[0]);
         const bool textured = (op & 4) != 0;
+        // The small font draws a dot as a 1 by 1 rectangle.
+        if (!textured && ((op >> 3) & 3u) == 1u && word_part(&start, 1, words[0])) return;
         const Word uv = textured ? words[2] : 0;
         const Word size = (op & 24) == 0 ? words[2 + textured] : 0;
         const int fixed[] = {0, 1, 8, 16};
@@ -255,6 +320,15 @@ struct Raster {
         const bool polyline = (op & 8) != 0;
         const bool gouraud = (op & 16) != 0;
         const bool dither = (page & 0x200u) != 0;
+        if (!gouraud && prompts && !this->words.empty()) {
+            // The small font draws with flat lines and polylines.
+            std::array<Vertex, 64> points{};
+            unsigned count = 0;
+            points[count++] = vertex(words[1], words[0]);
+            for (std::size_t i = 2; i < size - polyline && count < points.size(); ++i)
+                points[count++] = vertex(words[i], words[0]);
+            if (word_part(points.data(), count, words[0])) return;
+        }
         Vertex a = vertex(words[1], words[0]);
         for (std::size_t i = 2; i < size - polyline;) {
             const Word rgb = gouraud ? words[i++] : words[0];
@@ -349,6 +423,8 @@ Gp0RasterStats rasterize_gp0_stream(FillVram& vram, const Word* words, std::size
         raster.page = context->page;
         raster.texture_window = context->texture_window;
         raster.mask = context->mask;
+        raster.prompts = context->prompts;
+        raster.words = context->words;
         display.x = context->display_x;
         display.y = context->display_y;
         display.horizontal = context->display_horizontal;
@@ -401,6 +477,7 @@ Gp0RasterStats rasterize_gp0_stream(FillVram& vram, const Word* words, std::size
         i += length;
     }
     consume_controls();
+    if (raster.prompts) raster.draw_prompts();
     stats.leftover = count - i;
     stats.controls_consumed = control;
     stats.display = display.view();

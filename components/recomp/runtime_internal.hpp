@@ -4,6 +4,7 @@
 #include "../platform/gte_projection.hpp"
 #include "runtime.hpp"
 #include "../platform/gpu_control_write.hpp"
+#include "../platform/prompt_words.hpp"
 
 #include <setjmp.h>
 #include <stdint.h>
@@ -102,7 +103,23 @@ extern std::vector<uint32_t> gpu_data_words;
 // gte_list_projections, which the host takes with that list's words.
 extern std::vector<am3d::platform::GteProjection> gte_projections;
 extern std::vector<am3d::platform::GteProjection> gte_list_projections;
+// Full view with record_projections: each view's scene list, where it
+// starts in gpu_data_words, and for view 0 the projections made before it.
+struct FullViewList {
+  std::size_t gp0_offset = 0;
+  std::size_t words = 0;
+  int view = -1;
+  std::vector<am3d::platform::GteProjection> projections;
+};
+extern std::vector<FullViewList> full_view_lists;
 extern std::vector<platform::GpuControlWrite> gpu_control_words;
+// Keyboard prompts (docs/research/re/keyboard-prompts.md). While
+// prompt_words_on is set, the text routines record the screen boxes of
+// words that name a button. A list sent to the GPU takes the boxes made
+// before it into prompt_words_ready, which the host takes for the picture.
+// Presentation only: no guest state or time changes.
+extern bool prompt_words_on;
+extern std::vector<platform::PromptWordBox> prompt_words_ready;
 extern int gpu_ctrl_stores;
 extern uint32_t timer1_count;
 extern int timer1_pair;

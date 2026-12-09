@@ -109,7 +109,7 @@ reads one `pad1 pad2` line. End of input stops the session. The
 original update still owns all game state. A controlled run recorded
 with `AM3D_RECOMP_RECORD_PADS` replays to the same frames. A MUL1
 mount at frame 834 matched on cold replay.
-`AM3D_MODS` overlays ISO files through the shared resolver.
+`AM3D_MODS` names a mods folder laid out like the disc. A file there replaces the disc file with the same path, at any size, and a file with a new upper case 8.3 name in a disc folder is added. Larger and new files are placed past the end of the disc, and the host serves changed directories that point at them. Each mod file prints one `mods:` line at mount. Online, both players need the same mods: the handshake hashes every file under `DATA`, `MISSION.INI`, the executable, and the files the mods add. See [mod-files.md](research/re/mod-files.md).
 `AM3D_RECOMP_WATCH_WORDS` and `AM3D_RECOMP_CHECKPOINT_LOG` select
 guest words and the local TSV output. The TSV logs both applied pad
 words (`buttons` and `buttons2`). `AM3D_LOCAL_SLOT` is 0 or 1 and
@@ -128,8 +128,10 @@ pair printed slot 0 `0,240,512x120` and slot 1 `0,360,512x120`.
 stops it prints matching object bases whose `+0x18` / `+0x1c` cells
 agree.
 `AM3D_LOCKSTEP_LISTEN` is a port or
-`host:port`. `AM3D_LOCKSTEP_MAP` is the map index in the handshake
-(default 0). A hash, version, or map mismatch rejects the join. `AM3D_RECOMP_SPAN_LOG` writes
+`host:port`. `AM3D_LOCKSTEP_MAP` is the map index from 0 in the
+handshake (default 0). The direct two-player entry plays that map.
+`any` takes the other peer's map. Join from the Online menu sends
+`any`. A hash, version, or map mismatch rejects the join. `AM3D_RECOMP_SPAN_LOG` writes
 cycle counts from `0x80023d54` to `0x80024f08`. See
 [native-host-vsync.md](research/re/native-host-vsync.md).
 
@@ -194,6 +196,16 @@ the mouse. Click the window to capture the mouse. That click does not
 reach the game. Esc releases the capture. Losing focus releases every
 held input. F11 or Alt+Enter toggles fullscreen.
 
+After a key or mouse press the face button glyphs (triangle, cross,
+circle, square) show as key caps with the bound key, for example Q, SPC,
+F and E. A controller press brings the original glyphs back. Set
+`prompts` in `[video]` to `keyboard` or `controller` to fix one, or pass
+`--prompts`. Words that name a button get a key cap too: PRESS SELECT
+BUTTON FOR HELP reads PRESS TAB BUTTON FOR HELP, and the bootcamp
+briefings' R1, L2 and directional buttons read C, 1 and WASD. Only the
+picture changes. See
+[keyboard-prompts.md](research/re/keyboard-prompts.md).
+
 The picture always keeps the 4:3 shape of the original output. There
 is no widescreen mode. Scaling is `nearest` (sharp, any size),
 `linear` (smooth) or `integer` (whole multiples only, with borders).
@@ -235,6 +247,7 @@ display = 0
 scaling = nearest
 fps = 60
 interpolate = on
+prompts = auto
 
 [keys]
 W = up
@@ -248,6 +261,7 @@ left = cross
 [online]
 listen = 127.0.0.1:47391
 join = 127.0.0.1:47391
+full_view = on
 ```
 
 `[online]` serves the Online entry in the original 2 Players menu.
@@ -257,6 +271,11 @@ a port. While the host waits for a peer, or Join tries to connect,
 the game shows a wait screen. Join keeps trying until a host answers.
 Esc or Triangle goes back to the menus. See
 [two-player-menu-objects.md](research/re/two-player-menu-objects.md#online-entry).
+With `full_view = on`, each player sees their own view on the whole
+screen with the single-player HUD. `off` keeps the original split
+screen and shows the player's half. Both players need the same setting.
+The handshake refuses a mismatch. Full view blends like the campaign. See
+[online-full-view.md](research/re/online-full-view.md).
 
 Key names are SDL scancode names. Button names are `up`, `down`,
 `left`, `right`, `cross`, `circle`, `square`, `triangle`, `l1`, `r1`,

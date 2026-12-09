@@ -5,6 +5,7 @@
 #include "display_buffers.hpp"
 #include "pad_state.hpp"
 #include "host_settings.hpp"
+#include "prompt_glyphs.hpp"
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -25,6 +26,11 @@ public:
     SdlPlatform& operator=(const SdlPlatform&) = delete;
 
     PadState poll();
+
+    // Key cap labels while the button glyphs should show keys, else null.
+    // Follows [video] prompts: auto switches to the device the player last
+    // pressed a button on. Presentation only.
+    const PromptLabels* prompts() const;
 
     // Handles window, key and mouse events without taking a pad frame, so
 

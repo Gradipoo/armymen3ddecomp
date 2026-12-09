@@ -226,6 +226,46 @@ On the owner's Depot Run recording the t = 0 check gave 1,095 blends,
 mean ratio 0.105, 32 above 0.3 and 92 percent of primitives moved, both
 with and without this change.
 
+## Online full view
+
+A full view picture is two scene lists, as in the split screen. View 0
+is sent at the end of the frame and flips the display. View 1 follows
+one VBlank later. Both are full height, and the list of the view not
+shown draws nothing. A host batch often holds the end of one picture
+and the start of the next, so a batch is not a picture.
+
+The runtime tags each view's list as it enters the GP0 stream, with
+where it starts and how long it is. Projections are cut only at view
+0's list, because the game projects the next picture before it sends
+view 1. While a view's rectangle is set (`0x800247ac` for view 0,
+`0x80024858` for view 1) its projections are kept only when it is the
+shown view. Any other rectangle or the frame's list ends that.
+
+The host makes a picture from the batch words up to the end of the
+shown view's list. View 0's list gives the buffer (the display before
+its flip) and the projections. View 1's list takes those from the last
+view 0 list.
+
+Measured on the first 2,500 VBlanks of `build/mul1-human-win1.pads`,
+SDL dummy video, with a temporary t = 0 check (not committed):
+
+| Run | Blends | Primitives moved | Median ratio | Mean ratio |
+| --- | --- | --- | --- | --- |
+| Slot 0 | 431 | 91.2% | 0.097 | 0.167 |
+| Slot 1 | 431 | 95.5% | 0.237 | 0.268 |
+| Slot 0, pads swapped | 477 | 94.0% | 0.240 | 0.296 |
+| Slot 1, pads swapped | 477 | 93.7% | 0.115 | 0.177 |
+
+The ratio is how far the t = 0 picture is from A, over how far B is
+from A. The player who moves gets the lower ratio in either slot. The
+other player barely moves in this tape, so B is close to A and what
+does not blend (animation, particles) weighs more. A first try took
+each batch as a picture and guessed the hidden one from the flip. Slot
+1 then had runs of 1,200 VBlanks with no blend and a median of 0.28.
+
+Hidden runs do not record projections, so lockstep and replays do not
+change.
+
 ## Measured
 
 `build/frontend/alp/t209.tape`, Alpine, 209 VBlanks, SDL dummy video
