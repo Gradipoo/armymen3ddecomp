@@ -37,10 +37,19 @@ two pixels of the placement screen at VBlank 1,590 of
 No textured rectangle, VRAM copy or upload drew any of that text, so a
 texture swap cannot replace a glyph.
 
+The frontend draws the same glyphs from flat quads at a lower level. The
+`SELECT` and `GO BACK` bar of the menus uses `0xbebe00` for the cross and
+`0x00be00` for the triangle (frame 700 of `build/frontend/fe-tool.pads`,
+frame 1500 of a NEW GAME tape). The bootcamp briefings use `0xfefe00`
+(frame 1900 of `build/mulmaps/boot.pads`, `TO EXIT A DIRECTIONS SCREEN,
+PRESS THE ` BUTTON.`). So the host matches the pattern, not one value:
+each channel is 0 or one shared level of at least `0x80`, and the lit
+channels name the glyph.
+
 ## What the host does
 
 While the player uses the keyboard or mouse, the host rasterizer treats
-an opaque flat polygon of one of the four colours, no larger than 24 by
+an opaque flat polygon of one of the four colour patterns, no larger than 24 by
 24 pixels, as part of a glyph. It does not draw it. Touching parts of
 one glyph join into one box. At the end of the batch it draws a key cap
 over each box: a dark cap with a border in the glyph colour and the key
@@ -70,10 +79,14 @@ the host already received change how they are drawn.
   in full view and in the split screen: Q, SPC, F and E caps sit where
   the triangle, cross, circle and square were, in each half. The
   checkpoint log is identical to the run without key caps.
-- Frame 700 of `build/frontend/fe-tool.pads` (the 2 PLAYERS menu) and
-  frame 4000 of `build/mul1-frontend.pads` (in play): the VRAM with
-  `--prompts keyboard` is identical to the VRAM without. No other
-  polygon was taken for a glyph there.
+- Frame 700 of `build/frontend/fe-tool.pads` (the 2 PLAYERS menu): the
+  bar reads SPC SELECT and Q GO BACK.
+- Frame 1900 of `build/mulmaps/boot.pads` (BOOTCAMP from the main menu):
+  the briefing reads PRESS THE SPC BUTTON.
+- Frames 4000 and 9000 of `build/mul1-frontend.pads` and frame 2500 of
+  `build/mulmaps/boot.pads` (in play): the VRAM with `--prompts keyboard`
+  is identical to the VRAM without. No other polygon was taken for a
+  glyph there.
 
 ## Open
 
@@ -81,8 +94,6 @@ the host already received change how they are drawn.
   HELP`, and `R1`, `R2`, `L2` and `directional buttons` in the bootcamp
   briefings. They are line font text, so a swap needs to know which
   lines spell which word.
-- The bootcamp briefings were not captured here. They use the same
-  characters, but their colours have not been checked.
 - In a local two-player session one person may use a controller and the
   other the keyboard. The caps follow whichever was pressed last, for
   both halves.

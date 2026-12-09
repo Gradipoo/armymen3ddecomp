@@ -52,6 +52,11 @@ int main() {
     check(prompt_glyph(0x0000feu) == int(PromptGlyph::circle), "red is the circle");
     check(prompt_glyph(0xfe00feu) == int(PromptGlyph::square), "magenta is the square");
     check(prompt_glyph(0x808080u) == -1, "grey is no glyph");
+    check(prompt_glyph(0xbebe00u) == int(PromptGlyph::cross), "the frontend's dimmer cyan is the cross");
+    check(prompt_glyph(0x00be00u) == int(PromptGlyph::triangle), "the frontend's dimmer green is the triangle");
+    check(prompt_glyph(0x404000u) == -1, "a dark cyan is no glyph");
+    check(prompt_glyph(0xfe8000u) == -1, "two levels is no glyph");
+    check(prompt_glyph(0xfefefeu) == -1, "white is no glyph");
     check(prompt_glyph(0x28fe00feu) == int(PromptGlyph::square), "the command byte is ignored");
 
     // 2. Labels.

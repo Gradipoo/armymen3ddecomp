@@ -9,12 +9,17 @@ namespace {
 
 // Flat polygon colours of the four glyphs, from a GP0 log of the unit
 // placement help panel (keyboard-prompts.md).
-constexpr std::array<std::uint32_t, prompt_glyph_count> glyph_colors = {
-    0x00fe00u,  // triangle, green
-    0xfefe00u,  // cross, cyan
-    0x0000feu,  // circle, red
-    0xfe00feu,  // square, magenta
+// The colour pattern of each glyph, blue green red, one bit a channel.
+// In game the lit channels are 0xfe; the frontend menus draw the same
+// glyphs at 0xbe.
+constexpr std::array<unsigned, prompt_glyph_count> glyph_channels = {
+    0b010u,  // triangle, green
+    0b110u,  // cross, cyan
+    0b001u,  // circle, red
+    0b101u,  // square, magenta
 };
+// The dimmest lit channel still taken for a glyph.
+constexpr std::uint32_t dimmest_glyph = 0x80u;
 
 // The largest polygon that can be part of a glyph. The help panel's
 // glyphs are about 12 by 8 pixels.
@@ -60,8 +65,19 @@ std::uint16_t rgb555(std::uint32_t color) {
 }  // namespace
 
 int prompt_glyph(std::uint32_t color) {
+    // Every channel is 0 or one shared level, bright enough.
+    std::uint32_t level = 0;
+    unsigned channels = 0;
+    for (int i = 0; i < 3; ++i) {
+        const std::uint32_t value = (color >> (8 * i)) & 0xffu;
+        if (value == 0) continue;
+        if (level != 0 && value != level) return -1;
+        level = value;
+        channels |= 1u << i;
+    }
+    if (level < dimmest_glyph) return -1;
     for (int i = 0; i < prompt_glyph_count; ++i)
-        if (glyph_colors[i] == (color & 0xffffffu)) return i;
+        if (glyph_channels[i] == channels) return i;
     return -1;
 }
 
