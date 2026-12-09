@@ -41,6 +41,11 @@ AM3D_MODS="$PWD/build/mods/big-shoe" python3 tools/session.py --frontend --two-p
 Pick Cabin Fever. Online, both players need the same mod, or the
 handshake refuses the match.
 
+In the launcher, choose MODS, then INSTALL MOD, and pick the
+`build/mods/big-shoe` folder, or drop it on the window. A zip of that
+folder works too. It clashes with other mods that change Cabin Fever's
+files.
+
 ## Tuning
 
 `DATA/BIGSHOE.INI` in the mod folder holds the numbers. A world cell is

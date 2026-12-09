@@ -75,6 +75,9 @@ with its source line. The variables `tools/session.py` sets:
 The release launcher (`src/launcher/`, see [RELEASE.md](../RELEASE.md))
 reads `AM3D_PYTHON`, the Python it runs the release scripts with, and
 `AM3D_LAUNCHER_SHOT=PATH`, which saves a BMP of the idle menu and quits.
+With it, `AM3D_LAUNCHER_SCREEN=mods` shots the mods screen instead.
+`AM3D_LAUNCHER_WORK=DIR` uses DIR as the work folder, so a test does not
+touch the player's own.
 `AM3D_LAUNCHER_TEST` is only set by `test_launcher_core`.
 
 Release bundle by hand on macOS, after `tools/release/fetch_zig.py --out

@@ -42,13 +42,18 @@ constexpr Color kCyan{40, 200, 210, 255};
 constexpr Color kGreen{60, 170, 70, 255};
 constexpr Color kRed{230, 90, 80, 255};
 
-enum class Job { none, pick, prepare, check, build, game };
-enum class Action { play, build, settings, select_disc, quit };
+enum class Job { none, pick, prepare, check, build, game, pick_mod, install };
+enum class Action { play, build, settings, mods, select_disc, quit, toggle_mod, install_mod, back };
+enum class Screen { main, mods };
 
 struct Item {
-    const char* label;
+    std::string label;
     Action action;
+    int mod = -1;  // index into the mod list for toggle_mod
 };
+
+// Rows the menu panel shows at once; the mods list scrolls past that.
+constexpr int kVisibleRows = 5;
 
 std::filesystem::path u8path(const std::string& text) { return std::filesystem::u8path(text); }
 
@@ -99,7 +104,14 @@ public:
             case SDL_SCANCODE_RETURN:
             case SDL_SCANCODE_KP_ENTER:
             case SDL_SCANCODE_SPACE: return activate();
-            case SDL_SCANCODE_ESCAPE: return job_ == Job::none ? false : true;
+            case SDL_SCANCODE_DELETE:
+            case SDL_SCANCODE_BACKSPACE: ask_remove(); break;
+            case SDL_SCANCODE_ESCAPE:
+                if (screen_ == Screen::mods) {
+                    if (job_ == Job::none) show_main();
+                    return true;
+                }
+                return job_ == Job::none ? false : true;
             default: break;
             }
             break;
@@ -110,20 +122,29 @@ public:
             if (event.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_UP) move(-1);
             else if (event.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) move(1);
             else if (event.cbutton.button == SDL_CONTROLLER_BUTTON_A) return activate();
+            else if (event.cbutton.button == SDL_CONTROLLER_BUTTON_B && screen_ == Screen::mods && job_ == Job::none)
+                show_main();
+            else if (event.cbutton.button == SDL_CONTROLLER_BUTTON_X) ask_remove();
             break;
         case SDL_MOUSEMOTION: {
             const int row = row_at(event.motion.x, event.motion.y);
-            if (row >= 0) selected_ = row;
+            if (row >= 0 && row != selected_) select(row);
             break;
         }
         case SDL_MOUSEBUTTONDOWN:
             if (event.button.button == SDL_BUTTON_LEFT && row_at(event.button.x, event.button.y) >= 0)
                 return activate();
             break;
+        case SDL_MOUSEWHEEL:
+            if (event.wheel.y) move(event.wheel.y > 0 ? -1 : 1);
+            break;
         case SDL_DROPFILE: {
             const std::string dropped = event.drop.file;
             SDL_free(event.drop.file);
-            if (job_ == Job::none) use_disc(dropped);
+            if (job_ != Job::none) break;
+            std::error_code ignored;
+            if (is_mod_archive(dropped) || std::filesystem::is_directory(u8path(dropped), ignored)) install_mod(dropped);
+            else use_disc(dropped);
             break;
         }
         default:
@@ -149,31 +170,67 @@ public:
             SDL_RenderCopy(renderer_, soldier_, nullptr, &where);
         }
         const int top = 150;
-        const int height = 84 + int(items_.size()) * 30;
-        fill({150, top, 340, height}, kPanel);
-        outline({150, top, 340, height}, kPanelEdge);
-        text_centered("ARMY MEN 3D", kWidth / 2, top + 16, 4, kWhite);
-        for (std::size_t i = 0; i < items_.size(); ++i) {
-            const bool chosen = int(i) == selected_;
-            const bool enabled = item_enabled(items_[i]);
-            const Color color = !enabled ? kDim : chosen ? kWhite : kGray;
-            text_centered(items_[i].label, kWidth / 2, row_y(int(i)), 3, color);
+        const int shown = std::min(int(items_.size()), kVisibleRows);
+        const SDL_Rect panel{panel_left(), top, panel_width(), 84 + shown * 30};
+        const int cx = panel.x + panel.w / 2;
+        fill(panel, kPanel);
+        outline(panel, kPanelEdge);
+        text_centered(screen_ == Screen::mods ? "MODS" : "ARMY MEN 3D", cx, top + 16, 4, kWhite);
+        for (int i = first_; i < std::min(int(items_.size()), first_ + kVisibleRows); ++i) {
+            const Item& item = items_[std::size_t(i)];
+            const bool chosen = i == selected_;
+            const Color color = !item_enabled(item) ? kDim : chosen ? kWhite : kGray;
+            if (item.mod >= 0) draw_mod_row(item, row_y(i), color, chosen);
+            else text_centered(item.label, cx, row_y(i), 3, color);
         }
+        // Arrows when the list runs past the panel.
+        set(kGray);
+        if (first_ > 0)
+            for (int i = 0; i < 8; ++i)
+                SDL_RenderDrawLine(renderer_, panel.x + panel.w - 20 - i, top + 52 + i, panel.x + panel.w - 20 + i,
+                                   top + 52 + i);
+        if (first_ + kVisibleRows < int(items_.size()))
+            for (int i = 0; i < 8; ++i)
+                SDL_RenderDrawLine(renderer_, panel.x + panel.w - 20 - i, panel.y + panel.h - 12 - i,
+                                   panel.x + panel.w - 20 + i, panel.y + panel.h - 12 - i);
         draw_status();
         text(std::string("ALPHA ") + AM3D_VERSION, 8, kHeight - 14, 1, kDim);
     }
 
     bool waiting_on_game() const { return job_ == Job::game; }
 
+    void open_mods() {
+        if (stage_of(paths_, true) != Stage::no_disc) show_mods();
+    }
+
 private:
     // Layout ---------------------------------------------------------------
-    int row_y(int row) const { return 150 + 62 + row * 30; }
+    int row_y(int row) const { return 150 + 62 + (row - first_) * 30; }
+    // The mods list is wider and sits right of the soldier.
+    int panel_left() const { return screen_ == Screen::mods ? 160 : 150; }
+    int panel_width() const { return screen_ == Screen::mods ? 420 : 340; }
 
     int row_at(int x, int y) const {
-        if (x < 150 || x > 490) return -1;
-        for (int i = 0; i < int(items_.size()); ++i)
+        if (x < panel_left() || x > panel_left() + panel_width()) return -1;
+        for (int i = first_; i < std::min(int(items_.size()), first_ + kVisibleRows); ++i)
             if (y >= row_y(i) - 4 && y < row_y(i) + 26) return i;
         return -1;
+    }
+
+    // A mod: a box like the game's option boxes, ticked when it is on.
+    void draw_mod_row(const Item& item, int y, Color color, bool chosen) {
+        const bool on = mods_[std::size_t(item.mod)].enabled;
+        const SDL_Rect box{panel_left() + 22, y, 20, 20};
+        fill(box, {10, 24, 10, 230});
+        outline(box, chosen ? kWhite : kPanelEdge);
+        if (on) {
+            set(kGreen);
+            for (int t = 0; t < 3; ++t) {
+                SDL_RenderDrawLine(renderer_, box.x + 4, box.y + 10 + t, box.x + 8, box.y + 14 + t);
+                SDL_RenderDrawLine(renderer_, box.x + 8, box.y + 14 + t, box.x + 16, box.y + 4 + t);
+            }
+        }
+        text(printable(item.label, 19), panel_left() + 56, y + 1, 3, on && color.r == kGray.r ? Color{190, 215, 180, 255} : color);
     }
 
     // Drawing ----------------------------------------------------------------
@@ -240,7 +297,7 @@ private:
         // A triangle for back, as on the pad.
         set(kGreen);
         for (int i = 0; i < 12; ++i) SDL_RenderDrawLine(renderer_, 340 - i / 2, 26 + i, 340 + i / 2, 26 + i);
-        text(job_ == Job::none ? "QUIT" : "WAIT", 352, 25, 2, kWhite);
+        text(job_ != Job::none ? "WAIT" : screen_ == Screen::mods ? "BACK" : "QUIT", 352, 25, 2, kWhite);
     }
 
     void draw_status() {
@@ -280,24 +337,175 @@ private:
     void refresh_items() {
         const Stage stage = python_.empty() ? Stage::no_disc : stage_of(paths_, build_current_);
         items_.clear();
-        if (stage == Stage::game_ready) items_.push_back({"PLAY", Action::play});
-        if (stage == Stage::disc_ready) items_.push_back({"BUILD GAME", Action::build});
-        if (stage == Stage::game_ready) items_.push_back({"SETTINGS", Action::settings});
-        items_.push_back({"SELECT DISC", Action::select_disc});
-        items_.push_back({"QUIT", Action::quit});
+        if (stage == Stage::no_disc) screen_ = Screen::main;
+        if (screen_ == Screen::mods) {
+            mods_ = list_mods(paths_);
+            for (std::size_t i = 0; i < mods_.size(); ++i)
+                items_.push_back({mods_[i].name, Action::toggle_mod, int(i)});
+            items_.push_back({"INSTALL MOD", Action::install_mod});
+            items_.push_back({"BACK", Action::back});
+        } else {
+            if (stage == Stage::game_ready) items_.push_back({"PLAY", Action::play});
+            if (stage == Stage::disc_ready) items_.push_back({"BUILD GAME", Action::build});
+            if (stage == Stage::game_ready) items_.push_back({"SETTINGS", Action::settings});
+            if (stage != Stage::no_disc) items_.push_back({mods_label(), Action::mods});
+            items_.push_back({"SELECT DISC", Action::select_disc});
+            items_.push_back({"QUIT", Action::quit});
+        }
         selected_ = std::clamp(selected_, 0, int(items_.size()) - 1);
+        scroll_to_selection();
         if (stage == Stage::no_disc && job_ == Job::none && status_.empty())
             status_ = "CHOOSE YOUR .CUE OR .ISO, OR DROP IT HERE";
     }
 
     bool item_enabled(const Item& item) const {
-        if (item.action == Action::quit) return true;
+        if (item.action == Action::quit || item.action == Action::back) return job_ == Job::none || item.action == Action::quit;
         return job_ == Job::none && !python_.empty();
     }
 
     void move(int step) {
         if (items_.empty()) return;
-        selected_ = (selected_ + step + int(items_.size())) % int(items_.size());
+        select((selected_ + step + int(items_.size())) % int(items_.size()));
+    }
+
+    void select(int row) {
+        selected_ = row;
+        remove_asked_ = false;
+        scroll_to_selection();
+        if (screen_ == Screen::mods && job_ == Job::none) describe_selection();
+    }
+
+    void scroll_to_selection() {
+        if (selected_ < first_) first_ = selected_;
+        if (selected_ >= first_ + kVisibleRows) first_ = selected_ - kVisibleRows + 1;
+        first_ = std::clamp(first_, 0, std::max(0, int(items_.size()) - kVisibleRows));
+    }
+
+    // Mods ---------------------------------------------------------------------
+    std::string mods_label() const {
+        const auto mods = list_mods(paths_);
+        const auto on = std::count_if(mods.begin(), mods.end(), [](const Mod& m) { return m.enabled; });
+        return on ? "MODS (" + std::to_string(on) + " ON)" : "MODS";
+    }
+
+    void describe_selection() {
+        const Item& item = items_[std::size_t(selected_)];
+        if (item.mod >= 0) {
+            const Mod& mod = mods_[std::size_t(item.mod)];
+            set_status(std::string(mod.enabled ? "ON" : "OFF") + ". " + std::to_string(mod.files.size()) +
+                       " FILES. DELETE KEY REMOVES IT");
+        } else if (item.action == Action::install_mod) {
+            set_status("A .ZIP, .7Z OR .RAR. OR DROP IT HERE");
+        } else {
+            set_status("");
+        }
+    }
+
+    void show_mods() {
+        screen_ = Screen::mods;
+        selected_ = first_ = 0;
+        set_status("");
+        refresh_items();
+        if (mods_.empty()) {
+            selected_ = 0;
+            set_status("NO MODS YET. INSTALL ONE OR DROP IT HERE");
+        } else {
+            describe_selection();
+        }
+    }
+
+    void show_main() {
+        screen_ = Screen::main;
+        selected_ = first_ = 0;
+        set_status("");
+        refresh_items();
+        for (int i = 0; i < int(items_.size()); ++i)
+            if (items_[std::size_t(i)].action == Action::mods) selected_ = i;
+        scroll_to_selection();
+    }
+
+    void toggle_mod(int index) {
+        Mod& mod = mods_[std::size_t(index)];
+        if (!mod.enabled) {
+            const std::string other = mod_conflict(mods_, std::size_t(index));
+            if (!other.empty()) {
+                set_status("TURN OFF " + printable(other, 20) + " FIRST. THEY CHANGE THE SAME FILES", true);
+                return;
+            }
+        }
+        mod.enabled = !mod.enabled;
+        save_enabled_mods(paths_, mods_);
+        set_status("");
+        describe_selection();
+    }
+
+    void ask_remove() {
+        if (screen_ != Screen::mods || job_ != Job::none || items_.empty()) return;
+        const Item item = items_[std::size_t(selected_)];
+        if (item.mod < 0) return;
+        if (!remove_asked_) {
+            remove_asked_ = true;
+            set_status("PRESS DELETE AGAIN TO REMOVE " + printable(item.label, 18), true);
+            return;
+        }
+        remove_asked_ = false;
+        const bool removed = remove_mod(paths_, item.label);
+        refresh_items();
+        set_status(removed ? "REMOVED " + printable(item.label, 30) : "COULD NOT REMOVE " + printable(item.label, 24),
+                   !removed);
+    }
+
+    void pick_mod() {
+#if defined(__APPLE__)
+        run(Job::pick_mod, {"osascript", "-e",
+                            "POSIX path of (choose file with prompt \"Choose a mod (.zip, .7z or .rar)\")"});
+#elif defined(_WIN32)
+        run(Job::pick_mod, {"powershell", "-NoProfile", "-STA", "-Command",
+                            "Add-Type -AssemblyName System.Windows.Forms; "
+                            "$d = New-Object System.Windows.Forms.OpenFileDialog; "
+                            "$d.Filter = 'Mod (*.zip;*.7z;*.rar)|*.zip;*.7z;*.rar'; "
+                            "if ($d.ShowDialog() -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; $d.FileName }"});
+#else
+        if (!run(Job::pick_mod, {"zenity", "--file-selection", "--file-filter=Mod | *.zip *.7z *.rar"}))
+            set_status("DROP THE MOD ON THIS WINDOW", false);
+#endif
+        if (job_ == Job::pick_mod) set_status("CHOOSE A MOD");
+    }
+
+    void install_mod(const std::string& source) {
+        if (screen_ != Screen::mods) {
+            screen_ = Screen::mods;
+            selected_ = first_ = 0;
+            refresh_items();
+        }
+        auto args = python_args("install_mod.py");
+        args.insert(args.end(), {source, "--disc", path_text(paths_.disc()), "--mods", path_text(paths_.mods())});
+        if (run(Job::install, args)) set_status("INSTALLING THE MOD");
+    }
+
+    // After an install: turn the new mod on unless it clashes with one on.
+    void finish_install(const std::vector<std::string>& lines, int code) {
+        std::string name;
+        for (const auto& line : lines)
+            if (line.rfind("installed: ", 0) == 0) name = line.substr(11, line.find(" (") - 11);
+        if (code != 0 || name.empty()) {
+            set_status(printable(last_error_line(lines), 50), true);
+            return;
+        }
+        refresh_items();
+        for (std::size_t i = 0; i < mods_.size(); ++i) {
+            if (mods_[i].name != name) continue;
+            selected_ = int(i);
+            scroll_to_selection();
+            const std::string other = mod_conflict(mods_, i);
+            if (other.empty() && !mods_[i].enabled) {
+                mods_[i].enabled = true;
+                save_enabled_mods(paths_, mods_);
+            }
+            set_status(other.empty() ? "INSTALLED " + printable(name, 20) + ". IT IS ON"
+                                     : "INSTALLED. OFF: IT CLASHES WITH " + printable(other, 16),
+                       !other.empty());
+        }
     }
 
     bool activate() {
@@ -310,6 +518,10 @@ private:
         case Action::build: build(); break;
         case Action::play: play(); break;
         case Action::settings: open_settings(); break;
+        case Action::mods: show_mods(); break;
+        case Action::toggle_mod: toggle_mod(item.mod); break;
+        case Action::install_mod: pick_mod(); break;
+        case Action::back: show_main(); break;
         }
         return true;
     }
@@ -411,9 +623,24 @@ private:
         env.set.emplace_back("AM3D_FRONTEND", "1");
         env.set.emplace_back("AM3D_TWO_PLAYER", "1");
         env.unset = {"AM3D_RECOMP_INPUT_TAPE", "AM3D_RECOMP_INPUT_TAPE2", "AM3D_RECOMP_INPUT_PADS"};
+        // The enabled mods, copied into one folder, the one the game reads.
+        const auto mods = list_mods(paths_);
+        std::string mod_error;
+        const auto on = std::count_if(mods.begin(), mods.end(), [](const Mod& m) { return m.enabled; });
+        if (assemble_mods(paths_, mods, mod_error)) {
+            env.set.emplace_back("AM3D_MODS", path_text(paths_.active_mods()));
+        } else if (!mod_error.empty()) {
+            set_status(printable(mod_error, 50), true);
+            return;
+        } else {
+            // An empty folder, so no stray mods folder is read.
+            std::error_code ignored;
+            std::filesystem::create_directories(paths_.active_mods(), ignored);
+            env.set.emplace_back("AM3D_MODS", path_text(paths_.active_mods()));
+        }
         if (run(Job::game, {path_text(paths_.game()), "--translated", "--disc-root", path_text(paths_.disc())}, env,
                 path_text(paths_.game_dir()))) {
-            set_status("PLAYING");
+            set_status(on ? "PLAYING WITH " + std::to_string(on) + (on == 1 ? " MOD" : " MODS") : "PLAYING");
             SDL_HideWindow(window_);
         }
     }
@@ -460,6 +687,18 @@ private:
         const auto lines = process_->all_lines();
         job_ = Job::none;
         switch (job) {
+        case Job::pick_mod: {
+            std::string chosen;
+            for (const auto& line : lines)
+                if (!line.empty()) chosen = line;
+            set_status("");
+            if (code == 0 && !chosen.empty()) install_mod(chosen);
+            break;
+        }
+        case Job::install:
+            write_log("mod.log");
+            finish_install(lines, code);
+            break;
         case Job::pick: {
             std::string chosen;
             for (const auto& line : lines)
@@ -480,7 +719,7 @@ private:
             break;
         case Job::check:
             build_current_ = code == 0;
-            set_status(build_current_ ? "READY" : "BUILD THE GAME FROM YOUR DISC");
+            if (screen_ == Screen::main) set_status(build_current_ ? "READY" : "BUILD THE GAME FROM YOUR DISC");
             break;
         case Job::build:
             write_log("build.log");
@@ -499,7 +738,7 @@ private:
             break;
         }
         if (job_ == Job::none) process_.reset();
-        refresh_items();
+        if (job != Job::install) refresh_items();
         if (!items_.empty() && items_.front().action == Action::play && job == Job::build) selected_ = 0;
     }
 
@@ -510,7 +749,11 @@ private:
     SDL_Texture* soldier_ = nullptr;
     std::vector<std::string> python_;
     std::vector<Item> items_;
+    std::vector<Mod> mods_;
+    Screen screen_ = Screen::main;
     int selected_ = 0;
+    int first_ = 0;
+    bool remove_asked_ = false;
     Job job_ = Job::none;
     std::unique_ptr<Process> process_;
     std::string status_;
@@ -536,7 +779,10 @@ int main(int argc, char** argv) {
         paths.bundle = u8path(base);
         SDL_free(base);
     }
-    if (char* pref = SDL_GetPrefPath("am3d", "launcher")) {
+    // AM3D_LAUNCHER_WORK moves the work folder, for tests.
+    if (const char* work = std::getenv("AM3D_LAUNCHER_WORK"); work && *work) {
+        paths.work = u8path(work);
+    } else if (char* pref = SDL_GetPrefPath("am3d", "launcher")) {
         paths.work = u8path(pref);
         SDL_free(pref);
     }
@@ -556,6 +802,9 @@ int main(int argc, char** argv) {
 
     Launcher launcher(window, renderer, paths);
     launcher.start(image);
+    // Diagnostic, with AM3D_LAUNCHER_SHOT: AM3D_LAUNCHER_SCREEN=mods shows the mods screen.
+    if (const char* screen = std::getenv("AM3D_LAUNCHER_SCREEN"); screen && std::string(screen) == "mods")
+        launcher.open_mods();
     bool open = true;
     int idle_frames = 0;
     while (open) {

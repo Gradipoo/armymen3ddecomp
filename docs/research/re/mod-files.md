@@ -115,5 +115,8 @@ beside `MISSION.INI`, so a peer without them gets another hash.
 - The default mods folder is `mods` beside the working directory when
   `AM3D_MODS` is not set, but the online hash only reads mods from
   `AM3D_MODS`.
-- Mods are not in `settings.ini` or the launcher yet, and there is one
-  folder, not a list.
+- The game still reads one folder. The launcher keeps a list: it copies
+  the mods that are on into `active-mods/` and passes that folder as
+  `AM3D_MODS` (`src/launcher/launcher_core.cpp`, `assemble_mods`). It
+  refuses two mods that change the same file. Mods are not in
+  `settings.ini`.

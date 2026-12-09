@@ -47,6 +47,10 @@ struct Paths {
     std::filesystem::path game() const;
     std::filesystem::path exe() const { return disc() / "SLUS_004.91"; }
     std::filesystem::path script(const char* name) const { return bundle / "tools" / "release" / name; }
+    // One folder per installed mod, from tools/release/install_mod.py.
+    std::filesystem::path mods() const { return work / "mods"; }
+    // The enabled mods copied together for the game's AM3D_MODS.
+    std::filesystem::path active_mods() const { return work / "active-mods"; }
 };
 
 Stage stage_of(const Paths& paths, bool build_current);
@@ -56,6 +60,28 @@ std::string load_disc_choice(const Paths& paths);
 void save_disc_choice(const Paths& paths, const std::string& image);
 
 bool is_disc_image(const std::string& path);
+
+// A .zip, .7z or .rar the mod installer can open.
+bool is_mod_archive(const std::string& path);
+
+struct Mod {
+    std::string name;                // its folder under Paths::mods()
+    bool enabled = false;
+    std::vector<std::string> files;  // disc paths, lower case, '/' separated
+};
+
+// Installed mods, in install order of WORK/mods/enabled.txt, then by name.
+std::vector<Mod> list_mods(const Paths& paths);
+// Writes the names of the enabled mods to WORK/mods/enabled.txt.
+void save_enabled_mods(const Paths& paths, const std::vector<Mod>& mods);
+// The name of an enabled mod that changes a file mods[index] also
+// changes, or empty. The game reads one copy of each disc file, so two
+// such mods cannot both be on.
+std::string mod_conflict(const std::vector<Mod>& mods, std::size_t index);
+// Copies the enabled mods into Paths::active_mods(). Returns false with
+// nothing enabled or when a copy fails; error then holds the reason.
+bool assemble_mods(const Paths& paths, const std::vector<Mod>& mods, std::string& error);
+bool remove_mod(const Paths& paths, const std::string& name);
 
 // Last line of a log that starts with "error:", or the last line.
 std::string last_error_line(const std::vector<std::string>& lines);

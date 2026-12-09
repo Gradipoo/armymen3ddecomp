@@ -29,6 +29,32 @@ Arrow keys or W and S move. Enter or Space selects. A controller works
 with the D-pad and the bottom face button. Escape quits when nothing is
 running.
 
+## Mods
+
+MODS lists the installed mods with a box each. X, Enter or a click turns
+a mod on or off. The game uses the mods that are on when you choose
+PLAY.
+
+- INSTALL MOD takes a `.zip`, `.7z` or `.rar`. Dropping one on the
+  window, or a folder, also installs it. The new mod is on unless it
+  clashes with one that is on.
+- Two mods that change the same disc file cannot both be on. The
+  launcher says which one to turn off first.
+- Delete or Backspace twice, or the left face button twice, removes the
+  selected mod.
+- Escape, or the right face button, goes back.
+
+A mod holds files in the disc's folders, such as `DATA/MUL2.TXT`. The
+installer finds that folder in the archive and keeps only the files
+the game can read: files the disc has, and new files with 8.3 names in
+the disc's folders. `mod.log` lists what it skipped. A `.zip` opens with
+Python. A `.7z` or `.rar` needs `tar` (built into macOS and Windows 10
+and later), 7-Zip, unar or unrar. On Linux install `libarchive-tools`
+or 7-Zip for those.
+
+Mods are files you or other players made. Both players in an online
+match need the same mods on.
+
 SETTINGS opens the game's `settings.ini` in a text editor. It holds the
 key bindings, window size, frame rate and the `[online]` addresses.
 `full_view = on` in `[online]` shows your own view on the whole screen.
@@ -69,8 +95,10 @@ The launcher keeps its work in your user data folder:
 - Windows: `%APPDATA%\am3d\launcher\`
 - Linux: `~/.local/share/am3d/launcher/`
 
-That folder holds the files read from your disc, the built game and
-the logs `disc.log`, `build.log` and `game.log`. Delete it to start
+That folder holds the files read from your disc, the built game, the
+installed mods in `mods/` (the ones that are on are listed in
+`mods/enabled.txt`, and copied to `active-mods/` at PLAY) and the logs
+`disc.log`, `build.log`, `mod.log` and `game.log`. Delete it to start
 over. The game keeps `settings.ini` beside it, in `am3d/native/`.
 Nothing from your disc leaves your computer.
 

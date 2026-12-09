@@ -148,4 +148,105 @@ std::string last_error_line(const std::vector<std::string>& lines) {
     return lines.empty() ? std::string{} : lines.back();
 }
 
+bool is_mod_archive(const std::string& path) {
+    std::string lower = path;
+    for (auto& c : lower) c = char(std::tolower(static_cast<unsigned char>(c)));
+    for (const char* suffix : {".zip", ".7z", ".rar"}) {
+        const std::size_t n = std::char_traits<char>::length(suffix);
+        if (lower.size() > n && lower.compare(lower.size() - n, n, suffix) == 0) return true;
+    }
+    return false;
+}
+
+namespace {
+
+std::filesystem::path enabled_list(const Paths& paths) { return paths.mods() / "enabled.txt"; }
+
+std::vector<std::string> mod_file_list(const std::filesystem::path& root) {
+    std::vector<std::string> files;
+    std::error_code error;
+    for (auto it = std::filesystem::recursive_directory_iterator(root, error);
+         !error && it != std::filesystem::recursive_directory_iterator(); it.increment(error)) {
+        if (!it->is_regular_file(error)) continue;
+        std::string rel = it->path().lexically_relative(root).generic_u8string();
+        for (auto& c : rel) c = char(std::tolower(static_cast<unsigned char>(c)));
+        files.push_back(std::move(rel));
+    }
+    std::sort(files.begin(), files.end());
+    return files;
+}
+
+}  // namespace
+
+std::vector<Mod> list_mods(const Paths& paths) {
+    std::vector<Mod> mods;
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(paths.mods(), error)) {
+        const std::string name = entry.path().filename().u8string();
+        if (!entry.is_directory(error) || name.empty() || name.front() == '.') continue;
+        mods.push_back({name, false, mod_file_list(entry.path())});
+    }
+    std::sort(mods.begin(), mods.end(), [](const Mod& a, const Mod& b) { return a.name < b.name; });
+    std::ifstream in(enabled_list(paths));
+    std::vector<Mod> ordered;
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        auto it = std::find_if(mods.begin(), mods.end(), [&](const Mod& m) { return m.name == line; });
+        if (it == mods.end()) continue;
+        it->enabled = true;
+        ordered.push_back(std::move(*it));
+        mods.erase(it);
+    }
+    for (auto& mod : mods) ordered.push_back(std::move(mod));
+    return ordered;
+}
+
+void save_enabled_mods(const Paths& paths, const std::vector<Mod>& mods) {
+    std::error_code ignored;
+    std::filesystem::create_directories(paths.mods(), ignored);
+    std::ofstream out(enabled_list(paths), std::ios::binary | std::ios::trunc);
+    for (const auto& mod : mods)
+        if (mod.enabled) out << mod.name << '\n';
+}
+
+std::string mod_conflict(const std::vector<Mod>& mods, std::size_t index) {
+    if (index >= mods.size()) return {};
+    const auto& files = mods[index].files;
+    for (std::size_t i = 0; i < mods.size(); ++i) {
+        if (i == index || !mods[i].enabled) continue;
+        for (const auto& file : mods[i].files)
+            if (std::binary_search(files.begin(), files.end(), file)) return mods[i].name;
+    }
+    return {};
+}
+
+bool assemble_mods(const Paths& paths, const std::vector<Mod>& mods, std::string& error) {
+    std::error_code code;
+    std::filesystem::remove_all(paths.active_mods(), code);
+    error.clear();
+    bool any = false;
+    for (const auto& mod : mods) {
+        if (!mod.enabled) continue;
+        any = true;
+        std::filesystem::copy(paths.mods() / std::filesystem::u8path(mod.name), paths.active_mods(),
+                              std::filesystem::copy_options::recursive |
+                                  std::filesystem::copy_options::overwrite_existing,
+                              code);
+        if (code) {
+            error = "could not copy " + mod.name + ": " + code.message();
+            return false;
+        }
+    }
+    return any;
+}
+
+bool remove_mod(const Paths& paths, const std::string& name) {
+    if (name.empty() || name.front() == '.' || name.find_first_of("/\\") != std::string::npos) return false;
+    std::error_code code;
+    std::filesystem::remove_all(paths.mods() / std::filesystem::u8path(name), code);
+    auto mods = list_mods(paths);
+    save_enabled_mods(paths, mods);
+    return !code;
+}
+
 }  // namespace am3d::launcher

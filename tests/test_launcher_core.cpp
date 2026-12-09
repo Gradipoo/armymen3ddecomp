@@ -7,6 +7,7 @@
 #include "process.hpp"
 
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -115,6 +116,51 @@ int main() {
     env_child.wait();
     const auto seen = env_child.all_lines();
     if (seen.empty() || seen.front() != "set here") return fail(12, "child environment");
+
+    // Mods: install order, clashes, the copy the game reads, removal.
+    {
+        Paths mods_paths;
+        mods_paths.work = std::filesystem::temp_directory_path() / "am3d-launcher-mods-test";
+        std::error_code ignored;
+        std::filesystem::remove_all(mods_paths.work, ignored);
+        const auto put = [&](const char* mod, const char* rel, const char* text) {
+            const auto path = mods_paths.mods() / mod / rel;
+            std::filesystem::create_directories(path.parent_path());
+            std::ofstream(path, std::ios::binary) << text;
+        };
+        put("Shoe", "DATA/MUL2.TXT", "shoe");
+        put("Shoe", "DATA/BIGSHOE.INI", "ini");
+        put("Other", "DATA/MUL2.TXT", "other");
+        put("Maps", "DATA/MUL1.TXT", "maps");
+        std::filesystem::create_directories(mods_paths.mods() / ".incoming-x");
+        if (!is_mod_archive("A.ZIP") || !is_mod_archive("b.7z") || !is_mod_archive("c.rar") || is_mod_archive("d.cue"))
+            return fail(20, "mod archive names");
+        auto mods = list_mods(mods_paths);
+        if (mods.size() != 3 || mods[0].name != "Maps" || mods[2].name != "Shoe" || mods[2].files.size() != 2 ||
+            mods[2].files[0] != "data/bigshoe.ini")
+            return fail(21, "mod list");
+        mods[2].enabled = true;
+        mods[0].enabled = true;
+        if (mod_conflict(mods, 1) != "Shoe" || !mod_conflict(mods, 0).empty()) return fail(22, "mod clash");
+        save_enabled_mods(mods_paths, mods);
+        mods = list_mods(mods_paths);
+        if (mods[0].name != "Maps" || !mods[0].enabled || mods[1].name != "Shoe" || !mods[1].enabled ||
+            mods[2].enabled)
+            return fail(23, "enabled order");
+        std::string error;
+        if (!assemble_mods(mods_paths, mods, error) || !error.empty()) return fail(24, "assemble");
+        std::ifstream copied(mods_paths.active_mods() / "DATA" / "MUL2.TXT");
+        std::string word;
+        copied >> word;
+        if (word != "shoe" || !std::filesystem::exists(mods_paths.active_mods() / "DATA" / "MUL1.TXT"))
+            return fail(25, "assembled files");
+        if (!remove_mod(mods_paths, "Shoe") || remove_mod(mods_paths, "../x")) return fail(26, "remove");
+        mods = list_mods(mods_paths);
+        if (mods.size() != 2 || !mods[0].enabled || mods[1].enabled) return fail(27, "after remove");
+        for (auto& mod : mods) mod.enabled = false;
+        if (assemble_mods(mods_paths, mods, error) || !error.empty()) return fail(28, "nothing enabled");
+        std::filesystem::remove_all(mods_paths.work, ignored);
+    }
 
     std::puts("test_launcher_core: ok");
     return 0;
