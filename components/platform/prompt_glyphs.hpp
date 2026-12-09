@@ -2,6 +2,7 @@
 #pragma once
 
 #include "fill_vram.hpp"
+#include "prompt_words.hpp"
 
 #include <array>
 #include <cstdint>
@@ -29,6 +30,14 @@ int prompt_glyph(std::uint32_t color);
 // Up to three characters of the key cap font per glyph, by PromptGlyph.
 struct PromptLabels {
     std::array<std::string, prompt_glyph_count> label;
+    // By pad bit: select 0, start 3, up 4, right 5, down 6, left 7, L2 8,
+    // R2 9, L1 10, R1 11, triangle 12, circle 13, cross 14, square 15.
+    std::array<std::string, 16> pad;
+    // Up, left, down and right in one label: WASD with the default keys.
+    std::string directions;
+
+    // A pad bit's label, or the directions for prompt_directions.
+    const std::string& button(int pad_bit) const;
 };
 
 // A short upper-case label for an SDL scancode name: "Space" is SPC,

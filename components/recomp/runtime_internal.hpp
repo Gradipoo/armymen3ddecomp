@@ -4,6 +4,7 @@
 #include "../platform/gte_projection.hpp"
 #include "runtime.hpp"
 #include "../platform/gpu_control_write.hpp"
+#include "../platform/prompt_words.hpp"
 
 #include <setjmp.h>
 #include <stdint.h>
@@ -112,6 +113,13 @@ struct FullViewList {
 };
 extern std::vector<FullViewList> full_view_lists;
 extern std::vector<platform::GpuControlWrite> gpu_control_words;
+// Keyboard prompts (docs/research/re/keyboard-prompts.md). While
+// prompt_words_on is set, the text routines record the screen boxes of
+// words that name a button. A list sent to the GPU takes the boxes made
+// before it into prompt_words_ready, which the host takes for the picture.
+// Presentation only: no guest state or time changes.
+extern bool prompt_words_on;
+extern std::vector<platform::PromptWordBox> prompt_words_ready;
 extern int gpu_ctrl_stores;
 extern uint32_t timer1_count;
 extern int timer1_pair;

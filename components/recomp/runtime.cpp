@@ -134,6 +134,24 @@ std::vector<am3d::platform::GteProjection> gte_projections;
 std::vector<am3d::platform::GteProjection> gte_list_projections;
 std::vector<FullViewList> full_view_lists;
 std::vector<platform::GpuControlWrite> gpu_control_words;
+bool prompt_words_on = false;
+std::vector<platform::PromptWordBox> prompt_words_ready;
+static std::vector<platform::PromptWordBox> prompt_words_pending;
+// The large font line being drawn: its words, and the box of the word
+// whose letter is being drawn now.
+struct PromptLine {
+  uint32_t start = 0;
+  std::vector<platform::PromptWord> words;
+  std::vector<platform::PromptWordBox> boxes;
+};
+static PromptLine *prompt_line = nullptr;
+// The briefing being drawn: the box index of each letter record in a word.
+struct PromptBriefing {
+  std::vector<std::pair<uint32_t, std::size_t>> letters;
+  std::vector<platform::PromptWordBox> boxes;
+};
+static PromptBriefing *prompt_briefing = nullptr;
+static platform::PromptWordBox *prompt_glyph_box = nullptr;
 int gpu_ctrl_stores;
 static std::optional<uint32_t> gpu_info_latch;
 /* GPU status is a host stand-in, not a retail capture. Bit 31 is the published
@@ -1193,6 +1211,11 @@ static void dma2_chcr_store(uint32_t value) {
       gte_projections.clear();
     }
     if (!payload.empty()) gpu_info_latch.reset();
+    if (!prompt_words_pending.empty()) {
+      prompt_words_ready.insert(prompt_words_ready.end(), prompt_words_pending.begin(),
+                                prompt_words_pending.end());
+      prompt_words_pending.clear();
+    }
     // The other player's view keeps its words and GPU time, so both
     // peers stay in step, but draws nothing here.
     if (config.full_view && config.shown_view >= 0 && full_view_list >= 0 &&
@@ -1858,6 +1881,14 @@ static void note_projection(unsigned xy_register) {
   const bool hidden_view = config.full_view && config.shown_view >= 0 &&
                            full_view_projecting_view >= 0 &&
                            full_view_projecting_view != config.shown_view;
+  if (prompt_glyph_box) {
+    // The point just projected is SXY2.
+    const int x = (int16_t)(cop2[14] & 0xffffu), y = (int16_t)(cop2[14] >> 16);
+    prompt_glyph_box->x0 = std::min(prompt_glyph_box->x0, x);
+    prompt_glyph_box->y0 = std::min(prompt_glyph_box->y0, y);
+    prompt_glyph_box->x1 = std::max(prompt_glyph_box->x1, x);
+    prompt_glyph_box->y1 = std::max(prompt_glyph_box->y1, y);
+  }
   if (config.record_projections && !hidden_view) {
     gte_projections.push_back({gte_trace_pc, cop2[xy_register], cop2[xy_register + 1],
                                (int32_t)cop2c[5], (int32_t)cop2c[6], (int32_t)cop2c[7], cop2[14]});
@@ -2907,6 +2938,7 @@ extern "C" void am3d_poll_interrupts(CPU *c) {
 
 static void dispatch_target(CPU *c, uint32_t addr);
 static bool full_view_dispatch(CPU *c, uint32_t addr);
+static bool prompt_text_dispatch(CPU *c, uint32_t addr);
 
 extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   if (config.dispatch_limit > 0 && call_depth >= config.dispatch_limit) {
@@ -2916,7 +2948,115 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   if (config.host_paced_vsync && config.host_pacing_entry == addr) host_pacing_active = true;
   am3d_poll_interrupts(c);
   if (config.full_view && full_view_dispatch(c, addr)) return;
+  if (prompt_words_on && prompt_text_dispatch(c, addr)) return;
   dispatch_target(c, addr);
+}
+
+// Keyboard prompts, see docs/research/re/keyboard-prompts.md. Finds the
+// screen boxes of the words that name a button in the game's two text
+// routines. Reads guest memory without charging time and changes no guest
+// state. Returns true when it ran the call itself.
+static bool prompt_text_dispatch(CPU *c, uint32_t addr) {
+  using namespace am3d::recomp::detail;
+  // Small font text (FUN_8007c4ec): x, y, colour, packet, then on the
+  // stack size, background and the string.
+  constexpr uint32_t small_font_text = 0x8007c4ecu;
+  constexpr uint32_t small_font = 0x800c410cu;       // first, last, advance, line, ...
+  constexpr uint32_t small_font_place = 0x800e1930u;  // x and y where the last text ended
+  constexpr uint32_t display_size = 0x800b7638u;      // the DISPENV's width and height
+  // Large font: one line (FUN_80060c30), one letter's model (FUN_8006f19c).
+  constexpr uint32_t large_font_line = 0x80060c30u;
+  constexpr uint32_t large_font_letter = 0x8006f19cu;
+  constexpr uint32_t large_font_letter_return = 0x80060d40u;
+  const auto text_at = [](uint32_t address, bool one_line) {
+    std::string text;
+    for (unsigned i = 0; i < 512u; ++i) {
+      const uint32_t at = address + i;
+      const char ch = char((guest_word(at & ~3u) >> ((at & 3u) * 8u)) & 0xffu);
+      if (ch == 0 || (one_line && ch == '\n')) break;
+      text += ch;
+    }
+    return text;
+  };
+  if (addr == small_font_text) {
+    const std::string text = text_at(guest_word(c->r[29] + 24u), false);
+    if (text.empty()) return false;
+    const int x = c->r[4] == 0xffffffffu ? int(guest_word(small_font_place)) : int(c->r[4]);
+    const int y = c->r[5] == 0xffffffffu ? int(guest_word(small_font_place + 4u)) : int(c->r[5]);
+    const uint32_t size = guest_word(display_size);
+    const int advance = int(guest_word(small_font + 8u) * (size & 0xffffu) / 320u);
+    const int line = int(guest_word(small_font + 12u) * (size >> 16) / 240u);
+    for (const auto &box : platform::small_font_word_boxes(text, x, y, advance, line))
+      prompt_words_pending.push_back(box);
+    return false;
+  }
+  // Briefing letters (FUN_80061ec4): count, then records of 72 bytes, each
+  // drawn as its own line with the letter at +36 and x and y at +40.
+  constexpr uint32_t briefing_letters = 0x80061ec4u;
+  constexpr uint32_t briefing_count = 0x800b593cu;
+  constexpr uint32_t briefing_records = 0x800d8ab8u;
+  constexpr uint32_t briefing_letter_return = 0x80061f4cu;
+  constexpr uint32_t large_font_glyphs = 0x80066e34u;  // model per character from ' '
+  if (addr == briefing_letters && !prompt_briefing) {
+    const uint32_t count = std::min(guest_word(briefing_count), 1024u);
+    std::vector<platform::BriefingLetter> letters;
+    for (uint32_t i = 0; i < count; ++i) {
+      const uint32_t record = briefing_records + 72u * i;
+      const uint32_t at = record + 36u;
+      const char ch = char((guest_word(at & ~3u) >> ((at & 3u) * 8u)) & 0xffu);
+      const uint8_t index = uint8_t(ch) - 32u;
+      const uint32_t model = uint8_t(ch) > 32u && uint8_t(ch) < 128u ? guest_word(large_font_glyphs + 4u * index) : 0u;
+      letters.push_back({record, ch, int(guest_word(record + 40u)), int(guest_word(record + 44u)),
+                         model ? int(guest_word(model + 16u)) : 0});
+    }
+    PromptBriefing briefing;
+    for (const auto &word : platform::briefing_words(letters)) {
+      for (const uint32_t record : word.records) briefing.letters.emplace_back(record, briefing.boxes.size());
+      briefing.boxes.push_back({word.button, INT32_MAX, INT32_MAX, INT32_MIN, INT32_MIN});
+    }
+    if (briefing.boxes.empty()) return false;
+    prompt_briefing = &briefing;
+    dispatch_target(c, addr);
+    prompt_briefing = nullptr;
+    for (const auto &box : briefing.boxes)
+      if (box.x0 <= box.x1) prompt_words_pending.push_back(box);
+    return true;
+  }
+  if (addr == large_font_line && prompt_briefing && c->r[31] == briefing_letter_return) {
+    for (const auto &[record, box] : prompt_briefing->letters)
+      if (record == c->r[4]) prompt_glyph_box = &prompt_briefing->boxes[box];
+    if (!prompt_glyph_box) return false;
+    dispatch_target(c, addr);
+    prompt_glyph_box = nullptr;
+    return true;
+  }
+  if (addr == large_font_line && !prompt_line) {
+    PromptLine line;
+    line.start = guest_word(c->r[29] + 16u);
+    line.words = platform::find_prompt_words(text_at(line.start, true));
+    if (line.words.empty()) return false;
+    for (const auto &word : line.words)
+      line.boxes.push_back({word.button, INT32_MAX, INT32_MAX, INT32_MIN, INT32_MIN});
+    prompt_line = &line;
+    dispatch_target(c, addr);
+    prompt_line = nullptr;
+    for (const auto &box : line.boxes)
+      if (box.x0 <= box.x1) prompt_words_pending.push_back(box);
+    return true;
+  }
+  if (addr == large_font_letter && c->r[31] == large_font_letter_return && prompt_line) {
+    // The line routine keeps the letter's address in s1.
+    const uint32_t at = c->r[17] - prompt_line->start;
+    for (std::size_t i = 0; i < prompt_line->words.size(); ++i) {
+      if (at >= prompt_line->words[i].begin && at < prompt_line->words[i].end)
+        prompt_glyph_box = &prompt_line->boxes[i];
+    }
+    if (!prompt_glyph_box) return false;
+    dispatch_target(c, addr);
+    prompt_glyph_box = nullptr;
+    return true;
+  }
+  return false;
 }
 
 // Full view, see full_view.hpp. Changes the arguments of the calls that

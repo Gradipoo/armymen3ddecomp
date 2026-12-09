@@ -1035,6 +1035,9 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
                 // Key caps for the button glyphs while the player uses the
                 // keyboard or mouse. Host picture only (prompt_glyphs.hpp).
                 gp0.prompts = window.prompts();
+                am3d::recomp::detail::prompt_words_on = gp0.prompts != nullptr;
+                gp0.words.swap(am3d::recomp::detail::prompt_words_ready);
+                am3d::recomp::detail::prompt_words_ready.clear();
                 const bool keep_scene = do_capture && gpu_data_words.size() >= 256u;
                 FillVram scene_before;
                 if (keep_scene) scene_before = vram;

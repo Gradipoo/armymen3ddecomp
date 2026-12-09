@@ -200,8 +200,10 @@ After a key or mouse press the face button glyphs (triangle, cross,
 circle, square) show as key caps with the bound key, for example Q, SPC,
 F and E. A controller press brings the original glyphs back. Set
 `prompts` in `[video]` to `keyboard` or `controller` to fix one, or pass
-`--prompts`. Only the picture changes. Words that name a button, such as
-PRESS SELECT BUTTON FOR HELP, are not changed yet. See
+`--prompts`. Words that name a button get a key cap too: PRESS SELECT
+BUTTON FOR HELP reads PRESS TAB BUTTON FOR HELP, and the bootcamp
+briefings' R1, L2 and directional buttons read C, 1 and WASD. Only the
+picture changes. See
 [keyboard-prompts.md](research/re/keyboard-prompts.md).
 
 The picture always keeps the 4:3 shape of the original output. There

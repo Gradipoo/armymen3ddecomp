@@ -24,6 +24,11 @@ constexpr std::uint32_t dimmest_glyph = 0x80u;
 // The largest polygon that can be part of a glyph. The help panel's
 // glyphs are about 12 by 8 pixels.
 constexpr int largest_part = 24;
+// Pad bit names, as in InputSettings.
+constexpr std::array<const char*, 16> pad_names = {
+    "select", "l3", "r3", "start", "up", "right", "down", "left",
+    "l2", "r2", "l1", "r1", "triangle", "circle", "cross", "square",
+};
 // Parts of one glyph closer than this join.
 constexpr int join_gap = 2;
 
@@ -111,24 +116,41 @@ std::string mouse_label(std::string_view button) {
     return "M";
 }
 
+const std::string& PromptLabels::button(int pad_bit) const {
+    static const std::string none;
+    if (pad_bit == prompt_directions) return directions;
+    if (pad_bit < 0 || pad_bit >= int(pad.size())) return none;
+    return pad[std::size_t(pad_bit)];
+}
+
 PromptLabels prompt_labels(const std::vector<std::pair<std::string, std::string>>& keys,
                            const std::vector<std::pair<std::string, std::string>>& mouse_buttons) {
-    static const char* const buttons[prompt_glyph_count] = {"triangle", "cross", "circle", "square"};
     PromptLabels labels;
-    for (int i = 0; i < prompt_glyph_count; ++i) {
+    for (std::size_t bit = 0; bit < pad_names.size(); ++bit) {
         for (const auto& [key, button] : keys) {
-            if (lower(button) == buttons[i]) {
-                labels.label[i] = key_label(key);
+            if (lower(button) == pad_names[bit]) {
+                labels.pad[bit] = key_label(key);
                 break;
             }
         }
-        if (!labels.label[i].empty()) continue;
+        if (!labels.pad[bit].empty()) continue;
         for (const auto& [mouse, button] : mouse_buttons) {
-            if (lower(button) == buttons[i]) {
-                labels.label[i] = mouse_label(mouse);
+            if (lower(button) == pad_names[bit]) {
+                labels.pad[bit] = mouse_label(mouse);
                 break;
             }
         }
+    }
+    static const int glyph_bits[prompt_glyph_count] = {12, 14, 13, 15};
+    for (int i = 0; i < prompt_glyph_count; ++i) labels.label[i] = labels.pad[std::size_t(glyph_bits[i])];
+    // Up, left, down, right: one letter keys join, as WASD.
+    static const int direction_bits[] = {4, 7, 6, 5};
+    for (const int bit : direction_bits) {
+        if (labels.pad[std::size_t(bit)].size() != 1) {
+            labels.directions = "DIR";
+            break;
+        }
+        labels.directions += labels.pad[std::size_t(bit)];
     }
     return labels;
 }

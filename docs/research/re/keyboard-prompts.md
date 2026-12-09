@@ -83,17 +83,94 @@ the host already received change how they are drawn.
   bar reads SPC SELECT and Q GO BACK.
 - Frame 1900 of `build/mulmaps/boot.pads` (BOOTCAMP from the main menu):
   the briefing reads PRESS THE SPC BUTTON.
-- Frames 4000 and 9000 of `build/mul1-frontend.pads` and frame 2500 of
+- Frame 9000 of `build/mul1-frontend.pads` and frame 2500 of
   `build/mulmaps/boot.pads` (in play): the VRAM with `--prompts keyboard`
   is identical to the VRAM without. No other polygon was taken for a
-  glyph there.
+  glyph or a word there.
+
+## Words that name a button
+
+Text also names buttons by word. The executable has `PRESS SELECT
+BUTTON FOR HELP` at `0x800bee98`. The bootcamp briefings in
+`ALP8.MI0` to `MI9` name R1, R2, L2, `the down button` and `the
+directional buttons`. The game draws them with two fonts.
+
+The small font is `FUN_8007c4ec`. Its arguments are x, y, colour and a
+packet pointer, then on the stack a size, a background flag and the
+string (`sp+24`). An x or y of -1 continues from `0x800e1930` and
+`0x800e1934`. The font header is at `0x800c410c`: first character
+`0x20`, last `0x7e`, advance 6, line 8, then a pointer to the stroke
+data and a table of offsets. Each character is a count of strokes, and
+each stroke a count of points with x and y in 4 bits each. One point is a
+`0x68` dot, two a `0x40` line, more a `0x48` polyline. The routine scales
+by the DISPENV's width over 320 and height over 240, read with
+GetDispEnv (`0x800872f0`) from `0x800b7634`. So each character takes a
+cell of `6 * width / 320` by `8 * height / 240` pixels, and a line
+break starts the next row at x.
+
+The large font draws one line with `FUN_80060c30`; its string is the
+fifth argument (`sp+16`). For each letter it calls `FUN_8006f19c` from
+`0x80060d38` (return `0x80060d40`) with the letter's model from the table
+at `0x80066e34`, one word per character from the space. The model's
+advance is its word at `+16` (`FUN_80064470`). A space adds 64. The
+letters go through the GTE, so a letter's screen box is the range of
+SXY2 over the projections made during its call.
+
+A briefing keeps each letter apart. `FUN_80061ec4` draws the count at
+`0x800b593c` of 72 byte records from `0x800d8ab8`. A record holds the
+letter as a one character string at `+36` and its x and y in the large
+font's units at `+40` and `+44`, and each is drawn by its own
+`FUN_80060c30` call from `0x80061f44`. The records are not in text
+order. With the test briefing below, record addresses ran `o t t u b 2 L
+e h T .` and then `T h e R 1 b u t t o n`.
+
+The host finds the words while keyboard prompts show:
+
+- Small font: at the call it reads the string and works out each
+  word's cell box.
+- Large font line: at the call it reads the line. During each letter
+  of a word it grows that word's box by every projected point.
+- Briefing: at the call it reads the records, sorts them into lines by
+  y and x, and puts a space where one letter ends at least 32 units
+  before the next begins. Then it boxes each word's letters as above.
+
+A word counts when the next word is BUTTON or BUTTONS: SELECT, START,
+L1, L2, R1, R2, UP, DOWN, LEFT, RIGHT and DIRECTIONAL. THE BUTTONS names
+none. The boxes made before a list goes to the GPU go with that list.
+The host rasterizer then skips opaque grey or white text whose every
+point is inside a box, and draws a key cap with a grey border over the
+box where its first part was drawn. The cap hugs its label. DIRECTIONAL
+is the four direction keys in one label, WASD with the default keys, or
+DIR when one of them is longer than a letter.
+
+These reads use `guest_word`, which charges no time, and change no guest
+state.
+
+Checks:
+
+- VBlank 1,590 of `build/mulmaps/help.pads`, keyboard prompts, full
+  view: PRESS TAB BUTTON FOR HELP. The checkpoint log is identical to
+  the run without key caps.
+- Frame 4000 of `build/mul1-frontend.pads`, split screen: both halves
+  read PRESS TAB BUTTON FOR HELP. One box gives a cap in each half.
+- A local mod (`build/mods-prompts/DATA/ALP8.MI9`, same size) changes
+  the first briefing to `The R1 button will\zoom. The L2 button and\the
+  directional buttons\roll. SELECT button.` At frame 1500 of
+  `build/mulmaps/boot.pads` it reads THE C BUTTON WILL, THE 1 BUTTON,
+  THE WASD BUTTONS and TAB BUTTON.
+- `test_prompt_glyphs`: the word finder, small font boxes, a briefing
+  line rebuilt from letters out of order, and text hidden inside a box
+  with grey and coloured primitives left alone.
 
 ## Open
 
-- Words that name a button are not changed: `PRESS SELECT BUTTON FOR
-  HELP`, and `R1`, `R2`, `L2` and `directional buttons` in the bootcamp
-  briefings. They are line font text, so a swap needs to know which
-  lines spell which word.
+- The word BUTTON stays. Saying KEY would need the host to draw the
+  game's letters, which it does not.
+- The real bootcamp briefings that name R1, R2 and L2 come up when
+  Sarge walks under a range sign. Only the modded first briefing was
+  captured.
+- A briefing letter still flying in has a moving x, so its line may
+  rebuild with a wrong space for those frames.
 - In a local two-player session one person may use a controller and the
   other the keyboard. The caps follow whichever was pressed last, for
   both halves.

@@ -5,6 +5,7 @@
 #include "prompt_glyphs.hpp"
 
 #include <cstdint>
+#include <utility>
 #include <cstdio>
 #include <vector>
 
@@ -112,6 +113,77 @@ int main() {
     check(!prompts_follow_keyboard(true, 0xbfff, 0xbfff, 0xffff, 0xdfff), "controller press switches back");
     check(!prompts_follow_keyboard(false, 0xffff, 0xffff, 0xdfff, 0xdfff), "held controller keeps it");
     check(prompts_follow_keyboard(true, 0xbfff, 0xffff, 0xffff, 0xffff), "a release changes nothing");
+
+    // 7. Labels for every button, and the four directions as one.
+    const auto all = prompt_labels({{"W", "up"}, {"S", "down"}, {"A", "left"}, {"D", "right"}, {"Up", "up"},
+                                    {"Tab", "select"}, {"C", "r1"}, {"Q", "triangle"}},
+                                   {});
+    check(all.button(0) == "TAB" && all.button(11) == "C", "select and R1 labels");
+    check(all.label[0] == "Q", "glyph labels from the same bindings");
+    check(all.button(prompt_directions) == "WASD", "one letter direction keys join");
+    const auto arrows = prompt_labels({{"Up", "up"}, {"Down", "down"}, {"Left", "left"}, {"Right", "right"}}, {});
+    check(arrows.button(prompt_directions) == "DIR", "longer direction labels do not join");
+
+    // 8. Words that name a button, only before BUTTON or BUTTONS.
+    const auto found = find_prompt_words("PRESS SELECT BUTTON FOR HELP");
+    check(found.size() == 1 && found[0].begin == 6 && found[0].end == 12 && found[0].button == 0, "SELECT");
+    const auto briefing = find_prompt_words("The R2 button and the\ndown button, the directional buttons");
+    check(briefing.size() == 3 && briefing[0].button == 9 && briefing[1].button == 6 &&
+              briefing[2].button == prompt_directions,
+          "R2, down across a line break, directional");
+    check(find_prompt_words("The buttons discussed in all bootcamp briefings").empty(), "THE BUTTONS names none");
+    check(find_prompt_words("walk down the road").empty(), "DOWN without BUTTON");
+    check(find_prompt_words("R1").empty(), "no BUTTON after it");
+
+    // 9. Small font boxes: cells of advance by line from the text's place.
+    const auto small = small_font_word_boxes("PRESS SELECT BUTTON", 130, 220, 9, 8);
+    check(small.size() == 1 && small[0].x0 == 130 + 6 * 9 && small[0].x1 == 130 + 12 * 9 - 1 &&
+              small[0].y0 == 220 && small[0].y1 == 227,
+          "SELECT cell box");
+    const auto second = small_font_word_boxes("HELP\nR1 BUTTON", 10, 20, 9, 8);
+    check(second.size() == 1 && second[0].x0 == 10 && second[0].y0 == 28, "second line");
+
+    // 10. Briefing letters out of order rebuild their line. The space
+    // between R1 and BUTTON is a gap of 64 after the 1.
+    std::vector<BriefingLetter> letters;
+    const char* line = "THER1BUTTON";
+    const int xs_[] = {0, 144, 288, 496, 640, 784, 928, 1072, 1216, 1360, 1504};
+    for (int i = 10; i >= 0; --i)
+        letters.push_back({std::uint32_t(0x1000 + i), line[i], xs_[i], -1024, line[i] == '1' ? 80 : 144});
+    const auto briefed = briefing_words(letters);
+    check(briefed.size() == 1 && briefed[0].button == 11 && briefed[0].records.size() == 2 &&
+              briefed[0].records[0] == 0x1003 && briefed[0].records[1] == 0x1004,
+          "R1 from briefing letters");
+
+    // 11. Text inside a word's box is not drawn, and a cap takes its place.
+    std::vector<std::uint32_t> text = {0xe3000000u, 0xe4000000u | (239u << 10) | 511u, 0xe5000000u};
+    // A white polyline inside the box, left of where the cap goes, and a
+    // grey one outside the box.
+    for (const auto& [x, color] : {std::pair{57, 0xffffffu}, std::pair{120, 0x808080u}}) {
+        text.push_back(0x48000000u | color);
+        text.push_back(xy(x, 50));
+        text.push_back(xy(x + 2, 56));
+        text.push_back(0x55555555u);
+    }
+    // An orange quad inside the box, right of the cap, is no text.
+    quad(text, 0x28, 0x0080f8u, 78, 50, 80, 56);
+    Gp0RasterContext word_context;
+    PromptLabels word_labels = all;
+    word_context.prompts = &word_labels;
+    word_context.words = {{0, 56, 48, 80, 57}};
+    FillVram worded;
+    rasterize_gp0_stream(worded, text, {}, &word_context);
+    check(worded.pixel(57, 50) == 0, "white text in the box not drawn");
+    check(worded.pixel(120, 50) != 0, "grey text outside the box drawn");
+    check(worded.pixel(79, 53) == (31 | 16 << 5), "a coloured quad in the box still drawn");
+    // The TAB cap is 17 wide, centred in the 25 wide box: x 60 to 76.
+    const std::uint16_t cap_grey = 24 | 24 << 5 | 24 << 10;
+    check(worded.pixel(68, 48) == cap_grey, "word cap border");
+    check(worded.pixel(59, 52) == 0, "cap hugs its label");
+    FillVram unworded;
+    word_context.prompts = nullptr;
+    rasterize_gp0_stream(unworded, text, {}, &word_context);
+    check(unworded.pixel(57, 50) == 0x7fff, "without prompts the word is drawn");
 
     if (failures == 0) std::printf("prompt_glyphs: ok\n");
     return failures == 0 ? 0 : 1;
