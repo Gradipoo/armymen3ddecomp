@@ -2939,6 +2939,7 @@ extern "C" void am3d_poll_interrupts(CPU *c) {
 static void dispatch_target(CPU *c, uint32_t addr);
 static bool full_view_dispatch(CPU *c, uint32_t addr);
 static bool prompt_text_dispatch(CPU *c, uint32_t addr);
+static bool mod_script_dispatch(CPU *c, uint32_t addr);
 
 extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   if (config.dispatch_limit > 0 && call_depth >= config.dispatch_limit) {
@@ -2949,7 +2950,43 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   am3d_poll_interrupts(c);
   if (config.full_view && full_view_dispatch(c, addr)) return;
   if (prompt_words_on && prompt_text_dispatch(c, addr)) return;
+  if (mod_script_dispatch(c, addr)) return;
   dispatch_target(c, addr);
+}
+
+// Mod scripts, see docs/research/re/mod-explode.md. The script executor
+// FUN_80038be4 sends EXPLODE to FUN_8004ffc0 with the named object in a1.
+// On the disc that body is jr ra and no shipped script reaches it. Here
+// it runs the game's own blast, FUN_8003d4f0, at the object: the blast
+// reads its weapon slot from the half word at +152 and its damage and
+// radius from that slot of the weapon table at 0x800acfd8. Slot 6 is
+// explosives (ExplosiveExplosionDamage, ExplosiveExplosionRadius).
+static bool mod_script_dispatch(CPU *c, uint32_t addr) {
+  constexpr uint32_t explode_body = 0x8004ffc0u;
+  constexpr uint32_t blast = 0x8003d4f0u;
+  constexpr uint32_t blast_weapon = 152u;
+  constexpr uint32_t explosives = 6u;
+  constexpr uint32_t explosive_radius = 0x800acfd8u + explosives * 32u + 8u;
+  constexpr uint32_t blast_margin = 0x8009f0f0u;
+  constexpr int32_t grid_cell = 8192;
+  if (addr != explode_body) return false;
+  const uint32_t object = c->r[5];
+  if (object == 0u) return true;
+  // The game parks objects that are not placed in collision cell (0,0),
+  // half set up. A blast whose cell box reaches that cell would damage
+  // them and stop the game, so it is skipped.
+  const int32_t reach = int32_t(am3d_lw(c, explosive_radius)) + int32_t(am3d_lw(c, blast_margin));
+  const int32_t x = int32_t(am3d_lw(c, object + 24u));
+  const int32_t y = int32_t(am3d_lw(c, object + 28u));
+  if (x - reach < grid_cell && y - reach < grid_cell) return true;
+  const uint32_t ra = c->r[31];
+  const uint32_t weapon = am3d_lhu(c, object + blast_weapon);
+  am3d_sh(c, object + blast_weapon, explosives);
+  c->r[4] = object;
+  dispatch_target(c, blast);
+  am3d_sh(c, object + blast_weapon, weapon);
+  c->r[31] = ra;
+  return true;
 }
 
 // Keyboard prompts, see docs/research/re/keyboard-prompts.md. Finds the
