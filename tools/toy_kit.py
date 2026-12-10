@@ -124,6 +124,36 @@ def sphere(radius, colour, rings=5, segments=10, uv=None) -> Mesh:
     return m
 
 
+def lathe(profile: list[tuple[float, float]], colours, segments=8, uv=None) -> Mesh:
+    """A shape turned about the up axis. profile holds (radius, z) from
+    the bottom up; a radius of 0 closes that end. colours holds one
+    colour a band between two profile points."""
+    m = Mesh()
+    rings = []
+    for r, z in profile:
+        if r <= 0:
+            rings.append([m.add(0, 0, z)])
+        else:
+            rings.append([m.add(r * math.cos(2 * math.pi * k / segments), r * math.sin(2 * math.pi * k / segments), z)
+                          for k in range(segments)])
+    corners = list(uv) if uv else [WHITE] * 4
+    for band in range(len(rings) - 1):
+        lo, hi = rings[band], rings[band + 1]
+        colour = colours[band] if isinstance(colours, list) else colours
+        for k in range(segments):
+            n = (k + 1) % segments
+            a = 2 * math.pi * (k + 0.5) / segments
+            out = (math.cos(a), math.sin(a), (profile[band][0] - profile[band + 1][0]) /
+                   max(1.0, abs(profile[band + 1][1] - profile[band][1])))
+            if len(lo) == 1:
+                m.face(lo[0], hi[n], hi[k], colour, tuple(corners[:3]), out)
+            elif len(hi) == 1:
+                m.face(lo[k], lo[n], hi[0], colour, tuple(corners[:3]), out)
+            else:
+                m.quad(lo[k], lo[n], hi[n], hi[k], colour, tuple(corners), out)
+    return m
+
+
 def encode_model(mesh: Mesh, footprint: int | None = 64) -> bytes:
     """A 3MDL block with material 0, the pack's texture. Every face is a
     lit, textured, coloured triangle (kind 12). The stream keeps its state

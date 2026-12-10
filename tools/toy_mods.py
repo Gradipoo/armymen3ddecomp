@@ -127,7 +127,95 @@ def build_stampede() -> bytes:
     return T.write_pack(models, stampede_texture(), settings)
 
 
-BUILDERS = {"stampede": ("STAMPEDE", build_stampede)}
+# --- Bowling Ball ------------------------------------------------------------
+
+BOWLING_SETTINGS = {
+    "FirstPinMs": 40000, "PinGapMs": 45000, "Pickup": 450, "AimMs": 8000, "TurnSpeed": 1400,
+    "Speed": 5200, "Range": 40000, "Climb": 450, "Start": 900, "HitEveryMs": 250,
+    "Radius": 900, "Damage": 45, "RestMs": 1200, "BallSize": 650,
+}
+BOWLING_NOTES = {
+    "FirstPinMs": "match time before the first pin",
+    "PinGapMs": "after a roll, before the next pin",
+    "TurnSpeed": "aim turn a second, 4096 to a circle",
+    "Climb": "a rise this steep in one step stops the ball",
+    "Damage": "each hit near the ball; a sarge has 110",
+    "BallSize": "the ball's radius; the model is built at this size",
+}
+
+
+def bowling_texture() -> bytes:
+    palette = [(31, 31, 31), (4, 6, 18), (8, 10, 26), (14, 6, 24), (28, 4, 4), (31, 28, 6)]
+
+    def texel(u, v):
+        if u < 8 and v < 8:
+            return 1
+        if u < 32 and v < 16:      # marbled ball
+            swirl = int(4 * math.sin(u * 0.45 + 2.5 * math.sin(v * 0.6)) + 4 * math.cos(v * 0.35 + u * 0.1))
+            return 2 if swirl > 2 else (4 if swirl < -3 else 3)
+        if u < 64 and v < 16:      # lane dashes
+            return 6 if (u // 4) % 2 == 0 else 0
+        return 1
+    return T.texture("BOWLING", palette, texel)
+
+
+MARBLE_UV = region(9, 1, 30, 14)
+DASH_UV = region(32, 2, 63, 13)
+
+
+BALL_RADIUS = 650
+
+
+def bowling_ball(radius=BALL_RADIUS) -> T.Mesh:
+    """Centred on the origin, so it spins about its middle; the host lifts
+    it by its radius (Radius in the settings is the hit reach). Three
+    finger holes on top."""
+    m = scaled(T.sphere(1, (0x90, 0x90, 0xb0), rings=6, segments=10, uv=MARBLE_UV), radius, radius, radius)
+    # The faces round the top vertex become the holes' dark rim.
+    holes = {0, 3, 6}
+    faces = []
+    for index, (a, b, c, uv, colours, outward) in enumerate(m.faces):
+        if index < 20 and (index // 2) in holes:
+            colours = ((0x10, 0x10, 0x14),) * 3
+        faces.append((a, b, c, uv, colours, outward))
+    m.faces = faces
+    return m
+
+
+def bowling_pin() -> T.Mesh:
+    """A white pin with two red stripes, about 1100 tall."""
+    white, red = (0xe8, 0xe8, 0xe8), (0xff, 0x30, 0x30)
+    profile = [(0, 0), (160, 0), (260, 200), (290, 380), (220, 560), (130, 680), (120, 760),
+               (150, 840), (170, 940), (130, 1060), (0, 1110)]
+    colours = [white, white, white, white, white, red, red, white, white, white]
+    return T.lathe(profile, colours, segments=8)
+
+
+def bowling_lane(length=6000, width=260) -> T.Mesh:
+    """Dashes along +y from the sarge, then an arrow head, a little above
+    the ground."""
+    m = T.Mesh()
+    z = 60
+    dash, gap = 600, 300
+    y = 400
+    while y + dash < length - 600:
+        a, b = m.add(-width / 2, y, z), m.add(width / 2, y, z)
+        c, d = m.add(width / 2, y + dash, z), m.add(-width / 2, y + dash, z)
+        m.quad(a, b, c, d, (0xa0, 0xa0, 0xa0), DASH_UV)
+        y += dash + gap
+    tip = m.add(0, length, z)
+    left, right = m.add(-width * 2, length - 900, z), m.add(width * 2, length - 900, z)
+    m.face(left, right, tip, (0xc0, 0xa0, 0x40), (DASH_UV[0], DASH_UV[1], DASH_UV[2]))
+    return m
+
+
+def build_bowling() -> bytes:
+    models = {"BALL": bowling_ball(BOWLING_SETTINGS["BallSize"]), "PIN": bowling_pin(), "LANE": bowling_lane()}
+    settings = T.settings_text("Bowling Ball", BOWLING_SETTINGS, BOWLING_NOTES)
+    return T.write_pack(models, bowling_texture(), settings)
+
+
+BUILDERS = {"stampede": ("STAMPEDE", build_stampede), "bowling": ("BOWLING", build_bowling)}
 
 
 def main() -> int:

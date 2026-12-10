@@ -9,6 +9,7 @@
 #include "toys.hpp"
 
 #include <array>
+#include <climits>
 #include <cstdio>
 #include <vector>
 
@@ -36,12 +37,15 @@ constexpr uint32_t heap_reserve = 6144u;
 struct Toy {
     uint32_t object = 0;
     uint32_t model = 0;  // descriptor shown, 0 when hidden
+    uint32_t base = 0;   // the descriptor it was made with
 };
 
 struct Packs {
     bool read = false;
     const ToyPack* stampede = nullptr;
     StampedeSettings stampede_settings;
+    const ToyPack* bowling = nullptr;
+    BowlingSettings bowling_settings;
 };
 
 struct Level {
@@ -55,6 +59,10 @@ struct Level {
     std::array<Toy, 3> feet{};
     std::array<Toy, 3> shadows{};
     std::array<int32_t, 3> ground{};
+    // Bowling Ball.
+    BowlingState bowling;
+    Toy ball, pin, lane;
+    int32_t ball_ground = 0;
 };
 
 Packs packs;
@@ -68,6 +76,10 @@ const Packs& toy_packs() {
                 packs.stampede = &pack;
                 packs.stampede_settings = stampede_settings(parse_toy_settings(pack.settings));
                 std::fprintf(stderr, "toys: Slipper Stampede is on\n");
+            } else if (pack.name == "BOWLING") {
+                packs.bowling = &pack;
+                packs.bowling_settings = bowling_settings(parse_toy_settings(pack.settings));
+                std::fprintf(stderr, "toys: Bowling Ball is on\n");
             }
         }
     }
@@ -76,7 +88,7 @@ const Packs& toy_packs() {
 
 bool any_toy() {
     const Packs& p = toy_packs();
-    return p.stampede != nullptr;
+    return p.stampede != nullptr || p.bowling != nullptr;
 }
 
 // Runs a guest function with up to four arguments. Keeps the caller's
@@ -121,16 +133,28 @@ uint32_t spawn(CPU* c, uint32_t model) {
     return object;
 }
 
+Toy make_toy(CPU* c, uint32_t model) {
+    Toy toy;
+    toy.object = spawn(c, model);
+    toy.base = model;
+    return toy;
+}
+
 // PLACEOBJECT with coordinates: half words in units of 32 on the stack.
-// Sets the object on the ground and links its collision cell.
-void place(CPU* c, uint32_t object, int32_t x, int32_t y) {
+// Sets the object on the ground and links its collision cell. Method
+// +0xac, FUN_80031854, finds the ground only for an object with a model,
+// so a hidden toy borrows its own for the call.
+void place(CPU* c, const Toy& toy, int32_t x, int32_t y) {
+    const uint32_t object = toy.object;
     if (object == 0u) return;
+    if (toy.model == 0u) am3d_sw(c, object, toy.base);
     const uint32_t sp = c->r[29];
     c->r[29] = sp - 32u;
     am3d_sh(c, c->r[29] + 24u, uint32_t(x >> 5) & 0xffffu);
     am3d_sh(c, c->r[29] + 26u, uint32_t(y >> 5) & 0xffffu);
     call(c, place_object, object, c->r[29] + 24u, 0u);
     c->r[29] = sp;
+    if (toy.model == 0u) am3d_sw(c, object, 0u);
 }
 
 void lift(CPU* c, uint32_t object, int32_t height) {
@@ -148,29 +172,39 @@ void show(CPU* c, Toy& toy, uint32_t model) {
 
 void hide(CPU* c, Toy& toy) { show(c, toy, 0u); }
 
-// A turn about the up axis, 4096 to the circle, in the matrix at +4.
-void turn(CPU* c, uint32_t object, int32_t heading) {
-    static const auto table = [] {
-        std::array<int16_t, 64> sines{};
-        // sin(k * 2pi / 256) * 4096 for k < 64, a quarter turn.
-        const int16_t values[64] = {0,    101,  201,  301,  401,  501,  601,  700,  799,  897,  995,  1092, 1189,
-                                    1285, 1380, 1474, 1567, 1660, 1751, 1842, 1931, 2019, 2106, 2191, 2276, 2359,
-                                    2440, 2520, 2598, 2675, 2751, 2824, 2896, 2967, 3035, 3102, 3166, 3229, 3290,
-                                    3349, 3406, 3461, 3513, 3564, 3612, 3659, 3703, 3745, 3784, 3822, 3857, 3889,
-                                    3920, 3948, 3973, 3996, 4017, 4036, 4052, 4065, 4076, 4085, 4091, 4095};
-        for (int i = 0; i < 64; ++i) sines[i] = values[i];
-        return sines;
-    }();
-    const auto sine = [&](int32_t angle) -> int32_t {
-        const int32_t k = ((angle % 4096) + 4096) % 4096 / 16;  // 0 to 255
-        if (k < 64) return table[k];
-        if (k < 128) return k == 64 ? 4096 : table[128 - k];
-        if (k < 192) return -int32_t(k == 128 ? 0 : table[k - 128]);
-        return k == 192 ? -4096 : -table[256 - k];
-    };
-    const int32_t s = sine(heading), co = sine(heading + 1024);
-    const int32_t m[9] = {co, -s, 0, s, co, 0, 0, 0, 4096};
+// The matrix at +4: 3 by 3 int16, 4096 to one, rows in order.
+void set_matrix(CPU* c, uint32_t object, const int32_t (&m)[9]) {
     for (int i = 0; i < 9; ++i) am3d_sh(c, object + 4u + 2u * uint32_t(i), uint32_t(m[i]) & 0xffffu);
+}
+
+// Faces the model's +y along heading (4096 to the circle, 0 is +y, 1024
+// is +x), then rolls it forward by roll about its own x axis.
+void turn(CPU* c, uint32_t object, int32_t heading, int32_t roll = 0) {
+    if (object == 0u) return;
+    const int32_t s = toy_sine(heading), co = toy_cosine(heading);
+    const int32_t rs = toy_sine(roll), rc = toy_cosine(roll);
+    // Rz(heading) * Rx(roll).
+    const int32_t m[9] = {co, s * rc / 4096, -s * rs / 4096,
+                          -s, co * rc / 4096, -co * rs / 4096,
+                          0, rs, rc};
+    set_matrix(c, object, m);
+}
+
+// A sarge's heading from the first row of its matrix, (m01, m00) the
+// way it faces (big-shoe-host.md), to the nearest 16th of a step.
+int32_t heading_of(uint32_t sarge) {
+    const int32_t fx = int16_t(guest_word(sarge + 4u) >> 16);
+    const int32_t fy = int16_t(guest_word(sarge + 4u) & 0xffffu);
+    int32_t best = 0;
+    int64_t best_dot = INT64_MIN;
+    for (int32_t h = 0; h < 4096; h += 16) {
+        const int64_t dot = int64_t(fx) * toy_sine(h) + int64_t(fy) * toy_cosine(h);
+        if (dot > best_dot) {
+            best_dot = dot;
+            best = h;
+        }
+    }
+    return best;
 }
 
 // The explosives blast at the object, with this damage and reach for
@@ -202,8 +236,8 @@ const char* const foot_models[2] = {"SLIPPER", "SNEAKER"};
 void spawn_stampede(CPU* c) {
     const ToyPack* pack = packs.stampede;
     for (std::size_t i = 0; i < level.feet.size(); ++i) {
-        level.feet[i].object = spawn(c, descriptor(pack, foot_models[0]));
-        level.shadows[i].object = spawn(c, descriptor(pack, shadow_models[0]));
+        level.feet[i] = make_toy(c, descriptor(pack, foot_models[0]));
+        level.shadows[i] = make_toy(c, descriptor(pack, shadow_models[0]));
     }
 }
 
@@ -221,8 +255,8 @@ void update_stampede(CPU* c, uint32_t now) {
         Toy& foot = level.feet[i];
         Toy& shadow = level.shadows[i];
         if (change.began) {
-            place(c, shadow.object, stomp.at.x, stomp.at.y);
-            place(c, foot.object, stomp.at.x, stomp.at.y);
+            place(c, shadow, stomp.at.x, stomp.at.y);
+            place(c, foot, stomp.at.x, stomp.at.y);
             level.ground[i] = int32_t(guest_word(foot.object + 32u));
             turn(c, foot.object, stomp.heading);
             turn(c, shadow.object, stomp.heading);
@@ -242,6 +276,102 @@ void update_stampede(CPU* c, uint32_t now) {
     }
 }
 
+// Bowling Ball.
+constexpr uint32_t pad_records = 0x800dd748u;  // 0x7c a pad; +4 held, +6 pressed, +8 released
+constexpr uint32_t pad_stride = 0x7cu;
+
+void spawn_bowling(CPU* c) {
+    const ToyPack* pack = packs.bowling;
+    level.ball = make_toy(c, descriptor(pack, "BALL"));
+    level.pin = make_toy(c, descriptor(pack, "PIN"));
+    level.lane = make_toy(c, descriptor(pack, "LANE"));
+}
+
+void update_bowling(CPU* c, uint32_t now) {
+    constexpr int32_t edge = 8192, map_size = 0x3ffff;
+    const ToyPack* pack = packs.bowling;
+    const BowlingSettings& settings = packs.bowling_settings;
+    std::array<BowlingSarge, 2> sarges{};
+    for (std::size_t i = 0; i < sarges.size(); ++i) {
+        const uint32_t sarge = level.sarges[i];
+        if (!sarge) continue;
+        sarges[i] = {true, {int32_t(guest_word(sarge + 24u)), int32_t(guest_word(sarge + 28u))}, heading_of(sarge),
+                     uint16_t(guest_word(pad_records + uint32_t(i) * pad_stride + 4u))};
+    }
+    BowlingState& state = level.bowling;
+    BowlingChange change;
+    bowling_update(state, settings, now, sarges.data(), int(sarges.size()), level.spots, level.random, change);
+    if (change.pin_shown) {
+        place(c, level.pin, state.pin.x, state.pin.y);
+        show(c, level.pin, descriptor(pack, "PIN"));
+        std::fprintf(stderr, "toys: bowling pin at (%d,%d) at %u ms\n", state.pin.x, state.pin.y, now);
+    }
+    if (state.phase == BowlingPhase::pin) {
+        turn(c, level.pin.object, int32_t(now % 4096u));
+        lift(c, level.pin.object, int32_t(guest_word(level.pin.object + 32u)));
+    }
+    if (change.aim_began) {
+        hide(c, level.pin);
+        place(c, level.lane, state.ball.x, state.ball.y);
+        show(c, level.lane, descriptor(pack, "LANE"));
+        std::fprintf(stderr, "toys: player %u (sarge %08x) aims the bowling ball at %u ms\n", state.player,
+                     level.sarges[state.player], now);
+    }
+    if (change.aim_began || change.aimed) {
+        turn(c, level.lane.object, state.heading);
+        lift(c, level.lane.object, int32_t(guest_word(level.lane.object + 32u)));
+    }
+    if (change.released) {
+        hide(c, level.lane);
+        place(c, level.ball, state.ball.x, state.ball.y);
+        level.ball_ground = int32_t(guest_word(level.ball.object + 32u));
+        show(c, level.ball, descriptor(pack, "BALL"));
+        turn(c, level.ball.object, state.heading);
+        lift(c, level.ball.object, level.ball_ground + settings.ball_size);
+        std::fprintf(stderr, "toys: bowling ball rolls from (%d,%d) heading %d at %u ms\n", state.ball.x,
+                     state.ball.y, state.heading, now);
+    }
+    if (change.rolled) {
+        if (state.ball.x < edge || state.ball.y < edge || state.ball.x > map_size - edge ||
+            state.ball.y > map_size - edge) {
+            bowling_stop(state, now, change);
+        } else {
+            place(c, level.ball, state.ball.x, state.ball.y);
+            const int32_t ground = int32_t(guest_word(level.ball.object + 32u));
+            if (ground - level.ball_ground > settings.climb) {
+                // Back to where it was, against the rise.
+                state.ball.x -= settings.speed / 30 * toy_sine(state.heading) / 4096;
+                state.ball.y -= settings.speed / 30 * toy_cosine(state.heading) / 4096;
+                place(c, level.ball, state.ball.x, state.ball.y);
+                bowling_stop(state, now, change);
+            }
+            level.ball_ground = int32_t(guest_word(level.ball.object + 32u));
+        }
+        turn(c, level.ball.object, state.heading, state.spin);
+        lift(c, level.ball.object, level.ball_ground + settings.ball_size);
+    }
+    if (change.hit) blast_at(c, level.ball.object, settings.damage, settings.radius);
+    if (change.done) hide(c, level.ball);
+}
+
+// The aiming sarge stands: it sees no buttons and a centred stick.
+bool hold_still(CPU* c, uint32_t sarge, uint32_t player) {
+    const bool bowling = packs.bowling && level.bowling.phase == BowlingPhase::aiming && level.bowling.player == player;
+    if (!bowling) return false;
+    const uint32_t record = pad_records + player * pad_stride;
+    const uint32_t held = guest_word(record + 4u);
+    const uint32_t released = guest_word(record + 8u);
+    const uint32_t ra = c->r[31];
+    am3d_sw(c, record + 4u, 0u);
+    am3d_sw(c, record + 8u, 0u);
+    c->r[4] = sarge;
+    guest_call(c, sarge_input);
+    am3d_sw(c, record + 4u, held);
+    am3d_sw(c, record + 8u, released);
+    c->r[31] = ra;
+    return true;
+}
+
 void update(CPU* c) {
     const uint32_t now = guest_word(clock);
     if (now == level.last_update) return;
@@ -250,8 +380,10 @@ void update(CPU* c) {
         level.spawned = true;
         level.random.state ^= now * 2654435761u;
         if (packs.stampede) spawn_stampede(c);
+        if (packs.bowling) spawn_bowling(c);
     }
     if (packs.stampede) update_stampede(c, now);
+    if (packs.bowling) update_bowling(c, now);
 }
 
 }  // namespace
@@ -278,6 +410,7 @@ bool toys_dispatch(CPU* c, uint32_t addr) {
         if (player < level.sarges.size()) {
             level.sarges[player] = sarge;
             level.spots.note({int32_t(guest_word(sarge + 24u)), int32_t(guest_word(sarge + 28u))}, guest_word(clock));
+            return hold_still(c, sarge, player);
         }
         return false;
     }

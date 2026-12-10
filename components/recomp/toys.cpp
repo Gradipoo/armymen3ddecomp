@@ -163,4 +163,134 @@ void stampede_update(StampedeState& state, const StampedeSettings& s, std::uint3
     state.next = now + std::uint32_t(std::max<std::int64_t>(200, gap));
 }
 
+std::int32_t toy_sine(std::int32_t angle) {
+    // sin(k * 2pi / 256) * 4096 for a quarter turn.
+    static const std::int16_t quarter[65] = {
+        0,    101,  201,  301,  401,  501,  601,  700,  799,  897,  995,  1092, 1189, 1285, 1380, 1474, 1567,
+        1660, 1751, 1842, 1931, 2019, 2106, 2191, 2276, 2359, 2440, 2520, 2598, 2675, 2751, 2824, 2896, 2967,
+        3035, 3102, 3166, 3229, 3290, 3349, 3406, 3461, 3513, 3564, 3612, 3659, 3703, 3745, 3784, 3822, 3857,
+        3889, 3920, 3948, 3973, 3996, 4017, 4036, 4052, 4065, 4076, 4085, 4091, 4095, 4096};
+    const std::int32_t k = ((angle % 4096) + 4096) % 4096 / 16;  // 0 to 255
+    if (k <= 64) return quarter[k];
+    if (k <= 128) return quarter[128 - k];
+    if (k <= 192) return -quarter[k - 128];
+    return -quarter[256 - k];
+}
+
+std::int32_t toy_cosine(std::int32_t angle) { return toy_sine(angle + 1024); }
+
+BowlingSettings bowling_settings(const ToySettings& settings) {
+    BowlingSettings s;
+    s.first_pin_ms = std::max(0, settings.get("FirstPinMs", s.first_pin_ms));
+    s.pin_gap_ms = std::max(0, settings.get("PinGapMs", s.pin_gap_ms));
+    s.pickup = std::max(1, settings.get("Pickup", s.pickup));
+    s.aim_ms = std::max(100, settings.get("AimMs", s.aim_ms));
+    s.turn_speed = std::max(0, settings.get("TurnSpeed", s.turn_speed));
+    s.speed = std::max(1, settings.get("Speed", s.speed));
+    s.range = std::max(0, settings.get("Range", s.range));
+    s.climb = std::max(1, settings.get("Climb", s.climb));
+    s.start = settings.get("Start", s.start);
+    s.hit_every_ms = std::max(50, settings.get("HitEveryMs", s.hit_every_ms));
+    s.radius = std::max(1, settings.get("Radius", s.radius));
+    s.damage = std::max(0, settings.get("Damage", s.damage));
+    s.rest_ms = std::max(0, settings.get("RestMs", s.rest_ms));
+    s.ball_size = std::max(0, settings.get("BallSize", s.ball_size));
+    return s;
+}
+
+void bowling_stop(BowlingState& state, std::uint32_t now, BowlingChange& change) {
+    if (state.phase != BowlingPhase::rolling) return;
+    state.phase = BowlingPhase::resting;
+    state.since = now;
+    change.hit = true;
+}
+
+void bowling_update(BowlingState& state, const BowlingSettings& s, std::uint32_t now, const BowlingSarge* sarges,
+                    int sarge_count, ToySpots& spots, ToyRandom& random, BowlingChange& change) {
+    change = {};
+    if (state.begun == 0) {
+        state.begun = now == 0 ? 1 : now;
+        state.since = state.begun;
+        state.last = now;
+    }
+    const std::uint32_t step = now - state.last;
+    state.last = now;
+    const std::uint32_t t = now - state.since;
+    switch (state.phase) {
+    case BowlingPhase::waiting: {
+        const bool first = state.since == state.begun;
+        if (t < std::uint32_t(first ? s.first_pin_ms : s.pin_gap_ms) || spots.empty()) break;
+        state.pin = spots.pick(random);
+        state.phase = BowlingPhase::pin;
+        state.since = now;
+        change.pin_shown = true;
+        break;
+    }
+    case BowlingPhase::pin:
+        for (int i = 0; i < sarge_count; ++i) {
+            const BowlingSarge& sarge = sarges[i];
+            if (!sarge.present) continue;
+            const std::int64_t dx = sarge.at.x - state.pin.x, dy = sarge.at.y - state.pin.y;
+            if (dx * dx + dy * dy > std::int64_t(s.pickup) * s.pickup) continue;
+            state.phase = BowlingPhase::aiming;
+            state.since = now;
+            state.player = std::uint32_t(i);
+            state.heading = sarge.heading;
+            state.held = sarge.held;
+            state.armed = false;
+            state.ball = sarge.at;
+            change.aim_began = true;
+            break;
+        }
+        break;
+    case BowlingPhase::aiming: {
+        const BowlingSarge& sarge = sarges[state.player];
+        const std::uint16_t held = sarge.held;
+        const std::uint16_t release = toy_pad_cross | toy_pad_square;
+        int turn = 0;
+        if (held & toy_pad_left) --turn;
+        if (held & toy_pad_right) ++turn;
+        if (turn != 0) {
+            state.heading = (state.heading + turn * std::int32_t(std::int64_t(s.turn_speed) * step / 1000) + 4096) % 4096;
+            change.aimed = true;
+        }
+        if ((held & release) == 0) state.armed = true;
+        const bool let_go = state.armed && (held & release) != 0 && (state.held & release) == 0;
+        state.held = held;
+        if (let_go || t >= std::uint32_t(s.aim_ms)) {
+            state.phase = BowlingPhase::rolling;
+            state.since = now;
+            state.ball = {sarge.at.x + s.start * toy_sine(state.heading) / 4096,
+                          sarge.at.y + s.start * toy_cosine(state.heading) / 4096};
+            state.travelled = 0;
+            state.spin = 0;
+            state.next_hit = now;
+            change.released = true;
+        }
+        break;
+    }
+    case BowlingPhase::rolling: {
+        const std::int32_t move = std::int32_t(std::int64_t(s.speed) * step / 1000);
+        state.ball.x += move * toy_sine(state.heading) / 4096;
+        state.ball.y += move * toy_cosine(state.heading) / 4096;
+        state.travelled += move;
+        state.spin = (state.spin + move) % 4096;
+        change.rolled = true;
+        if (now >= state.next_hit) {
+            change.hit = true;
+            state.next_hit = now + std::uint32_t(s.hit_every_ms);
+        }
+        if (state.travelled >= s.range) bowling_stop(state, now, change);
+        break;
+    }
+    case BowlingPhase::resting:
+        if (t >= std::uint32_t(s.rest_ms)) {
+            state.phase = BowlingPhase::waiting;
+            state.since = now;
+            change.done = true;
+        }
+        break;
+    }
+}
+
 }  // namespace am3d::recomp::detail

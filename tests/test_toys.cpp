@@ -91,6 +91,70 @@ int main() {
     stampede_update(none, s, 5000, nullptr, 0, random, changes);
     check(!changes[0].began, "no stomp without a sarge");
 
+    // 5. Sines: a quarter turn apart, and the sign in each quarter.
+    check(toy_sine(0) == 0 && toy_sine(1024) == 4096 && toy_sine(2048) == 0 && toy_sine(3072) == -4096,
+          "sine at the quarters");
+    check(toy_cosine(0) == 4096 && toy_sine(512) == toy_cosine(512) && toy_sine(-1024) == -4096, "cosine");
+
+    // 6. Bowling: a pin where a sarge stood, taken by the sarge who
+    // reaches it, aimed with Left and Right, let go with X, then the
+    // roll, the hits, the stop and the next pin.
+    BowlingSettings bs;
+    bs.first_pin_ms = 1000;
+    bs.pin_gap_ms = 5000;
+    bs.pickup = 400;
+    bs.aim_ms = 5000;
+    bs.turn_speed = 1024;
+    bs.speed = 4096;
+    bs.range = 8192;
+    bs.start = 1000;
+    bs.hit_every_ms = 250;
+    bs.rest_ms = 500;
+    BowlingState bowl;
+    ToySpots pin_spots;
+    pin_spots.note({70000, 80000}, 1);
+    ToyRandom pin_random;
+    BowlingSarge players[2];
+    players[0] = {true, {10000, 10000}, 0, 0};
+    players[1] = {true, {70000, 79000}, 1024, toy_pad_cross};
+    BowlingChange bc;
+    bowling_update(bowl, bs, 100, players, 2, pin_spots, pin_random, bc);
+    check(!bc.pin_shown && bowl.phase == BowlingPhase::waiting, "no pin before FirstPinMs");
+    bowling_update(bowl, bs, 1200, players, 2, pin_spots, pin_random, bc);
+    check(bc.pin_shown && bowl.pin.x == 70000 && bowl.pin.y == 80000, "pin at a sarge's spot");
+    bowling_update(bowl, bs, 1300, players, 2, pin_spots, pin_random, bc);
+    check(bowl.phase == BowlingPhase::pin, "too far to take the pin");
+    players[1].at = {70100, 79700};
+    bowling_update(bowl, bs, 1400, players, 2, pin_spots, pin_random, bc);
+    check(bc.aim_began && bowl.player == 1 && bowl.heading == 1024, "the near sarge aims along its heading");
+    bowling_update(bowl, bs, 1500, players, 2, pin_spots, pin_random, bc);
+    check(bowl.phase == BowlingPhase::aiming, "an X held from before does not let go");
+    players[1].held = toy_pad_left;
+    bowling_update(bowl, bs, 2000, players, 2, pin_spots, pin_random, bc);
+    check(bc.aimed && bowl.heading == 512, "Left turns the aim");
+    players[1].held = toy_pad_cross;
+    bowling_update(bowl, bs, 2100, players, 2, pin_spots, pin_random, bc);
+    check(bc.released && bowl.phase == BowlingPhase::rolling, "X lets go");
+    check(bowl.ball.x == 70100 + 1000 * toy_sine(512) / 4096 && bowl.ball.y == 79700 + 1000 * toy_cosine(512) / 4096,
+          "the ball starts ahead of the sarge");
+    bowling_update(bowl, bs, 2200, players, 2, pin_spots, pin_random, bc);
+    check(bc.rolled && bc.hit && bowl.travelled == 409, "rolls and hits");
+    bowling_update(bowl, bs, 2300, players, 2, pin_spots, pin_random, bc);
+    check(bc.rolled && !bc.hit, "hits are spaced");
+    bowling_update(bowl, bs, 4200, players, 2, pin_spots, pin_random, bc);
+    check(bowl.phase == BowlingPhase::resting && bc.hit, "stops at its range with a last hit");
+    bowling_update(bowl, bs, 4800, players, 2, pin_spots, pin_random, bc);
+    check(bc.done && bowl.phase == BowlingPhase::waiting, "the ball goes");
+    bowling_update(bowl, bs, 8000, players, 2, pin_spots, pin_random, bc);
+    check(!bc.pin_shown, "the next pin waits PinGapMs");
+    bowling_update(bowl, bs, 9900, players, 2, pin_spots, pin_random, bc);
+    check(bc.pin_shown, "the next pin");
+    BowlingState rolling = bowl;
+    rolling.phase = BowlingPhase::rolling;
+    BowlingChange stop;
+    bowling_stop(rolling, 10000, stop);
+    check(rolling.phase == BowlingPhase::resting && stop.hit, "a rise stops the ball");
+
     if (failures == 0) std::printf("toys: ok\n");
     return failures == 0 ? 0 : 1;
 }

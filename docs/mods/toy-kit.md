@@ -57,3 +57,36 @@ at once.
 
 Limits: "sudden death" starts on match time, not on the score. The feet
 fall on whoever is near, either side.
+
+## Bowling Ball
+
+`DATA/BOWLING.TOY`. Forty seconds into a match a bowling pin turns up
+where a sarge has walked. The sarge who reaches it stands still and
+aims: a dashed lane shows the way, Left and Right turn it, and X or
+Square lets go (after 8 seconds the ball goes by itself). A giant
+bowling ball rolls out along the lane, over the hills, and knocks over
+everyone near it with a small blow every quarter second: 45 damage at
+the centre, so one pass takes a sarge down to 65. It stops after 40
+cells, at a rise too steep to climb, or at the map's edge, and a new
+pin turns up 45 seconds later.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| FirstPinMs | 40000 | match time before the first pin |
+| PinGapMs | 45000 | after a roll, before the next pin |
+| Pickup | 450 | how near a sarge takes the pin |
+| AimMs | 8000 | the ball goes by itself after this |
+| TurnSpeed | 1400 | aim turn a second, 4096 to a circle |
+| Speed | 5200 | ball travel a second |
+| Range | 40000 | how far it rolls |
+| Climb | 450 | a rise this steep in one step stops it |
+| Start | 900 | the ball starts this far ahead of the sarge |
+| HitEveryMs | 250 | between blows |
+| Radius | 900 | reach of each blow |
+| Damage | 45 | each blow, at the centre |
+| RestMs | 1200 | the stopped ball stays this long |
+| BallSize | 650 | the ball's radius; rebuild the pack to change it |
+
+Limits: the blows hurt the thrower too if the ball is sent back past
+them. Seen on Cabin Fever with a replayed match, not yet in a match
+played by hand.

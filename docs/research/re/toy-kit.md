@@ -114,3 +114,24 @@ block. The toys use item-like objects and leave blocking to the host.
 The small font routine `FUN_8007c4ec` was not called in a two-player
 match, only in unit placement. Prompts for toys will be drawn by the
 host.
+
+## Placing a hidden object
+
+`FUN_80031854` (method +0xac) does nothing when word 0 is 0, so a
+hidden object placed with `PLACEOBJECT` kept height 0. The host shows
+the object's own model for the call and hides it again. The same
+function rebuilds the matrix at +4 from the ground under the model's
+footprint corners: its columns are the model's x, y and up axes in the
+world, and `FUN_80030680` applies it as world = matrix times model. A
+toy's own turn is written after placing.
+
+## Blows without an explosion
+
+`FUN_8003d4f0`, the blast, reads weapon slot `*(int16) (object + 0x98)`
+of the table at `0x800acfd8` (32 bytes a slot): +4 damage, +8 reach.
+It visits the collision cells the reach covers, and for each object
+with a model inside reach plus the object's own radius (descriptor +8,
+word +8, else 100) it calls the object's method +0x5c with the damage,
+less towards the edge, and slot word +0x1c. Then `FUN_80045e54` plays
+slot word +0x14. No explosion is drawn by the blast itself. A Bowling
+Ball blow of 45 took the green sarge from 110 to 65 health.

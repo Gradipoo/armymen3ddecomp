@@ -98,4 +98,83 @@ void stampede_update(StampedeState& state, const StampedeSettings& settings, std
                      const ToyPoint* targets, int target_count, ToyRandom& random,
                      std::array<StompChange, 3>& changes);
 
+// Pad record bits, as the game's record at 0x800dd748 holds them.
+constexpr std::uint16_t toy_pad_up = 0x0010u;
+constexpr std::uint16_t toy_pad_right = 0x0020u;
+constexpr std::uint16_t toy_pad_down = 0x0040u;
+constexpr std::uint16_t toy_pad_left = 0x0080u;
+constexpr std::uint16_t toy_pad_triangle = 0x1000u;
+constexpr std::uint16_t toy_pad_circle = 0x2000u;
+constexpr std::uint16_t toy_pad_cross = 0x4000u;
+constexpr std::uint16_t toy_pad_square = 0x8000u;
+
+// The sine of an angle, 4096 to the circle, 4096 to one.
+std::int32_t toy_sine(std::int32_t angle);
+std::int32_t toy_cosine(std::int32_t angle);
+
+// Bowling Ball: a bowling pin turns up where a sarge has been. The sarge
+// who reaches it stands and aims with Left and Right, and lets go with X
+// or Square. A giant ball rolls out along the aim, over the ground,
+// knocking over everyone it passes, until it has gone its range, hits a
+// steep rise or leaves the map.
+struct BowlingSettings {
+    std::int32_t first_pin_ms = 40000;  // match time before the first pin
+    std::int32_t pin_gap_ms = 45000;    // after a roll, before the next pin
+    std::int32_t pickup = 450;          // how near a sarge takes the pin
+    std::int32_t aim_ms = 8000;         // the ball goes by itself after this
+    std::int32_t turn_speed = 1400;     // aim turn a second, 4096 to the circle
+    std::int32_t speed = 5200;          // ball travel a second
+    std::int32_t range = 40000;
+    std::int32_t climb = 450;           // a rise this steep in one step stops it
+    std::int32_t start = 900;           // the ball starts this far ahead
+    std::int32_t hit_every_ms = 250;
+    std::int32_t radius = 900;          // reach of each hit
+    std::int32_t damage = 45;           // each hit, at the centre
+    std::int32_t rest_ms = 1200;        // the stopped ball stays this long
+    std::int32_t ball_size = 650;       // the model's radius: it rides this high
+};
+BowlingSettings bowling_settings(const ToySettings& settings);
+
+enum class BowlingPhase { waiting, pin, aiming, rolling, resting };
+
+struct BowlingState {
+    BowlingPhase phase = BowlingPhase::waiting;
+    std::uint32_t begun = 0;  // clock when the match was first seen
+    std::uint32_t since = 0;  // clock when this phase began
+    std::uint32_t last = 0;   // clock of the last update
+    std::uint32_t next_hit = 0;
+    ToyPoint pin;
+    std::uint32_t player = 0;
+    std::int32_t heading = 0;  // 4096 to the circle; 0 is +y, 1024 is +x
+    std::uint16_t held = 0;
+    bool armed = false;        // the release buttons were up since aiming began
+    ToyPoint ball;
+    std::int32_t travelled = 0;
+    std::int32_t spin = 0;     // the ball's roll, 4096 to the circle
+};
+
+struct BowlingChange {
+    bool pin_shown = false;   // the pin appears at state.pin
+    bool aim_began = false;   // state.player aims; the pin goes
+    bool aimed = false;       // the heading changed
+    bool released = false;    // the ball starts at state.ball
+    bool rolled = false;      // the ball moved to state.ball
+    bool hit = false;         // knock over everyone near the ball
+    bool done = false;        // the ball goes away
+};
+
+// One sarge as the bowling rules see it.
+struct BowlingSarge {
+    bool present = false;
+    ToyPoint at;
+    std::int32_t heading = 0;
+    std::uint16_t held = 0;
+};
+
+void bowling_update(BowlingState& state, const BowlingSettings& settings, std::uint32_t now,
+                    const BowlingSarge* sarges, int sarge_count, ToySpots& spots, ToyRandom& random,
+                    BowlingChange& change);
+// The ground rose too steeply, or the ball left the map: it stops.
+void bowling_stop(BowlingState& state, std::uint32_t now, BowlingChange& change);
+
 }  // namespace am3d::recomp::detail
