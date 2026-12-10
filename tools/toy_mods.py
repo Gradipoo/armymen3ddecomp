@@ -457,14 +457,19 @@ def lunchbox() -> T.Mesh:
                       ((x1, y1), (x0, y1), (0, 1, 0)), ((x0, y1), (x0, y0), (-1, 0, 0))):
         panel(m, [(*a, WALL_TOP), (*b, WALL_TOP), (*b, -500), (*a, -500)], PAINT_UV, out)
     i0, j0, i1, j1 = x0 + WALL, y0 + WALL, x1 - WALL, y1 - WALL
+    # Inside, where sarges walk beside them, the walls and floor are cut
+    # finer, as the dollhouse is. Cutting the whole box so would not fit
+    # the draw buffer on map 4.
+    inside = T.Mesh()
     for a, b, out in (((i0, j0), (i1, j0), (0, 1, 0)), ((i1, j0), (i1, j1), (-1, 0, 0)),
                       ((i1, j1), (i0, j1), (0, -1, 0)), ((i0, j1), (i0, j0), (1, 0, 0))):
-        panel(m, [(*a, WALL_TOP), (*b, WALL_TOP), (*b, TRAY_FLOOR), (*a, TRAY_FLOOR)], METAL_UV, out)
+        panel(inside, [(*a, WALL_TOP), (*b, WALL_TOP), (*b, TRAY_FLOOR), (*a, TRAY_FLOOR)], METAL_UV, out)
     for corners in (((x0, y0), (x1, y0), (i1, j0), (i0, j0)), ((x1, y0), (x1, y1), (i1, j1), (i1, j0)),
                     ((x1, y1), (x0, y1), (i0, j1), (i1, j1)), ((x0, y1), (x0, y0), (i0, j0), (i0, j1))):
         panel(m, [(*p, WALL_TOP) for p in corners], PAINT_EDGE_UV, (0, 0, 1))
-    panel(m, [(i0, j0, TRAY_FLOOR), (i1, j0, TRAY_FLOOR), (i1, j1, TRAY_FLOOR), (i0, j1, TRAY_FLOOR)],
+    panel(inside, [(i0, j0, TRAY_FLOOR), (i1, j0, TRAY_FLOOR), (i1, j1, TRAY_FLOOR), (i0, j1, TRAY_FLOOR)],
           BOARDS_UV, (0, 0, 1))
+    m.merge(T.subdivide(inside, HOUSE_LONGEST))
     # The lid, open and standing at the back, painted on both faces.
     lx0, ly0, lx1, ly1, lz = LID
     panel(m, [(lx0, ly0, lz), (lx1, ly0, lz), (lx1, ly0, WALL_TOP), (lx0, ly0, WALL_TOP)], PAINT_UV, (0, -1, 0))

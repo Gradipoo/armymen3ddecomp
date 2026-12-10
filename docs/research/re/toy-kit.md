@@ -280,3 +280,19 @@ the object matrix the host writes at `+4` (nine half words, 4096 is 1,
 as for every toy). After the drop the host scales x and y up and z down
 for 300 ms, so the block squashes and springs back. The landing blast is
 the same `blast_at` as the other toys, 300 damage within 600.
+
+## Draw buffer with the lunchbox
+
+The game fills each frame's primitive buffer down from its top: the
+pointer at `0x800e18bc` starts at the buffer's end and falls. The least
+room left in a frame is the pointer minus the buffer's start (the
+buffers are the halves of the block at `0x800b5c9c`, size `0x800b5ca0`).
+Map 4, online, all six packs, the recorded pads of `mul1-human-win1`:
+
+| Lunchbox | Faces | Least room left |
+| --- | --- | --- |
+| big panels | 46 | 32,278 bytes |
+| every edge cut to 2000, in two models | 308 | 0 from the drop on |
+| inside walls and floor cut to 2000 | 124 | 29,700 bytes |
+
+So the lunchbox keeps its outside in big panels.

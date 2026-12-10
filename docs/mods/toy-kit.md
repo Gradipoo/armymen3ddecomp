@@ -61,6 +61,13 @@ hill or a sarge in front of it covers it. A flat toy on the ground
 so it stays over the ground, and it is cut into pieces no longer than
 1100 units so it does not show through a hill in front.
 
+The dollhouse, and the lunchbox's inside walls and floor, are cut into
+pieces no longer than 2000 units, so a sarge beside a wall sorts on the
+right side of it more often. The lunchbox's outside, lid and ruler stay
+in big panels: cut as finely, the lunchbox fills the whole draw buffer
+on map 4. Inside the lunchbox a wall can still draw over a sarge, or
+a sarge show through one, now and then.
+
 ## Settings
 
 Each pack ends with its settings as text, `Key = Value` lines. Times
