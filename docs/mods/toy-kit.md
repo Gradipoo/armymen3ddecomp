@@ -63,8 +63,8 @@ so it stays over the ground, and it is cut into pieces no longer than
 
 The dollhouse, and the lunchbox's inside walls and floor, are cut into
 pieces no longer than 2000 units, so a sarge beside a wall sorts on the
-right side of it more often. The lid lies low behind the box once open,
-out of the way of the view up the stairs. The lunchbox's outside, lid and ruler stay
+right side of it more often. Once the dollhouse is up, the lunchbox and
+its lid lift away, so only the dollhouse is climbed. The lunchbox's outside and lid stay
 in big panels: cut as finely, the lunchbox fills the whole draw buffer
 on map 4. Inside the lunchbox a wall can still draw over a sarge, or
 a sarge show through one, now and then.
@@ -161,25 +161,30 @@ standing in a patch went from 110 to 19 in about 5 seconds.
 
 ## Lunchbox Drop
 
-`DATA/LUNCHBOX.TOY`. A minute into a match a shadow spreads where the
-sarges have walked, at least 4 cells from either, and a giant lunchbox
-falls into it, crushing whoever is under it. It lands shut: a painted
-tin lunchbox with a carry handle on the lid and a latch at the front.
-Over 5 seconds the lid swings open on its hinge at the back, over and
-down until it rests on the ground behind, a ramp up to the back rim.
-Then a pink dollhouse pops up inside like a pop-up book, with a present
-on its roof. Climb the ruler leant on the front, or the open lid at the
-back, drop in, go up the stairs to the balcony and up the second stairs
-to the roof. The sarge who reaches the
-present gets a flamethrower with the game's own pickup message. The
-lunchbox lifts away 8 seconds later, or after a minute if nobody gets
-there, and the next one falls a minute and a half after that.
+`DATA/LUNCHBOX.TOY`. A minute into a match a shadow spreads near where
+the sarges have walked, at least 4 cells from either and clear of the
+level's own buildings and trees, and a giant lunchbox falls into it,
+crushing whoever is under it. It lands shut: a painted tin lunchbox
+with a carry handle on the lid and a latch at the front. Over 5 seconds
+the lid swings open on its hinge at the back and rests on the ground
+behind. Then a pink dollhouse pops up inside like a pop-up book, with a
+present on its roof, and a hand lifts the lunchbox away, leaving the
+dollhouse standing on the ground. Walk up the wide stairs at the front
+to the first roof, then up the second stairs along it to the top. The
+sarge who reaches the present gets a flamethrower with the game's own
+pickup message. The dollhouse folds back down 8 seconds later, or after
+a minute if nobody gets there, and the next lunchbox falls a minute and
+a half after that.
 
 The walls are real: a sarge cannot walk up a rise of more than Step,
-so the quick way up is the ruler and the stairs. Keep pushing against a
-ledge no higher than ScaleUp for a second and the sarge scrambles up
-it. Jumping down is fine. The dollhouse stands right against the back
-of the tray, so there is no gap behind it to fall into.
+so the way up is the stairs. Keep pushing against a ledge no higher
+than ScaleUp for a second and the sarge scrambles up it. Jumping down
+is fine.
+
+A spot is clear when no object of the level stands within two thirds of
+its radius of the lunchbox or the stairs. Near busy paths that can take
+many tries; the lunchbox then falls up to 12 cells from where the
+sarges walked.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -193,6 +198,7 @@ of the tray, so there is no gap behind it to fall into.
 | Damage, Radius | 120, 3000 | the crush where it lands |
 | OpenMs | 5000 | it lands shut; the lid swings open this long |
 | UnfoldMs | 1500 | then the dollhouse pops up; the floors and the weapon after |
+| AwayMs | 1500 | then the lunchbox lifts away, leaving the dollhouse |
 | HingeY, HingeZ | 1800, 700 | the lid's hinge in the lunchbox's frame; rebuild the pack to change it |
 | Step | 320 | the highest step a sarge can climb |
 | ScaleUp | 1300 | pushing against a ledge this high or lower |
@@ -216,9 +222,10 @@ The floors and the models come from the same list in
 Limits: one floor height for each spot, so nothing can be walked under.
 Shots and grenades pass through the walls. The pickup message is the
 game's own spinning text, so it reads backwards for part of its turn.
-Seen on Cabin Fever with a replayed match: a sarge walked up the ruler,
-both stairs and onto the roof, took the present and got the
-flamethrower.
+Seen on Cabin Fever in two human matches with the earlier lunchbox: a
+sarge climbed in, up both stairs and onto the roof, took the present
+and got the flamethrower. The standalone dollhouse, its new stairs and
+the lift away are checked by the rule tests only so far.
 
 ## Bead Maze
 

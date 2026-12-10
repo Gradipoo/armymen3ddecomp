@@ -256,6 +256,7 @@ struct LunchboxSettings {
     std::int32_t leave_ms = 1500;
     std::int32_t open_ms = 5000;     // landed shut, the lid swings open this long
     std::int32_t unfold_ms = 1500;   // then the dollhouse pops up; floors and weapon after
+    std::int32_t away_ms = 1500;     // then the lunchbox lifts away, leaving the dollhouse
     std::int32_t hinge_y = 1800, hinge_z = 700;  // the lid's hinge, in the lunchbox's frame
     std::int32_t damage = 120;       // under it as it lands
     std::int32_t radius = 3000;
@@ -295,6 +296,8 @@ struct LunchboxChange {
     std::int32_t shadow = 0; // 0 to 4096
     std::int32_t lid = 0;    // 0 shut to 4096 open
     std::int32_t unfold = 0; // the dollhouse, 0 flat to 4096 up
+    std::int32_t box_lift = 0;  // the box and lid alone, above the rest, lifting away
+    bool box_gone = false;      // the box and lid are away; hide them
 };
 
 void lunchbox_update(LunchboxState& state, const LunchboxSettings& settings, std::uint32_t now,

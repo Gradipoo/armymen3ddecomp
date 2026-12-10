@@ -224,6 +224,7 @@ int main() {
     lb.stand_ms = 20000;
     lb.open_ms = 1000;
     lb.unfold_ms = 1000;
+    lb.away_ms = 1000;
     lb.after_prize_ms = 2000;
     lb.leave_ms = 1000;
     LunchboxState box;
@@ -254,6 +255,9 @@ int main() {
     check(bx.opened && lunchbox_floors_up(box), "open, with its floors");
     lunchbox_update(box, lb, 8000, bx);
     check(!bx.opened && lunchbox_floors_up(box), "opened once");
+    check(bx.box_lift > 0 && bx.box_lift < 400 && !bx.box_gone && bx.height == 0, "the box lifts off, faster and faster");
+    lunchbox_update(box, lb, 8800, bx);
+    check(bx.box_gone && bx.unfold == 4096 && lunchbox_floors_up(box), "the box is away, the dollhouse stays");
     lunchbox_update(box, lb, 9000, bx);
     check(!bx.left, "it stands");
     lunchbox_prize_taken(box, 9000);
@@ -263,7 +267,7 @@ int main() {
     lunchbox_update(box, lb, 11000, bx);
     check(bx.left && !lunchbox_floors_up(box), "leaves AfterPrizeMs after the first take");
     lunchbox_update(box, lb, 11500, bx);
-    check(bx.height == 4000 && bx.shadow == 2048, "rising");
+    check(bx.height == 0 && bx.unfold == 2048 && bx.box_gone && bx.shadow == 0, "the dollhouse folds down");
     lunchbox_update(box, lb, 12000, bx);
     check(bx.gone && box.phase == LunchboxPhase::waiting, "gone");
     lunchbox_update(box, lb, 16900, bx);

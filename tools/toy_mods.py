@@ -310,7 +310,7 @@ def build_lava() -> bytes:
 LUNCHBOX_SETTINGS = {
     "FirstMs": 60000, "GapMs": 90000, "WarnMs": 2500, "FallMs": 700, "DropHeight": 9000,
     "StandMs": 60000, "AfterPrizeMs": 8000, "LeaveMs": 1500, "Damage": 120, "Radius": 3000,
-    "OpenMs": 5000, "UnfoldMs": 1500, "Step": 320, "ScaleUp": 1300, "ScaleUpMs": 1000, "KeepAway": 4000, "Flat": 400, "Prize": 6, "Ammo": 10, "Pickup": 450,
+    "OpenMs": 5000, "UnfoldMs": 1500, "AwayMs": 1500, "Step": 320, "ScaleUp": 1300, "ScaleUpMs": 1000, "KeepAway": 4000, "Flat": 400, "Prize": 6, "Ammo": 10, "Pickup": 450,
 }
 LUNCHBOX_NOTES = {
     "FirstMs": "match time before the first drop",
@@ -320,6 +320,7 @@ LUNCHBOX_NOTES = {
     "Damage": "under the lunchbox as it lands; a sarge has 110",
     "OpenMs": "it lands shut; the lid swings open this long",
     "UnfoldMs": "then the dollhouse pops up; the floors and the weapon after",
+    "AwayMs": "then the lunchbox lifts away, leaving the dollhouse",
     "HingeY": "the lid's hinge in the lunchbox's frame; rebuild the pack to change it",
     "Step": "the highest step a sarge can climb",
     "ScaleUp": "pushing against a ledge this high or lower",
@@ -334,12 +335,15 @@ LUNCHBOX_NOTES = {
 # the front to -y. They make the models below as well, so the two agree.
 TRAY = (-2600, -1800, 2600, 1800)
 WALL, WALL_TOP, TRAY_FLOOR = 150, 700, 120
-# The dollhouse stands against the back of the tray, over its back wall,
-# so no slot is left behind it to fall into.
+# The dollhouse pops up in the tray and stays when the lunchbox lifts
+# away, standing on the ground: its walls reach HOUSE_FOOT below it. Wide,
+# gentle stairs outside: up the front to the first roof, then along it to
+# the second.
+HOUSE_FOOT = -400
 STORY1 = (-2200, -300, 2200, TRAY[3], 1300)
-STAIRS1 = (1300, -1500, 2200, -300, TRAY_FLOOR, 1300, 1)
+STAIRS1 = (600, -3300, 2200, -300, HOUSE_FOOT, 1300, 1)
 STORY2 = (-2200, 300, 600, TRAY[3], 2500)
-STAIRS2 = (600, 700, 2000, TRAY[3], 1300, 2500, 4)
+STAIRS2 = (600, 300, 2200, TRAY[3], 1300, 2500, 4)
 CHIMNEY = (-2000, 1150, -1550, 1550, 3100)
 # The lid: hinged on the back rim, as deep as the tray, a shallow cover
 # with a carry handle and a latch. Open, it lies at 190 degrees, a ramp
@@ -348,16 +352,10 @@ LID_RIM, LID_TOP = 200, 260
 LID_OPEN = math.radians(190)
 LID_FAR = (TRAY[3] - TRAY[1]) * -math.cos(LID_OPEN)      # how far behind the hinge it reaches
 LID_LOW = WALL_TOP + (TRAY[3] - TRAY[1]) * math.sin(LID_OPEN)  # the far edge's height
-RULER = (1350, -4400, 2150, TRAY[1], -700, WALL_TOP, 1)
 PRIZE_AT = (-900, 950)
+# Only the dollhouse is climbed: the floors come up once it stands, and
+# by then the lunchbox is lifting away.
 LUNCHBOX_FLOORS = [
-    (*TRAY, 0, TRAY_FLOOR, 0),
-    (TRAY[0], TRAY[1], TRAY[2], TRAY[1] + WALL, 0, WALL_TOP, 0),
-    (TRAY[0], TRAY[3] - WALL, TRAY[2], TRAY[3], 0, WALL_TOP, 0),
-    (TRAY[0], TRAY[1], TRAY[0] + WALL, TRAY[3], 0, WALL_TOP, 0),
-    (TRAY[2] - WALL, TRAY[1], TRAY[2], TRAY[3], 0, WALL_TOP, 0),
-    (TRAY[0], TRAY[3], TRAY[2], TRAY[3] + round(LID_FAR), round(LID_LOW), WALL_TOP, 2),
-    RULER,
     (*STORY1[:4], 0, STORY1[4], 0),
     STAIRS1,
     (*STORY2[:4], 0, STORY2[4], 0),
@@ -466,9 +464,6 @@ def lunchbox() -> T.Mesh:
                       ((x1, y1), (x0, y1), (0, 1, 0)), ((x0, y1), (x0, y0), (-1, 0, 0))):
         panel(m, [(*a, WALL_TOP), (*b, WALL_TOP), (*b, -500), (*a, -500)], PAINT_UV, out)
     i0, j0, i1, j1 = x0 + WALL, y0 + WALL, x1 - WALL, y1 - WALL
-    # Inside, where sarges walk beside them, the walls and floor are cut
-    # finer, as the dollhouse is. Cutting the whole box so would not fit
-    # the draw buffer on map 4.
     inside = T.Mesh()
     for a, b, out in (((i0, j0), (i1, j0), (0, 1, 0)), ((i1, j0), (i1, j1), (-1, 0, 0)),
                       ((i1, j1), (i0, j1), (0, -1, 0)), ((i0, j1), (i0, j0), (1, 0, 0))):
@@ -478,9 +473,7 @@ def lunchbox() -> T.Mesh:
         panel(m, [(*p, WALL_TOP) for p in corners], PAINT_EDGE_UV, (0, 0, 1))
     panel(inside, [(i0, j0, TRAY_FLOOR), (i1, j0, TRAY_FLOOR), (i1, j1, TRAY_FLOOR), (i0, j1, TRAY_FLOOR)],
           BOARDS_UV, (0, 0, 1))
-    m.merge(T.subdivide(inside, HOUSE_LONGEST))
-    # A ruler leant on the front wall to climb in.
-    ramp(m, *RULER[:6], RULER[6], RULER_UV, thick=60, bottom=-700)
+    m.merge(inside)
     return m
 
 
@@ -523,13 +516,13 @@ def lid() -> T.Mesh:
 def dollhouse() -> T.Mesh:
     m = T.Mesh()
     sx0, sy0, sx1, sy1, top1 = STORY1
-    solid(m, sx0, sy0, sx1, sy1, TRAY_FLOOR, top1, WALLPAPER_UV, BOARDS_UV, WALLPAPER_UV, 3)
+    solid(m, sx0, sy0, sx1, sy1, HOUSE_FOOT, top1, WALLPAPER_UV, BOARDS_UV, WALLPAPER_UV, 3)
     # A door in the middle of the ground floor.
     panel(m, [(-350, sy0 - 4, 1000), (350, sy0 - 4, 1000), (350, sy0 - 4, TRAY_FLOOR), (-350, sy0 - 4, TRAY_FLOOR)],
           DOOR_UV, (0, -1, 0))
     tx0, ty0, tx1, ty1, top2 = STORY2
     solid(m, tx0, ty0, tx1, ty1, top1, top2, WALLPAPER_UV, BOARDS_UV, WALLPAPER_UV, 2)
-    ramp(m, *STAIRS1[:6], STAIRS1[6], STAIRS_UV, bottom=TRAY_FLOOR)
+    ramp(m, *STAIRS1[:6], STAIRS1[6], STAIRS_UV, bottom=HOUSE_FOOT)
     ramp(m, *STAIRS2[:6], STAIRS2[6], STAIRS_UV, bottom=top1)
     cx0, cy0, cx1, cy1, ctop = CHIMNEY
     solid(m, cx0, cy0, cx1, cy1, top2, ctop, PAINT_UV, METAL_UV)

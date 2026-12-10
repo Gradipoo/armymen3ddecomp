@@ -418,6 +418,7 @@ LunchboxSettings lunchbox_settings(const ToySettings& settings) {
     s.leave_ms = std::max(1, settings.get("LeaveMs", s.leave_ms));
     s.open_ms = std::max(0, settings.get("OpenMs", s.open_ms));
     s.unfold_ms = std::max(0, settings.get("UnfoldMs", s.unfold_ms));
+    s.away_ms = std::max(0, settings.get("AwayMs", s.away_ms));
     s.hinge_y = settings.get("HingeY", s.hinge_y);
     s.hinge_z = settings.get("HingeZ", s.hinge_z);
     s.damage = std::max(0, settings.get("Damage", s.damage));
@@ -495,6 +496,13 @@ void lunchbox_update(LunchboxState& state, const LunchboxSettings& s, std::uint3
             state.opened = true;
             change.opened = true;
         }
+        // Then a hand lifts the lunchbox off, faster and faster.
+        const std::uint32_t up = std::uint32_t(s.open_ms) + std::uint32_t(s.unfold_ms);
+        if (t >= up) {
+            const std::int64_t part_up = part(t - up, s.away_ms);
+            change.box_lift = std::int32_t(std::int64_t(s.drop_height) * part_up * part_up / (4096 * 4096));
+            change.box_gone = part_up >= 4096;
+        }
         if (t >= std::uint32_t(s.stand_ms) ||
             (state.prize_gone != 0 && now - state.prize_gone >= std::uint32_t(s.after_prize_ms))) {
             state.phase = LunchboxPhase::leaving;
@@ -504,10 +512,16 @@ void lunchbox_update(LunchboxState& state, const LunchboxSettings& s, std::uint3
         break;
     }
     case LunchboxPhase::leaving:
-        change.lid = state.opened ? 4096 : 0;
-        change.unfold = state.opened ? 4096 : 0;
-        change.height = std::int32_t(std::int64_t(s.drop_height) * std::min<std::uint32_t>(t, s.leave_ms) / s.leave_ms);
-        change.shadow = 4096 - std::int32_t(std::int64_t(4096) * std::min<std::uint32_t>(t, s.leave_ms) / s.leave_ms);
+        if (state.opened) {
+            // The dollhouse folds back down and is gone.
+            change.lid = 4096;
+            change.box_lift = s.drop_height;
+            change.box_gone = true;
+            change.unfold = 4096 - std::int32_t(std::int64_t(4096) * std::min<std::uint32_t>(t, s.leave_ms) / s.leave_ms);
+        } else {
+            change.height = std::int32_t(std::int64_t(s.drop_height) * std::min<std::uint32_t>(t, s.leave_ms) / s.leave_ms);
+            change.shadow = 4096 - std::int32_t(std::int64_t(4096) * std::min<std::uint32_t>(t, s.leave_ms) / s.leave_ms);
+        }
         if (t >= std::uint32_t(s.leave_ms)) {
             state.phase = LunchboxPhase::waiting;
             state.since = now;

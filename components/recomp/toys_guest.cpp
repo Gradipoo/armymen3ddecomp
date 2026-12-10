@@ -100,7 +100,8 @@ struct Level {
     std::array<Toy, wire_most> wires{};
     std::array<Toy, bead_most> bead_toys{};
     std::array<uint32_t, 2> pad_before{};
-    std::set<uint32_t> standing_models;  // toy models drawn by their farthest corner
+    std::set<uint32_t> standing_models;
+    std::set<uint32_t> toy_objects;  // every object the host made, so a search can skip them  // toy models drawn by their farthest corner
     std::array<uint32_t, 2> pressed{};  // buttons pressed since the last update
     // Jack-in-the-Box.
     JackState jack;
@@ -217,6 +218,7 @@ Toy make_toy(CPU* c, uint32_t model) {
     Toy toy;
     toy.object = spawn(c, model);
     toy.base = model;
+    if (toy.object) level.toy_objects.insert(toy.object);
     return toy;
 }
 
@@ -448,23 +450,63 @@ void spawn_lunchbox(CPU* c) {
     level.box_shadow = make_toy(c, descriptor(packs.lunchbox, "LSHADOW"));
 }
 
+// Whether an object of the level, one the host did not make, stands
+// within the lunchbox's footprint at box (its own frame: x0..x1, y0..y1)
+// or within its radius of it. The walk is the blast's (FUN_8003d4f0):
+// the collision cells of 8192 units at 0x800a03a8 + cx*1024 + cy*32,
+// FUN_8007a3fc gives a cell's first link, a link is (object, next) and
+// the cell's word +0x10 is its last; an object's radius is word +8 of
+// what word +8 of its descriptor points to, else 100. Like the blast it
+// skips an object whose byte +0x35 is 0xff.
+bool objects_in(CPU* c, const LunchboxState& box, int32_t x0, int32_t y0, int32_t x1, int32_t y1) {
+    constexpr uint32_t cells = 0x800a03a8u, first_link = 0x8007a3fcu;
+    constexpr int32_t cell = 8192, map_size = 0x3ffff;
+    const int32_t reach = std::max({-x0, x1, -y0, y1}) + 2000;
+    const int32_t cx0 = std::max(0, box.at.x - reach) / cell, cx1 = std::min(map_size, box.at.x + reach) / cell;
+    const int32_t cy0 = std::max(0, box.at.y - reach) / cell, cy1 = std::min(map_size, box.at.y + reach) / cell;
+    for (int32_t cx = cx0; cx <= cx1; ++cx) {
+        for (int32_t cy = cy0; cy <= cy1; ++cy) {
+            const uint32_t head = cells + uint32_t(cx) * 1024u + uint32_t(cy) * 32u;
+            const uint32_t last = guest_word(head + 0x10u);
+            for (uint32_t link = call(c, first_link, head); link != 0u;) {
+                const uint32_t object = guest_word(link);
+                link = link == last ? 0u : guest_word(link + 4u);
+                if (object == 0u || level.toy_objects.count(object) || guest_word(object) == 0u) continue;
+                if ((guest_word(object + 0x34u) >> 8 & 0xffu) == 0xffu) continue;  // byte +0x35, as the blast skips
+                if (std::find(level.sarges.begin(), level.sarges.end(), object) != level.sarges.end()) continue;
+                const uint32_t shape = guest_word(guest_word(object) + 8u);
+                // The radius is a sphere's, so a tall tree's reaches far past
+                // its trunk: two thirds of it is taken for the ground it covers.
+                const int32_t radius = (shape ? int32_t(guest_word(shape + 8u)) : 100) * 2 / 3;
+                const ToyPoint local = toy_local({int32_t(guest_word(object + 24u)), int32_t(guest_word(object + 28u))},
+                                                 box.at, box.heading);
+                if (local.x > x0 - radius && local.x < x1 + radius && local.y > y0 - radius && local.y < y1 + radius)
+                    return true;
+            }
+        }
+    }
+    return false;
+}
+
 // A spot where sarges have walked, away from them all, inside the map,
-// and flat enough under the lunchbox and its ruler. Sets the base height.
+// flat enough under the lunchbox and its ruler, and clear of the level's
+// own buildings and scenery. Sets the base height.
 bool find_box_spot(CPU* c, const std::array<ToyPoint, 2>& sarges, int count) {
     const LunchboxSettings& s = packs.lunchbox_settings;
     constexpr int32_t edge = 16384, map_size = 0x3ffff;
     LunchboxState& box = level.lunchbox;
-    for (int attempt = 0; attempt < 12; ++attempt) {
+    // Many tries, up to 12000 from where sarges walked: the level's own
+    // buildings stand near the paths.
+    for (int attempt = 0; attempt < 60; ++attempt) {
         ToyPoint at = level.spots.pick(level.random);
-        at.x += level.random.range(-3000, 3000);
-        at.y += level.random.range(-3000, 3000);
+        at.x += level.random.range(-12000, 12000);
+        at.y += level.random.range(-12000, 12000);
         if (at.x < edge || at.y < edge || at.x > map_size - edge || at.y > map_size - edge) continue;
         bool clear = true;
         for (int k = 0; k < count && clear; ++k) {
             const int64_t dx = at.x - sarges[std::size_t(k)].x, dy = at.y - sarges[std::size_t(k)].y;
             clear = dx * dx + dy * dy >= int64_t(s.keep_away) * s.keep_away;
         }
-        if (!clear) continue;
         const LunchboxState saved = box;
         box.at = at;
         box.heading = level.random.range(0, 4095);
@@ -483,7 +525,9 @@ bool find_box_spot(CPU* c, const std::array<ToyPoint, 2>& sarges, int count) {
                 const int32_t g = ground_at(c, w.x, w.y);
                 low = std::min(low, g), high = std::max(high, g);
             }
-        if (high - low > s.flat) {
+        // The box and the dollhouse's stairs in front. The open lid behind
+        // may lie against something.
+        if (high - low > s.flat || objects_in(c, box, -2700, -3400, 2700, 1900)) {
             box = saved;
             continue;
         }
@@ -583,23 +627,28 @@ void update_lunchbox(CPU* c, uint32_t now) {
     }
     if (change.left) {
         hide(c, level.present);
-        std::fprintf(stderr, "toys: the lunchbox lifts away at %u ms\n", now);
+        std::fprintf(stderr, "toys: the dollhouse folds away at %u ms\n", now);
     }
     // The shadow grows from a third to full size while the box falls.
     box_matrix(c, level.box_shadow.object, 1365 + change.shadow * 2731 / 4096);
     lift(c, level.box_shadow.object, level.box_base);
     show(c, level.box_shadow, change.shadow > 0 ? level.box_shadow.base : 0u);
+    // Once the dollhouse is up the lunchbox and its lid lift away.
+    if (change.box_gone) {
+        hide(c, level.box);
+        hide(c, level.lid);
+    }
     box_matrix(c, level.box.object, 4096);
-    lift(c, level.box.object, level.box_base + change.height);
+    lift(c, level.box.object, level.box_base + change.height + change.box_lift);
     // The dollhouse lies flat in the shut box and pops up once the lid
-    // is open, like a pop-up book.
+    // is open, like a pop-up book. At the end it folds down again.
     box_matrix(c, level.house.object, 4096, 400 + ease(change.unfold) * 3696 / 4096);
     lift(c, level.house.object, level.box_base + change.height);
     // The lid turns on its hinge at the back, over and down behind the
     // box, to 190 degrees, where its far edge meets the ground.
     constexpr int32_t open_angle = 2162;
     turn(c, level.lid.object, level.lunchbox.heading, -(ease(change.lid) * open_angle / 4096));
-    lift(c, level.lid.object, level.box_base + change.height + settings.hinge_z);
+    lift(c, level.lid.object, level.box_base + change.height + change.box_lift + settings.hinge_z);
     if (level.present.model != 0u) {
         int32_t top = 0;
         const ToyPoint spot = box_world({settings.prize_x, settings.prize_y});

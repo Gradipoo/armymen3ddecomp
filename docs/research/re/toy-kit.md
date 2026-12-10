@@ -306,3 +306,18 @@ dollhouse's matrix scales z from 400/4096 to 1 to pop it up. The open
 lid is a floor (rise 2) from the back rim down to its far edge. With
 the lid (54 faces), map 4 online had 28,988 bytes of draw buffer left
 at the least.
+
+## Finding room for the lunchbox
+
+The host walks the collision cells as the blast does (`FUN_8003d4f0`):
+cell `(cx, cy)` of 8192 units at `0x800a03a8 + cx*1024 + cy*32`,
+`FUN_8007a3fc(cell)` the first link, a link `(object, next)`, and the
+cell's word `+0x10` its last link. It skips an object whose byte `+0x35`
+is `0xff`, as the blast does, and the host's own toys and the sarges. On
+Cabin Fever the objects that refused spots all had method table
+`0x800c2544`: radius 1626 (six in a row, x near 89800), 2309, 1335, 2330,
+1043 and 2557. Table `0x800c2f24` (radius 1428) refused twice. With the
+whole radius, 12 tries up to 3000 from a walked spot, and the open lid
+in the footprint, no spot was clear in a replayed match. With two
+thirds of the radius, the box and front stairs only, and 60 tries up to
+12000 away, the first drop fell at (26375,141105).
