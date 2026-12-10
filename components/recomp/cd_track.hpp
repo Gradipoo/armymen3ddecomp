@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "toy_kit.hpp"
+
 namespace am3d::recomp::detail {
 
 using CdSector = std::array<uint8_t, 2048>;
@@ -19,6 +21,8 @@ bool read_cd_sector(uint32_t lba, CdSector &sector);
 // The bytes of a mounted mod file by its disc path, such as
 // "DATA/BIGSHOE.INI", in any case. False when no mod supplies it.
 bool read_cd_mod_file(const std::string &path, std::vector<uint8_t> &bytes);
+// The toy packs of the mods folder, with their model ids. See toy_kit.hpp.
+const std::vector<ToyPack> &cd_toy_packs();
 bool read_cd_raw_sector(uint32_t lba, CdRawSector &sector);
 // CD audio. The cue lists one file per track. Each file starts where the
 // one before it ends, so a Setloc position (absolute minus 150, as the

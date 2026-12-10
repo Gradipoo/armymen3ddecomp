@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "cd_track.hpp"
+#include "toy_kit.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -62,6 +63,7 @@ struct ServedDirectory {
 };
 
 std::vector<ModFile> mod_files;
+std::vector<ToyPack> toy_packs;
 // The sectors past the disc that hold moved and new files, from the first
 // to one past the last. 0 and 0 when nothing moved.
 uint32_t past_first = 0;
@@ -211,8 +213,80 @@ bool iso_name(const std::string &name) {
   return !base.empty() && good(base, 8) && good(extension, 3) && name.find('.', dot + 1) == std::string::npos;
 }
 
+// Toy packs, see docs/research/re/toy-kit.md. Each DATA/<NAME>.TOY is
+// read here and not served. Every multiplayer level (DATA/MUL*.GLB and
+// .TMS, the mod's own copy when it gives one) is replaced by a merged
+// copy that holds the packs' models and textures.
+template <class Given>
+void merge_toy_packs(std::vector<Given> &given) {
+  toy_packs.clear();
+  const auto upper = [](std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char ch) { return char(std::toupper(ch)); });
+    return text;
+  };
+  const auto read_file = [](const std::filesystem::path &source) {
+    std::ifstream in(source, std::ios::binary);
+    return std::vector<uint8_t>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+  };
+  for (auto it = given.begin(); it != given.end();) {
+    const std::string path = upper(it->path);
+    if (path.rfind("DATA/", 0) == 0 && path.size() > 9 && path.compare(path.size() - 4, 4, ".TOY") == 0) {
+      ToyPack pack;
+      const std::string stem = path.substr(5, path.size() - 9);
+      if (parse_toy_pack(read_file(it->source), stem, pack))
+        toy_packs.push_back(std::move(pack));
+      else
+        std::fprintf(stderr, "mods: skipped %s, not a toy pack\n", it->path.c_str());
+      it = given.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  if (toy_packs.empty()) return;
+  assign_toy_slots(toy_packs);
+  for (const auto &pack : toy_packs) {
+    size_t placed = 0;
+    for (const auto &model : pack.models) placed += model.slot != 0;
+    std::fprintf(stderr, "mods: toy pack %s, %zu models%s\n", pack.name.c_str(), placed,
+                 pack.texture.empty() ? "" : " and a texture");
+  }
+  for (const auto &disc : iso_files) {
+    const std::string path = upper(disc.path);
+    if (path.rfind("DATA/MUL", 0) != 0 || path.size() < 13 || path.compare(path.size() - 4, 4, ".TMS") != 0) continue;
+    const std::string stem = path.substr(0, path.size() - 4);
+    const auto base = [&](const std::string &wanted) -> std::vector<uint8_t> {
+      for (auto &item : given)
+        if (upper(item.path) == wanted) return read_file(item.source);
+      for (const auto &file : iso_files) {
+        if (upper(file.path) != wanted) continue;
+        std::vector<uint8_t> bytes = disc_bytes(file.lba, file.size);  // whole sectors
+        bytes.resize(std::min<size_t>(bytes.size(), file.size));
+        return bytes;
+      }
+      return {};
+    };
+    std::vector<int> material_base;
+    const std::vector<uint8_t> tms = merge_toy_tms(base(stem + ".TMS"), toy_packs, material_base);
+    const std::vector<uint8_t> glb_base = base(stem + ".GLB");
+    if (glb_base.empty()) continue;
+    const std::vector<uint8_t> glb = merge_toy_glb(glb_base, toy_packs, material_base);
+    for (auto it = given.begin(); it != given.end();) {
+      const std::string wanted = upper(it->path);
+      it = wanted == stem + ".TMS" || wanted == stem + ".GLB" ? given.erase(it) : it + 1;
+    }
+    for (size_t i = 0; i < material_base.size(); ++i)
+      if (!toy_packs[i].texture.empty() && material_base[i] < 0)
+        std::fprintf(stderr, "mods: toy pack %s texture overlaps another in %s.TMS, left out\n",
+                     toy_packs[i].name.c_str(), stem.c_str());
+    given.push_back({stem + ".TMS", {}, tms, true});
+    given.push_back({stem + ".GLB", {}, glb, true});
+  }
+  std::sort(given.begin(), given.end(), [](const Given &a, const Given &b) { return a.path < b.path; });
+}
+
 void build_mod_layout() {
   mod_files.clear();
+  toy_packs.clear();
   served_directories.clear();
   past_first = past_end = 0;
   std::error_code error;
@@ -246,26 +320,48 @@ void build_mod_layout() {
   };
   const std::string mods = mods_root.string();
 
-  std::vector<std::filesystem::path> sources;
+  // Each file the mods folder gives, by its disc path. A merged level
+  // file has its bytes here and no source.
+  struct Given {
+    std::string path;
+    std::filesystem::path source;
+    std::vector<uint8_t> bytes;
+    bool merged = false;
+  };
+  std::vector<Given> given;
   for (auto it = std::filesystem::recursive_directory_iterator(mods_root, error);
        !error && it != std::filesystem::recursive_directory_iterator(); it.increment(error)) {
-    if (it->is_regular_file(error)) sources.push_back(it->path());
+    if (!it->is_regular_file(error)) continue;
+    const std::string name = it->path().filename().string();
+    if (name.empty() || name[0] == '.') continue;
+    std::error_code relative_error;
+    const std::string path = std::filesystem::relative(it->path(), mods_root, relative_error).generic_string();
+    if (!relative_error) given.push_back({path, it->path(), {}, false});
   }
-  std::sort(sources.begin(), sources.end());
-  for (const auto &source : sources) {
-    const std::string path = std::filesystem::relative(source, mods_root, error).generic_string();
-    const std::string name = source.filename().string();
-    if (error || name.empty() || name[0] == '.') continue;
+  std::sort(given.begin(), given.end(), [](const Given &a, const Given &b) { return a.path < b.path; });
+  merge_toy_packs(given);
+
+  for (const auto &item : given) {
+    const std::string &path = item.path;
     const auto slash = path.rfind('/');
+    const std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
     const std::string folder = slash == std::string::npos ? "" : path.substr(0, slash);
     Directory *directory = directory_at(folder);
     if (!directory) {
       std::fprintf(stderr, "mods: skipped %s, the disc has no folder %s\n", path.c_str(), folder.c_str());
       continue;
     }
-    const auto size64 = std::filesystem::file_size(source, error);
-    if (error || size64 >= 0x80000000u) continue;
-    ModFile file{path, source, 0, uint32_t(size64)};
+    uint64_t size64 = item.bytes.size();
+    if (!item.merged) {
+      size64 = std::filesystem::file_size(item.source, error);
+      if (error) continue;
+    }
+    if (size64 >= 0x80000000u) continue;
+    ModFile file{path, item.source, 0, uint32_t(size64)};
+    if (item.merged) {
+      file.bytes = item.bytes;
+      file.loaded = true;
+    }
     const size_t record = find_record(directory->bytes, name);
     const char *how = "replaces the disc file";
     if (record != SIZE_MAX) {
@@ -312,7 +408,10 @@ void build_mod_layout() {
       how = "is new, placed past the disc";
     }
     directory->changed = true;
-    std::fprintf(stderr, "mods: %s from %s %s\n", path.c_str(), mods.c_str(), how);
+    if (item.merged)
+      std::fprintf(stderr, "mods: %s with toy packs %s\n", path.c_str(), how);
+    else
+      std::fprintf(stderr, "mods: %s from %s %s\n", path.c_str(), mods.c_str(), how);
     mod_files.push_back(std::move(file));
   }
 
@@ -445,6 +544,8 @@ bool mount_cd_track(const std::filesystem::path &path, uint32_t first, uint32_t 
   build_mod_layout();
   return true;
 }
+
+const std::vector<ToyPack> &cd_toy_packs() { return toy_packs; }
 
 bool read_cd_mod_file(const std::string &path, std::vector<uint8_t> &bytes) {
   const auto same = [](const std::string &a, const std::string &b) {

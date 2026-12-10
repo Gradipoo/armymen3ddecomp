@@ -1,0 +1,116 @@
+# Toy kit: new models and objects in any multiplayer level
+
+USA SLUS-00491. What the toy mods ([toy-kit.md](../../mods/toy-kit.md))
+rely on. Host code: `components/recomp/toy_kit.cpp` (the merge),
+`components/recomp/toys_guest.cpp` (objects in the running game).
+Tests: `tests/test_toy_kit.cpp`, `tests/test_toys.cpp`. Every finding
+below was checked in the translated session on the five two-player
+maps, not read from a complete parser.
+
+## Merging packs into a level
+
+A pack is `DATA/<NAME>.TOY` (format in `toy_kit.hpp`). When the disc
+mounts, the host reads the packs and serves each `DATA/MUL*.GLB` and
+`.TMS` as a merged copy, placed past the disc like any larger mod file
+([mod-files.md](mod-files.md)). A mod's own copy of a level file is the
+base when it gives one, so the Big Shoe's Cabin Fever files still work
+under the toys.
+
+- Model ids 701 to 767 and 788 to 831 are 0 in the GLB tables of
+  MUL1 to MUL5. Items use 768 + subtype / 10, at most 787; ids from 832
+  are in use. Packs take ids from 701 in name order.
+- A pack's texture is appended to the TMS. Its material is the TMS
+  count before it. Each model's material command (op 0x58, the top
+  byte) for material 0 is rewritten to that index.
+- A disc file's bytes from the overlay come in whole sectors. The merge
+  cuts them to the file's size. Before it did, a TMS kept 436 bytes of
+  zeros before the new texture, and the loader stopped at them: the
+  texture never reached VRAM.
+
+## VRAM for toy textures
+
+Dumps of VRAM in a match at VBlank 3300 on each map, OR'd together: the
+strip x 256 to 511, y 480 to 511 was 0 on all five, and so was
+(864, 64) to (879, 127) used by the Big Shoe. A toy texture is 64 by 31
+texels at 4 bits, at (256 + 16 * slot, 480), with its palette at
+(256 + 16 * slot, 511). Model UVs stay inside the texture; the game adds
+the texture's place in its page, as it did for the Big Shoe's at
+(864, 64).
+
+The game's loader rewrote every texel whose palette colour is 0x0000 to
+index 15: a dither of index 3 and index 4 (colour 0) came back as 3 and
+15. With palette 15 = 0x8000 those texels drew black. Toy palettes keep
+0 and 15 as 0x0000, so the rewritten texels stay see-through.
+
+## Room for new objects
+
+The level load gives the primitive buffer every free byte. At
+`0x800262c8` it calls `FUN_80077194(-1)`, the heap's largest free block,
+and at `0x800262e0` allocates that size through `0x80076ba0`. The
+pointer goes to `0x800b5c9c` and the size to `0x800b5ca0`.
+`FUN_8007c1e8` splits it into `0x800b5ca4` buffers (2), one a frame. A
+Cabin Fever match then had 332 bytes free (the heap's free count is
+word +4 of the heap at `0x800c5424`, here `0x800e7d94`), and a second
+object made in a match stopped the game in `FUN_8001b17c` ("Out of
+memory for new").
+
+So when a pack is on, the host takes 6144 bytes off the size
+`FUN_80077194` returns to `0x800262d0`. Peak use of one buffer, from
+`0x800e18bc` minus the buffer's start, over 100 seconds of play: Cabin
+Fever 48,776 of 147,884 bytes, map 4 105,732 of 139,632. Map 4 is the
+tightest: every byte a pack adds to the GLB and TMS, the reserve and
+each drawn toy face come out of that margin. Toy models are kept near
+100 faces.
+
+## Making an object
+
+`FUN_8004a640` builds each flag of a two-player level from nothing:
+
+1. `FUN_8001b238(0x78)`, the game's malloc. It stops the game when it
+   fails.
+2. Method table `0x800c005c`, then `FUN_8002fb9c(object)`.
+3. Table `0x800be768`, then `FUN_80010c7c(object)`, which zeroes +0x6c
+   to +0x77.
+4. Table `0x800c2634`, the items' table, then the function at
+   `0x800c26e8` with `object + (int16) *0x800c26e4` and a model
+   descriptor.
+
+The host does the same and leaves +0x6c at 0, so the object is no
+item. Word 0 of an object is its model descriptor: the draw and
+`FUN_80030680` (the bounding centre) read it. Writing 0 hides the
+object; writing another descriptor shows that model. The descriptors
+of the level's models are at `*0x800ae9f0 + 4 * id`.
+
+`PLACEOBJECT` (`FUN_8004ffc8`) with target 0 calls method `+0x8c`,
+`FUN_80030dac` for both sarges and items, which only stores x, y and
+z, then links the collision cell (`FUN_8002fcbc` the first time,
+`FUN_800304fc` after), method `+0xac` and `FUN_80030680`. The ground
+height comes from `+0xac`, `FUN_80031854`, which asks `FUN_800272a4`
+for the height under each corner of the model's footprint.
+
+The matrix at +4 is 3 by 3 int16, 4096 to one. A turn about the up
+axis is written there and `FUN_80030680` run again.
+
+## Ground height
+
+`FUN_800272a4(x, y)` gives the terrain height at a world point from the
+level's height grid (`0x800a0238`), 1024 units a cell, bilinear in each
+cell's two triangles. It has 56 callers, sarge movement among them
+(`0x80043a78`, `0x80043b20`, `0x80043c60`). A host hook that added 1500
+or 3000 to its result in a box on the green sarge's path raised him by
+that much as he walked through, at the same speed and on the same
+path: the game does not stop a sarge at a steep step. A raised floor
+therefore needs the host to block the climb itself.
+
+## Static objects block, items do not
+
+Records of class 18 (kind 11) added to `MUL2.OBJ` draw model
+`704 + subtype / 10` and stopped the sarge at their box. With the
+model's box corners cut to 64 the load hung. Items (class 25) never
+block. The toys use item-like objects and leave blocking to the host.
+
+## Text in a match
+
+The small font routine `FUN_8007c4ec` was not called in a two-player
+match, only in unit placement. Prompts for toys will be drawn by the
+host.
