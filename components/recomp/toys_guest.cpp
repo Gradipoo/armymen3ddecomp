@@ -104,7 +104,9 @@ struct Level {
     std::array<uint32_t, 2> pressed{};  // buttons pressed since the last update
     // Jack-in-the-Box.
     JackState jack;
-    Toy jack_box, jack_clown, jack_star;
+    Toy jack_block, jack_star;
+    int32_t block_from = 0;     // the block's height as it starts to drop
+    bool block_landed = false;
     std::array<Toy, jack_tiles> jack_tiles_shown{};
     ToyPoint3 popped_at;
     uint32_t settling = 0;      // the object FUN_80031354 is setting down, or 0
@@ -133,7 +135,7 @@ const Packs& toy_packs() {
             } else if (pack.name == "JACKBOX") {
                 packs.jackbox = &pack;
                 packs.jack_settings = jack_settings(parse_toy_settings(pack.settings));
-                std::fprintf(stderr, "toys: Jack-in-the-Box is on\n");
+                std::fprintf(stderr, "toys: Letter Block is on\n");
             } else if (pack.name == "BEADS") {
                 packs.beads = &pack;
                 packs.bead_settings = bead_settings(parse_toy_settings(pack.settings));
@@ -903,8 +905,7 @@ constexpr uint32_t capture_event = 0x8009f860u;  // the flag capture's event wor
 const char* const tile_models[jack_tiles] = {"TILE1", "TILE2", "TILE3", "TILE4"};
 
 void spawn_jack(CPU* c) {
-    level.jack_box = make_toy(c, descriptor(packs.jackbox, "BOX"));
-    level.jack_clown = make_toy(c, descriptor(packs.jackbox, "JACK"));
+    level.jack_block = make_toy(c, descriptor(packs.jackbox, "BLOCK"));
     level.jack_star = make_toy(c, descriptor(packs.jackbox, "STAR"));
     for (int k = 0; k < jack_tiles; ++k)
         level.jack_tiles_shown[std::size_t(k)] = make_toy(c, descriptor(packs.jackbox, tile_models[k]));
@@ -979,13 +980,10 @@ void update_jack(CPU* c, uint32_t now) {
         lift(c, level.jack_star.object, ground + 700 + toy_sine(int32_t(now % 4096u)) * 120 / 4096);
     }
     if (change.popped) {
-        const uint32_t sarge = level.sarges[std::size_t(state.holder)];
-        level.popped_at = sarge ? feet_of(sarge) : ToyPoint3{};
-        // The jack's blast flattens the holder.
-        place(c, level.jack_clown, level.popped_at.x, level.popped_at.y);
-        blast_at(c, level.jack_clown.object, settings.damage, 500);
-        show(c, level.jack_clown, level.jack_clown.base);
-        std::fprintf(stderr, "toys: POP! player %d has %d lives at %u ms\n", state.holder,
+        // The block drops: it lands on its holder after FallMs (below).
+        level.block_from = int32_t(guest_word(level.jack_block.object + 32u));
+        level.block_landed = false;
+        std::fprintf(stderr, "toys: SQUASH! player %d has %d lives at %u ms\n", state.holder,
                      state.lives[std::size_t(state.holder)], now);
     }
     if (change.over) {
@@ -997,33 +995,47 @@ void update_jack(CPU* c, uint32_t now) {
     }
     switch (state.phase) {
     case JackPhase::held: {
-        hide(c, level.jack_clown);
         const uint32_t sarge = level.sarges[std::size_t(state.holder)];
         if (!sarge) break;
         const ToyPoint3 at = feet_of(sarge);
-        place(c, level.jack_box, at.x, at.y);
-        show(c, level.jack_box, level.jack_box.base);
-        // It shakes more as the fuse runs down.
+        place(c, level.jack_block, at.x, at.y);
+        show(c, level.jack_block, level.jack_block.base);
+        // It hangs over the holder, sinks to half height in the last 10
+        // seconds and shakes in the last 5.
+        const int32_t sink = state.fuse < 10000 ? settings.hover / 2 * (10000 - state.fuse) / 10000 : 0;
         const int32_t shake = state.fuse < 5000 ? toy_sine(int32_t(now * 6u % 4096u)) * 120 / 4096 : 0;
-        turn(c, level.jack_box.object, int32_t(now / 3u % 4096u), shake);
-        lift(c, level.jack_box.object, at.z + 900);
+        turn(c, level.jack_block.object, int32_t(now / 3u % 4096u), shake);
+        lift(c, level.jack_block.object, at.z + settings.hover - sink);
         break;
     }
     case JackPhase::popping: {
-        const ToyPoint3 at = level.popped_at;
         const uint32_t t = now - state.since;
-        place(c, level.jack_box, at.x, at.y);
-        lift(c, level.jack_box.object, at.z + 900);
-        // The jack springs out, overshoots and wobbles.
-        const int32_t rise = t < 250u ? int32_t(t) * 1100 / 250 : 900 + toy_sine(int32_t(t * 5u % 4096u)) * 200 / 4096;
-        place(c, level.jack_clown, at.x, at.y);
-        turn(c, level.jack_clown.object, 0, toy_sine(int32_t(t * 3u % 4096u)) * 150 / 4096);
-        lift(c, level.jack_clown.object, at.z + 900 + rise);
+        const uint32_t sarge = level.sarges[std::size_t(state.holder)];
+        if (!level.block_landed) {
+            // Falling, faster and faster, onto wherever the holder is.
+            if (sarge) level.popped_at = feet_of(sarge);
+            const ToyPoint3 at = level.popped_at;
+            place(c, level.jack_block, at.x, at.y);
+            if (t < uint32_t(settings.fall_ms)) {
+                const int64_t drop = int64_t(level.block_from - at.z) * t * t / (int64_t(settings.fall_ms) * settings.fall_ms);
+                lift(c, level.jack_block.object, level.block_from - int32_t(drop));
+                break;
+            }
+            level.block_landed = true;
+            lift(c, level.jack_block.object, at.z);
+            blast_at(c, level.jack_block.object, settings.damage, 600);
+            std::fprintf(stderr, "toys: the letter block lands on player %d at %u ms\n", state.holder, now);
+        }
+        // Landed: it squashes down and springs back.
+        const uint32_t since = t - uint32_t(settings.fall_ms);
+        const int32_t squash = since < 300u ? toy_sine(int32_t(since * 2048u / 300u)) * 1200 / 4096 : 0;
+        const int32_t m[9] = {4096 + squash / 2, 0, 0, 0, 4096 + squash / 2, 0, 0, 0, 4096 - squash};
+        set_matrix(c, level.jack_block.object, m);
+        lift(c, level.jack_block.object, level.popped_at.z);
         break;
     }
     default:
-        hide(c, level.jack_box);
-        hide(c, level.jack_clown);
+        hide(c, level.jack_block);
         break;
     }
 }

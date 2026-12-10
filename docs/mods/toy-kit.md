@@ -47,14 +47,14 @@ the `toys:` lines each peer printed, kept in `OUT.online-SIDE.err`.
 Checked on 2026-12-10 with all six packs and a replayed 8362 frame
 match on all five two-player maps: both peers matched every frame and
 logged the same 31 to 38 toy events, and pictures of maps 2, 3 and 4
-showed the lunchbox, lava, the bead wire and the Jack-in-the-Box lines.
+showed the lunchbox, lava, the bead wire and the Jack-in-the-Box (now Letter Block) lines.
 Not yet tried between two computers.
 
 ## Drawing
 
 The PlayStation has no depth buffer. The game puts each triangle in an
 order table by the depth of one corner. A toy that stands up (the
-lunchbox, the beads and wire, the slippers, the jack-in-the-box) is
+lunchbox, the beads and wire, the slippers, the letter block) is
 drawn by its farthest corner, as the level's trees and rocks are, so a
 hill or a sarge in front of it covers it. A flat toy on the ground
 (lava, shadows, tiles, the bowling lane) is drawn by its nearest corner,
@@ -249,15 +249,18 @@ sky. Letting go drops a sarge straight down,
 with no fall damage. Seen on Cabin Fever with a replayed match: a sarge
 rode a bead about 3.5 seconds and let go with Down.
 
-## Jack-in-the-Box
+## Letter Block
 
-`DATA/JACKBOX.TOY`. A game of hot potato for two players. Each starts
-with 3 lives. Fifteen seconds in, one sarge gets a wound-up
-jack-in-the-box over its head with a 40 second fuse. Touch the other
-sarge to pass it; it cannot come straight back for 3 seconds. When the
-fuse runs out the jack springs out and flattens whoever holds it, who
-loses a life, and a new box goes to the other sarge. The last sarge
-with lives wins.
+`DATA/JACKBOX.TOY` (it was a jack-in-the-box; the file keeps the name).
+A game of hot potato for two players. Each starts with 3 lives. Fifteen
+seconds in, a child's wooden letter block, A, B and C on its faces,
+hangs over one sarge's head with a 40 second fuse. Touch the other
+sarge to pass it; it cannot come straight back for 3 seconds. It sinks
+lower in the last 10 seconds and shakes in the last 5. When the fuse
+runs out it drops, faster and faster, onto wherever its holder is, and
+squashes them: they lose a life, the block squashes down and springs
+back, and a new block goes to the other sarge. The last sarge with
+lives wins.
 
 The sarge without the box can play events. Every 12 seconds a gold
 star turns up where the sarges have walked:
@@ -281,8 +284,10 @@ to do, in the game's own small font.
 | FuseMs | 40000 | a new box |
 | PassReach | 700 | how near the other sarge the box passes |
 | PassBackMs | 3000 | the box cannot come straight back |
-| PopMs | 3000 | after a pop, before the next box |
-| Damage | 300 | the pop, at the holder |
+| PopMs | 3000 | after a squash, before the next block |
+| FallMs | 400 | the block's drop onto its holder |
+| Hover | 1700 | it hangs this high over its holder, and sinks to half in the last 10 seconds |
+| Damage | 300 | where the block lands |
 | EventGapMs | 12000 | between events |
 | EventReach | 600 | stepping on the star |
 | BonusMs | 8000 | a won event takes this off the fuse |
@@ -297,5 +302,6 @@ ends it: the game's own `PLAYER 2 WINS!` screen with Replay and Quit.
 
 Limits: the lines are drawn for split screen, top half player
 1, bottom half player 2. Seen on Cabin Fever with a replayed match:
-the box, a pass-free pop that cost a life, and a Simon Says event; the
+the box, a pass-free pop that cost a life, and a Simon Says event, and
+with a short fuse the letter block falling onto its holder; the
 combo and the mixed-up controls are checked by the rule tests only.

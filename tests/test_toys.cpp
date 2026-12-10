@@ -458,14 +458,14 @@ int main() {
     std::uint32_t jack_none[2] = {0, 0};
     jack_update(jack, js, 100, two, 2, jack_none, jack_random, jc);
     check(!jc.started && jack.lives[0] == 2 && jack.lives[1] == 2, "lives; no box yet");
-    check(jack_lines(jack, js, 0, 100).at(0) == "LIVES 2   JACK IN THE BOX SOON", "the waiting line");
+    check(jack_lines(jack, js, 0, 100).at(0) == "LIVES 2   LETTER BLOCK SOON", "the waiting line");
     jack_update(jack, js, 1100, two, 2, jack_none, jack_random, jc);
     check(jc.started && jack.phase == JackPhase::held && jack.fuse == 10000, "a box with a full fuse");
     const int first = jack.holder;
     jack_update(jack, js, 1200, two, 2, jack_none, jack_random, jc);
     check(jack.fuse == 9900, "the fuse runs");
     const std::vector<std::string> held_lines = jack_lines(jack, js, first, 1200);
-    check(held_lines.size() == 2 && held_lines[0] == "LIVES 2   BOX 10   YOU HAVE IT!" &&
+    check(held_lines.size() == 2 && held_lines[0] == "LIVES 2   BLOCK 10   YOU HAVE IT!" &&
               held_lines[1] == "TOUCH THEM TO PASS IT",
           "the holder's lines");
     two[1] = {300, 0, 0};
@@ -531,7 +531,7 @@ int main() {
     jack.fuse = 50;
     jack_update(jack, js, 5600, two, 2, jack_none, jack_random, jc);
     check(jc.popped && jack.lives[std::size_t(unlucky)] == 1 && jack.phase == JackPhase::popping, "pop");
-    check(jack_lines(jack, js, unlucky, 5600)[1] == "YOU GOT FLATTENED", "the pop line");
+    check(jack_lines(jack, js, unlucky, 5600)[1] == "YOU GOT SQUASHED", "the squash line");
     jack_update(jack, js, 6600, two, 2, jack_none, jack_random, jc);
     check(jc.next_box && jack.holder == 1 - unlucky && jack.fuse == 10000, "the next box goes to the other");
     jack.holder = unlucky;

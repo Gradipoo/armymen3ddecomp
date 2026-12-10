@@ -771,6 +771,8 @@ JackSettings jack_settings(const ToySettings& settings) {
     s.pass_reach = std::max(1, settings.get("PassReach", s.pass_reach));
     s.pass_back_ms = std::max(0, settings.get("PassBackMs", s.pass_back_ms));
     s.pop_ms = std::max(500, settings.get("PopMs", s.pop_ms));
+    s.fall_ms = std::max(1, settings.get("FallMs", s.fall_ms));
+    s.hover = std::max(0, settings.get("Hover", s.hover));
     s.damage = std::max(0, settings.get("Damage", s.damage));
     s.event_gap_ms = std::max(1000, settings.get("EventGapMs", s.event_gap_ms));
     s.event_reach = std::max(1, settings.get("EventReach", s.event_reach));
@@ -984,20 +986,20 @@ std::vector<std::string> jack_lines(const JackState& state, const JackSettings& 
     const std::string lives = "LIVES " + std::to_string(state.lives[std::size_t(player)]);
     switch (state.phase) {
     case JackPhase::waiting:
-        lines.push_back(lives + "   JACK IN THE BOX SOON");
+        lines.push_back(lives + "   LETTER BLOCK SOON");
         return lines;
     case JackPhase::over:
         // The game's own Player N Wins! screen follows.
         return lines;
     case JackPhase::popping:
-        lines.push_back(lives + "   POP!");
-        lines.push_back(state.holder == player ? "YOU GOT FLATTENED" : "THEY GOT FLATTENED");
+        lines.push_back(lives + "   SQUASH!");
+        lines.push_back(state.holder == player ? "YOU GOT SQUASHED" : "THEY GOT SQUASHED");
         return lines;
     case JackPhase::held:
         break;
     }
     const bool holding = state.holder == player;
-    lines.push_back(lives + "   BOX " + seconds(state.fuse) + (holding ? "   YOU HAVE IT!" : ""));
+    lines.push_back(lives + "   BLOCK " + seconds(state.fuse) + (holding ? "   YOU HAVE IT!" : ""));
     if (holding) {
         lines.push_back("TOUCH THEM TO PASS IT");
     } else if (state.event != JackEvent::none && state.player < 0) {

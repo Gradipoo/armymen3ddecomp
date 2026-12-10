@@ -395,6 +395,8 @@ struct JackSettings {
     std::int32_t pass_reach = 700;     // how near the other sarge the box passes
     std::int32_t pass_back_ms = 3000;  // the box cannot come straight back
     std::int32_t pop_ms = 3000;        // after a pop, before the next box
+    std::int32_t fall_ms = 400;        // the block's drop onto its holder
+    std::int32_t hover = 1700;         // it hangs this high over the holder
     std::int32_t damage = 300;         // the pop, at the holder
     std::int32_t event_gap_ms = 12000; // between events
     std::int32_t event_reach = 600;    // stepping on the star

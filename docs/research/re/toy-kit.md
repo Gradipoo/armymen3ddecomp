@@ -272,3 +272,11 @@ units into every roll in a human match, and the host stopped the ball at
 a rise that was not there. The host now reads the ground itself
 (`FUN_800272a4` through `ground_at`, or the lunchbox floor) for the ball
 and for each dash of the aim lane.
+
+## The letter block's squash
+
+The Letter Block mode (the Jack-in-the-Box rules) draws its block with
+the object matrix the host writes at `+4` (nine half words, 4096 is 1,
+as for every toy). After the drop the host scales x and y up and z down
+for 300 ms, so the block squashes and springs back. The landing blast is
+the same `blast_at` as the other toys, 300 damage within 600.
