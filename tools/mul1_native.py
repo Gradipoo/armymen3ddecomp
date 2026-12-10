@@ -32,7 +32,9 @@ the 2 Players screen shows with the cursor on New Game, then picks
 Online and Host game or Join game. The host then picks --map in Choose
 Map. Both restart into that map and feed their column of OUT.pads.
 Both logs must match each other and, for map 1 when it exists,
-OUT.replay1.tsv from check.
+OUT.replay1.tsv from check. Each peer's messages go to
+OUT.online-SIDE.err; with toy packs in AM3D_MODS their toys: lines must
+match too.
 
 The cue comes from --disc or AM3D_DISC. Outputs stay under build/.
 """
@@ -325,9 +327,11 @@ def online(args) -> int:
                    AM3D_ONLINE_MATCH_TAPE=str(stem("tape")),
                    AM3D_RECOMP_CHECKPOINT_LOG=str(stem("tsv")),
                    AM3D_RECOMP_RECORD_PADS=str(stem("pads")))
+        # The session's own messages, such as the toys' events, go to
+        # OUT.online-SIDE.err so the two peers can be compared.
         peers[side] = subprocess.Popen(
             [str(SESSION), "--translated", "--hidden", "--frames", str(frames), "--config", str(config)],
-            cwd=REPO, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            cwd=REPO, env=env, stdout=subprocess.PIPE, stderr=stem("err").open("w"), text=True)
     status = 0
     for side, proc in peers.items():
         output, _ = proc.communicate()
@@ -348,6 +352,13 @@ def online(args) -> int:
             print(f"{side} applied pads differ from the recorded tape")
             return 1
     print(f"both peers match for {frames} frames and applied the recorded pads")
+    toys = {side: [line for line in out.with_name(f"{out.name}{tag}.online-{side}.err").read_text(
+        encoding="utf-8", errors="replace").splitlines() if line.startswith("toys:")] for side in peers}
+    if toys["listen"] != toys["connect"]:
+        print("the toys differ between the peers")
+        return 1
+    if toys["listen"]:
+        print(f"the toys match: {len(toys['listen'])} events on each peer")
     replay = out.with_suffix(".replay1.tsv")
     if replay.exists() and not args.full_view and args.map == 1:
         direct = [row[:4] + row[5:] for row in read_log(replay)[:frames]]
