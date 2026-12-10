@@ -16,7 +16,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(Threads REQUIRED)
 add_library(am3d_recomp_runtime STATIC components/recomp/runtime.cpp
     components/recomp/cd_track.cpp components/recomp/pad_tape.cpp components/recomp/online_menu.cpp
-    components/recomp/spu_mixer.cpp components/recomp/full_view.cpp components/recomp/big_shoe.cpp components/recomp/toy_kit.cpp
+    components/recomp/spu_mixer.cpp components/recomp/full_view.cpp components/recomp/big_shoe.cpp components/recomp/toy_kit.cpp components/recomp/toys.cpp components/recomp/toys_guest.cpp
     components/recomp/gameplay_inputs.cpp src/platform/resolver.c)
 target_include_directories(am3d_recomp_runtime PUBLIC components/recomp
     PRIVATE components/platform src/platform)
@@ -1046,6 +1046,9 @@ if(BUILD_TESTING)
     add_executable(test_toy_kit tests/test_toy_kit.cpp)
     target_link_libraries(test_toy_kit PRIVATE am3d_recomp_runtime)
     add_test(NAME toy_kit COMMAND test_toy_kit)
+    add_executable(test_toys tests/test_toys.cpp)
+    target_link_libraries(test_toys PRIVATE am3d_recomp_runtime)
+    add_test(NAME toys COMMAND test_toys)
     add_test(NAME recomp_runtime_unresolved COMMAND test_recomp_runtime --unresolved)
     add_executable(test_online_menu tests/test_online_menu.cpp)
     target_link_libraries(test_online_menu PRIVATE am3d_recomp_runtime)

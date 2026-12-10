@@ -2965,9 +2965,12 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   if (config.full_view && full_view_dispatch(c, addr)) return;
   if (prompt_words_on && prompt_text_dispatch(c, addr)) return;
   if (mod_script_dispatch(c, addr)) return;
+  if (toys_dispatch(c, addr)) return;
   if (big_shoe_dispatch(c, addr)) return;
   dispatch_target(c, addr);
 }
+
+void guest_call(CPU *c, uint32_t addr) { dispatch_target(c, addr); }
 
 // Mod scripts, see docs/research/re/mod-explode.md. The script executor
 // FUN_80038be4 sends EXPLODE to FUN_8004ffc0 with the named object in a1.

@@ -174,6 +174,11 @@ int quiet_word(uint32_t addr, uint32_t *out);
 uint32_t gpr(CPU *c, uint32_t index);
 void cop2_ctc2(uint32_t rd, uint32_t value);
 uint32_t guest_word(uint32_t addr);
+// Runs a guest function at addr with the registers as they are, past the
+// host's own hooks. The caller keeps ra.
+void guest_call(CPU *c, uint32_t addr);
+// The toy mods (toys_guest.cpp). True when it ran the call itself.
+bool toys_dispatch(CPU *c, uint32_t addr);
 extern int cop_move_n;
 uint32_t read32(uint32_t addr);
 int map_exe(const char *path, uint32_t load, uint32_t size);
