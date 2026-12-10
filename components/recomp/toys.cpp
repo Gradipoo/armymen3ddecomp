@@ -416,6 +416,10 @@ LunchboxSettings lunchbox_settings(const ToySettings& settings) {
     s.stand_ms = std::max(1000, settings.get("StandMs", s.stand_ms));
     s.after_prize_ms = std::max(0, settings.get("AfterPrizeMs", s.after_prize_ms));
     s.leave_ms = std::max(1, settings.get("LeaveMs", s.leave_ms));
+    s.open_ms = std::max(0, settings.get("OpenMs", s.open_ms));
+    s.unfold_ms = std::max(0, settings.get("UnfoldMs", s.unfold_ms));
+    s.hinge_y = settings.get("HingeY", s.hinge_y);
+    s.hinge_z = settings.get("HingeZ", s.hinge_z);
     s.damage = std::max(0, settings.get("Damage", s.damage));
     s.radius = std::max(1, settings.get("Radius", s.radius));
     s.step = std::max(1, settings.get("Step", s.step));
@@ -437,6 +441,7 @@ void lunchbox_drop(LunchboxState& state, ToyPoint at, std::int32_t heading, std:
     state.at = at;
     state.heading = heading;
     state.prize_gone = 0;
+    state.opened = false;
 }
 
 void lunchbox_retry(LunchboxState& state, std::uint32_t now) { state.next = now + 3000; }
@@ -445,7 +450,9 @@ void lunchbox_prize_taken(LunchboxState& state, std::uint32_t now) {
     if (state.phase == LunchboxPhase::standing && state.prize_gone == 0) state.prize_gone = now == 0 ? 1 : now;
 }
 
-bool lunchbox_floors_up(const LunchboxState& state) { return state.phase == LunchboxPhase::standing; }
+bool lunchbox_floors_up(const LunchboxState& state) {
+    return state.phase == LunchboxPhase::standing && state.opened;
+}
 
 void lunchbox_update(LunchboxState& state, const LunchboxSettings& s, std::uint32_t now, LunchboxChange& change) {
     change = {};
@@ -478,7 +485,16 @@ void lunchbox_update(LunchboxState& state, const LunchboxSettings& s, std::uint3
             change.height = std::int32_t(std::int64_t(s.drop_height) * left * left / (std::int64_t(s.fall_ms) * s.fall_ms));
         }
         break;
-    case LunchboxPhase::standing:
+    case LunchboxPhase::standing: {
+        const auto part = [](std::uint32_t done, std::int32_t whole) {
+            return whole <= 0 ? 4096 : std::int32_t(std::min<std::uint32_t>(4096, 4096u * done / std::uint32_t(whole)));
+        };
+        change.lid = part(t, s.open_ms);
+        change.unfold = t < std::uint32_t(s.open_ms) ? 0 : part(t - std::uint32_t(s.open_ms), s.unfold_ms);
+        if (!state.opened && change.unfold >= 4096) {
+            state.opened = true;
+            change.opened = true;
+        }
         if (t >= std::uint32_t(s.stand_ms) ||
             (state.prize_gone != 0 && now - state.prize_gone >= std::uint32_t(s.after_prize_ms))) {
             state.phase = LunchboxPhase::leaving;
@@ -486,7 +502,10 @@ void lunchbox_update(LunchboxState& state, const LunchboxSettings& s, std::uint3
             change.left = true;
         }
         break;
+    }
     case LunchboxPhase::leaving:
+        change.lid = state.opened ? 4096 : 0;
+        change.unfold = state.opened ? 4096 : 0;
         change.height = std::int32_t(std::int64_t(s.drop_height) * std::min<std::uint32_t>(t, s.leave_ms) / s.leave_ms);
         change.shadow = 4096 - std::int32_t(std::int64_t(4096) * std::min<std::uint32_t>(t, s.leave_ms) / s.leave_ms);
         if (t >= std::uint32_t(s.leave_ms)) {

@@ -63,7 +63,8 @@ so it stays over the ground, and it is cut into pieces no longer than
 
 The dollhouse, and the lunchbox's inside walls and floor, are cut into
 pieces no longer than 2000 units, so a sarge beside a wall sorts on the
-right side of it more often. The lunchbox's outside, lid and ruler stay
+right side of it more often. The lid lies low behind the box once open,
+out of the way of the view up the stairs. The lunchbox's outside, lid and ruler stay
 in big panels: cut as finely, the lunchbox fills the whole draw buffer
 on map 4. Inside the lunchbox a wall can still draw over a sarge, or
 a sarge show through one, now and then.
@@ -162,10 +163,14 @@ standing in a patch went from 110 to 19 in about 5 seconds.
 
 `DATA/LUNCHBOX.TOY`. A minute into a match a shadow spreads where the
 sarges have walked, at least 4 cells from either, and a giant lunchbox
-falls into it, crushing whoever is under it. It lands open, with a pink
-dollhouse inside and a present on the dollhouse roof. Climb a ruler
-leant on the front of the lunchbox, drop in, go up the stairs to the
-balcony and up the second stairs to the roof. The sarge who reaches the
+falls into it, crushing whoever is under it. It lands shut: a painted
+tin lunchbox with a carry handle on the lid and a latch at the front.
+Over 5 seconds the lid swings open on its hinge at the back, over and
+down until it rests on the ground behind, a ramp up to the back rim.
+Then a pink dollhouse pops up inside like a pop-up book, with a present
+on its roof. Climb the ruler leant on the front, or the open lid at the
+back, drop in, go up the stairs to the balcony and up the second stairs
+to the roof. The sarge who reaches the
 present gets a flamethrower with the game's own pickup message. The
 lunchbox lifts away 8 seconds later, or after a minute if nobody gets
 there, and the next one falls a minute and a half after that.
@@ -186,6 +191,9 @@ of the tray, so there is no gap behind it to fall into.
 | StandMs | 60000 | the lunchbox stays this long at most |
 | AfterPrizeMs | 8000 | and this long after the present is taken |
 | Damage, Radius | 120, 3000 | the crush where it lands |
+| OpenMs | 5000 | it lands shut; the lid swings open this long |
+| UnfoldMs | 1500 | then the dollhouse pops up; the floors and the weapon after |
+| HingeY, HingeZ | 1800, 700 | the lid's hinge in the lunchbox's frame; rebuild the pack to change it |
 | Step | 320 | the highest step a sarge can climb |
 | ScaleUp | 1300 | pushing against a ledge this high or lower |
 | ScaleUpMs | 1000 | this long climbs it |

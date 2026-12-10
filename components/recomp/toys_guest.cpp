@@ -82,7 +82,7 @@ struct Level {
     std::array<Toy, lava_patches> patches{};
     // Lunchbox Drop.
     LunchboxState lunchbox;
-    Toy box, house, present, box_shadow;
+    Toy box, lid, house, present, box_shadow;
     int32_t box_base = 0;
     int32_t box_x0 = 0, box_y0 = 0, box_x1 = 0, box_y1 = 0;  // the floors' bounds in the world
     std::array<ToyPoint, 2> climb_from{};
@@ -442,6 +442,7 @@ bool near_box(int32_t x, int32_t y, int32_t margin) {
 
 void spawn_lunchbox(CPU* c) {
     level.box = make_toy(c, descriptor(packs.lunchbox, "LUNCHBOX"));
+    level.lid = make_toy(c, descriptor(packs.lunchbox, "LID"));
     level.house = make_toy(c, descriptor(packs.lunchbox, "HOUSE"));
     level.present = make_toy(c, descriptor(packs.lunchbox, "PRESENT"));
     level.box_shadow = make_toy(c, descriptor(packs.lunchbox, "LSHADOW"));
@@ -524,12 +525,15 @@ void give_prize(CPU* c, uint32_t sarge, int32_t item_case, int32_t shots) {
 }
 
 // Rotation by the lunchbox's heading, scaled by scale / 4096.
-void box_matrix(CPU* c, uint32_t object, int32_t scale) {
+void box_matrix(CPU* c, uint32_t object, int32_t scale, int32_t height = 4096) {
     const int32_t s = toy_sine(level.lunchbox.heading) * scale / 4096;
     const int32_t co = toy_cosine(level.lunchbox.heading) * scale / 4096;
-    const int32_t m[9] = {co, s, 0, -s, co, 0, 0, 0, 4096};
+    const int32_t m[9] = {co, s, 0, -s, co, 0, 0, 0, height};
     set_matrix(c, object, m);
 }
+
+// 0 to 4096 eased in and out, for a hinge or a pop-up.
+int32_t ease(int32_t part) { return (4096 - toy_cosine(part / 2)) / 2; }
 
 void update_lunchbox(CPU* c, uint32_t now) {
     const LunchboxSettings& settings = packs.lunchbox_settings;
@@ -551,6 +555,9 @@ void update_lunchbox(CPU* c, uint32_t now) {
         place(c, level.house, state.at.x, state.at.y);
         show(c, level.box, level.box.base);
         show(c, level.house, level.house.base);
+        const ToyPoint hinge = box_world({0, settings.hinge_y});
+        place(c, level.lid, hinge.x, hinge.y);
+        show(c, level.lid, level.lid.base);
         std::fprintf(stderr, "toys: a lunchbox falls at (%d,%d) heading %d base %d at %u ms\n", state.at.x,
                      state.at.y, state.heading, level.box_base, now);
         lunchbox_update(state, settings, now, change);
@@ -558,6 +565,7 @@ void update_lunchbox(CPU* c, uint32_t now) {
     if (state.phase == LunchboxPhase::waiting) return;
     if (change.gone) {
         hide(c, level.box);
+        hide(c, level.lid);
         hide(c, level.house);
         hide(c, level.present);
         hide(c, level.box_shadow);
@@ -565,10 +573,13 @@ void update_lunchbox(CPU* c, uint32_t now) {
     }
     if (change.landed) {
         blast_at(c, level.box.object, settings.damage, settings.radius);
+        std::fprintf(stderr, "toys: the lunchbox lands at %u ms\n", now);
+    }
+    if (change.opened) {
         const ToyPoint spot = box_world({settings.prize_x, settings.prize_y});
         place(c, level.present, spot.x, spot.y);
         show(c, level.present, level.present.base);
-        std::fprintf(stderr, "toys: the lunchbox lands at %u ms\n", now);
+        std::fprintf(stderr, "toys: the lunchbox is open at %u ms\n", now);
     }
     if (change.left) {
         hide(c, level.present);
@@ -578,10 +589,17 @@ void update_lunchbox(CPU* c, uint32_t now) {
     box_matrix(c, level.box_shadow.object, 1365 + change.shadow * 2731 / 4096);
     lift(c, level.box_shadow.object, level.box_base);
     show(c, level.box_shadow, change.shadow > 0 ? level.box_shadow.base : 0u);
-    for (Toy* toy : {&level.box, &level.house}) {
-        box_matrix(c, toy->object, 4096);
-        lift(c, toy->object, level.box_base + change.height);
-    }
+    box_matrix(c, level.box.object, 4096);
+    lift(c, level.box.object, level.box_base + change.height);
+    // The dollhouse lies flat in the shut box and pops up once the lid
+    // is open, like a pop-up book.
+    box_matrix(c, level.house.object, 4096, 400 + ease(change.unfold) * 3696 / 4096);
+    lift(c, level.house.object, level.box_base + change.height);
+    // The lid turns on its hinge at the back, over and down behind the
+    // box, to 190 degrees, where its far edge meets the ground.
+    constexpr int32_t open_angle = 2162;
+    turn(c, level.lid.object, level.lunchbox.heading, -(ease(change.lid) * open_angle / 4096));
+    lift(c, level.lid.object, level.box_base + change.height + settings.hinge_z);
     if (level.present.model != 0u) {
         int32_t top = 0;
         const ToyPoint spot = box_world({settings.prize_x, settings.prize_y});

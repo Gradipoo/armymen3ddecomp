@@ -222,6 +222,8 @@ int main() {
     lb.fall_ms = 500;
     lb.drop_height = 8000;
     lb.stand_ms = 20000;
+    lb.open_ms = 1000;
+    lb.unfold_ms = 1000;
     lb.after_prize_ms = 2000;
     lb.leave_ms = 1000;
     LunchboxState box;
@@ -243,7 +245,15 @@ int main() {
     lunchbox_update(box, lb, 5550, bx);
     check(bx.height == 2000 && !lunchbox_floors_up(box), "falling, no floors yet");
     lunchbox_update(box, lb, 5800, bx);
-    check(bx.landed && lunchbox_floors_up(box) && bx.height == 0, "it lands with its floors");
+    check(bx.landed && !lunchbox_floors_up(box) && bx.height == 0 && bx.lid == 0, "it lands shut");
+    lunchbox_update(box, lb, 6300, bx);
+    check(bx.lid == 2048 && bx.unfold == 0 && !lunchbox_floors_up(box), "the lid swings open");
+    lunchbox_update(box, lb, 7300, bx);
+    check(bx.lid == 4096 && bx.unfold == 2048 && !bx.opened, "then the dollhouse pops up");
+    lunchbox_update(box, lb, 7800, bx);
+    check(bx.opened && lunchbox_floors_up(box), "open, with its floors");
+    lunchbox_update(box, lb, 8000, bx);
+    check(!bx.opened && lunchbox_floors_up(box), "opened once");
     lunchbox_update(box, lb, 9000, bx);
     check(!bx.left, "it stands");
     lunchbox_prize_taken(box, 9000);

@@ -296,3 +296,13 @@ Map 4, online, all six packs, the recorded pads of `mul1-human-win1`:
 | inside walls and floor cut to 2000 | 124 | 29,700 bytes |
 
 So the lunchbox keeps its outside in big panels.
+
+## The lunchbox lid
+
+The lid is its own model with its origin on the hinge. The host turns it
+with the same matrix as every toy (heading, then a roll about the
+model's x axis), roll 0 shut and -190 degrees open, eased. The
+dollhouse's matrix scales z from 400/4096 to 1 to pop it up. The open
+lid is a floor (rise 2) from the back rim down to its far edge. With
+the lid (54 faces), map 4 online had 28,988 bytes of draw buffer left
+at the least.

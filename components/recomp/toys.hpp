@@ -254,6 +254,9 @@ struct LunchboxSettings {
     std::int32_t stand_ms = 60000;   // it stays this long at most
     std::int32_t after_prize_ms = 8000;  // and this long after the weapon is taken
     std::int32_t leave_ms = 1500;
+    std::int32_t open_ms = 5000;     // landed shut, the lid swings open this long
+    std::int32_t unfold_ms = 1500;   // then the dollhouse pops up; floors and weapon after
+    std::int32_t hinge_y = 1800, hinge_z = 700;  // the lid's hinge, in the lunchbox's frame
     std::int32_t damage = 120;       // under it as it lands
     std::int32_t radius = 3000;
     std::int32_t step = 320;         // the highest step a sarge can climb
@@ -278,16 +281,20 @@ struct LunchboxState {
     std::uint32_t prize_gone = 0;  // clock the weapon was taken, 0 before
     ToyPoint at;
     std::int32_t heading = 0;
+    bool opened = false;           // the dollhouse is up
 };
 
 struct LunchboxChange {
     bool want_spot = false;  // time to drop: the runtime picks a spot
     bool fell = false;       // the shadow is done, the box falls
-    bool landed = false;     // blast, floors up, weapon out
+    bool landed = false;     // blast; it lies shut
+    bool opened = false;     // open, the dollhouse up: floors and weapon out
     bool left = false;       // the box starts to rise, floors go
     bool gone = false;       // all hidden
     std::int32_t height = 0; // box above the ground
     std::int32_t shadow = 0; // 0 to 4096
+    std::int32_t lid = 0;    // 0 shut to 4096 open
+    std::int32_t unfold = 0; // the dollhouse, 0 flat to 4096 up
 };
 
 void lunchbox_update(LunchboxState& state, const LunchboxSettings& settings, std::uint32_t now,

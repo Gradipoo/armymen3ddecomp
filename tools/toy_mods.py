@@ -310,7 +310,7 @@ def build_lava() -> bytes:
 LUNCHBOX_SETTINGS = {
     "FirstMs": 60000, "GapMs": 90000, "WarnMs": 2500, "FallMs": 700, "DropHeight": 9000,
     "StandMs": 60000, "AfterPrizeMs": 8000, "LeaveMs": 1500, "Damage": 120, "Radius": 3000,
-    "Step": 320, "ScaleUp": 1300, "ScaleUpMs": 1000, "KeepAway": 4000, "Flat": 400, "Prize": 6, "Ammo": 10, "Pickup": 450,
+    "OpenMs": 5000, "UnfoldMs": 1500, "Step": 320, "ScaleUp": 1300, "ScaleUpMs": 1000, "KeepAway": 4000, "Flat": 400, "Prize": 6, "Ammo": 10, "Pickup": 450,
 }
 LUNCHBOX_NOTES = {
     "FirstMs": "match time before the first drop",
@@ -318,6 +318,9 @@ LUNCHBOX_NOTES = {
     "StandMs": "the lunchbox stays this long at most",
     "AfterPrizeMs": "and this long after the weapon is taken",
     "Damage": "under the lunchbox as it lands; a sarge has 110",
+    "OpenMs": "it lands shut; the lid swings open this long",
+    "UnfoldMs": "then the dollhouse pops up; the floors and the weapon after",
+    "HingeY": "the lid's hinge in the lunchbox's frame; rebuild the pack to change it",
     "Step": "the highest step a sarge can climb",
     "ScaleUp": "pushing against a ledge this high or lower",
     "ScaleUpMs": "this long climbs it",
@@ -338,7 +341,13 @@ STAIRS1 = (1300, -1500, 2200, -300, TRAY_FLOOR, 1300, 1)
 STORY2 = (-2200, 300, 600, TRAY[3], 2500)
 STAIRS2 = (600, 700, 2000, TRAY[3], 1300, 2500, 4)
 CHIMNEY = (-2000, 1150, -1550, 1550, 3100)
-LID = (TRAY[0], TRAY[3], TRAY[2], TRAY[3] + 150, 3400)
+# The lid: hinged on the back rim, as deep as the tray, a shallow cover
+# with a carry handle and a latch. Open, it lies at 190 degrees, a ramp
+# from the rim down to the ground behind.
+LID_RIM, LID_TOP = 200, 260
+LID_OPEN = math.radians(190)
+LID_FAR = (TRAY[3] - TRAY[1]) * -math.cos(LID_OPEN)      # how far behind the hinge it reaches
+LID_LOW = WALL_TOP + (TRAY[3] - TRAY[1]) * math.sin(LID_OPEN)  # the far edge's height
 RULER = (1350, -4400, 2150, TRAY[1], -700, WALL_TOP, 1)
 PRIZE_AT = (-900, 950)
 LUNCHBOX_FLOORS = [
@@ -347,7 +356,7 @@ LUNCHBOX_FLOORS = [
     (TRAY[0], TRAY[3] - WALL, TRAY[2], TRAY[3], 0, WALL_TOP, 0),
     (TRAY[0], TRAY[1], TRAY[0] + WALL, TRAY[3], 0, WALL_TOP, 0),
     (TRAY[2] - WALL, TRAY[1], TRAY[2], TRAY[3], 0, WALL_TOP, 0),
-    (*LID[:4], 0, LID[4], 0),
+    (TRAY[0], TRAY[3], TRAY[2], TRAY[3] + round(LID_FAR), round(LID_LOW), WALL_TOP, 2),
     RULER,
     (*STORY1[:4], 0, STORY1[4], 0),
     STAIRS1,
@@ -470,13 +479,6 @@ def lunchbox() -> T.Mesh:
     panel(inside, [(i0, j0, TRAY_FLOOR), (i1, j0, TRAY_FLOOR), (i1, j1, TRAY_FLOOR), (i0, j1, TRAY_FLOOR)],
           BOARDS_UV, (0, 0, 1))
     m.merge(T.subdivide(inside, HOUSE_LONGEST))
-    # The lid, open and standing at the back, painted on both faces.
-    lx0, ly0, lx1, ly1, lz = LID
-    panel(m, [(lx0, ly0, lz), (lx1, ly0, lz), (lx1, ly0, WALL_TOP), (lx0, ly0, WALL_TOP)], PAINT_UV, (0, -1, 0))
-    panel(m, [(lx1, ly1, lz), (lx0, ly1, lz), (lx0, ly1, -400), (lx1, ly1, -400)], PAINT_UV, (0, 1, 0))
-    panel(m, [(lx0, ly0, lz), (lx0, ly1, lz), (lx1, ly1, lz), (lx1, ly0, lz)], PAINT_EDGE_UV, (0, 0, 1))
-    panel(m, [(lx0, ly1, lz), (lx0, ly0, lz), (lx0, ly0, -400), (lx0, ly1, -400)], PAINT_EDGE_UV, (-1, 0, 0))
-    panel(m, [(lx1, ly0, lz), (lx1, ly1, lz), (lx1, ly1, -400), (lx1, ly0, -400)], PAINT_EDGE_UV, (1, 0, 0))
     # A ruler leant on the front wall to climb in.
     ramp(m, *RULER[:6], RULER[6], RULER_UV, thick=60, bottom=-700)
     return m
@@ -486,6 +488,36 @@ def lunchbox() -> T.Mesh:
 # sarge beside a wall sorts nearer the right side of it (each triangle
 # goes in the order table by its farthest corner). 108 faces.
 HOUSE_LONGEST = 2000
+
+
+def lid() -> T.Mesh:
+    """The lid, shut, with its hinge at the origin: it reaches forward
+    along -y, its rim from z 0 to LID_RIM. The host turns it open."""
+    m = T.Mesh()
+    x0, x1, y0, y1 = TRAY[0], TRAY[2], -(TRAY[3] - TRAY[1]), 0
+    w = 40
+    # Painted outside, plain metal inside.
+    panel(m, [(x0, y0, LID_TOP), (x1, y0, LID_TOP), (x1, y1, LID_TOP), (x0, y1, LID_TOP)], PAINT_UV, (0, 0, 1))
+    panel(m, [(x0 + w, y1 - w, LID_RIM), (x1 - w, y1 - w, LID_RIM), (x1 - w, y0 + w, LID_RIM), (x0 + w, y0 + w, LID_RIM)],
+          METAL_UV, (0, 0, -1))
+    for a, b, out in (((x0, y0), (x1, y0), (0, -1, 0)), ((x1, y0), (x1, y1), (1, 0, 0)),
+                      ((x1, y1), (x0, y1), (0, 1, 0)), ((x0, y1), (x0, y0), (-1, 0, 0))):
+        panel(m, [(*a, LID_TOP), (*b, LID_TOP), (*b, 0), (*a, 0)], PAINT_UV, out)
+    i0, j0, i1, j1 = x0 + w, y0 + w, x1 - w, y1 - w
+    for a, b, out in (((i1, j0), (i0, j0), (0, 1, 0)), ((i1, j1), (i1, j0), (-1, 0, 0)),
+                      ((i0, j1), (i1, j1), (0, -1, 0)), ((i0, j0), (i0, j1), (1, 0, 0))):
+        panel(m, [(*a, 0), (*b, 0), (*b, LID_RIM), (*a, LID_RIM)], METAL_UV, out)
+    # The carry handle across the middle of the top.
+    middle = (y0 + y1) / 2
+    for x in (-650, 570):
+        solid(m, x, middle - 50, x + 80, middle + 50, LID_TOP, LID_TOP + 320, METAL_UV, METAL_UV)
+    solid(m, -650, middle - 60, 650, middle + 60, LID_TOP + 320, LID_TOP + 400, METAL_UV, METAL_UV)
+    # The latch at the front, over the tray's front wall when shut.
+    panel(m, [(-260, y0 - 20, 120), (260, y0 - 20, 120), (260, y0 - 20, -260), (-260, y0 - 20, -260)],
+          METAL_UV, (0, -1, 0))
+    panel(m, [(260, y0 - 20, 120), (-260, y0 - 20, 120), (-260, y0 - 20, -260), (260, y0 - 20, -260)],
+          METAL_UV, (0, 1, 0))
+    return m
 
 
 def dollhouse() -> T.Mesh:
@@ -518,7 +550,7 @@ def present(size=420) -> T.Mesh:
 
 def lunch_shadow() -> T.Mesh:
     m = T.Mesh()
-    x0, y0, x1, y1 = TRAY[0] - 100, TRAY[1] - 100, TRAY[2] + 100, LID[3] + 100
+    x0, y0, x1, y1 = TRAY[0] - 100, TRAY[1] - 100, TRAY[2] + 100, TRAY[3] + 100
     # Tiles, so the dither stays fine on a shadow this wide.
     across, down = 6, 4
     for i in range(across):
@@ -533,8 +565,9 @@ def lunch_shadow() -> T.Mesh:
 
 
 def build_lunchbox() -> bytes:
-    models = {"LUNCHBOX": lunchbox(), "HOUSE": T.subdivide(dollhouse(), HOUSE_LONGEST), "PRESENT": present(), "LSHADOW": flat(lunch_shadow())}
-    settings = T.settings_text("Lunchbox Drop", {**LUNCHBOX_SETTINGS, "PrizeX": PRIZE_AT[0], "PrizeY": PRIZE_AT[1]},
+    models = {"LUNCHBOX": lunchbox(), "LID": lid(), "HOUSE": T.subdivide(dollhouse(), HOUSE_LONGEST), "PRESENT": present(), "LSHADOW": flat(lunch_shadow())}
+    settings = T.settings_text("Lunchbox Drop", {**LUNCHBOX_SETTINGS, "PrizeX": PRIZE_AT[0], "PrizeY": PRIZE_AT[1],
+                                                "HingeY": TRAY[3], "HingeZ": WALL_TOP},
                                LUNCHBOX_NOTES)
     settings += "; Floors to climb, in the lunchbox's frame: x0, y0, x1, y1, low, high, rise.\r\n"
     settings += "".join(f"Floor = {', '.join(str(v) for v in floor)}\r\n" for floor in LUNCHBOX_FLOORS)
