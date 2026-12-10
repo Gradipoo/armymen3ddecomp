@@ -361,6 +361,116 @@ int main() {
     check(bc2.boarded[0], "on again after HopMs");
     check(bead_point(beads, 45000).x == 5000 && bead_point(beads, -1000).y == 1000, "the wire is a loop");
 
+    // 11. Jack-in-the-Box: the box, passing, the pop and lives, events
+    // won and lost, mixed-up controls and the screen lines.
+    JackSettings js;
+    js.lives = 2;
+    js.start_ms = 1000;
+    js.fuse_ms = 10000;
+    js.pass_reach = 500;
+    js.pass_back_ms = 2000;
+    js.pop_ms = 1000;
+    js.event_gap_ms = 3000;
+    js.event_reach = 400;
+    js.bonus_ms = 4000;
+    js.combo_length = 3;
+    js.combo_ms = 5000;
+    js.simon_length = 2;
+    js.simon_ms = 5000;
+    js.simon_spread = 1000;
+    js.tile_size = 300;
+    js.scramble_ms = 4000;
+    JackState jack;
+    JackChange jc;
+    ToyRandom jack_random;
+    ToyPoint3 two[2] = {{0, 0, 0}, {20000, 0, 0}};
+    std::uint32_t jack_none[2] = {0, 0};
+    jack_update(jack, js, 100, two, 2, jack_none, jack_random, jc);
+    check(!jc.started && jack.lives[0] == 2 && jack.lives[1] == 2, "lives; no box yet");
+    check(jack_lines(jack, js, 0, 100).at(0) == "LIVES 2   JACK IN THE BOX SOON", "the waiting line");
+    jack_update(jack, js, 1100, two, 2, jack_none, jack_random, jc);
+    check(jc.started && jack.phase == JackPhase::held && jack.fuse == 10000, "a box with a full fuse");
+    const int first = jack.holder;
+    jack_update(jack, js, 1200, two, 2, jack_none, jack_random, jc);
+    check(jack.fuse == 9900, "the fuse runs");
+    const std::vector<std::string> held_lines = jack_lines(jack, js, first, 1200);
+    check(held_lines.size() == 2 && held_lines[0] == "LIVES 2   BOX 10   YOU HAVE IT!" &&
+              held_lines[1] == "TOUCH THEM TO PASS IT",
+          "the holder's lines");
+    two[1] = {300, 0, 0};
+    jack_update(jack, js, 1300, two, 2, jack_none, jack_random, jc);
+    check(jc.passed && jack.holder == 1 - first, "touching passes it");
+    jack_update(jack, js, 1400, two, 2, jack_none, jack_random, jc);
+    check(!jc.passed && jack.holder == 1 - first, "not straight back");
+    two[1] = {20000, 0, 0};
+    // The event opens for the sarge without the box.
+    jack_update(jack, js, 4500, two, 2, jack_none, jack_random, jc);
+    check(jc.want_event, "time for an event");
+    const int doer = 1 - jack.holder;
+    jack_open_event(jack, js, {two[doer].x + 100, two[doer].y}, jack_random);
+    jack.event = JackEvent::combo;
+    jack.length = 3;
+    jack.combo = {toy_pad_up, toy_pad_cross, toy_pad_left};
+    jack_update(jack, js, 4600, two, 2, jack_none, jack_random, jc);
+    check(jc.event_began && jack.player == doer, "the event begins under the sarge without the box");
+    std::uint32_t press[2] = {0, 0};
+    press[doer] = toy_pad_up;
+    jack_update(jack, js, 4700, two, 2, press, jack_random, jc);
+    check(jack.progress == 1, "the first button");
+    check(jack_lines(jack, js, doer, 4700).back() == "COMBO: * X LEFT  5", "the combo line");
+    press[doer] = toy_pad_cross;
+    jack_update(jack, js, 4800, two, 2, press, jack_random, jc);
+    press[doer] = toy_pad_left;
+    const std::int32_t before = jack.fuse;
+    jack_update(jack, js, 4900, two, 2, press, jack_random, jc);
+    check(jc.event_won && jack.fuse == before - 100 - 4000 && jack.event == JackEvent::none, "a won combo shortens the fuse");
+    // A wrong button loses and mixes up the controls.
+    jack_open_event(jack, js, {two[doer].x, two[doer].y}, jack_random);
+    jack.event = JackEvent::combo;
+    jack.combo[0] = toy_pad_down;
+    jack_update(jack, js, 5000, two, 2, jack_none, jack_random, jc);
+    press[doer] = toy_pad_up | toy_pad_left;
+    jack_update(jack, js, 5100, two, 2, press, jack_random, jc);
+    check(jc.event_lost && jack_scrambled(jack, doer, 5100) && !jack_scrambled(jack, doer, 9100), "a wrong button loses");
+    check(jack_lines(jack, js, doer, 5100).back() == "CONTROLS MIXED UP 4", "the mixed-up line");
+    check(jack_scramble(toy_pad_up | toy_pad_cross | (std::uint32_t(toy_pad_left) << 16)) ==
+              (toy_pad_down | toy_pad_cross | (std::uint32_t(toy_pad_right) << 16)),
+          "Up for Down, Left for Right, in both halves");
+    // Simon Says: walk on the named tiles in order.
+    jack_open_event(jack, js, {50000, 50000}, jack_random);
+    jack.event = JackEvent::simon;
+    jack.length = 2;
+    jack.simon = {1, 2};
+    check(jack_tile_at(jack, js, {50000, 51000}) == 1 && jack_tile_at(jack, js, {49000, 50100}) == 2 &&
+              jack_tile_at(jack, js, {50000, 50000}) < 0,
+          "the tiles round the star");
+    two[doer] = {50000, 50000, 0};
+    jack_update(jack, js, 5200, two, 2, jack_none, jack_random, jc);
+    check(jc.event_began, "Simon begins");
+    two[doer] = {50000, 51100, 0};
+    jack_update(jack, js, 5300, two, 2, jack_none, jack_random, jc);
+    jack_update(jack, js, 5400, two, 2, jack_none, jack_random, jc);
+    check(jack.progress == 1, "the first tile, standing on it counts once");
+    check(jack_lines(jack, js, doer, 5400)[1] == "SIMON SAYS: * GREEN  5", "the Simon line");
+    two[doer] = {48900, 50000, 0};
+    jack_update(jack, js, 5500, two, 2, jack_none, jack_random, jc);
+    check(jc.event_won, "Simon won");
+    // The pop: the holder loses a life, the box goes to the other.
+    const int unlucky = jack.holder;
+    jack.fuse = 50;
+    jack_update(jack, js, 5600, two, 2, jack_none, jack_random, jc);
+    check(jc.popped && jack.lives[std::size_t(unlucky)] == 1 && jack.phase == JackPhase::popping, "pop");
+    check(jack_lines(jack, js, unlucky, 5600)[1] == "YOU GOT FLATTENED", "the pop line");
+    jack_update(jack, js, 6600, two, 2, jack_none, jack_random, jc);
+    check(jc.next_box && jack.holder == 1 - unlucky && jack.fuse == 10000, "the next box goes to the other");
+    jack.holder = unlucky;
+    jack.fuse = 50;
+    jack_update(jack, js, 6700, two, 2, jack_none, jack_random, jc);
+    jack_update(jack, js, 7700, two, 2, jack_none, jack_random, jc);
+    check(jc.over && jack.winner == 1 - unlucky && jack.phase == JackPhase::over, "no lives left: the other wins");
+    check(jack_lines(jack, js, 1 - unlucky, 7700).at(0) == "YOU WIN!" && jack_lines(jack, js, unlucky, 7700).at(0) == "YOU LOSE",
+          "the last lines");
+
     if (failures == 0) std::printf("toys: ok\n");
     return failures == 0 ? 0 : 1;
 }

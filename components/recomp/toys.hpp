@@ -362,4 +362,89 @@ void bead_update(BeadState& state, const BeadSettings& settings, std::uint32_t n
                  int sarge_count, const std::uint32_t* pressed, BeadChange& change);
 int bead_ridden_by(const BeadState& state, int player);
 
+// Jack-in-the-Box: a game of hot potato. One sarge carries a wound-up
+// jack-in-the-box over its head and passes it by touching the other.
+// When the fuse runs out the jack pops and flattens whoever holds it,
+// who loses a life. The sarge without the box can step on an event star:
+// a combo of buttons to press in order, or Simon Says, tiles to walk on
+// in order. A won event takes time off the fuse; a lost one mixes up
+// that sarge's controls for a while.
+constexpr int jack_combo_most = 8;
+constexpr int jack_tiles = 4;
+
+struct JackSettings {
+    std::int32_t lives = 3;
+    std::int32_t start_ms = 15000;     // match time before the first box
+    std::int32_t fuse_ms = 40000;      // a new box
+    std::int32_t pass_reach = 700;     // how near the other sarge the box passes
+    std::int32_t pass_back_ms = 3000;  // the box cannot come straight back
+    std::int32_t pop_ms = 3000;        // after a pop, before the next box
+    std::int32_t damage = 300;         // the pop, at the holder
+    std::int32_t event_gap_ms = 12000; // between events
+    std::int32_t event_reach = 600;    // stepping on the star
+    std::int32_t bonus_ms = 8000;      // a won event takes this off the fuse
+    std::int32_t combo_length = 5;
+    std::int32_t combo_ms = 7000;
+    std::int32_t simon_length = 3;
+    std::int32_t simon_ms = 15000;
+    std::int32_t simon_spread = 1500;  // the tiles this far from the star
+    std::int32_t tile_size = 450;      // half a tile's width
+    std::int32_t scramble_ms = 12000;  // a lost event mixes up the controls this long
+};
+JackSettings jack_settings(const ToySettings& settings);
+
+enum class JackPhase { waiting, held, popping, over };
+enum class JackEvent { none, combo, simon };
+
+struct JackState {
+    JackPhase phase = JackPhase::waiting;
+    std::uint32_t begun = 0;
+    std::uint32_t since = 0;
+    std::uint32_t last = 0;
+    int holder = 0;
+    std::int32_t fuse = 0;  // milliseconds left
+    std::uint32_t pass_after = 0;
+    std::array<std::int32_t, 2> lives{};
+    int winner = -1;
+    // The event.
+    JackEvent event = JackEvent::none;
+    ToyPoint event_at;
+    int player = -1;  // who is doing it, -1 while it waits
+    std::uint32_t event_since = 0;
+    std::uint32_t next_event = 0;
+    std::array<std::uint16_t, jack_combo_most> combo{};
+    std::array<std::int8_t, jack_combo_most> simon{};
+    int length = 0;
+    int progress = 0;
+    int on_tile = -1;
+    std::array<std::uint32_t, 2> scrambled_until{};
+};
+
+struct JackChange {
+    bool started = false;   // the first box, to holder
+    bool passed = false;
+    bool popped = false;    // flatten the holder
+    bool next_box = false;
+    bool over = false;
+    bool want_event = false;  // the runtime picks a spot and calls jack_open_event
+    bool event_began = false;
+    bool event_won = false;
+    bool event_lost = false;
+    bool event_closed = false;
+};
+
+// The tile under a point, 0 to 3 (+x, +y, -x, -y of the star), or -1.
+int jack_tile_at(const JackState& state, const JackSettings& settings, ToyPoint at);
+ToyPoint jack_tile_centre(const JackState& state, const JackSettings& settings, int tile);
+void jack_open_event(JackState& state, const JackSettings& settings, ToyPoint at, ToyRandom& random);
+// sarges: feet; pressed: buttons pressed since the last update.
+void jack_update(JackState& state, const JackSettings& settings, std::uint32_t now, const ToyPoint3* sarges,
+                 int sarge_count, const std::uint32_t* pressed, ToyRandom& random, JackChange& change);
+bool jack_scrambled(const JackState& state, int player, std::uint32_t now);
+// Up for Down and Left for Right, in each half of a pad word.
+std::uint32_t jack_scramble(std::uint32_t word);
+// The lines for one player's screen, in the game's small font.
+std::vector<std::string> jack_lines(const JackState& state, const JackSettings& settings, int player,
+                                    std::uint32_t now);
+
 }  // namespace am3d::recomp::detail

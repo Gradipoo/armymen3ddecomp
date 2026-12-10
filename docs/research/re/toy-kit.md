@@ -217,3 +217,20 @@ texture instead.
 The spot list first kept one place every half second for all sarges,
 and player 0 is noted first in each update, so player 1 was almost
 never kept. Each sarge now has its own half second.
+
+## Text on the screen
+
+`FUN_8007c4ec(x, y, colour, buffer, size, box, text)` is the game's
+small font. With buffer 0 it builds its packets in a 0x48 byte local
+and draws them at once: `DrawSync(0)`, then `DrawPrim`. Letters are
+flat lines and polylines (0x40, 0x48, 0x68 with the colour, 0xBBGGRR),
+scaled by the display size from `GetDispEnv`; box non-zero puts a
+see-through box behind them. It is not called in a match.
+
+A split screen frame in `FUN_80022c1c` draws three order tables through
+`FUN_8007c11c` (`DrawSync`, then `DrawOTag` from the table's end): the
+top view (clip 512 by 120), the bottom view (512 by 120 at y 120), then
+a full screen pass (512 by 240) that returns to `0x80022e68`. The host
+calls the small font after that last pass, so the lines sit on top of
+both views. The large letters of a pickup are `FUN_80061000`: up to
+256 letters, each a 3D model with its own animation.

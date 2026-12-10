@@ -594,9 +594,147 @@ def build_beads() -> bytes:
     return T.write_pack(models, beads_texture(), settings)
 
 
+# --- Jack-in-the-Box ---------------------------------------------------------
+
+JACK_SETTINGS = {
+    "Lives": 3, "StartMs": 15000, "FuseMs": 40000, "PassReach": 700, "PassBackMs": 3000, "PopMs": 3000,
+    "Damage": 300, "EventGapMs": 12000, "EventReach": 600, "BonusMs": 8000, "ComboLength": 5, "ComboMs": 7000,
+    "SimonLength": 3, "SimonMs": 15000, "SimonSpread": 1500, "TileSize": 450, "ScrambleMs": 12000,
+}
+JACK_NOTES = {
+    "Lives": "each player's, 1 to 9",
+    "StartMs": "match time before the first box",
+    "FuseMs": "a new box",
+    "PassReach": "how near the other sarge the box passes",
+    "PassBackMs": "the box cannot come straight back",
+    "PopMs": "after a pop, before the next box",
+    "Damage": "the pop, at the holder; a sarge has 110",
+    "EventGapMs": "between events",
+    "BonusMs": "a won event takes this off the fuse",
+    "ComboMs": "time for a combo",
+    "SimonMs": "time for Simon Says",
+    "TileSize": "half a tile's width; rebuild the pack to change the models",
+    "ScrambleMs": "a lost event mixes up the controls this long",
+}
+
+
+def jack_texture() -> bytes:
+    palette = [(31, 31, 31), (29, 4, 4), (18, 2, 2), (5, 10, 29), (3, 5, 18), (31, 27, 4), (22, 16, 2),
+               (5, 24, 7), (3, 15, 4), (30, 25, 22), (2, 2, 3), (31, 16, 3), (18, 6, 24), (16, 26, 31)]
+    white, red, dark_red, blue, dark_blue, yellow, gold, green, dark_green, skin, black, orange, purple, sky = \
+        range(1, 15)
+
+    def texel(u, v):
+        if u < 8 and v < 8:
+            return white
+        if v < 16 and u < 24:                       # box sides: diamonds
+            du, dv = abs((u - 8) % 8 - 4), abs(v % 8 - 4)
+            if du + dv <= 2:
+                return yellow
+            return red if ((u - 8) // 8 + v // 8) % 2 == 0 else blue
+        if v < 16 and u < 40:                       # lid: purple with dots
+            return yellow if (u % 5 == 2 and v % 5 == 2) else purple
+        if v < 16 and u < 56:                       # clown face
+            w = u - 40
+            if v in (4, 5) and w in (4, 11):
+                return black
+            if 10 <= v <= 11 and 4 <= w <= 11 or v == 9 and w in (3, 12):
+                return red
+            return skin
+        if v < 16:                                  # spring stripes
+            return red if v % 4 < 2 else white
+        if u < 16:                                  # star
+            return gold if u in (0, 15) or v in (16, 30) else yellow
+        tile = (u - 16) // 12
+        light, dark = ((red, dark_red), (blue, dark_blue), (green, dark_green), (yellow, gold))[min(3, tile)]
+        w = (u - 16) % 12
+        return dark if w in (0, 11) or v in (16, 30) else light
+    return T.texture("JACKBOX", palette, texel)
+
+
+BOX_UV = region(9, 1, 23, 14)
+LID_UV = region(25, 1, 39, 14)
+FACE_UV = region(41, 1, 55, 14)
+SKIN_UV = region(42, 13, 45, 14)
+SPRING_UV = region(57, 0, 63, 15)
+STAR_UV = region(1, 17, 14, 29)
+
+
+def tile_uv(k):
+    return region(16 + 12 * k, 16, 27 + 12 * k, 30)
+
+
+def jack_box(size=500) -> T.Mesh:
+    """A wound-up jack-in-the-box: a patterned box with a lid and a crank
+    on its side."""
+    m = T.Mesh()
+    h = size / 2
+    solid(m, -h, -h, h, h, 0, size, BOX_UV, LID_UV, BOX_UV)
+    crank = T.Mesh()
+    panel(crank, [(h, -30, size * 0.55), (h + 160, -30, size * 0.55), (h + 160, 30, size * 0.55), (h, 30, size * 0.55)],
+          LID_UV, (0, 0, 1))
+    panel(crank, [(h + 140, -30, size * 0.55), (h + 160, -30, size * 0.55), (h + 160, -30, size * 0.95),
+                  (h + 140, -30, size * 0.95)], LID_UV, (0, -1, 0))
+    m.merge(crank)
+    return m
+
+
+def jack_clown() -> T.Mesh:
+    """The jack: a striped spring, a clown's head with a red nose, and a
+    pointed hat."""
+    m = T.Mesh()
+    m.merge(T.cylinder(110, 0, 650, PLAIN, segments=8, top=False, uv=SPRING_UV))
+    m.merge(T.sphere(230, PLAIN, rings=4, segments=8, uv=SKIN_UV), dz=850)
+    # The face is one panel on the front of the head.
+    panel(m, [(-170, -232, 1010), (170, -232, 1010), (170, -232, 700), (-170, -232, 700)], FACE_UV, (0, -1, 0))
+    m.merge(T.sphere(60, PLAIN, rings=3, segments=6, uv=region(42, 10, 45, 11)), dy=-270, dz=840)
+    m.merge(T.lathe([(240, 0), (0, 380)], [PLAIN], segments=8, uv=LID_UV), dz=1040)
+    return m
+
+
+def jack_star(radius=450, thick=120) -> T.Mesh:
+    """A gold star standing up, to spin over an event."""
+    m = T.Mesh()
+    points = []
+    for k in range(10):
+        a = math.pi / 2 + math.pi * k / 5
+        r = radius if k % 2 == 0 else radius * 0.45
+        points.append((r * math.cos(a), r * math.sin(a)))
+    for side, y in ((-1, -thick / 2), (1, thick / 2)):
+        centre = m.add(0, y, 0)
+        ring = [m.add(x, y, z) for x, z in points]
+        for k in range(10):
+            n = (k + 1) % 10
+            m.face(centre, ring[k], ring[n], PLAIN, tuple(STAR_UV[:3]), (0, side, 0))
+    front = [m.add(x, -thick / 2, z) for x, z in points]
+    back = [m.add(x, thick / 2, z) for x, z in points]
+    for k in range(10):
+        n = (k + 1) % 10
+        mx, mz = (points[k][0] + points[n][0]) / 2, (points[k][1] + points[n][1]) / 2
+        m.quad(front[k], front[n], back[n], back[k], PLAIN, STAR_UV, (mx, 0, mz))
+    return m
+
+
+def jack_tile(k, half=450) -> T.Mesh:
+    m = T.Mesh()
+    panel(m, [(-half, -half, 25), (half, -half, 25), (half, half, 25), (-half, half, 25)], tile_uv(k), (0, 0, 1))
+    for a, b, out in (((-half, -half), (half, -half), (0, -1, 0)), ((half, -half), (half, half), (1, 0, 0)),
+                      ((half, half), (-half, half), (0, 1, 0)), ((-half, half), (-half, -half), (-1, 0, 0))):
+        panel(m, [(*a, 25), (*b, 25), (*b, -400), (*a, -400)], tile_uv(k), out)
+    return m
+
+
+def build_jackbox() -> bytes:
+    models = {"BOX": jack_box(), "JACK": jack_clown(), "STAR": jack_star()}
+    for k in range(4):
+        models[f"TILE{k + 1}"] = jack_tile(k, JACK_SETTINGS["TileSize"])
+    settings = T.settings_text("Jack-in-the-Box", JACK_SETTINGS, JACK_NOTES)
+    return T.write_pack(models, jack_texture(), settings)
+
+
 BUILDERS = {"stampede": ("STAMPEDE", build_stampede), "bowling": ("BOWLING", build_bowling),
             "lava": ("LAVA", build_lava), "lunchbox": ("LUNCHBOX", build_lunchbox),
-            "beads": ("BEADS", build_beads)}
+            "beads": ("BEADS", build_beads), "jackbox": ("JACKBOX", build_jackbox)}
 
 
 def main() -> int:

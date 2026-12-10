@@ -53,6 +53,8 @@ struct Packs {
     LavaSettings lava_settings;
     const ToyPack* beads = nullptr;
     BeadSettings bead_settings;
+    const ToyPack* jackbox = nullptr;
+    JackSettings jack_settings;
     const ToyPack* lunchbox = nullptr;
     LunchboxSettings lunchbox_settings;
     std::vector<ToyFloor> lunchbox_floors;
@@ -89,6 +91,12 @@ struct Level {
     std::array<Toy, wire_most> wires{};
     std::array<Toy, bead_most> bead_toys{};
     std::array<uint32_t, 2> pad_before{};
+    std::array<uint32_t, 2> pressed{};  // buttons pressed since the last update
+    // Jack-in-the-Box.
+    JackState jack;
+    Toy jack_box, jack_clown, jack_star;
+    std::array<Toy, jack_tiles> jack_tiles_shown{};
+    ToyPoint3 popped_at;
     uint32_t settling = 0;      // the object FUN_80031354 is setting down, or 0
     int32_t settle_height = 0;  // the ground at its centre
 };
@@ -112,6 +120,10 @@ const Packs& toy_packs() {
                 packs.lava = &pack;
                 packs.lava_settings = lava_settings(parse_toy_settings(pack.settings));
                 std::fprintf(stderr, "toys: Lava is on\n");
+            } else if (pack.name == "JACKBOX") {
+                packs.jackbox = &pack;
+                packs.jack_settings = jack_settings(parse_toy_settings(pack.settings));
+                std::fprintf(stderr, "toys: Jack-in-the-Box is on\n");
             } else if (pack.name == "BEADS") {
                 packs.beads = &pack;
                 packs.bead_settings = bead_settings(parse_toy_settings(pack.settings));
@@ -130,7 +142,7 @@ const Packs& toy_packs() {
 bool any_toy() {
     const Packs& p = toy_packs();
     return p.stampede != nullptr || p.bowling != nullptr || p.lava != nullptr || p.lunchbox != nullptr ||
-           p.beads != nullptr;
+           p.beads != nullptr || p.jackbox != nullptr;
 }
 
 // Runs a guest function with up to four arguments. Keeps the caller's
@@ -149,14 +161,15 @@ uint32_t call(CPU* c, uint32_t function, uint32_t a0, uint32_t a1 = 0, uint32_t 
     return result;
 }
 
-// The same with five or six arguments: the fifth and sixth go on the
-// stack at sp + 16 and sp + 20, as the callee reads them.
+// The same with five to seven arguments: the fifth on go on the stack
+// at sp + 16, sp + 20 and sp + 24, as the callee reads them.
 uint32_t call6(CPU* c, uint32_t function, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4,
-               uint32_t a5 = 0) {
+               uint32_t a5 = 0, uint32_t a6 = 0) {
     const uint32_t sp = c->r[29];
     c->r[29] = sp - 32u;
     am3d_sw(c, c->r[29] + 16u, a4);
     am3d_sw(c, c->r[29] + 20u, a5);
+    am3d_sw(c, c->r[29] + 24u, a6);
     const uint32_t result = call(c, function, a0, a1, a2, a3);
     c->r[29] = sp;
     return result;
@@ -776,17 +789,13 @@ void update_beads(CPU* c, uint32_t now) {
     const BeadSettings& settings = packs.bead_settings;
     BeadState& state = level.beads;
     std::array<ToyPoint3, 2> sarges{};
-    std::array<uint32_t, 2> pressed{};
     int count = 0;
     for (std::size_t p = 0; p < level.sarges.size(); ++p) {
-        const uint32_t held = guest_word(pad_records + uint32_t(p) * pad_stride + 4u) & 0xffffu;
-        pressed[p] = held & ~level.pad_before[p];
-        level.pad_before[p] = held;
         if (level.sarges[p]) count = int(p) + 1;
         if (level.sarges[p]) sarges[p] = feet_of(level.sarges[p]);
     }
     BeadChange change;
-    bead_update(state, settings, now, sarges.data(), count, pressed.data(), change);
+    bead_update(state, settings, now, sarges.data(), count, level.pressed.data(), change);
     if (change.want_wire) {
         const std::vector<ToyPoint> stops = bead_stops(level.spots, settings.stops);
         if (stops.size() < 3) return;
@@ -830,6 +839,154 @@ void update_beads(CPU* c, uint32_t now) {
     }
 }
 
+// Jack-in-the-Box.
+const char* const tile_models[jack_tiles] = {"TILE1", "TILE2", "TILE3", "TILE4"};
+
+void spawn_jack(CPU* c) {
+    level.jack_box = make_toy(c, descriptor(packs.jackbox, "BOX"));
+    level.jack_clown = make_toy(c, descriptor(packs.jackbox, "JACK"));
+    level.jack_star = make_toy(c, descriptor(packs.jackbox, "STAR"));
+    for (int k = 0; k < jack_tiles; ++k)
+        level.jack_tiles_shown[std::size_t(k)] = make_toy(c, descriptor(packs.jackbox, tile_models[k]));
+}
+
+// A spot for the event star, where sarges have walked, away from both.
+bool find_event_spot(const std::array<ToyPoint3, 2>& sarges, ToyPoint& at) {
+    constexpr int32_t edge = 12000, map_size = 0x3ffff, away = 3000;
+    for (int attempt = 0; attempt < 12; ++attempt) {
+        ToyPoint p = level.spots.pick(level.random);
+        p.x += level.random.range(-2000, 2000);
+        p.y += level.random.range(-2000, 2000);
+        if (p.x < edge || p.y < edge || p.x > map_size - edge || p.y > map_size - edge) continue;
+        bool clear = true;
+        for (const ToyPoint3& s : sarges) {
+            const int64_t dx = p.x - s.x, dy = p.y - s.y;
+            clear = clear && dx * dx + dy * dy >= int64_t(away) * away;
+        }
+        if (!clear) continue;
+        at = p;
+        return true;
+    }
+    return false;
+}
+
+void update_jack(CPU* c, uint32_t now) {
+    const JackSettings& settings = packs.jack_settings;
+    JackState& state = level.jack;
+    std::array<ToyPoint3, 2> sarges{};
+    int count = 0;
+    for (std::size_t p = 0; p < level.sarges.size(); ++p)
+        if (level.sarges[p]) sarges[p] = feet_of(level.sarges[p]), count = int(p) + 1;
+    JackChange change;
+    jack_update(state, settings, now, sarges.data(), count, level.pressed.data(), level.random, change);
+    if (change.started || change.next_box)
+        std::fprintf(stderr, "toys: player %d has the jack-in-the-box at %u ms\n", state.holder, now);
+    if (change.passed) std::fprintf(stderr, "toys: the box passes to player %d at %u ms\n", state.holder, now);
+    if (change.want_event) {
+        ToyPoint at;
+        if (!level.spots.empty() && find_event_spot(sarges, at)) {
+            jack_open_event(state, settings, at, level.random);
+            place(c, level.jack_star, at.x, at.y);
+            show(c, level.jack_star, level.jack_star.base);
+            if (state.event == JackEvent::simon) {
+                for (int k = 0; k < jack_tiles; ++k) {
+                    const ToyPoint tile = jack_tile_centre(state, settings, k);
+                    Toy& toy = level.jack_tiles_shown[std::size_t(k)];
+                    place(c, toy, tile.x, tile.y);
+                    show(c, toy, toy.base);
+                    lay_patch(c, toy, tile, settings.tile_size, 0);
+                }
+            }
+            std::fprintf(stderr, "toys: a %s event at (%d,%d) at %u ms\n",
+                         state.event == JackEvent::combo ? "combo" : "Simon Says", at.x, at.y, now);
+        } else {
+            state.next_event = now + 2000u;
+        }
+    }
+    if (change.event_began) std::fprintf(stderr, "toys: player %d starts the event at %u ms\n", state.player, now);
+    if (change.event_won) std::fprintf(stderr, "toys: the event is won at %u ms\n", now);
+    if (change.event_lost) std::fprintf(stderr, "toys: the event is lost at %u ms\n", now);
+    if (change.event_closed) {
+        hide(c, level.jack_star);
+        for (Toy& tile : level.jack_tiles_shown) hide(c, tile);
+    }
+    if (state.event != JackEvent::none && level.jack_star.model != 0u) {
+        turn(c, level.jack_star.object, int32_t(now / 2u % 4096u));
+        const int32_t ground = ground_at(c, state.event_at.x, state.event_at.y);
+        lift(c, level.jack_star.object, ground + 700 + toy_sine(int32_t(now % 4096u)) * 120 / 4096);
+    }
+    if (change.popped) {
+        const uint32_t sarge = level.sarges[std::size_t(state.holder)];
+        level.popped_at = sarge ? feet_of(sarge) : ToyPoint3{};
+        // The jack's blast flattens the holder.
+        place(c, level.jack_clown, level.popped_at.x, level.popped_at.y);
+        blast_at(c, level.jack_clown.object, settings.damage, 500);
+        show(c, level.jack_clown, level.jack_clown.base);
+        std::fprintf(stderr, "toys: POP! player %d has %d lives at %u ms\n", state.holder,
+                     state.lives[std::size_t(state.holder)], now);
+    }
+    if (change.over) std::fprintf(stderr, "toys: player %d wins at %u ms\n", state.winner, now);
+    switch (state.phase) {
+    case JackPhase::held: {
+        hide(c, level.jack_clown);
+        const uint32_t sarge = level.sarges[std::size_t(state.holder)];
+        if (!sarge) break;
+        const ToyPoint3 at = feet_of(sarge);
+        place(c, level.jack_box, at.x, at.y);
+        show(c, level.jack_box, level.jack_box.base);
+        // It shakes more as the fuse runs down.
+        const int32_t shake = state.fuse < 5000 ? toy_sine(int32_t(now * 6u % 4096u)) * 120 / 4096 : 0;
+        turn(c, level.jack_box.object, int32_t(now / 3u % 4096u), shake);
+        lift(c, level.jack_box.object, at.z + 900);
+        break;
+    }
+    case JackPhase::popping: {
+        const ToyPoint3 at = level.popped_at;
+        const uint32_t t = now - state.since;
+        place(c, level.jack_box, at.x, at.y);
+        lift(c, level.jack_box.object, at.z + 900);
+        // The jack springs out, overshoots and wobbles.
+        const int32_t rise = t < 250u ? int32_t(t) * 1100 / 250 : 900 + toy_sine(int32_t(t * 5u % 4096u)) * 200 / 4096;
+        place(c, level.jack_clown, at.x, at.y);
+        turn(c, level.jack_clown.object, 0, toy_sine(int32_t(t * 3u % 4096u)) * 150 / 4096);
+        lift(c, level.jack_clown.object, at.z + 900 + rise);
+        break;
+    }
+    default:
+        hide(c, level.jack_box);
+        hide(c, level.jack_clown);
+        break;
+    }
+}
+
+// The lines go on screen with the game's small font, FUN_8007c4ec(x, y,
+// colour, 0, 0, box, text), which draws at once through DrawPrim. It is
+// called after the frame's last order table, the full screen pass that
+// FUN_80022c1c draws (return 0x80022e68), so the text is on top. The top
+// half of the picture is player 0's, the bottom player 1's.
+constexpr uint32_t draw_order_table = 0x8007c11cu;  // DrawSync, then DrawOTag
+constexpr uint32_t full_screen_pass = 0x80022e68u;
+constexpr uint32_t small_font = 0x8007c4ecu;
+
+void draw_jack_lines(CPU* c) {
+    const uint32_t now = guest_word(clock);
+    const uint32_t sp = c->r[29];
+    c->r[29] = sp - 96u;
+    const uint32_t text = c->r[29] + 32u;
+    for (int p = 0; p < 2; ++p) {
+        const std::vector<std::string> lines = jack_lines(level.jack, packs.jack_settings, p, now);
+        for (std::size_t i = 0; i < lines.size(); ++i) {
+            const std::string& line = lines[i];
+            const std::size_t length = std::min<std::size_t>(line.size(), 56);
+            for (std::size_t k = 0; k < length; ++k) am3d_sb(c, text + uint32_t(k), uint8_t(line[k]));
+            am3d_sb(c, text + uint32_t(length), 0u);
+            const uint32_t colour = line.rfind("CONTROLS", 0) == 0 ? 0x5050ffu : i == 0 ? 0xffffffu : 0x40e8ffu;
+            call6(c, small_font, 16u, uint32_t(8 + 120 * p + 11 * int(i)), colour, 0u, 0u, 1u, text);
+        }
+    }
+    c->r[29] = sp;
+}
+
 uint32_t rider_of(uint32_t object) {
     if (!packs.beads) return 2u;
     for (std::size_t p = 0; p < level.sarges.size(); ++p)
@@ -837,20 +994,26 @@ uint32_t rider_of(uint32_t object) {
     return 2u;
 }
 
-// The aiming sarge stands: it sees no buttons and a centred stick. A
-// rider does not walk: it sees no Up or Down.
+// The aiming sarge stands: it sees no buttons and a centred stick. So
+// does a sarge doing a combo. A rider does not walk: it sees no Up or
+// Down. A sarge that lost an event has Up and Down, Left and Right
+// swapped.
 bool hold_still(CPU* c, uint32_t sarge, uint32_t player) {
     const bool bowling = packs.bowling && level.bowling.phase == BowlingPhase::aiming && level.bowling.player == player;
     const bool riding = packs.beads && bead_ridden_by(level.beads, int(player)) >= 0;
-    if (!bowling && !riding) return false;
-    const uint32_t hidden = bowling ? 0xffffu : uint32_t(toy_pad_up | toy_pad_down);
+    const bool combo = packs.jackbox && level.jack.event == JackEvent::combo && level.jack.player == int(player);
+    const bool scrambled = packs.jackbox && jack_scrambled(level.jack, int(player), guest_word(clock));
+    if (!bowling && !riding && !combo && !scrambled) return false;
+    const uint32_t hidden = bowling || combo ? 0xffffu : riding ? uint32_t(toy_pad_up | toy_pad_down) : 0u;
     const uint32_t mask = ~(hidden | hidden << 16);
     const uint32_t record = pad_records + player * pad_stride;
     const uint32_t held = guest_word(record + 4u);
     const uint32_t released = guest_word(record + 8u);
     const uint32_t ra = c->r[31];
-    am3d_sw(c, record + 4u, held & mask);
-    am3d_sw(c, record + 8u, released & mask);
+    // Mixed-up controls: Up is Down and Left is Right.
+    const auto mix = [&](uint32_t word) { return scrambled ? jack_scramble(word) : word; };
+    am3d_sw(c, record + 4u, mix(held) & mask);
+    am3d_sw(c, record + 8u, mix(released) & mask);
     c->r[4] = sarge;
     guest_call(c, sarge_input);
     am3d_sw(c, record + 4u, held);
@@ -871,6 +1034,12 @@ void update(CPU* c) {
         if (packs.lava) spawn_lava(c);
         if (packs.lunchbox) spawn_lunchbox(c);
         if (packs.beads) spawn_beads(c);
+        if (packs.jackbox) spawn_jack(c);
+    }
+    for (std::size_t p = 0; p < level.sarges.size(); ++p) {
+        const uint32_t held = guest_word(pad_records + uint32_t(p) * pad_stride + 4u) & 0xffffu;
+        level.pressed[p] = held & ~level.pad_before[p];
+        level.pad_before[p] = held;
     }
     if (packs.stampede) update_stampede(c, now);
     if (packs.bowling) update_bowling(c, now);
@@ -880,16 +1049,25 @@ void update(CPU* c) {
         update_lunchbox(c, now);
     }
     if (packs.beads) update_beads(c, now);
+    if (packs.jackbox) update_jack(c, now);
 }
 
 }  // namespace
 
 bool toys_dispatch(CPU* c, uint32_t addr) {
     if (addr != level_setup && addr != sarge_input && addr != camera_tick && addr != largest_free &&
-        addr != ground_height && addr != settle)
+        addr != ground_height && addr != settle && addr != draw_order_table)
         return false;
     if (!any_toy()) return false;
     if (addr == settle) return settle_object(c);
+    if (addr == draw_order_table) {
+        if (!packs.jackbox || guest_word(mode_word) != 4u || c->r[31] != full_screen_pass) return false;
+        const uint32_t ra = c->r[31];
+        guest_call(c, addr);
+        c->r[31] = ra;
+        draw_jack_lines(c);
+        return true;
+    }
     if (addr == ground_height) {
         // The lunchbox's floors raise the ground under them.
         int32_t floor = 0;

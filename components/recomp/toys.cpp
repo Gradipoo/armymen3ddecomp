@@ -706,4 +706,259 @@ void bead_update(BeadState& state, const BeadSettings& s, std::uint32_t now, con
     }
 }
 
+JackSettings jack_settings(const ToySettings& settings) {
+    JackSettings s;
+    s.lives = std::clamp(settings.get("Lives", s.lives), 1, 9);
+    s.start_ms = std::max(0, settings.get("StartMs", s.start_ms));
+    s.fuse_ms = std::max(3000, settings.get("FuseMs", s.fuse_ms));
+    s.pass_reach = std::max(1, settings.get("PassReach", s.pass_reach));
+    s.pass_back_ms = std::max(0, settings.get("PassBackMs", s.pass_back_ms));
+    s.pop_ms = std::max(500, settings.get("PopMs", s.pop_ms));
+    s.damage = std::max(0, settings.get("Damage", s.damage));
+    s.event_gap_ms = std::max(1000, settings.get("EventGapMs", s.event_gap_ms));
+    s.event_reach = std::max(1, settings.get("EventReach", s.event_reach));
+    s.bonus_ms = std::max(0, settings.get("BonusMs", s.bonus_ms));
+    s.combo_length = std::clamp(settings.get("ComboLength", s.combo_length), 1, jack_combo_most);
+    s.combo_ms = std::max(1000, settings.get("ComboMs", s.combo_ms));
+    s.simon_length = std::clamp(settings.get("SimonLength", s.simon_length), 1, jack_combo_most);
+    s.simon_ms = std::max(1000, settings.get("SimonMs", s.simon_ms));
+    s.simon_spread = std::max(1, settings.get("SimonSpread", s.simon_spread));
+    s.tile_size = std::max(1, settings.get("TileSize", s.tile_size));
+    s.scramble_ms = std::max(0, settings.get("ScrambleMs", s.scramble_ms));
+    return s;
+}
+
+namespace {
+constexpr std::uint16_t combo_buttons[] = {toy_pad_up, toy_pad_down, toy_pad_left, toy_pad_right,
+                                           toy_pad_cross, toy_pad_circle};
+constexpr std::uint16_t any_combo_button =
+    toy_pad_up | toy_pad_down | toy_pad_left | toy_pad_right | toy_pad_cross | toy_pad_circle | toy_pad_square |
+    toy_pad_triangle;
+const char* const tile_names[jack_tiles] = {"RED", "BLUE", "GREEN", "YELLOW"};
+
+const char* button_name(std::uint16_t button) {
+    switch (button) {
+    case toy_pad_up: return "UP";
+    case toy_pad_down: return "DOWN";
+    case toy_pad_left: return "LEFT";
+    case toy_pad_right: return "RIGHT";
+    case toy_pad_cross: return "X";
+    case toy_pad_circle: return "O";
+    default: return "?";
+    }
+}
+
+void close_event(JackState& state, const JackSettings& s, std::uint32_t now, JackChange& change) {
+    state.event = JackEvent::none;
+    state.player = -1;
+    state.next_event = now + std::uint32_t(s.event_gap_ms);
+    change.event_closed = true;
+}
+
+void win_event(JackState& state, const JackSettings& s, std::uint32_t now, JackChange& change) {
+    state.fuse = std::max(1000, state.fuse - s.bonus_ms);
+    change.event_won = true;
+    close_event(state, s, now, change);
+}
+
+void lose_event(JackState& state, const JackSettings& s, std::uint32_t now, JackChange& change) {
+    state.scrambled_until[std::size_t(state.player)] = now + std::uint32_t(s.scramble_ms);
+    change.event_lost = true;
+    close_event(state, s, now, change);
+}
+
+std::string seconds(std::int64_t ms) { return std::to_string(std::max<std::int64_t>(0, (ms + 999) / 1000)); }
+}  // namespace
+
+ToyPoint jack_tile_centre(const JackState& state, const JackSettings& s, int tile) {
+    const std::int32_t d = s.simon_spread;
+    const ToyPoint offsets[jack_tiles] = {{d, 0}, {0, d}, {-d, 0}, {0, -d}};
+    return {state.event_at.x + offsets[tile].x, state.event_at.y + offsets[tile].y};
+}
+
+int jack_tile_at(const JackState& state, const JackSettings& s, ToyPoint at) {
+    for (int k = 0; k < jack_tiles; ++k) {
+        const ToyPoint c = jack_tile_centre(state, s, k);
+        if (std::abs(at.x - c.x) <= s.tile_size && std::abs(at.y - c.y) <= s.tile_size) return k;
+    }
+    return -1;
+}
+
+void jack_open_event(JackState& state, const JackSettings& s, ToyPoint at, ToyRandom& random) {
+    state.event = random.range(0, 1) == 0 ? JackEvent::combo : JackEvent::simon;
+    state.event_at = at;
+    state.player = -1;
+    state.progress = 0;
+    state.on_tile = -1;
+    if (state.event == JackEvent::combo) {
+        state.length = s.combo_length;
+        for (int k = 0; k < state.length; ++k)
+            state.combo[std::size_t(k)] = combo_buttons[random.range(0, int(std::size(combo_buttons)) - 1)];
+    } else {
+        state.length = s.simon_length;
+        for (int k = 0; k < state.length; ++k) {
+            // Never the same tile twice in a row: a step must go somewhere.
+            int tile = random.range(0, jack_tiles - 1);
+            if (k > 0 && tile == state.simon[std::size_t(k - 1)]) tile = (tile + 1) % jack_tiles;
+            state.simon[std::size_t(k)] = std::int8_t(tile);
+        }
+    }
+}
+
+bool jack_scrambled(const JackState& state, int player, std::uint32_t now) {
+    return player >= 0 && player < 2 && std::int32_t(state.scrambled_until[std::size_t(player)] - now) > 0;
+}
+
+std::uint32_t jack_scramble(std::uint32_t word) {
+    std::uint32_t out = word & ~((0xf0u << 16) | 0xf0u);
+    for (const std::uint32_t shift : {0u, 16u}) {
+        const std::uint32_t half = word >> shift;
+        std::uint32_t swapped = 0;
+        if (half & toy_pad_up) swapped |= toy_pad_down;
+        if (half & toy_pad_down) swapped |= toy_pad_up;
+        if (half & toy_pad_left) swapped |= toy_pad_right;
+        if (half & toy_pad_right) swapped |= toy_pad_left;
+        out |= swapped << shift;
+    }
+    return out;
+}
+
+void jack_update(JackState& state, const JackSettings& s, std::uint32_t now, const ToyPoint3* sarges, int sarge_count,
+                 const std::uint32_t* pressed, ToyRandom& random, JackChange& change) {
+    change = {};
+    if (state.begun == 0) {
+        state.begun = now == 0 ? 1 : now;
+        state.since = state.begun;
+        state.last = now;
+        state.lives = {s.lives, s.lives};
+        state.next_event = state.begun + std::uint32_t(s.start_ms) + std::uint32_t(s.event_gap_ms) / 2;
+    }
+    const std::int32_t dt = std::int32_t(std::min<std::uint32_t>(now - state.last, 200u));
+    state.last = now;
+    const bool both = sarge_count >= 2;
+    switch (state.phase) {
+    case JackPhase::waiting:
+        if (both && now - state.begun >= std::uint32_t(s.start_ms)) {
+            state.phase = JackPhase::held;
+            state.holder = random.range(0, 1);
+            state.fuse = s.fuse_ms;
+            state.pass_after = now;
+            change.started = true;
+        }
+        return;
+    case JackPhase::over:
+        return;
+    case JackPhase::popping:
+        if (now - state.since >= std::uint32_t(s.pop_ms)) {
+            if (state.lives[std::size_t(state.holder)] <= 0) {
+                state.phase = JackPhase::over;
+                state.winner = 1 - state.holder;
+                change.over = true;
+                return;
+            }
+            state.phase = JackPhase::held;
+            state.holder = 1 - state.holder;
+            state.fuse = s.fuse_ms;
+            state.pass_after = now + std::uint32_t(s.pass_back_ms);
+            change.next_box = true;
+        }
+        return;
+    case JackPhase::held:
+        break;
+    }
+    state.fuse -= dt;
+    if (both && std::int32_t(now - state.pass_after) >= 0) {
+        const std::int64_t dx = sarges[0].x - sarges[1].x, dy = sarges[0].y - sarges[1].y;
+        if (dx * dx + dy * dy <= std::int64_t(s.pass_reach) * s.pass_reach) {
+            state.holder = 1 - state.holder;
+            state.pass_after = now + std::uint32_t(s.pass_back_ms);
+            change.passed = true;
+        }
+    }
+    // The event.
+    if (state.event == JackEvent::none) {
+        change.want_event = std::int32_t(now - state.next_event) >= 0;
+    } else if (state.player < 0) {
+        const int p = 1 - state.holder;
+        if (p < sarge_count) {
+            const std::int64_t dx = sarges[p].x - state.event_at.x, dy = sarges[p].y - state.event_at.y;
+            if (dx * dx + dy * dy <= std::int64_t(s.event_reach) * s.event_reach) {
+                state.player = p;
+                state.event_since = now;
+                state.progress = 0;
+                state.on_tile = -1;
+                change.event_began = true;
+            }
+        }
+    } else {
+        const int p = state.player;
+        const std::uint32_t limit = std::uint32_t(state.event == JackEvent::combo ? s.combo_ms : s.simon_ms);
+        if (state.event == JackEvent::combo) {
+            const std::uint32_t buttons = pressed[p] & any_combo_button;
+            if (buttons != 0) {
+                if (buttons == state.combo[std::size_t(state.progress)]) ++state.progress;
+                else return lose_event(state, s, now, change);
+            }
+        } else {
+            const int tile = jack_tile_at(state, s, {sarges[p].x, sarges[p].y});
+            if (tile >= 0 && tile != state.on_tile) {
+                if (tile == state.simon[std::size_t(state.progress)]) ++state.progress;
+                else return lose_event(state, s, now, change);
+            }
+            state.on_tile = tile;
+        }
+        if (state.progress >= state.length) return win_event(state, s, now, change);
+        if (now - state.event_since >= limit) return lose_event(state, s, now, change);
+    }
+    if (state.fuse <= 0) {
+        state.fuse = 0;
+        state.phase = JackPhase::popping;
+        state.since = now;
+        --state.lives[std::size_t(state.holder)];
+        change.popped = true;
+        // The event goes with the pop.
+        if (state.event != JackEvent::none) close_event(state, s, now, change);
+    }
+}
+
+std::vector<std::string> jack_lines(const JackState& state, const JackSettings& s, int player, std::uint32_t now) {
+    std::vector<std::string> lines;
+    if (state.begun == 0) return lines;
+    const std::string lives = "LIVES " + std::to_string(state.lives[std::size_t(player)]);
+    switch (state.phase) {
+    case JackPhase::waiting:
+        lines.push_back(lives + "   JACK IN THE BOX SOON");
+        return lines;
+    case JackPhase::over:
+        lines.push_back(state.winner == player ? "YOU WIN!" : "YOU LOSE");
+        return lines;
+    case JackPhase::popping:
+        lines.push_back(lives + "   POP!");
+        lines.push_back(state.holder == player ? "YOU GOT FLATTENED" : "THEY GOT FLATTENED");
+        return lines;
+    case JackPhase::held:
+        break;
+    }
+    const bool holding = state.holder == player;
+    lines.push_back(lives + "   BOX " + seconds(state.fuse) + (holding ? "   YOU HAVE IT!" : ""));
+    if (holding) {
+        lines.push_back("TOUCH THEM TO PASS IT");
+    } else if (state.event != JackEvent::none && state.player < 0) {
+        lines.push_back("FIND THE STAR FOR AN EVENT");
+    } else if (state.player == player) {
+        const std::uint32_t limit = std::uint32_t(state.event == JackEvent::combo ? s.combo_ms : s.simon_ms);
+        std::string line = state.event == JackEvent::combo ? "COMBO:" : "SIMON SAYS:";
+        for (int k = 0; k < state.length; ++k) {
+            line += ' ';
+            if (k < state.progress) line += '*';
+            else if (state.event == JackEvent::combo) line += button_name(state.combo[std::size_t(k)]);
+            else line += tile_names[state.simon[std::size_t(k)]];
+        }
+        lines.push_back(line + "  " + seconds(std::int64_t(limit) - std::int64_t(now - state.event_since)));
+    }
+    if (jack_scrambled(state, player, now))
+        lines.push_back("CONTROLS MIXED UP " + seconds(std::int64_t(state.scrambled_until[std::size_t(player)] - now)));
+    return lines;
+}
+
 }  // namespace am3d::recomp::detail

@@ -199,3 +199,52 @@ Limits: the camera stays near the ground, so a rider high on the wire
 is at the top of the screen. Letting go drops a sarge straight down,
 with no fall damage. Seen on Cabin Fever with a replayed match: a sarge
 rode a bead about 3.5 seconds and let go with Down.
+
+## Jack-in-the-Box
+
+`DATA/JACKBOX.TOY`. A game of hot potato for two players. Each starts
+with 3 lives. Fifteen seconds in, one sarge gets a wound-up
+jack-in-the-box over its head with a 40 second fuse. Touch the other
+sarge to pass it; it cannot come straight back for 3 seconds. When the
+fuse runs out the jack springs out and flattens whoever holds it, who
+loses a life, and a new box goes to the other sarge. The last sarge
+with lives wins.
+
+The sarge without the box can play events. Every 12 seconds a gold
+star turns up where the sarges have walked:
+
+- Combo: the sarge stands still and presses the buttons shown, in
+  order (Up, Down, Left, Right, X, O). One wrong button loses.
+- Simon Says: four coloured tiles lie round the star. Walk onto the
+  named tiles in order. A wrong tile loses.
+
+A won event takes 8 seconds off the fuse, so the box goes off sooner on
+the other sarge. A lost one mixes up the loser's controls for 12
+seconds: Up is Down and Left is Right.
+
+Each player's half of the screen shows its lives, the fuse, and what
+to do, in the game's own small font.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| Lives | 3 | each player's, 1 to 9 |
+| StartMs | 15000 | match time before the first box |
+| FuseMs | 40000 | a new box |
+| PassReach | 700 | how near the other sarge the box passes |
+| PassBackMs | 3000 | the box cannot come straight back |
+| PopMs | 3000 | after a pop, before the next box |
+| Damage | 300 | the pop, at the holder |
+| EventGapMs | 12000 | between events |
+| EventReach | 600 | stepping on the star |
+| BonusMs | 8000 | a won event takes this off the fuse |
+| ComboLength, ComboMs | 5, 7000 | buttons in a combo, and its time |
+| SimonLength, SimonMs | 3, 15000 | tiles in Simon Says, and its time |
+| SimonSpread | 1500 | the tiles this far from the star |
+| TileSize | 450 | half a tile's width; rebuild the pack to change the models |
+| ScrambleMs | 12000 | a lost event mixes up the controls this long |
+
+Limits: the match itself goes on after a winner is shown, until the
+game's own end. The lines are drawn for split screen, top half player
+1, bottom half player 2. Seen on Cabin Fever with a replayed match:
+the box, a pass-free pop that cost a life, and a Simon Says event; the
+combo and the mixed-up controls are checked by the rule tests only.
