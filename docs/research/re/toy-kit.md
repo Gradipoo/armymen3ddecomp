@@ -135,3 +135,12 @@ word +8, else 100) it calls the object's method +0x5c with the damage,
 less towards the edge, and slot word +0x1c. Then `FUN_80045e54` plays
 slot word +0x14. No explosion is drawn by the blast itself. A Bowling
 Ball blow of 45 took the green sarge from 110 to 65 health.
+
+## Lying on a slope
+
+A lava patch is wider than any ground step, so its matrix comes from
+the ground itself: `FUN_800272a4` at the patch's centre and at one
+radius along x and y on each side gives the slope, and the matrix is
+that shear times a turn about the up axis, all in whole numbers so
+peers agree. A skirt 400 units deep hides the gap where the ground
+bends under the patch.

@@ -8,6 +8,7 @@
 #include "runtime_internal.hpp"
 #include "toys.hpp"
 
+#include <algorithm>
 #include <array>
 #include <climits>
 #include <cstdio>
@@ -46,6 +47,8 @@ struct Packs {
     StampedeSettings stampede_settings;
     const ToyPack* bowling = nullptr;
     BowlingSettings bowling_settings;
+    const ToyPack* lava = nullptr;
+    LavaSettings lava_settings;
 };
 
 struct Level {
@@ -63,6 +66,9 @@ struct Level {
     BowlingState bowling;
     Toy ball, pin, lane;
     int32_t ball_ground = 0;
+    // Lava.
+    LavaState lava;
+    std::array<Toy, lava_patches> patches{};
 };
 
 Packs packs;
@@ -80,6 +86,10 @@ const Packs& toy_packs() {
                 packs.bowling = &pack;
                 packs.bowling_settings = bowling_settings(parse_toy_settings(pack.settings));
                 std::fprintf(stderr, "toys: Bowling Ball is on\n");
+            } else if (pack.name == "LAVA") {
+                packs.lava = &pack;
+                packs.lava_settings = lava_settings(parse_toy_settings(pack.settings));
+                std::fprintf(stderr, "toys: Lava is on\n");
             }
         }
     }
@@ -88,7 +98,7 @@ const Packs& toy_packs() {
 
 bool any_toy() {
     const Packs& p = toy_packs();
-    return p.stampede != nullptr || p.bowling != nullptr;
+    return p.stampede != nullptr || p.bowling != nullptr || p.lava != nullptr;
 }
 
 // Runs a guest function with up to four arguments. Keeps the caller's
@@ -276,6 +286,54 @@ void update_stampede(CPU* c, uint32_t now) {
     }
 }
 
+// Lava.
+constexpr uint32_t ground_height = 0x800272a4u;  // FUN_800272a4(x, y), the terrain's height
+const char* const patch_models[lava_sizes] = {"PATCH1", "PATCH2", "PATCH3", "PATCH4", "PATCH5", "PATCH6"};
+
+void spawn_lava(CPU* c) {
+    for (auto& patch : level.patches) patch = make_toy(c, descriptor(packs.lava, patch_models[0]));
+}
+
+// Lays a patch on the ground's slope across its radius, turned by spin:
+// the matrix is the slope's shear times a turn about the up axis. Whole
+// numbers only, so every peer writes the same words.
+void lay_patch(CPU* c, const Toy& toy, ToyPoint at, int32_t radius, int32_t spin) {
+    const auto height = [&](int32_t x, int32_t y) { return int32_t(call(c, ground_height, uint32_t(x), uint32_t(y))); };
+    const int32_t centre = height(at.x, at.y);
+    const auto slope = [&](int32_t rise) { return std::clamp(rise * 2048 / radius, -8192, 8192); };
+    const int32_t gx = slope(height(at.x + radius, at.y) - height(at.x - radius, at.y));
+    const int32_t gy = slope(height(at.x, at.y + radius) - height(at.x, at.y - radius));
+    const int32_t s = toy_sine(spin), co = toy_cosine(spin);
+    // Shear: model (x, y, z) to (x, y, z + gx x + gy y), then the turn.
+    const int32_t m[9] = {co, s, 0, -s, co, 0, (gx * co - gy * s) / 4096, (gx * s + gy * co) / 4096, 4096};
+    set_matrix(c, toy.object, m);
+    lift(c, toy.object, centre);
+}
+
+void update_lava(CPU* c, uint32_t now) {
+    const LavaSettings& settings = packs.lava_settings;
+    std::array<ToyPoint, 2> sarges{};
+    int count = 0;
+    for (const uint32_t sarge : level.sarges)
+        if (sarge) sarges[std::size_t(count++)] = {int32_t(guest_word(sarge + 24u)), int32_t(guest_word(sarge + 28u))};
+    LavaChange change;
+    lava_update(level.lava, settings, now, sarges.data(), count, level.spots, level.random, change);
+    for (std::size_t i = 0; i < level.patches.size(); ++i) {
+        const LavaPatch& patch = level.lava.patches[i];
+        Toy& toy = level.patches[i];
+        if (!patch.open) continue;
+        const int32_t radius = settings.radius[std::size_t(patch.size)];
+        if (change.opened[i]) {
+            place(c, toy, patch.at.x, patch.at.y);
+            std::fprintf(stderr, "toys: lava opens at (%d,%d) at %u ms\n", patch.at.x, patch.at.y, now);
+        }
+        if (change.opened[i] || change.grew[i]) show(c, toy, descriptor(packs.lava, patch_models[patch.size]));
+        // A slow turn makes the crust drift.
+        lay_patch(c, toy, patch.at, radius, int32_t((now / 24u + i * 700u) % 4096u));
+        if (change.burn) blast_at(c, toy.object, settings.damage, radius);
+    }
+}
+
 // Bowling Ball.
 constexpr uint32_t pad_records = 0x800dd748u;  // 0x7c a pad; +4 held, +6 pressed, +8 released
 constexpr uint32_t pad_stride = 0x7cu;
@@ -381,9 +439,11 @@ void update(CPU* c) {
         level.random.state ^= now * 2654435761u;
         if (packs.stampede) spawn_stampede(c);
         if (packs.bowling) spawn_bowling(c);
+        if (packs.lava) spawn_lava(c);
     }
     if (packs.stampede) update_stampede(c, now);
     if (packs.bowling) update_bowling(c, now);
+    if (packs.lava) update_lava(c, now);
 }
 
 }  // namespace
@@ -408,6 +468,8 @@ bool toys_dispatch(CPU* c, uint32_t addr) {
         const uint32_t sarge = c->r[4];
         const uint32_t player = guest_word(sarge + 0x1ccu);
         if (player < level.sarges.size()) {
+            if (level.sarges[player] != sarge)
+                std::fprintf(stderr, "toys: player %u is sarge %08x\n", player, sarge);
             level.sarges[player] = sarge;
             level.spots.note({int32_t(guest_word(sarge + 24u)), int32_t(guest_word(sarge + 28u))}, guest_word(clock));
             return hold_still(c, sarge, player);

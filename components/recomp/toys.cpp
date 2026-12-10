@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <sstream>
+#include <string>
 
 namespace am3d::recomp::detail {
 
@@ -290,6 +291,67 @@ void bowling_update(BowlingState& state, const BowlingSettings& s, std::uint32_t
             change.done = true;
         }
         break;
+    }
+}
+
+LavaSettings lava_settings(const ToySettings& settings) {
+    LavaSettings s;
+    s.first_ms = std::max(0, settings.get("FirstMs", s.first_ms));
+    s.gap_ms = std::max(500, settings.get("GapMs", s.gap_ms));
+    s.grow_ms = std::max(500, settings.get("GrowMs", s.grow_ms));
+    s.most = std::clamp(settings.get("Most", s.most), 1, lava_patches);
+    s.keep_away = std::max(0, settings.get("KeepAway", s.keep_away));
+    s.burn_every_ms = std::max(100, settings.get("BurnEveryMs", s.burn_every_ms));
+    s.damage = std::max(0, settings.get("Damage", s.damage));
+    for (int i = 0; i < lava_sizes; ++i)
+        s.radius[std::size_t(i)] = std::max(1, settings.get("Radius" + std::to_string(i + 1), s.radius[std::size_t(i)]));
+    return s;
+}
+
+void lava_update(LavaState& state, const LavaSettings& s, std::uint32_t now, const ToyPoint* sarges, int sarge_count,
+                 const ToySpots& spots, ToyRandom& random, LavaChange& change) {
+    change = {};
+    if (state.begun == 0) {
+        state.begun = now == 0 ? 1 : now;
+        state.next_patch = state.begun + std::uint32_t(s.first_ms);
+    }
+    int open = 0;
+    for (std::size_t i = 0; i < state.patches.size(); ++i) {
+        LavaPatch& patch = state.patches[i];
+        if (!patch.open) continue;
+        ++open;
+        if (patch.size + 1 < lava_sizes && now - patch.grew >= std::uint32_t(s.grow_ms)) {
+            ++patch.size;
+            patch.grew = now;
+            change.grew[i] = true;
+        }
+    }
+    if (now >= state.next_patch && open < s.most && !spots.empty()) {
+        // A spot away from every sarge, from a few tries.
+        for (int attempt = 0; attempt < 8; ++attempt) {
+            ToyPoint at = spots.pick(random);
+            at.x += random.range(-1500, 1500);
+            at.y += random.range(-1500, 1500);
+            bool clear = true;
+            for (int k = 0; k < sarge_count && clear; ++k) {
+                const std::int64_t dx = at.x - sarges[k].x, dy = at.y - sarges[k].y;
+                clear = dx * dx + dy * dy >= std::int64_t(s.keep_away) * s.keep_away;
+            }
+            if (!clear) continue;
+            for (std::size_t i = 0; i < state.patches.size(); ++i) {
+                LavaPatch& patch = state.patches[i];
+                if (patch.open) continue;
+                patch = {true, at, 0, now};
+                change.opened[i] = true;
+                break;
+            }
+            break;
+        }
+        state.next_patch = now + std::uint32_t(s.gap_ms);
+    }
+    if (open > 0 && now >= state.next_burn) {
+        change.burn = true;
+        state.next_burn = now + std::uint32_t(s.burn_every_ms);
     }
 }
 

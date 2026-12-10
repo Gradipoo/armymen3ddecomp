@@ -177,4 +177,45 @@ void bowling_update(BowlingState& state, const BowlingSettings& settings, std::u
 // The ground rose too steeply, or the ball left the map: it stops.
 void bowling_stop(BowlingState& state, std::uint32_t now, BowlingChange& change);
 
+// Lava: glowing patches open where sarges have walked, away from where
+// they stand now, and keep growing all match. Anyone in a patch is
+// burned a little every BurnEveryMs, more near its middle.
+constexpr int lava_sizes = 6;
+constexpr int lava_patches = 8;
+
+struct LavaSettings {
+    std::int32_t first_ms = 30000;     // match time before the first patch
+    std::int32_t gap_ms = 25000;       // between new patches
+    std::int32_t grow_ms = 12000;      // between sizes of one patch
+    std::int32_t most = 6;             // patches at once, up to 8
+    std::int32_t keep_away = 2500;     // a new patch opens this far from every sarge
+    std::int32_t burn_every_ms = 500;
+    std::int32_t damage = 10;          // each burn at a patch's middle
+    std::array<std::int32_t, lava_sizes> radius{600, 1000, 1500, 2000, 2600, 3200};
+};
+LavaSettings lava_settings(const ToySettings& settings);
+
+struct LavaPatch {
+    bool open = false;
+    ToyPoint at;
+    int size = 0;           // 0 to lava_sizes - 1
+    std::uint32_t grew = 0; // clock of the last growth
+};
+
+struct LavaState {
+    std::uint32_t begun = 0;
+    std::uint32_t next_patch = 0;
+    std::uint32_t next_burn = 0;
+    std::array<LavaPatch, lava_patches> patches{};
+};
+
+struct LavaChange {
+    std::array<bool, lava_patches> opened{};
+    std::array<bool, lava_patches> grew{};
+    bool burn = false;  // burn every open patch now
+};
+
+void lava_update(LavaState& state, const LavaSettings& settings, std::uint32_t now, const ToyPoint* sarges,
+                 int sarge_count, const ToySpots& spots, ToyRandom& random, LavaChange& change);
+
 }  // namespace am3d::recomp::detail

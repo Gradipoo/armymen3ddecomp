@@ -215,7 +215,81 @@ def build_bowling() -> bytes:
     return T.write_pack(models, bowling_texture(), settings)
 
 
-BUILDERS = {"stampede": ("STAMPEDE", build_stampede), "bowling": ("BOWLING", build_bowling)}
+# --- Lava -------------------------------------------------------------------
+
+LAVA_RADII = [600, 1000, 1500, 2000, 2600, 3200]
+LAVA_SETTINGS = {
+    "FirstMs": 30000, "GapMs": 25000, "GrowMs": 12000, "Most": 6, "KeepAway": 2500,
+    "BurnEveryMs": 500, "Damage": 10,
+    **{f"Radius{k + 1}": r for k, r in enumerate(LAVA_RADII)},
+}
+LAVA_NOTES = {
+    "FirstMs": "match time before the first patch",
+    "GapMs": "between new patches",
+    "GrowMs": "between sizes of one patch",
+    "Most": "patches at once, up to 8",
+    "KeepAway": "a new patch opens this far from every sarge",
+    "Damage": "each burn at a patch's middle; a sarge has 110",
+    "Radius1": "burn reach of each size; the models are built at these sizes",
+}
+
+
+def lava_texture() -> bytes:
+    palette = [(31, 31, 31), (31, 30, 12), (31, 22, 4), (31, 13, 2), (24, 5, 2), (9, 3, 2)]
+
+    def texel(u, v):
+        if u < 8 and v < 8:
+            return 1
+        if u < 40 and v < 30:
+            heat = (math.sin(u * 0.55 + math.sin(v * 0.4) * 2.2) + math.sin(v * 0.47 - u * 0.21)
+                    + 0.6 * math.sin((u + v) * 1.3))
+            if heat > 1.3:
+                return 2
+            if heat > 0.4:
+                return 3
+            if heat > -0.6:
+                return 4
+            if heat > -1.4:
+                return 5
+            return 6
+        return 1
+    return T.texture("LAVA", palette, texel)
+
+
+def lava_patch(radius: float) -> T.Mesh:
+    """A glowing disc a little above the ground and a skirt into it, so a
+    tilted patch on a bumpy slope has no gap. About 36 faces."""
+    m = T.Mesh()
+    segments = 12
+    centre = m.add(0, 0, 30)
+    rim, low = [], []
+    for k in range(segments):
+        a = 2 * math.pi * k / segments
+        wobble = 1 + 0.12 * math.sin(3 * a + radius) + 0.06 * math.cos(5 * a)
+        rim.append(m.add(radius * wobble * math.cos(a), radius * wobble * math.sin(a), 12))
+        low.append(m.add(radius * wobble * math.cos(a), radius * wobble * math.sin(a), -400))
+    hot, edge = (0xff, 0xf0, 0xc0), (0xd0, 0x90, 0x60)
+
+    def uv(index):
+        x, y, _ = m.vertices[index]
+        return (round(20 + 18 * x / (radius * 1.2)), round(15 + 13 * y / (radius * 1.2)))
+    for k in range(segments):
+        n = (k + 1) % segments
+        m.face(centre, rim[k], rim[n], (hot, edge, edge), (uv(centre), uv(rim[k]), uv(rim[n])), (0, 0, 1))
+        a = 2 * math.pi * (k + 0.5) / segments
+        m.quad(low[k], low[n], rim[n], rim[k], (0x90, 0x40, 0x30), [(30, 25), (36, 25), (36, 28), (30, 28)],
+               (math.cos(a), math.sin(a), 0))
+    return m
+
+
+def build_lava() -> bytes:
+    models = {f"PATCH{k + 1}": lava_patch(r) for k, r in enumerate(LAVA_RADII)}
+    settings = T.settings_text("Lava", LAVA_SETTINGS, LAVA_NOTES)
+    return T.write_pack(models, lava_texture(), settings)
+
+
+BUILDERS = {"stampede": ("STAMPEDE", build_stampede), "bowling": ("BOWLING", build_bowling),
+            "lava": ("LAVA", build_lava)}
 
 
 def main() -> int:

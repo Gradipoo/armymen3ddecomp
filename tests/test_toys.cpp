@@ -155,6 +155,43 @@ int main() {
     bowling_stop(rolling, 10000, stop);
     check(rolling.phase == BowlingPhase::resting && stop.hit, "a rise stops the ball");
 
+    // 7. Lava: the first patch after FirstMs away from the sarges, growth
+    // every GrowMs up to the largest size, a burn every BurnEveryMs, and
+    // no more patches than Most.
+    LavaSettings ls;
+    ls.first_ms = 1000;
+    ls.gap_ms = 2000;
+    ls.grow_ms = 1000;
+    ls.most = 2;
+    ls.keep_away = 5000;
+    ls.burn_every_ms = 500;
+    LavaState lava;
+    ToySpots lava_spots;
+    lava_spots.note({100000, 100000}, 1);
+    ToyRandom lava_random;
+    const ToyPoint standing[1] = {{100000, 100000}};
+    const ToyPoint away[1] = {{20000, 20000}};
+    LavaChange lc;
+    lava_update(lava, ls, 100, away, 1, lava_spots, lava_random, lc);
+    check(!lc.opened[0] && !lc.burn, "no lava before FirstMs");
+    lava_update(lava, ls, 1100, standing, 1, lava_spots, lava_random, lc);
+    check(!lc.opened[0] && !lava.patches[0].open, "no patch under a sarge");
+    lava_update(lava, ls, 3200, away, 1, lava_spots, lava_random, lc);
+    check(lc.opened[0] && lava.patches[0].size == 0, "a patch opens");
+    check(lava.patches[0].at.x >= 98500 && lava.patches[0].at.x <= 101500, "near a spot");
+    lava_update(lava, ls, 3300, away, 1, lava_spots, lava_random, lc);
+    check(lc.burn, "it burns");
+    lava_update(lava, ls, 3400, away, 1, lava_spots, lava_random, lc);
+    check(!lc.burn, "burns are spaced");
+    lava_update(lava, ls, 4200, away, 1, lava_spots, lava_random, lc);
+    check(lc.grew[0] && lava.patches[0].size == 1, "it grows");
+    for (std::uint32_t t = 5200; t <= 12200; t += 1000) lava_update(lava, ls, t, away, 1, lava_spots, lava_random, lc);
+    check(lava.patches[0].size == lava_sizes - 1 && lava.patches[1].open, "grows to the largest size; a second patch");
+    for (std::uint32_t t = 13200; t <= 30000; t += 1000) lava_update(lava, ls, t, away, 1, lava_spots, lava_random, lc);
+    check(!lava.patches[2].open, "no more than Most");
+    const LavaSettings read = lava_settings(parse_toy_settings("Radius3 = 1234\nMost = 20\n"));
+    check(read.radius[2] == 1234 && read.most == lava_patches, "lava settings");
+
     if (failures == 0) std::printf("toys: ok\n");
     return failures == 0 ? 0 : 1;
 }

@@ -90,3 +90,28 @@ pin turns up 45 seconds later.
 Limits: the blows hurt the thrower too if the ball is sent back past
 them. Seen on Cabin Fever with a replayed match, not yet in a match
 played by hand.
+
+## Lava
+
+`DATA/LAVA.TOY`. Thirty seconds into a match a patch of glowing lava
+opens where the sarges have walked, at least 2.5 cells from where
+either stands. Another opens every 25 seconds, up to six. Each keeps
+growing, every 12 seconds, from 0.6 cells across to 3.2, and lies on
+the slope of the ground under it. The crust drifts slowly. Anyone in a
+patch is burned every half second, 10 at the middle and less towards
+the edge, so paths through the map close as the match goes on.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| FirstMs | 30000 | match time before the first patch |
+| GapMs | 25000 | between new patches |
+| GrowMs | 12000 | between sizes of one patch |
+| Most | 6 | patches at once, up to 8 |
+| KeepAway | 2500 | a new patch opens this far from every sarge |
+| BurnEveryMs | 500 | between burns |
+| Damage | 10 | each burn at a patch's middle |
+| Radius1 to Radius6 | 600 to 3200 | burn reach of each size; rebuild the pack to change the models |
+
+Limits: lava burns soldiers and vehicles of both sides; it does not
+block anyone. Seen on Cabin Fever with a replayed match: a sarge
+standing in a patch went from 110 to 19 in about 5 seconds.
