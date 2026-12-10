@@ -801,7 +801,7 @@ void update_beads(CPU* c, uint32_t now) {
         if (stops.size() < 3) return;
         std::vector<ToyPoint3> wire =
             bead_wire(stops, [&](int32_t x, int32_t y) { return ground_at(c, x, y); }, settings);
-        bead_set_wire(state, settings, std::move(wire));
+        bead_set_wire(state, settings, std::move(wire), stops);
         for (std::size_t i = 0; i < level.wires.size(); ++i) {
             if (i < state.wire.size())
                 lay_wire(c, level.wires[i], state.wire[i], state.wire[(i + 1) % state.wire.size()]);
@@ -877,6 +877,9 @@ void update_jack(CPU* c, uint32_t now) {
     int count = 0;
     for (std::size_t p = 0; p < level.sarges.size(); ++p)
         if (level.sarges[p]) sarges[p] = feet_of(level.sarges[p]), count = int(p) + 1;
+    // The game starts once both sarges are in the match, not on a menu
+    // over a loaded level.
+    if (count < 2) return;
     JackChange change;
     jack_update(state, settings, now, sarges.data(), count, level.pressed.data(), level.random, change);
     if (change.started || change.next_box)
@@ -1061,7 +1064,9 @@ bool toys_dispatch(CPU* c, uint32_t addr) {
     if (!any_toy()) return false;
     if (addr == settle) return settle_object(c);
     if (addr == draw_order_table) {
-        if (!packs.jackbox || guest_word(mode_word) != 4u || c->r[31] != full_screen_pass) return false;
+        if (!packs.jackbox || guest_word(mode_word) != 4u || c->r[31] != full_screen_pass || !level.sarges[0] ||
+            !level.sarges[1])
+            return false;
         const uint32_t ra = c->r[31];
         guest_call(c, addr);
         c->r[31] = ra;

@@ -513,7 +513,7 @@ def build_lunchbox() -> bytes:
 
 BEAD_SETTINGS = {
     "FirstMs": 20000, "Stops": 5, "High": 2600, "Low": 300, "Clear": 700, "Piece": 8000, "Beads": 3,
-    "Slow": 450, "Fast": 4200, "Board": 700, "Reach": 900, "HopMs": 2000, "BeadSize": 280,
+    "Slow": 450, "Fast": 4200, "Board": 700, "Reach": 900, "HopMs": 2000, "RideMs": 20000, "BeadSize": 280,
 }
 BEAD_NOTES = {
     "FirstMs": "match time before the wire appears",
@@ -528,6 +528,7 @@ BEAD_NOTES = {
     "Board": "how near a bead a sarge gets on",
     "Reach": "the highest a bead can be above a sarge's feet to get on",
     "HopMs": "after letting go, before riding again",
+    "RideMs": "after this, the bead lets its rider off at the next stop",
     "BeadSize": "the bead's radius; rebuild the pack to change the models",
 }
 BEAD_PAINTS = ["red", "yellow", "blue", "green"]

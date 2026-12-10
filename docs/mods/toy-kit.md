@@ -27,6 +27,29 @@ To install one in the launcher, zip its folder (the zip holds
 `DATA/<NAME>.TOY`) and pick it with INSTALL MOD. Several can be on at
 once.
 
+## Online and other maps
+
+The toys run the same on both computers of an online match. Each
+decision comes from the game's own state and a fixed seed, with whole
+number arithmetic, so both peers place the same toys at the same time.
+Both peers need the same packs; the lockstep handshake hashes them.
+
+To check a pair on this computer, with the packs in one folder:
+
+```bash
+AM3D_MODS="$PWD/build/mods/all" python3 tools/mul1_native.py online build/toyonline/win1 --map 2
+```
+
+`online` replays a recorded match through the original Online menu,
+host and join, on map 1 to 5. Besides the checkpoint logs it compares
+the `toys:` lines each peer printed, kept in `OUT.online-SIDE.err`.
+
+Checked on 2026-12-10 with all six packs and a replayed 8362 frame
+match on all five two-player maps: both peers matched every frame and
+logged the same 31 to 38 toy events, and pictures of maps 2, 3 and 4
+showed the lunchbox, lava, the bead wire and the Jack-in-the-Box lines.
+Not yet tried between two computers.
+
 ## Settings
 
 Each pack ends with its settings as text, `Key = Value` lines. Times
@@ -173,7 +196,8 @@ At each stop it dips nearly to the ground; between stops it climbs high
 into the sky over the hills. Three big wooden beads, red, yellow and
 blue, creep along it. Walk into a bead as it passes a stop and you ride
 on top of it, fast, along the wire. You can still turn and fire. Press
-Down to let go and drop to the ground. An empty bead keeps creeping, so
+Down to let go and drop to the ground. After 20 seconds the bead lets
+you off at the next stop by itself. An empty bead keeps creeping, so
 the next rider finds it at a stop.
 
 | Key | Default | Meaning |
@@ -190,13 +214,15 @@ the next rider finds it at a stop.
 | Board | 700 | how near a bead a sarge gets on |
 | Reach | 900 | the highest a bead can be above a sarge's feet to get on |
 | HopMs | 2000 | after letting go, before riding again |
+| RideMs | 20000 | after this, the bead lets its rider off at the next stop |
 | BeadSize | 280 | the bead's radius; rebuild the pack to change the models |
 
 The wire waits until the sarges have walked to three places far apart.
 A wire longer than 24 pieces uses longer pieces.
 
 Limits: the camera stays near the ground, so a rider high on the wire
-is at the top of the screen. Letting go drops a sarge straight down,
+is at the top of the screen, and on a long ride the view can show only
+sky. Letting go drops a sarge straight down,
 with no fall damage. Seen on Cabin Fever with a replayed match: a sarge
 rode a bead about 3.5 seconds and let go with Down.
 

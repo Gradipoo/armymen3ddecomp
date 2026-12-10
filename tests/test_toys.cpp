@@ -360,6 +360,40 @@ int main() {
     bead_update(beads, ride, 2700, feet, 2, no_press, bc2);
     check(bc2.boarded[0], "on again after HopMs");
     check(bead_point(beads, 45000).x == 5000 && bead_point(beads, -1000).y == 1000, "the wire is a loop");
+    // A long ride ends at the next stop.
+    BeadSettings long_ride = ride;
+    long_ride.ride_ms = 2000;
+    BeadState shuttle;
+    bead_update(shuttle, long_ride, 100, feet, 2, no_press, bc2);
+    bead_set_wire(shuttle, long_ride, {{0, 0, 0}, {10000, 0, 0}, {10000, 10000, 0}, {0, 10000, 0}},
+                  {{0, 0}, {10000, 10000}});
+    check(shuttle.stop_along.size() == 2 && shuttle.stop_along[1] == 20000, "the stops along the wire");
+    feet[0] = {200, 0, -100};
+    bead_update(shuttle, long_ride, 1100, feet, 2, no_press, bc2);
+    check(!bc2.boarded[0], "not scooped up where the wire appears");
+    feet[0] = {30000, 30000, 0};
+    bead_update(shuttle, long_ride, 1150, feet, 2, no_press, bc2);
+    feet[0] = {250, 0, -100};
+    bead_update(shuttle, long_ride, 1200, feet, 2, no_press, bc2);
+    check(bc2.boarded[0], "on by walking to the bead");
+    bool carried = true;
+    std::uint32_t t_off = 0;
+    for (std::uint32_t t = 1200; t <= 9000 && t_off == 0; t += 100) {
+        bead_update(shuttle, long_ride, t, feet, 2, no_press, bc2);
+        if (bc2.hopped[0]) t_off = t;
+        carried = carried && (bc2.hopped[0] || bead_ridden_by(shuttle, 0) == 0);
+    }
+    // On at 250 along, 4 units a millisecond: the next stop, at 20000, is
+    // reached at 6200 ms, past RideMs.
+    check(carried && t_off == 6200 && bead_ridden_by(shuttle, 0) < 0, "let off at the stop after RideMs");
+    bool stayed_down = true;
+    for (std::uint32_t t = t_off + 100; t <= t_off + 4000; t += 100) {
+        const ToyPoint3 by = bead_at(shuttle, 0);
+        feet[0] = {by.x + 100, by.y, by.z - 100};
+        bead_update(shuttle, long_ride, t, feet, 2, no_press, bc2);
+        stayed_down = stayed_down && !bc2.boarded[0];
+    }
+    check(stayed_down, "staying by the bead does not get on again");
 
     // 11. Jack-in-the-Box: the box, passing, the pop and lives, events
     // won and lost, mixed-up controls and the screen lines.

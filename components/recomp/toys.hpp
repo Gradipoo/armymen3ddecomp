@@ -321,6 +321,7 @@ struct BeadSettings {
     std::int32_t board = 700;       // how near a bead a sarge gets on
     std::int32_t reach = 900;       // the highest a bead can be above a sarge's feet to get on
     std::int32_t hop_ms = 2000;     // after letting go, before riding again
+    std::int32_t ride_ms = 20000;   // after this, the bead lets its rider off at the next stop
     std::int32_t bead_size = 280;   // the bead's radius; the rider stands on it
 };
 BeadSettings bead_settings(const ToySettings& settings);
@@ -344,7 +345,13 @@ struct BeadState {
     std::int64_t length = 0;
     std::array<std::int64_t, bead_most> along{};  // thousandths of a unit along the wire
     std::array<int, bead_most> rider{-1, -1, -1, -1};
+    std::array<std::uint32_t, bead_most> ride_since{};
     std::array<std::uint32_t, 2> hop_until{};
+    std::vector<std::int64_t> stop_along;  // the distance along the wire to each stop
+    // A sarge gets on when it comes to a bead, not while it stays by one:
+    // the one let off at a stop, or standing where the wire appears.
+    std::array<bool, 2> near{};
+    bool fresh = false;
 };
 
 struct BeadChange {
@@ -353,7 +360,9 @@ struct BeadChange {
     std::array<bool, 2> hopped{};
 };
 
-void bead_set_wire(BeadState& state, const BeadSettings& settings, std::vector<ToyPoint3> wire);
+// stops: the wire points where it dips to the ground, as bead_wire put them.
+void bead_set_wire(BeadState& state, const BeadSettings& settings, std::vector<ToyPoint3> wire,
+                   const std::vector<ToyPoint>& stops = {});
 ToyPoint3 bead_point(const BeadState& state, std::int64_t along);
 // A bead's place and the way the wire runs there (4096 to one).
 ToyPoint3 bead_at(const BeadState& state, int bead, ToyPoint3* direction = nullptr);

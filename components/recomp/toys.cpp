@@ -511,6 +511,7 @@ BeadSettings bead_settings(const ToySettings& settings) {
     s.board = std::max(1, settings.get("Board", s.board));
     s.reach = std::max(0, settings.get("Reach", s.reach));
     s.hop_ms = std::max(0, settings.get("HopMs", s.hop_ms));
+    s.ride_ms = std::max(0, settings.get("RideMs", s.ride_ms));
     s.bead_size = std::max(1, settings.get("BeadSize", s.bead_size));
     return s;
 }
@@ -616,12 +617,17 @@ std::vector<ToyPoint3> bead_wire(const std::vector<ToyPoint>& stops,
     return wire;
 }
 
-void bead_set_wire(BeadState& state, const BeadSettings& settings, std::vector<ToyPoint3> wire) {
+void bead_set_wire(BeadState& state, const BeadSettings& settings, std::vector<ToyPoint3> wire,
+                   const std::vector<ToyPoint>& stops) {
     state.wire = std::move(wire);
     state.starts.clear();
+    state.stop_along.clear();
     state.length = 0;
+    state.fresh = true;
     for (std::size_t i = 0; i < state.wire.size(); ++i) {
         state.starts.push_back(state.length);
+        for (const ToyPoint& stop : stops)
+            if (stop.x == state.wire[i].x && stop.y == state.wire[i].y) state.stop_along.push_back(state.length);
         const ToyPoint3 a = state.wire[i], b = state.wire[(i + 1) % state.wire.size()];
         const std::int64_t dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
         state.length += std::max<std::int64_t>(1, root(dx * dx + dy * dy + dz * dz));
@@ -678,12 +684,28 @@ void bead_update(BeadState& state, const BeadSettings& s, std::uint32_t now, con
     const std::int64_t dt = std::int64_t(std::min<std::uint32_t>(now - state.last, 200u));
     state.last = now;
     for (int k = 0; k < s.beads; ++k) {
-        const std::int64_t speed = state.rider[std::size_t(k)] >= 0 ? s.fast : s.slow;
-        state.along[std::size_t(k)] = (state.along[std::size_t(k)] + speed * dt) % (state.length * 1000);
+        const int rider = state.rider[std::size_t(k)];
+        const std::int64_t speed = rider >= 0 ? s.fast : s.slow;
+        const std::int64_t from = state.along[std::size_t(k)];
+        const std::int64_t to = from + speed * dt;
+        state.along[std::size_t(k)] = to % (state.length * 1000);
+        // A long ride ends at the next stop, low over the ground, so a
+        // rider who does not know about Down is not carried for ever.
+        if (rider < 0 || now - state.ride_since[std::size_t(k)] < std::uint32_t(s.ride_ms)) continue;
+        for (const std::int64_t stop : state.stop_along) {
+            for (const std::int64_t at : {stop * 1000, (stop + state.length) * 1000}) {
+                if (from < at && at <= to) {
+                    state.rider[std::size_t(k)] = -1;
+                    state.hop_until[std::size_t(rider)] = now + std::uint32_t(s.hop_ms);
+                    change.hopped[std::size_t(rider)] = true;
+                }
+            }
+        }
     }
     for (int p = 0; p < std::min(sarge_count, 2); ++p) {
         const int riding = bead_ridden_by(state, p);
         if (riding >= 0) {
+            state.near[std::size_t(p)] = true;
             if (pressed[p] & toy_pad_down) {
                 state.rider[std::size_t(riding)] = -1;
                 state.hop_until[std::size_t(p)] = now + std::uint32_t(s.hop_ms);
@@ -691,19 +713,24 @@ void bead_update(BeadState& state, const BeadSettings& s, std::uint32_t now, con
             }
             continue;
         }
-        if (std::int32_t(now - state.hop_until[std::size_t(p)]) < 0) continue;
-        for (int k = 0; k < s.beads; ++k) {
+        int reached = -1;
+        for (int k = 0; k < s.beads && reached < 0; ++k) {
             if (state.rider[std::size_t(k)] >= 0) continue;
             const ToyPoint3 bead = bead_at(state, k);
             const ToyPoint3 feet = sarges[p];
             const std::int64_t dx = bead.x - feet.x, dy = bead.y - feet.y;
             const std::int32_t above = bead.z - feet.z;
-            if (dx * dx + dy * dy > std::int64_t(s.board) * s.board || above < -s.bead_size || above > s.reach) continue;
-            state.rider[std::size_t(k)] = p;
-            change.boarded[std::size_t(p)] = true;
-            break;
+            if (dx * dx + dy * dy <= std::int64_t(s.board) * s.board && above >= -s.bead_size && above <= s.reach)
+                reached = k;
         }
+        const bool was_near = state.near[std::size_t(p)];
+        state.near[std::size_t(p)] = reached >= 0;
+        if (reached < 0 || was_near || state.fresh || std::int32_t(now - state.hop_until[std::size_t(p)]) < 0) continue;
+        state.rider[std::size_t(reached)] = p;
+        state.ride_since[std::size_t(reached)] = now;
+        change.boarded[std::size_t(p)] = true;
     }
+    state.fresh = false;
 }
 
 JackSettings jack_settings(const ToySettings& settings) {
