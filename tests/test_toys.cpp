@@ -394,6 +394,35 @@ int main() {
         stayed_down = stayed_down && !bc2.boarded[0];
     }
     check(stayed_down, "staying by the bead does not get on again");
+    // An empty bead waits at each stop, and the wire moves in time.
+    BeadSettings bus = ride;
+    bus.beads = 1;
+    bus.pause_ms = 1000;
+    bus.rebuild_ms = 0;
+    BeadState line;
+    ToyPoint3 far_off[2] = {{90000, 90000, 0}, {90000, 90000, 0}};
+    bead_update(line, bus, 100, far_off, 2, no_press, bc2);
+    bead_set_wire(line, bus, {{0, 0, 0}, {10000, 0, 0}, {10000, 10000, 0}, {0, 10000, 0}}, {{10000, 0}, {0, 10000}});
+    std::int64_t waited_at = -1;
+    for (std::uint32_t t = 200; t <= 11500; t += 100) {
+        bead_update(line, bus, t, far_off, 2, no_press, bc2);
+        // 1 unit a millisecond reaches the stop at 10000 at 10100 ms.
+        if (t == 10600) waited_at = line.along[0] / 1000;
+    }
+    check(waited_at == 10000, "an empty bead waits at a stop");
+    check(line.along[0] / 1000 > 10000, "and goes on after PauseMs");
+    bus.rebuild_ms = 5000;
+    BeadState moves;
+    bead_update(moves, bus, 100, far_off, 2, no_press, bc2);
+    bead_set_wire(moves, bus, {{0, 0, 0}, {10000, 0, 0}, {10000, 10000, 0}, {0, 10000, 0}}, {{10000, 0}, {0, 10000}});
+    bead_update(moves, bus, 2000, far_off, 2, no_press, bc2);
+    check(!bc2.want_wire, "the wire stays before RebuildMs");
+    moves.rider[0] = 1;
+    bead_update(moves, bus, 5200, far_off, 2, no_press, bc2);
+    check(!bc2.want_wire, "not from under a rider");
+    moves.rider[0] = -1;
+    bead_update(moves, bus, 5300, far_off, 2, no_press, bc2);
+    check(bc2.want_wire, "the wire moves after RebuildMs");
 
     // 11. Jack-in-the-Box: the box, passing, the pop and lives, events
     // won and lost, mixed-up controls and the screen lines.
@@ -502,8 +531,8 @@ int main() {
     jack_update(jack, js, 6700, two, 2, jack_none, jack_random, jc);
     jack_update(jack, js, 7700, two, 2, jack_none, jack_random, jc);
     check(jc.over && jack.winner == 1 - unlucky && jack.phase == JackPhase::over, "no lives left: the other wins");
-    check(jack_lines(jack, js, 1 - unlucky, 7700).at(0) == "YOU WIN!" && jack_lines(jack, js, unlucky, 7700).at(0) == "YOU LOSE",
-          "the last lines");
+    check(jack_lines(jack, js, 1 - unlucky, 7700).empty() && jack_lines(jack, js, unlucky, 7700).empty(),
+          "no lines over the game's win screen");
 
     if (failures == 0) std::printf("toys: ok\n");
     return failures == 0 ? 0 : 1;

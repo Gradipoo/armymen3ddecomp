@@ -12,6 +12,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <set>
 #include <climits>
 #include <cstdio>
 #include <vector>
@@ -91,6 +92,7 @@ struct Level {
     std::array<Toy, wire_most> wires{};
     std::array<Toy, bead_most> bead_toys{};
     std::array<uint32_t, 2> pad_before{};
+    std::set<uint32_t> standing_models;  // toy models drawn by their farthest corner
     std::array<uint32_t, 2> pressed{};  // buttons pressed since the last update
     // Jack-in-the-Box.
     JackState jack;
@@ -751,11 +753,13 @@ void update_bowling(CPU* c, uint32_t now) {
 }
 
 // Bead Maze.
-const char* const bead_models[bead_most] = {"BEAD1", "BEAD2", "BEAD3", "BEAD4"};
+// Four painted beads; more than four repeat the paints.
+const char* const bead_models[4] = {"BEAD1", "BEAD2", "BEAD3", "BEAD4"};
 
 void spawn_beads(CPU* c) {
     for (auto& wire : level.wires) wire = make_toy(c, descriptor(packs.beads, "WIRE"));
-    for (int k = 0; k < bead_most; ++k) level.bead_toys[std::size_t(k)] = make_toy(c, descriptor(packs.beads, bead_models[k]));
+    for (int k = 0; k < bead_most; ++k)
+        level.bead_toys[std::size_t(k)] = make_toy(c, descriptor(packs.beads, bead_models[k % 4]));
 }
 
 // A wire piece from a to b: the model runs 4096 along +y, so the matrix's
@@ -840,6 +844,7 @@ void update_beads(CPU* c, uint32_t now) {
 }
 
 // Jack-in-the-Box.
+constexpr uint32_t capture_event = 0x8009f860u;  // the flag capture's event word
 const char* const tile_models[jack_tiles] = {"TILE1", "TILE2", "TILE3", "TILE4"};
 
 void spawn_jack(CPU* c) {
@@ -928,7 +933,13 @@ void update_jack(CPU* c, uint32_t now) {
         std::fprintf(stderr, "toys: POP! player %d has %d lives at %u ms\n", state.holder,
                      state.lives[std::size_t(state.holder)], now);
     }
-    if (change.over) std::fprintf(stderr, "toys: player %d wins at %u ms\n", state.winner, now);
+    if (change.over) {
+        // The match ends as a flag return ends it (call-8004232c.md): 4 at
+        // the event word for player 1, 5 for player 2. FUN_80023c18 sees
+        // the change and shows Player N Wins!
+        am3d_sw(c, capture_event, 4u + uint32_t(state.winner));
+        std::fprintf(stderr, "toys: player %d wins at %u ms\n", state.winner, now);
+    }
     switch (state.phase) {
     case JackPhase::held: {
         hide(c, level.jack_clown);
@@ -1025,6 +1036,32 @@ bool hold_still(CPU* c, uint32_t sarge, uint32_t player) {
     return true;
 }
 
+// How the game sorts a model's triangles (FUN_80026934): each one goes in
+// the order table by the depth of one corner. A draw list entry below 14,
+// the level's scenery, uses the farthest corner, so a hill in front still
+// covers it. Others, the units, use the nearest. A toy gets the units'
+// setting, and a big one then jumps in front of hills and of a sarge
+// beside it. So a toy that stands up is drawn as scenery. A flat toy on
+// the ground keeps the nearest corner, which keeps it over the ground.
+constexpr uint32_t draw_model = 0x80026934u;
+
+bool lies_flat(const std::string& model) {
+    for (const char* flat : {"SHADOW", "PATCH", "LSHADOW", "LANE", "TILE"})
+        if (model.rfind(flat, 0) == 0) return true;
+    return false;
+}
+
+void note_standing_models() {
+    for (const ToyPack* pack : {packs.stampede, packs.bowling, packs.lava, packs.lunchbox, packs.beads, packs.jackbox}) {
+        if (!pack) continue;
+        for (const ToyModel& model : pack->models) {
+            const uint32_t shown = descriptor(pack, model.name.c_str());
+            // The draw gets the instance the descriptor's first word names.
+            if (shown && !lies_flat(model.name)) level.standing_models.insert(guest_word(shown));
+        }
+    }
+}
+
 void update(CPU* c) {
     const uint32_t now = guest_word(clock);
     if (now == level.last_update) return;
@@ -1038,6 +1075,7 @@ void update(CPU* c) {
         if (packs.lunchbox) spawn_lunchbox(c);
         if (packs.beads) spawn_beads(c);
         if (packs.jackbox) spawn_jack(c);
+        note_standing_models();
     }
     for (std::size_t p = 0; p < level.sarges.size(); ++p) {
         const uint32_t held = guest_word(pad_records + uint32_t(p) * pad_stride + 4u) & 0xffffu;
@@ -1059,10 +1097,14 @@ void update(CPU* c) {
 
 bool toys_dispatch(CPU* c, uint32_t addr) {
     if (addr != level_setup && addr != sarge_input && addr != camera_tick && addr != largest_free &&
-        addr != ground_height && addr != settle && addr != draw_order_table)
+        addr != ground_height && addr != settle && addr != draw_order_table && addr != draw_model)
         return false;
     if (!any_toy()) return false;
     if (addr == settle) return settle_object(c);
+    if (addr == draw_model) {
+        if (level.standing_models.count(c->r[4])) c->r[7] = 0u;
+        return false;
+    }
     if (addr == draw_order_table) {
         if (!packs.jackbox || guest_word(mode_word) != 4u || c->r[31] != full_screen_pass || !level.sarges[0] ||
             !level.sarges[1])

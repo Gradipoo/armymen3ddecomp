@@ -19,6 +19,18 @@ import toy_kit as T  # noqa: E402
 GREY = (0x60, 0x60, 0x68)
 
 
+
+# A flat toy on the ground is drawn by the nearest corner of each
+# triangle, so it stays over the ground under it (FUN_80026934 in
+# docs/research/re/toy-kit.md). Long triangles would then also show
+# through a hill in front, so flat toys are cut into pieces about the size
+# of a ground cell. 1100 keeps the largest under 255 faces.
+FLAT_LONGEST = 1100
+
+
+def flat(mesh: T.Mesh) -> T.Mesh:
+    return T.subdivide(mesh, FLAT_LONGEST)
+
 def scaled(mesh: T.Mesh, sx: float, sy: float, sz: float, dz: float = 0.0) -> T.Mesh:
     out = T.Mesh()
     out.vertices = [(x * sx, y * sy, z * sz + dz) for x, y, z in mesh.vertices]
@@ -122,7 +134,7 @@ def build_stampede() -> bytes:
     full = 1500
     models = {"SLIPPER": slipper(), "SNEAKER": sneaker()}
     for k in range(4):
-        models[f"SHADOW{k + 1}"] = shadow(full * (k + 1) / 4)
+        models[f"SHADOW{k + 1}"] = flat(shadow(full * (k + 1) / 4))
     settings = T.settings_text("Slipper Stampede, sudden death", STAMPEDE_SETTINGS, STAMPEDE_NOTES)
     return T.write_pack(models, stampede_texture(), settings)
 
@@ -210,7 +222,7 @@ def bowling_lane(length=6000, width=260) -> T.Mesh:
 
 
 def build_bowling() -> bytes:
-    models = {"BALL": bowling_ball(BOWLING_SETTINGS["BallSize"]), "PIN": bowling_pin(), "LANE": bowling_lane()}
+    models = {"BALL": bowling_ball(BOWLING_SETTINGS["BallSize"]), "PIN": bowling_pin(), "LANE": flat(bowling_lane())}
     settings = T.settings_text("Bowling Ball", BOWLING_SETTINGS, BOWLING_NOTES)
     return T.write_pack(models, bowling_texture(), settings)
 
@@ -267,7 +279,7 @@ def lava_patch(radius: float) -> T.Mesh:
         a = 2 * math.pi * k / segments
         wobble = 1 + 0.12 * math.sin(3 * a + radius) + 0.06 * math.cos(5 * a)
         rim.append(m.add(radius * wobble * math.cos(a), radius * wobble * math.sin(a), 12))
-        low.append(m.add(radius * wobble * math.cos(a), radius * wobble * math.sin(a), -400))
+        low.append(m.add(radius * wobble * math.cos(a), radius * wobble * math.sin(a), -200))
     hot, edge = (0xff, 0xf0, 0xc0), (0xd0, 0x90, 0x60)
 
     def uv(index):
@@ -283,7 +295,7 @@ def lava_patch(radius: float) -> T.Mesh:
 
 
 def build_lava() -> bytes:
-    models = {f"PATCH{k + 1}": lava_patch(r) for k, r in enumerate(LAVA_RADII)}
+    models = {f"PATCH{k + 1}": flat(lava_patch(r)) for k, r in enumerate(LAVA_RADII)}
     settings = T.settings_text("Lava", LAVA_SETTINGS, LAVA_NOTES)
     return T.write_pack(models, lava_texture(), settings)
 
@@ -496,12 +508,12 @@ def lunch_shadow() -> T.Mesh:
             panel(m, [(a, c, 40), (b, c, 40), (b, d, 40), (a, d, 40)], LUNCH_SHADOW_UV, (0, 0, 1))
     for a, b, out in (((x0, y0), (x1, y0), (0, -1, 0)), ((x1, y0), (x1, y1), (1, 0, 0)),
                       ((x1, y1), (x0, y1), (0, 1, 0)), ((x0, y1), (x0, y0), (-1, 0, 0))):
-        panel(m, [(*a, 40), (*b, 40), (*b, -500), (*a, -500)], LUNCH_SHADOW_UV, out)
+        panel(m, [(*a, 40), (*b, 40), (*b, -200), (*a, -200)], LUNCH_SHADOW_UV, out)
     return m
 
 
 def build_lunchbox() -> bytes:
-    models = {"LUNCHBOX": lunchbox(), "HOUSE": dollhouse(), "PRESENT": present(), "LSHADOW": lunch_shadow()}
+    models = {"LUNCHBOX": lunchbox(), "HOUSE": dollhouse(), "PRESENT": present(), "LSHADOW": flat(lunch_shadow())}
     settings = T.settings_text("Lunchbox Drop", {**LUNCHBOX_SETTINGS, "PrizeX": PRIZE_AT[0], "PrizeY": PRIZE_AT[1]},
                                LUNCHBOX_NOTES)
     settings += "; Floors to climb, in the lunchbox's frame: x0, y0, x1, y1, low, high, rise.\r\n"
@@ -512,8 +524,8 @@ def build_lunchbox() -> bytes:
 # --- Bead Maze --------------------------------------------------------------
 
 BEAD_SETTINGS = {
-    "FirstMs": 20000, "Stops": 5, "High": 2600, "Low": 300, "Clear": 700, "Piece": 8000, "Beads": 3,
-    "Slow": 450, "Fast": 4200, "Board": 700, "Reach": 900, "HopMs": 2000, "RideMs": 20000, "BeadSize": 280,
+    "FirstMs": 20000, "Stops": 8, "High": 2600, "Low": 300, "Clear": 700, "Piece": 8000, "Beads": 6,
+    "Slow": 1500, "PauseMs": 4000, "RebuildMs": 90000, "Fast": 4200, "Board": 700, "Reach": 900, "HopMs": 2000, "RideMs": 20000, "BeadSize": 280,
 }
 BEAD_NOTES = {
     "FirstMs": "match time before the wire appears",
@@ -522,8 +534,10 @@ BEAD_NOTES = {
     "Low": "the wire above the ground at a stop",
     "Clear": "and at least this elsewhere",
     "Piece": "the longest straight piece, 1000 to 12000",
-    "Beads": "1 to 4",
+    "Beads": "1 to 8",
     "Slow": "an empty bead, a second",
+    "PauseMs": "an empty bead waits this long at each stop",
+    "RebuildMs": "then the wire moves to where the sarges have been since; 0 never",
     "Fast": "a bead with a rider, a second",
     "Board": "how near a bead a sarge gets on",
     "Reach": "the highest a bead can be above a sarge's feet to get on",
@@ -721,14 +735,14 @@ def jack_tile(k, half=450) -> T.Mesh:
     panel(m, [(-half, -half, 25), (half, -half, 25), (half, half, 25), (-half, half, 25)], tile_uv(k), (0, 0, 1))
     for a, b, out in (((-half, -half), (half, -half), (0, -1, 0)), ((half, -half), (half, half), (1, 0, 0)),
                       ((half, half), (-half, half), (0, 1, 0)), ((-half, half), (-half, -half), (-1, 0, 0))):
-        panel(m, [(*a, 25), (*b, 25), (*b, -400), (*a, -400)], tile_uv(k), out)
+        panel(m, [(*a, 25), (*b, 25), (*b, -200), (*a, -200)], tile_uv(k), out)
     return m
 
 
 def build_jackbox() -> bytes:
     models = {"BOX": jack_box(), "JACK": jack_clown(), "STAR": jack_star()}
     for k in range(4):
-        models[f"TILE{k + 1}"] = jack_tile(k, JACK_SETTINGS["TileSize"])
+        models[f"TILE{k + 1}"] = flat(jack_tile(k, JACK_SETTINGS["TileSize"]))
     settings = T.settings_text("Jack-in-the-Box", JACK_SETTINGS, JACK_NOTES)
     return T.write_pack(models, jack_texture(), settings)
 

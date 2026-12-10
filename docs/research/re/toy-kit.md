@@ -234,3 +234,31 @@ a full screen pass (512 by 240) that returns to `0x80022e68`. The host
 calls the small font after that last pass, so the lines sit on top of
 both views. The large letters of a pickup are `FUN_80061000`: up to
 256 letters, each a 3D model with its own animation.
+
+## Drawing order
+
+`FUN_8006f19c` draws a model's triangles. Each goes in the order table
+at its depth over 16 (`sz >> 2 & 0xfffc` bytes), from one corner. The
+fifth argument picks the corner: 4 the farthest (`0x8006fab0` to
+`0x8006fb04`), 0 the nearest (`0x8006fb0c` on), 8 slot 0. The ground
+draw, `FUN_80072000`, keys each triangle by its farthest corner too.
+
+Objects come to `FUN_80026934(instance, ot, ., kind)` from the draw list
+in `FUN_800278ec` (return `0x80027b48`), an entry of an object and a
+half word at `+4`, the fourth argument. Below 14 (unsigned) it passes 4,
+else 0. The level's scenery has 0 to 12 there; units and items have -1
+or -2, so they sort by the nearest corner. The first argument is the
+word a model's descriptor points to.
+
+A toy gets -1. A large one then sorts ahead of a hill in front of it,
+and ahead of a sarge beside it. The host hooks `FUN_80026934` and passes
+kind 0 for toy models that stand up, so they sort as scenery. Flat toys
+keep the nearest corner and are cut into short triangles by
+`toy_kit.subdivide`. A model here holds at most 255 vertices and faces.
+
+## Ending the match
+
+Writing 4 or 5 to `0x8009f860` in a match is what a flag capture does
+(call-8004232c.md); `FUN_80023c18` then shows `Player %d Wins!` with
+Replay and Quit. The Jack-in-the-Box host writes 4 plus the winner.
+Seen on Cabin Fever: `PLAYER 2 WINS!` after the last life.

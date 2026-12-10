@@ -507,6 +507,8 @@ BeadSettings bead_settings(const ToySettings& settings) {
     s.piece = std::clamp(settings.get("Piece", s.piece), 1000, 12000);
     s.beads = std::clamp(settings.get("Beads", s.beads), 1, bead_most);
     s.slow = std::max(0, settings.get("Slow", s.slow));
+    s.pause_ms = std::max(0, settings.get("PauseMs", s.pause_ms));
+    s.rebuild_ms = std::max(0, settings.get("RebuildMs", s.rebuild_ms));
     s.fast = std::max(0, settings.get("Fast", s.fast));
     s.board = std::max(1, settings.get("Board", s.board));
     s.reach = std::max(0, settings.get("Reach", s.reach));
@@ -633,8 +635,12 @@ void bead_set_wire(BeadState& state, const BeadSettings& settings, std::vector<T
         state.length += std::max<std::int64_t>(1, root(dx * dx + dy * dy + dz * dz));
     }
     // Beads start spread evenly round the loop.
-    for (int k = 0; k < bead_most; ++k)
+    for (int k = 0; k < bead_most; ++k) {
         state.along[std::size_t(k)] = state.length * 1000 * k / std::max(1, settings.beads);
+        state.rider[std::size_t(k)] = -1;
+        state.wait_until[std::size_t(k)] = 0;
+    }
+    state.built = state.last;
 }
 
 ToyPoint3 bead_point(const BeadState& state, std::int64_t along) {
@@ -681,13 +687,34 @@ void bead_update(BeadState& state, const BeadSettings& s, std::uint32_t now, con
         state.last = now;
         return;
     }
+    // In time the wire moves to take in where the sarges have been since,
+    // but never from under a rider.
+    bool ridden = false;
+    for (int k = 0; k < bead_most; ++k) ridden = ridden || state.rider[std::size_t(k)] >= 0;
+    if (s.rebuild_ms > 0 && !ridden && now - state.built >= std::uint32_t(s.rebuild_ms)) {
+        change.want_wire = true;
+        state.last = now;
+        return;
+    }
     const std::int64_t dt = std::int64_t(std::min<std::uint32_t>(now - state.last, 200u));
     state.last = now;
     for (int k = 0; k < s.beads; ++k) {
         const int rider = state.rider[std::size_t(k)];
+        // An empty bead waits at a stop, low over the ground, for a rider.
+        if (rider < 0 && std::int32_t(now - state.wait_until[std::size_t(k)]) < 0) continue;
         const std::int64_t speed = rider >= 0 ? s.fast : s.slow;
         const std::int64_t from = state.along[std::size_t(k)];
-        const std::int64_t to = from + speed * dt;
+        std::int64_t to = from + speed * dt;
+        if (rider < 0 && s.pause_ms > 0) {
+            for (const std::int64_t stop : state.stop_along) {
+                for (const std::int64_t at : {stop * 1000, (stop + state.length) * 1000}) {
+                    if (from < at && at <= to) {
+                        to = at;
+                        state.wait_until[std::size_t(k)] = now + std::uint32_t(s.pause_ms);
+                    }
+                }
+            }
+        }
         state.along[std::size_t(k)] = to % (state.length * 1000);
         // A long ride ends at the next stop, low over the ground, so a
         // rider who does not know about Down is not carried for ever.
@@ -957,7 +984,7 @@ std::vector<std::string> jack_lines(const JackState& state, const JackSettings& 
         lines.push_back(lives + "   JACK IN THE BOX SOON");
         return lines;
     case JackPhase::over:
-        lines.push_back(state.winner == player ? "YOU WIN!" : "YOU LOSE");
+        // The game's own Player N Wins! screen follows.
         return lines;
     case JackPhase::popping:
         lines.push_back(lives + "   POP!");

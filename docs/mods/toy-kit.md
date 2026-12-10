@@ -50,6 +50,17 @@ logged the same 31 to 38 toy events, and pictures of maps 2, 3 and 4
 showed the lunchbox, lava, the bead wire and the Jack-in-the-Box lines.
 Not yet tried between two computers.
 
+## Drawing
+
+The PlayStation has no depth buffer. The game puts each triangle in an
+order table by the depth of one corner. A toy that stands up (the
+lunchbox, the beads and wire, the slippers, the jack-in-the-box) is
+drawn by its farthest corner, as the level's trees and rocks are, so a
+hill or a sarge in front of it covers it. A flat toy on the ground
+(lava, shadows, tiles, the bowling lane) is drawn by its nearest corner,
+so it stays over the ground, and it is cut into pieces no longer than
+1100 units so it does not show through a hill in front.
+
 ## Settings
 
 Each pack ends with its settings as text, `Key = Value` lines. Times
@@ -191,25 +202,31 @@ flamethrower.
 ## Bead Maze
 
 `DATA/BEADS.TOY`. Twenty seconds into a match a red wire loops across
-the map through five stops, spread over where the sarges have walked.
-At each stop it dips nearly to the ground; between stops it climbs high
-into the sky over the hills. Three big wooden beads, red, yellow and
-blue, creep along it. Walk into a bead as it passes a stop and you ride
-on top of it, fast, along the wire. You can still turn and fire. Press
+the map through eight stops, spread as far apart as the places the
+sarges have walked. At each stop it dips nearly to the ground; between
+stops it climbs high into the sky over the hills. Six big wooden beads,
+red, yellow, blue and green, run along it. An empty bead stops at each
+stop for 4 seconds, like a bus. Walk into a bead there and you ride on
+top of it, fast, along the wire. You can still turn and fire. Press
 Down to let go and drop to the ground. After 20 seconds the bead lets
-you off at the next stop by itself. An empty bead keeps creeping, so
-the next rider finds it at a stop.
+you off at the next stop by itself.
+
+Every 90 seconds, when nobody is riding, the wire moves: it is built
+again over everywhere the sarges have been, so it spreads across the
+map as the match goes on.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | FirstMs | 20000 | match time before the wire appears |
-| Stops | 5 | where the wire dips to the ground, 3 to 8 |
+| Stops | 8 | where the wire dips to the ground, 3 to 8 |
 | High | 2600 | the wire above the ground between stops |
 | Low | 300 | the wire above the ground at a stop |
 | Clear | 700 | and at least this elsewhere |
 | Piece | 8000 | the longest straight piece, 1000 to 12000 |
-| Beads | 3 | 1 to 4 |
-| Slow | 450 | an empty bead, a second |
+| Beads | 6 | 1 to 8 |
+| Slow | 1500 | an empty bead, a second |
+| PauseMs | 4000 | an empty bead waits this long at each stop |
+| RebuildMs | 90000 | then the wire moves to where the sarges have been since; 0 never |
 | Fast | 4200 | a bead with a rider, a second |
 | Board | 700 | how near a bead a sarge gets on |
 | Reach | 900 | the highest a bead can be above a sarge's feet to get on |
@@ -269,8 +286,10 @@ to do, in the game's own small font.
 | TileSize | 450 | half a tile's width; rebuild the pack to change the models |
 | ScrambleMs | 12000 | a lost event mixes up the controls this long |
 
-Limits: the match itself goes on after a winner is shown, until the
-game's own end. The lines are drawn for split screen, top half player
+When a sarge loses its last life the match ends the way a flag capture
+ends it: the game's own `PLAYER 2 WINS!` screen with Replay and Quit.
+
+Limits: the lines are drawn for split screen, top half player
 1, bottom half player 2. Seen on Cabin Fever with a replayed match:
 the box, a pass-free pop that cost a life, and a Simon Says event; the
 combo and the mixed-up controls are checked by the rule tests only.

@@ -305,18 +305,20 @@ struct ToyPoint3 {
     std::int32_t x = 0, y = 0, z = 0;
 };
 
-constexpr int bead_most = 4;
+constexpr int bead_most = 8;
 constexpr int wire_most = 24;
 
 struct BeadSettings {
     std::int32_t first_ms = 20000;  // match time before the wire appears
-    std::int32_t stops = 5;         // where it dips to the ground, 3 to 8
+    std::int32_t stops = 8;         // where it dips to the ground, 3 to 8
     std::int32_t high = 2600;       // the wire above the ground between stops
     std::int32_t low = 300;         // the wire above the ground at a stop
     std::int32_t clear = 700;       // and at least this elsewhere
     std::int32_t piece = 8000;      // the longest straight piece of wire
-    std::int32_t beads = 3;         // 1 to 4
-    std::int32_t slow = 450;        // an empty bead, a second
+    std::int32_t beads = 6;         // 1 to 8
+    std::int32_t slow = 1500;       // an empty bead, a second
+    std::int32_t pause_ms = 4000;   // an empty bead waits this long at each stop
+    std::int32_t rebuild_ms = 90000;  // then the wire moves to where the sarges have been since, 0 never
     std::int32_t fast = 4200;       // a bead with a rider, a second
     std::int32_t board = 700;       // how near a bead a sarge gets on
     std::int32_t reach = 900;       // the highest a bead can be above a sarge's feet to get on
@@ -344,8 +346,10 @@ struct BeadState {
     std::vector<std::int64_t> starts;  // the distance along the wire to each point
     std::int64_t length = 0;
     std::array<std::int64_t, bead_most> along{};  // thousandths of a unit along the wire
-    std::array<int, bead_most> rider{-1, -1, -1, -1};
+    std::array<int, bead_most> rider{-1, -1, -1, -1, -1, -1, -1, -1};
     std::array<std::uint32_t, bead_most> ride_since{};
+    std::array<std::uint32_t, bead_most> wait_until{};
+    std::uint32_t built = 0;
     std::array<std::uint32_t, 2> hop_until{};
     std::vector<std::int64_t> stop_along;  // the distance along the wire to each stop
     // A sarge gets on when it comes to a bead, not while it stays by one:
@@ -355,7 +359,7 @@ struct BeadState {
 };
 
 struct BeadChange {
-    bool want_wire = false;  // time to build: the runtime picks stops and calls bead_set_wire
+    bool want_wire = false;  // time to build or move: the runtime picks stops and calls bead_set_wire
     std::array<bool, 2> boarded{};
     std::array<bool, 2> hopped{};
 };

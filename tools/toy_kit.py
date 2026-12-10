@@ -56,6 +56,61 @@ class Mesh:
             self.faces.append((a + base, b + base, c + base, uv, colours, outward))
 
 
+def subdivide(mesh: Mesh, longest: float) -> Mesh:
+    """The same surface in triangles with no edge longer than longest.
+
+    The game puts each triangle of a model in the order table by the depth
+    of one corner, so a long triangle can draw in front of a hill or a
+    sarge that is nearer than most of it. Every edge longer than longest
+    is cut in half, shared by the faces on both sides, so no crack opens;
+    a face then splits into 2, 3 or 4. UVs and colours are averaged."""
+    out = Mesh(list(mesh.vertices), list(mesh.faces))
+    while True:
+        def length(a, b):
+            return math.dist(out.vertices[a], out.vertices[b])
+        long_edges = {tuple(sorted((f[i], f[(i + 1) % 3]))) for f in out.faces for i in range(3)
+                      if length(f[i], f[(i + 1) % 3]) > longest}
+        if not long_edges:
+            return out
+        middles = {}
+        for a, b in long_edges:
+            pa, pb = out.vertices[a], out.vertices[b]
+            middles[(a, b)] = out.add(*((pa[i] + pb[i]) / 2 for i in range(3)))
+        faces = []
+        for a, b, c, uv, colours, outward in out.faces:
+            corners = [(a, uv[0], colours[0]), (b, uv[1], colours[1]), (c, uv[2], colours[2])]
+
+            def middle(p, q):
+                key = tuple(sorted((p[0], q[0])))
+                if key not in middles:
+                    return None
+                return (middles[key], tuple((p[1][i] + q[1][i]) / 2 for i in range(2)),
+                        tuple(round((p[2][i] + q[2][i]) / 2) for i in range(3)))
+            cut = [middle(corners[i], corners[(i + 1) % 3]) for i in range(3)]
+            count = sum(m is not None for m in cut)
+            if count == 0:
+                faces.append((a, b, c, uv, colours, outward))
+                continue
+            # Turn the corners so the cut edges come first: edge 0 is
+            # corner 0 to 1, edge 1 is 1 to 2, edge 2 is 2 to 0.
+            for turn in range(3):
+                order = [(turn + i) % 3 for i in range(3)]
+                cuts = [cut[i] for i in order]
+                if count == 3 or (count == 1 and cuts[0]) or (count == 2 and cuts[0] and cuts[1]):
+                    break
+            p = [corners[i] for i in order]
+            m01, m12, m20 = cuts
+            if count == 1:
+                tris = [(p[0], m01, p[2]), (m01, p[1], p[2])]
+            elif count == 2:
+                tris = [(m01, p[1], m12), (p[0], m01, m12), (p[0], m12, p[2])]
+            else:
+                tris = [(p[0], m01, m20), (m01, p[1], m12), (m20, m12, p[2]), (m01, m12, m20)]
+            for t in tris:
+                faces.append((t[0][0], t[1][0], t[2][0], tuple(x[1] for x in t), tuple(x[2] for x in t), outward))
+        out.faces = faces
+
+
 def box(x0, y0, z0, x1, y1, z1, colour, uv=None, top=True, bottom=False, sides=True, inside=False) -> Mesh:
     """An axis box. inside draws the walls facing in, for a room."""
     m = Mesh()
