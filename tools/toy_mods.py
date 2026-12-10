@@ -288,8 +288,229 @@ def build_lava() -> bytes:
     return T.write_pack(models, lava_texture(), settings)
 
 
+# --- Lunchbox Drop ---------------------------------------------------------
+
+LUNCHBOX_SETTINGS = {
+    "FirstMs": 60000, "GapMs": 90000, "WarnMs": 2500, "FallMs": 700, "DropHeight": 9000,
+    "StandMs": 60000, "AfterPrizeMs": 8000, "LeaveMs": 1500, "Damage": 120, "Radius": 3000,
+    "Step": 320, "KeepAway": 4000, "Flat": 400, "Prize": 6, "Ammo": 10, "Pickup": 450,
+}
+LUNCHBOX_NOTES = {
+    "FirstMs": "match time before the first drop",
+    "GapMs": "from one lunchbox leaving to the next drop",
+    "StandMs": "the lunchbox stays this long at most",
+    "AfterPrizeMs": "and this long after the weapon is taken",
+    "Damage": "under the lunchbox as it lands; a sarge has 110",
+    "Step": "the highest step a sarge can climb",
+    "KeepAway": "it falls this far from every sarge",
+    "Flat": "the ground under it may vary this much",
+    "Prize": "4 mortar, 5 bazooka, 6 flamethrower, 7 rifle, 8 explosives, 9 grenades, 12 mines",
+    "Ammo": "shots in the prize",
+    "Pickup": "how near the prize a sarge takes it",
+}
+# The floors: (x0, y0, x1, y1, low, high, rise) in the lunchbox's frame,
+# the front to -y. They make the models below as well, so the two agree.
+TRAY = (-2600, -1800, 2600, 1800)
+WALL, WALL_TOP, TRAY_FLOOR = 150, 700, 120
+STORY1 = (-2200, -300, 2200, TRAY[3] - WALL, 1300)
+STAIRS1 = (1300, -1500, 2200, -300, TRAY_FLOOR, 1300, 1)
+STORY2 = (-2200, 300, 600, TRAY[3] - WALL, 2500)
+STAIRS2 = (600, 700, 2000, TRAY[3] - WALL, 1300, 2500, 4)
+CHIMNEY = (-2000, 1150, -1550, 1550, 3100)
+LID = (TRAY[0], TRAY[3], TRAY[2], TRAY[3] + 150, 3400)
+RULER = (1350, -4400, 2150, TRAY[1], -700, WALL_TOP, 1)
+PRIZE_AT = (-900, 950)
+LUNCHBOX_FLOORS = [
+    (*TRAY, 0, TRAY_FLOOR, 0),
+    (TRAY[0], TRAY[1], TRAY[2], TRAY[1] + WALL, 0, WALL_TOP, 0),
+    (TRAY[0], TRAY[3] - WALL, TRAY[2], TRAY[3], 0, WALL_TOP, 0),
+    (TRAY[0], TRAY[1], TRAY[0] + WALL, TRAY[3], 0, WALL_TOP, 0),
+    (TRAY[2] - WALL, TRAY[1], TRAY[2], TRAY[3], 0, WALL_TOP, 0),
+    (*LID[:4], 0, LID[4], 0),
+    RULER,
+    (*STORY1[:4], 0, STORY1[4], 0),
+    STAIRS1,
+    (*STORY2[:4], 0, STORY2[4], 0),
+    STAIRS2,
+    (*CHIMNEY[:4], 0, CHIMNEY[4], 0),
+]
+
+
+def lunchbox_texture() -> bytes:
+    palette = [(31, 31, 31), (27, 5, 5), (17, 2, 3), (31, 27, 6), (31, 20, 24), (14, 22, 31), (8, 10, 24),
+               (24, 17, 8), (15, 9, 4), (6, 22, 8), (3, 3, 4), (18, 18, 20), (30, 28, 22), (24, 12, 18)]
+    white, red, dark_red, yellow, pink, glass, blue, wood, dark_wood, green, black, grey, cream, plum = range(1, 15)
+
+    def star(u, v, cu, cv):
+        du, dv = abs(u - cu), abs(v - cv)
+        return du + dv <= 3 or (du <= 4 and dv == 0) or (dv <= 4 and du == 0)
+
+    def texel(u, v):
+        if u < 8 and v < 8:
+            return white
+        if u < 24 and v < 16:                       # lunchbox paint with stars
+            if star(u, v, 12, 4) or star(u, v, 19, 11):
+                return yellow
+            return dark_red if v == 15 else red
+        if u < 40 and v < 16:                       # wallpaper with a window
+            w = u - 24
+            if 3 <= w <= 12 and 3 <= v <= 11:
+                return white if w in (3, 7, 8, 12) or v in (3, 7, 11) else glass
+            return plum if (w + v) % 6 == 0 else pink
+        if u < 56 and v < 16:                       # door, cream with a knob
+            w = u - 40
+            if 4 <= w <= 11 and v >= 3:
+                return yellow if (w, v) == (10, 10) else (dark_wood if w in (4, 11) or v == 3 else wood)
+            return pink
+        if v < 16:
+            return grey
+        if v < 24 and u < 32:                       # ruler
+            return dark_wood if (u % 4 == 0 and v < 18 + (u % 16 == 0) * 3) else yellow
+        if v < 24 and u < 48:                       # stairs
+            return dark_wood if v % 4 == 0 else wood
+        if u < 32:                                  # floor boards
+            return dark_wood if v % 3 == 0 or (u + 7 * (v // 3)) % 11 == 0 else wood
+        if u < 48:                                  # present, green with a red ribbon
+            return red if 38 <= u <= 41 or 26 <= v <= 27 else green
+        return black if (u + v) % 2 == 0 else 0     # shadow
+    return T.texture("LUNCHBOX", palette, texel)
+
+
+PAINT_UV = region(9, 1, 23, 14)
+PAINT_EDGE_UV = region(9, 14, 23, 15)
+WALLPAPER_UV = region(24, 0, 39, 15)
+DOOR_UV = region(40, 0, 55, 15)
+METAL_UV = region(57, 2, 62, 13)
+RULER_UV = region(0, 16, 31, 23)
+STAIRS_UV = region(32, 16, 47, 23)
+BOARDS_UV = region(0, 24, 31, 30)
+PRESENT_UV = region(32, 24, 47, 30)
+LUNCH_SHADOW_UV = region(49, 17, 62, 30)
+PLAIN = (0x80, 0x80, 0x80)
+
+
+def panel(m: T.Mesh, corners, uv, outward, colour=PLAIN):
+    m.quad(*[m.add(*p) for p in corners], colour, uv, outward)
+
+
+def solid(m: T.Mesh, x0, y0, x1, y1, z0, z1, side_uv, top_uv, front_uv=None, front_panels=1):
+    """A block with a top, four sides and, on its front (-y), panels side
+    by side so a window does not stretch."""
+    panel(m, [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], top_uv, (0, 0, 1))
+    step = (x1 - x0) / front_panels
+    for k in range(front_panels):
+        a, b = x0 + k * step, x0 + (k + 1) * step
+        panel(m, [(a, y0, z1), (b, y0, z1), (b, y0, z0), (a, y0, z0)], front_uv or side_uv, (0, -1, 0))
+    panel(m, [(x1, y0, z1), (x1, y1, z1), (x1, y1, z0), (x1, y0, z0)], side_uv, (1, 0, 0))
+    panel(m, [(x0, y1, z1), (x0, y0, z1), (x0, y0, z0), (x0, y1, z0)], side_uv, (-1, 0, 0))
+    panel(m, [(x1, y1, z1), (x0, y1, z1), (x0, y1, z0), (x1, y1, z0)], side_uv, (0, 1, 0))
+
+
+def ramp(m: T.Mesh, x0, y0, x1, y1, low, high, rise, uv, thick=80, bottom=0):
+    """A slope as the floor list gives it, with its two sides down to
+    bottom."""
+    def z(x, y):
+        if rise == 1:
+            return low + (high - low) * (y - y0) / (y1 - y0)
+        if rise == 2:
+            return low + (high - low) * (y1 - y) / (y1 - y0)
+        if rise == 3:
+            return low + (high - low) * (x - x0) / (x1 - x0)
+        return low + (high - low) * (x1 - x) / (x1 - x0)
+    top = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    panel(m, [(x, y, z(x, y) + thick) for x, y in top], uv, (0, 0, 1))
+    for (ax, ay), (bx, by) in zip(top, top[1:] + top[:1]):
+        za, zb = z(ax, ay) + thick, z(bx, by) + thick
+        if max(za, zb) <= bottom + 1:
+            continue
+        outward = (by - ay, -(bx - ax), 0)
+        panel(m, [(ax, ay, za), (bx, by, zb), (bx, by, bottom), (ax, ay, bottom)], STAIRS_UV, outward,
+              (0x60, 0x60, 0x60))
+
+
+def lunchbox() -> T.Mesh:
+    m = T.Mesh()
+    x0, y0, x1, y1 = TRAY
+    # The tray: outside walls into the ground, inside walls, rims, floor.
+    for a, b, out in (((x0, y0), (x1, y0), (0, -1, 0)), ((x1, y0), (x1, y1), (1, 0, 0)),
+                      ((x1, y1), (x0, y1), (0, 1, 0)), ((x0, y1), (x0, y0), (-1, 0, 0))):
+        panel(m, [(*a, WALL_TOP), (*b, WALL_TOP), (*b, -500), (*a, -500)], PAINT_UV, out)
+    i0, j0, i1, j1 = x0 + WALL, y0 + WALL, x1 - WALL, y1 - WALL
+    for a, b, out in (((i0, j0), (i1, j0), (0, 1, 0)), ((i1, j0), (i1, j1), (-1, 0, 0)),
+                      ((i1, j1), (i0, j1), (0, -1, 0)), ((i0, j1), (i0, j0), (1, 0, 0))):
+        panel(m, [(*a, WALL_TOP), (*b, WALL_TOP), (*b, TRAY_FLOOR), (*a, TRAY_FLOOR)], METAL_UV, out)
+    for corners in (((x0, y0), (x1, y0), (i1, j0), (i0, j0)), ((x1, y0), (x1, y1), (i1, j1), (i1, j0)),
+                    ((x1, y1), (x0, y1), (i0, j1), (i1, j1)), ((x0, y1), (x0, y0), (i0, j0), (i0, j1))):
+        panel(m, [(*p, WALL_TOP) for p in corners], PAINT_EDGE_UV, (0, 0, 1))
+    panel(m, [(i0, j0, TRAY_FLOOR), (i1, j0, TRAY_FLOOR), (i1, j1, TRAY_FLOOR), (i0, j1, TRAY_FLOOR)],
+          BOARDS_UV, (0, 0, 1))
+    # The lid, open and standing at the back, painted on both faces.
+    lx0, ly0, lx1, ly1, lz = LID
+    panel(m, [(lx0, ly0, lz), (lx1, ly0, lz), (lx1, ly0, WALL_TOP), (lx0, ly0, WALL_TOP)], PAINT_UV, (0, -1, 0))
+    panel(m, [(lx1, ly1, lz), (lx0, ly1, lz), (lx0, ly1, -400), (lx1, ly1, -400)], PAINT_UV, (0, 1, 0))
+    panel(m, [(lx0, ly0, lz), (lx0, ly1, lz), (lx1, ly1, lz), (lx1, ly0, lz)], PAINT_EDGE_UV, (0, 0, 1))
+    panel(m, [(lx0, ly1, lz), (lx0, ly0, lz), (lx0, ly0, -400), (lx0, ly1, -400)], PAINT_EDGE_UV, (-1, 0, 0))
+    panel(m, [(lx1, ly0, lz), (lx1, ly1, lz), (lx1, ly1, -400), (lx1, ly0, -400)], PAINT_EDGE_UV, (1, 0, 0))
+    # A ruler leant on the front wall to climb in.
+    ramp(m, *RULER[:6], RULER[6], RULER_UV, thick=60, bottom=-700)
+    return m
+
+
+def dollhouse() -> T.Mesh:
+    m = T.Mesh()
+    sx0, sy0, sx1, sy1, top1 = STORY1
+    solid(m, sx0, sy0, sx1, sy1, TRAY_FLOOR, top1, WALLPAPER_UV, BOARDS_UV, WALLPAPER_UV, 3)
+    # A door in the middle of the ground floor.
+    panel(m, [(-350, sy0 - 4, 1000), (350, sy0 - 4, 1000), (350, sy0 - 4, TRAY_FLOOR), (-350, sy0 - 4, TRAY_FLOOR)],
+          DOOR_UV, (0, -1, 0))
+    tx0, ty0, tx1, ty1, top2 = STORY2
+    solid(m, tx0, ty0, tx1, ty1, top1, top2, WALLPAPER_UV, BOARDS_UV, WALLPAPER_UV, 2)
+    ramp(m, *STAIRS1[:6], STAIRS1[6], STAIRS_UV, bottom=TRAY_FLOOR)
+    ramp(m, *STAIRS2[:6], STAIRS2[6], STAIRS_UV, bottom=top1)
+    cx0, cy0, cx1, cy1, ctop = CHIMNEY
+    solid(m, cx0, cy0, cx1, cy1, top2, ctop, PAINT_UV, METAL_UV)
+    return m
+
+
+def present(size=420) -> T.Mesh:
+    m = T.Mesh()
+    h = size / 2
+    solid(m, -h, -h, h, h, 0, size, PRESENT_UV, PRESENT_UV)
+    bow = (0xff, 0x60, 0x60)
+    for a in (0, math.pi / 2):
+        c, s = math.cos(a) * h * 0.8, math.sin(a) * h * 0.8
+        m.quad(m.add(-c, -s, size), m.add(c, s, size), m.add(c * 0.4, s * 0.4, size + 260),
+               m.add(-c * 0.4, -s * 0.4, size + 260), bow)
+    return m
+
+
+def lunch_shadow() -> T.Mesh:
+    m = T.Mesh()
+    x0, y0, x1, y1 = TRAY[0] - 100, TRAY[1] - 100, TRAY[2] + 100, LID[3] + 100
+    # Tiles, so the dither stays fine on a shadow this wide.
+    across, down = 6, 4
+    for i in range(across):
+        for j in range(down):
+            a, b = x0 + (x1 - x0) * i / across, x0 + (x1 - x0) * (i + 1) / across
+            c, d = y0 + (y1 - y0) * j / down, y0 + (y1 - y0) * (j + 1) / down
+            panel(m, [(a, c, 40), (b, c, 40), (b, d, 40), (a, d, 40)], LUNCH_SHADOW_UV, (0, 0, 1))
+    for a, b, out in (((x0, y0), (x1, y0), (0, -1, 0)), ((x1, y0), (x1, y1), (1, 0, 0)),
+                      ((x1, y1), (x0, y1), (0, 1, 0)), ((x0, y1), (x0, y0), (-1, 0, 0))):
+        panel(m, [(*a, 40), (*b, 40), (*b, -500), (*a, -500)], LUNCH_SHADOW_UV, out)
+    return m
+
+
+def build_lunchbox() -> bytes:
+    models = {"LUNCHBOX": lunchbox(), "HOUSE": dollhouse(), "PRESENT": present(), "LSHADOW": lunch_shadow()}
+    settings = T.settings_text("Lunchbox Drop", {**LUNCHBOX_SETTINGS, "PrizeX": PRIZE_AT[0], "PrizeY": PRIZE_AT[1]},
+                               LUNCHBOX_NOTES)
+    settings += "; Floors to climb, in the lunchbox's frame: x0, y0, x1, y1, low, high, rise.\r\n"
+    settings += "".join(f"Floor = {', '.join(str(v) for v in floor)}\r\n" for floor in LUNCHBOX_FLOORS)
+    return T.write_pack(models, lunchbox_texture(), settings)
+
+
 BUILDERS = {"stampede": ("STAMPEDE", build_stampede), "bowling": ("BOWLING", build_bowling),
-            "lava": ("LAVA", build_lava)}
+            "lava": ("LAVA", build_lava), "lunchbox": ("LUNCHBOX", build_lunchbox)}
 
 
 def main() -> int:

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace am3d::recomp::detail {
 
@@ -217,5 +218,80 @@ struct LavaChange {
 
 void lava_update(LavaState& state, const LavaSettings& settings, std::uint32_t now, const ToyPoint* sarges,
                  int sarge_count, const ToySpots& spots, ToyRandom& random, LavaChange& change);
+
+// A climbable toy's floors, in its own frame: x across, y from front to
+// back, z up from where it stands. From settings lines
+//   Floor = x0, y0, x1, y1, low, high, rise
+// rise 0 is flat at high; 1 climbs from low at y0 to high at y1; 2 the
+// other way; 3 from low at x0 to high at x1; 4 the other way. A later
+// floor covers an earlier one.
+struct ToyFloor {
+    std::int32_t x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    std::int32_t low = 0, high = 0;
+    int rise = 0;
+};
+std::vector<ToyFloor> parse_toy_floors(const std::string& text);
+// The floor height at a point of the toy's frame; false outside every
+// floor.
+bool toy_floor_at(const std::vector<ToyFloor>& floors, std::int32_t x, std::int32_t y, std::int32_t& height);
+// The world point in the frame of a toy standing at origin, turned by
+// heading (0 faces its front to -y, as a model made along +y faces).
+ToyPoint toy_local(ToyPoint world, ToyPoint origin, std::int32_t heading);
+
+// Lunchbox Drop: a lunchbox falls where sarges have walked, after a
+// shadow, and crushes whoever is under it. It holds a dollhouse to climb,
+// with a weapon at the top. Some time after it landed, or soon after
+// the weapon is taken, it lifts away and the floors go.
+struct LunchboxSettings {
+    std::int32_t first_ms = 60000;   // match time before the first drop
+    std::int32_t gap_ms = 90000;     // from one lunchbox leaving to the next drop
+    std::int32_t warn_ms = 2500;     // shadow before it falls
+    std::int32_t fall_ms = 700;
+    std::int32_t drop_height = 9000;
+    std::int32_t stand_ms = 60000;   // it stays this long at most
+    std::int32_t after_prize_ms = 8000;  // and this long after the weapon is taken
+    std::int32_t leave_ms = 1500;
+    std::int32_t damage = 120;       // under it as it lands
+    std::int32_t radius = 3000;
+    std::int32_t step = 320;         // the highest step a sarge can climb
+    std::int32_t keep_away = 4000;   // it falls this far from every sarge
+    std::int32_t flat = 400;         // ground under it may vary this much
+    std::int32_t prize = 6;          // item case: 4 mortar, 5 bazooka, 6 flamethrower
+    std::int32_t ammo = 10;          // shots in the prize
+    std::int32_t pickup = 450;       // how near the prize a sarge takes it
+    std::int32_t prize_x = -900, prize_y = 950;  // on the top floor
+};
+LunchboxSettings lunchbox_settings(const ToySettings& settings);
+
+enum class LunchboxPhase { waiting, warning, falling, standing, leaving };
+
+struct LunchboxState {
+    LunchboxPhase phase = LunchboxPhase::waiting;
+    std::uint32_t begun = 0;
+    std::uint32_t since = 0;
+    std::uint32_t next = 0;        // clock of the next drop
+    std::uint32_t prize_gone = 0;  // clock the weapon was taken, 0 before
+    ToyPoint at;
+    std::int32_t heading = 0;
+};
+
+struct LunchboxChange {
+    bool want_spot = false;  // time to drop: the runtime picks a spot
+    bool fell = false;       // the shadow is done, the box falls
+    bool landed = false;     // blast, floors up, weapon out
+    bool left = false;       // the box starts to rise, floors go
+    bool gone = false;       // all hidden
+    std::int32_t height = 0; // box above the ground
+    std::int32_t shadow = 0; // 0 to 4096
+};
+
+void lunchbox_update(LunchboxState& state, const LunchboxSettings& settings, std::uint32_t now,
+                     LunchboxChange& change);
+// The runtime found a spot: the shadow appears there.
+void lunchbox_drop(LunchboxState& state, ToyPoint at, std::int32_t heading, std::uint32_t now);
+// No spot this time: try again a little later.
+void lunchbox_retry(LunchboxState& state, std::uint32_t now);
+void lunchbox_prize_taken(LunchboxState& state, std::uint32_t now);
+bool lunchbox_floors_up(const LunchboxState& state);
 
 }  // namespace am3d::recomp::detail

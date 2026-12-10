@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdlib>
 #include <climits>
 #include <cstdio>
 #include <vector>
@@ -49,6 +51,9 @@ struct Packs {
     BowlingSettings bowling_settings;
     const ToyPack* lava = nullptr;
     LavaSettings lava_settings;
+    const ToyPack* lunchbox = nullptr;
+    LunchboxSettings lunchbox_settings;
+    std::vector<ToyFloor> lunchbox_floors;
 };
 
 struct Level {
@@ -69,6 +74,16 @@ struct Level {
     // Lava.
     LavaState lava;
     std::array<Toy, lava_patches> patches{};
+    // Lunchbox Drop.
+    LunchboxState lunchbox;
+    Toy box, house, present, box_shadow;
+    int32_t box_base = 0;
+    int32_t box_x0 = 0, box_y0 = 0, box_x1 = 0, box_y1 = 0;  // the floors' bounds in the world
+    std::array<ToyPoint, 2> climb_from{};
+    std::array<int32_t, 2> climb_z{};
+    std::array<bool, 2> climb_known{};
+    uint32_t settling = 0;      // the object FUN_80031354 is setting down, or 0
+    int32_t settle_height = 0;  // the ground at its centre
 };
 
 Packs packs;
@@ -90,6 +105,11 @@ const Packs& toy_packs() {
                 packs.lava = &pack;
                 packs.lava_settings = lava_settings(parse_toy_settings(pack.settings));
                 std::fprintf(stderr, "toys: Lava is on\n");
+            } else if (pack.name == "LUNCHBOX") {
+                packs.lunchbox = &pack;
+                packs.lunchbox_settings = lunchbox_settings(parse_toy_settings(pack.settings));
+                packs.lunchbox_floors = parse_toy_floors(pack.settings);
+                std::fprintf(stderr, "toys: Lunchbox Drop is on, %zu floors\n", packs.lunchbox_floors.size());
             }
         }
     }
@@ -98,7 +118,7 @@ const Packs& toy_packs() {
 
 bool any_toy() {
     const Packs& p = toy_packs();
-    return p.stampede != nullptr || p.bowling != nullptr || p.lava != nullptr;
+    return p.stampede != nullptr || p.bowling != nullptr || p.lava != nullptr || p.lunchbox != nullptr;
 }
 
 // Runs a guest function with up to four arguments. Keeps the caller's
@@ -114,6 +134,19 @@ uint32_t call(CPU* c, uint32_t function, uint32_t a0, uint32_t a1 = 0, uint32_t 
     const uint32_t result = c->r[2];
     for (int i = 0; i < 4; ++i) c->r[4 + i] = saved[i];
     c->r[31] = ra;
+    return result;
+}
+
+// The same with five or six arguments: the fifth and sixth go on the
+// stack at sp + 16 and sp + 20, as the callee reads them.
+uint32_t call6(CPU* c, uint32_t function, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4,
+               uint32_t a5 = 0) {
+    const uint32_t sp = c->r[29];
+    c->r[29] = sp - 32u;
+    am3d_sw(c, c->r[29] + 16u, a4);
+    am3d_sw(c, c->r[29] + 20u, a5);
+    const uint32_t result = call(c, function, a0, a1, a2, a3);
+    c->r[29] = sp;
     return result;
 }
 
@@ -334,6 +367,267 @@ void update_lava(CPU* c, uint32_t now) {
     }
 }
 
+// Lunchbox Drop.
+constexpr uint32_t relink = 0x800304fcu;  // FUN_800304fc, moves an object to the cell under it
+constexpr uint32_t settle = 0x80031354u;  // FUN_80031354, sets an object down on the ground
+
+int32_t ground_at(CPU* c, int32_t x, int32_t y) {
+    return int32_t(call(c, ground_height, uint32_t(x), uint32_t(y)));
+}
+
+ToyPoint box_world(ToyPoint local) {
+    const LunchboxState& box = level.lunchbox;
+    const int64_t s = toy_sine(box.heading), co = toy_cosine(box.heading);
+    return {box.at.x + int32_t((co * local.x + s * local.y) / 4096), box.at.y + int32_t((co * local.y - s * local.x) / 4096)};
+}
+
+// The lunchbox's floor over a world point, while it stands.
+bool box_floor(int32_t x, int32_t y, int32_t& height) {
+    if (!packs.lunchbox || !lunchbox_floors_up(level.lunchbox)) return false;
+    if (x < level.box_x0 || x > level.box_x1 || y < level.box_y0 || y > level.box_y1) return false;
+    const ToyPoint local = toy_local({x, y}, level.lunchbox.at, level.lunchbox.heading);
+    int32_t floor = 0;
+    if (!toy_floor_at(packs.lunchbox_floors, local.x, local.y, floor)) return false;
+    height = level.box_base + floor;
+    return true;
+}
+
+bool near_box(int32_t x, int32_t y, int32_t margin) {
+    return packs.lunchbox && lunchbox_floors_up(level.lunchbox) && x >= level.box_x0 - margin &&
+           x <= level.box_x1 + margin && y >= level.box_y0 - margin && y <= level.box_y1 + margin;
+}
+
+void spawn_lunchbox(CPU* c) {
+    level.box = make_toy(c, descriptor(packs.lunchbox, "LUNCHBOX"));
+    level.house = make_toy(c, descriptor(packs.lunchbox, "HOUSE"));
+    level.present = make_toy(c, descriptor(packs.lunchbox, "PRESENT"));
+    level.box_shadow = make_toy(c, descriptor(packs.lunchbox, "LSHADOW"));
+}
+
+// A spot where sarges have walked, away from them all, inside the map,
+// and flat enough under the lunchbox and its ruler. Sets the base height.
+bool find_box_spot(CPU* c, const std::array<ToyPoint, 2>& sarges, int count) {
+    const LunchboxSettings& s = packs.lunchbox_settings;
+    constexpr int32_t edge = 16384, map_size = 0x3ffff;
+    LunchboxState& box = level.lunchbox;
+    for (int attempt = 0; attempt < 12; ++attempt) {
+        ToyPoint at = level.spots.pick(level.random);
+        at.x += level.random.range(-3000, 3000);
+        at.y += level.random.range(-3000, 3000);
+        if (at.x < edge || at.y < edge || at.x > map_size - edge || at.y > map_size - edge) continue;
+        bool clear = true;
+        for (int k = 0; k < count && clear; ++k) {
+            const int64_t dx = at.x - sarges[std::size_t(k)].x, dy = at.y - sarges[std::size_t(k)].y;
+            clear = dx * dx + dy * dy >= int64_t(s.keep_away) * s.keep_away;
+        }
+        if (!clear) continue;
+        const LunchboxState saved = box;
+        box.at = at;
+        box.heading = level.random.range(0, 4095);
+        int32_t low = INT32_MAX, high = INT32_MIN;
+        int32_t x0 = INT32_MAX, y0 = INT32_MAX, x1 = INT32_MIN, y1 = INT32_MIN;
+        for (const ToyFloor& f : packs.lunchbox_floors) {
+            for (const ToyPoint corner : {ToyPoint{f.x0, f.y0}, ToyPoint{f.x1, f.y0}, ToyPoint{f.x0, f.y1}, ToyPoint{f.x1, f.y1}}) {
+                const ToyPoint w = box_world(corner);
+                x0 = std::min(x0, w.x), y0 = std::min(y0, w.y), x1 = std::max(x1, w.x), y1 = std::max(y1, w.y);
+            }
+        }
+        // The ground under the tray: its corners, edges and middle.
+        for (int32_t lx = -2600; lx <= 2600; lx += 1300)
+            for (int32_t ly = -1800; ly <= 1950; ly += 1250) {
+                const ToyPoint w = box_world({lx, ly});
+                const int32_t g = ground_at(c, w.x, w.y);
+                low = std::min(low, g), high = std::max(high, g);
+            }
+        if (high - low > s.flat) {
+            box = saved;
+            continue;
+        }
+        level.box_base = high;
+        level.box_x0 = x0, level.box_y0 = y0, level.box_x1 = x1, level.box_y1 = y1;
+        return true;
+    }
+    return false;
+}
+
+// What the pickup, FUN_80042b04, does for a weapon item: FUN_800429d0
+// gives the weapon and its shots, then the name shows on the sarge's
+// screen after FUN_80060b7c, and sound 0x19 plays.
+struct Prize {
+    int32_t item_case;
+    uint32_t weapon;
+    uint32_t shots_each;
+    uint32_t name;  // the string the pickup shows
+};
+constexpr Prize prizes[] = {
+    {4, 3u, 1u, 0x800c1aa8u},   // MORTAR
+    {5, 4u, 1u, 0x800c1ad4u},   // BAZOOKA
+    {6, 5u, 250u, 0x800c1a98u}, // FLAMETHROWER
+    {7, 1u, 1u, 0x800c1adcu},   // AUTOMATIC RIFLE
+    {8, 6u, 1u, 0x800c1af8u},   // EXPLOSIVES
+    {9, 2u, 1u, 0x800c1aecu},   // GRENADES
+    {12, 7u, 1u, 0x800c1accu},  // MINES
+};
+
+void give_prize(CPU* c, uint32_t sarge, int32_t item_case, int32_t shots) {
+    const Prize* prize = &prizes[2];
+    for (const Prize& p : prizes)
+        if (p.item_case == item_case) prize = &p;
+    const uint32_t screen = guest_word(mode_word) != 4u ? 4u : guest_word(sarge + 0x1ccu) != 0u ? 6u : 5u;
+    call6(c, 0x80060b7cu, 0u, 0x8000u, 0u, 0u, 0u, 0x1000u);
+    if (call(c, 0x800429d0u, sarge, prize->weapon, uint32_t(shots) * prize->shots_each, 0u) == 0u) return;
+    call6(c, 0x800612d4u, 0u, 0u, prize->name, 1u, screen);
+    call(c, 0x80045e54u, 0x19u, 0u);
+}
+
+// Rotation by the lunchbox's heading, scaled by scale / 4096.
+void box_matrix(CPU* c, uint32_t object, int32_t scale) {
+    const int32_t s = toy_sine(level.lunchbox.heading) * scale / 4096;
+    const int32_t co = toy_cosine(level.lunchbox.heading) * scale / 4096;
+    const int32_t m[9] = {co, s, 0, -s, co, 0, 0, 0, 4096};
+    set_matrix(c, object, m);
+}
+
+void update_lunchbox(CPU* c, uint32_t now) {
+    const LunchboxSettings& settings = packs.lunchbox_settings;
+    LunchboxState& state = level.lunchbox;
+    std::array<ToyPoint, 2> sarges{};
+    int count = 0;
+    for (const uint32_t sarge : level.sarges)
+        if (sarge) sarges[std::size_t(count++)] = {int32_t(guest_word(sarge + 24u)), int32_t(guest_word(sarge + 28u))};
+    LunchboxChange change;
+    lunchbox_update(state, settings, now, change);
+    if (change.want_spot) {
+        if (level.spots.empty() || !find_box_spot(c, sarges, count)) {
+            lunchbox_retry(state, now);
+            return;
+        }
+        lunchbox_drop(state, state.at, state.heading, now);
+        place(c, level.box_shadow, state.at.x, state.at.y);
+        place(c, level.box, state.at.x, state.at.y);
+        place(c, level.house, state.at.x, state.at.y);
+        show(c, level.box, level.box.base);
+        show(c, level.house, level.house.base);
+        std::fprintf(stderr, "toys: a lunchbox falls at (%d,%d) heading %d base %d at %u ms\n", state.at.x,
+                     state.at.y, state.heading, level.box_base, now);
+        lunchbox_update(state, settings, now, change);
+    }
+    if (state.phase == LunchboxPhase::waiting) return;
+    if (change.gone) {
+        hide(c, level.box);
+        hide(c, level.house);
+        hide(c, level.present);
+        hide(c, level.box_shadow);
+        return;
+    }
+    if (change.landed) {
+        blast_at(c, level.box.object, settings.damage, settings.radius);
+        const ToyPoint spot = box_world({settings.prize_x, settings.prize_y});
+        place(c, level.present, spot.x, spot.y);
+        show(c, level.present, level.present.base);
+        std::fprintf(stderr, "toys: the lunchbox lands at %u ms\n", now);
+    }
+    if (change.left) {
+        hide(c, level.present);
+        std::fprintf(stderr, "toys: the lunchbox lifts away at %u ms\n", now);
+    }
+    // The shadow grows from a third to full size while the box falls.
+    box_matrix(c, level.box_shadow.object, 1365 + change.shadow * 2731 / 4096);
+    lift(c, level.box_shadow.object, level.box_base);
+    show(c, level.box_shadow, change.shadow > 0 ? level.box_shadow.base : 0u);
+    for (Toy* toy : {&level.box, &level.house}) {
+        box_matrix(c, toy->object, 4096);
+        lift(c, toy->object, level.box_base + change.height);
+    }
+    if (level.present.model != 0u) {
+        int32_t top = 0;
+        const ToyPoint spot = box_world({settings.prize_x, settings.prize_y});
+        box_floor(spot.x, spot.y, top);
+        turn(c, level.present.object, int32_t(now / 3u % 4096u));
+        lift(c, level.present.object, top + 40 + int32_t(toy_sine(int32_t(now / 2u % 4096u))) * 60 / 4096);
+        for (const uint32_t sarge : level.sarges) {
+            if (!sarge) continue;
+            const ToyPoint at{int32_t(guest_word(sarge + 24u)), int32_t(guest_word(sarge + 28u))};
+            const int64_t dx = at.x - spot.x, dy = at.y - spot.y;
+            if (dx * dx + dy * dy > int64_t(settings.pickup) * settings.pickup) continue;
+            if (int32_t(guest_word(sarge + 32u)) < top - 300) continue;
+            give_prize(c, sarge, settings.prize, settings.ammo);
+            hide(c, level.present);
+            lunchbox_prize_taken(state, now);
+            std::fprintf(stderr, "toys: sarge %08x takes the prize at %u ms\n", sarge, now);
+            break;
+        }
+    }
+}
+
+// The ground with the lunchbox's floors, as the hook gives it.
+int32_t floor_or_ground(CPU* c, int32_t x, int32_t y) {
+    int32_t floor = INT32_MIN;
+    box_floor(x, y, floor);
+    return std::max(floor, ground_at(c, x, y));
+}
+
+// FUN_80031354 sets an object down: its height becomes the mean ground
+// under the four corners method +0x9c gives. Beside a wall of the
+// lunchbox a corner would lift the object onto the wall, so while it runs
+// a corner more than Step above or below the centre counts as level with
+// the centre.
+bool settle_object(CPU* c) {
+    const uint32_t object = c->r[4];
+    const int32_t x = int32_t(guest_word(object + 24u)), y = int32_t(guest_word(object + 28u));
+    if (!near_box(x, y, 1024)) return false;
+    level.settling = object;
+    level.settle_height = floor_or_ground(c, x, y);
+    const uint32_t ra = c->r[31];
+    guest_call(c, settle);
+    c->r[31] = ra;
+    level.settling = 0;
+    return true;
+}
+
+// The game has no climb limit: a sarge walks up any rise the ground
+// gives, and one update can carry it 370 units, past a thin wall. On the
+// lunchbox's floors the path of each step is walked in short pieces, and
+// a sarge that would rise more than Step in one piece goes back where it
+// was, at the height it had. The sarge keeps its position twice, at +0x18 and +0x2c0, and moves
+// from the second (FUN_800439d0 writes both), so both go back.
+void block_climbs(CPU* c) {
+    constexpr int32_t piece = 64;
+    for (std::size_t p = 0; p < level.sarges.size(); ++p) {
+        const uint32_t sarge = level.sarges[p];
+        if (!sarge) continue;
+        ToyPoint at{int32_t(guest_word(sarge + 24u)), int32_t(guest_word(sarge + 28u))};
+        const ToyPoint was = level.climb_from[p];
+        int32_t dummy = 0;
+        if (level.climb_known[p] && (at.x != was.x || at.y != was.y) &&
+            (box_floor(at.x, at.y, dummy) || box_floor(was.x, was.y, dummy))) {
+            const int64_t dx = at.x - was.x, dy = at.y - was.y;
+            const int32_t length = int32_t(std::sqrt(double(dx * dx + dy * dy)));
+            const int32_t pieces = std::max(1, length / piece);
+            const int32_t from = floor_or_ground(c, was.x, was.y);
+            int32_t last = from;
+            bool blocked = false;
+            for (int32_t k = 1; k <= pieces && !blocked; ++k) {
+                const int32_t h = floor_or_ground(c, was.x + int32_t(dx * k / pieces), was.y + int32_t(dy * k / pieces));
+                blocked = h - last > packs.lunchbox_settings.step;
+                last = h;
+            }
+            if (blocked) {
+                for (const uint32_t offset : {0x18u, 0x2c0u}) {
+                    am3d_sw(c, sarge + offset, uint32_t(was.x));
+                    am3d_sw(c, sarge + offset + 4u, uint32_t(was.y));
+                    am3d_sw(c, sarge + offset + 8u, uint32_t(level.climb_z[p]));
+                }
+                call(c, relink, sarge);
+                at = was;
+            }
+        }
+        level.climb_from[p] = at;
+        level.climb_z[p] = int32_t(guest_word(sarge + 32u));
+        level.climb_known[p] = true;
+    }
+}
+
 // Bowling Ball.
 constexpr uint32_t pad_records = 0x800dd748u;  // 0x7c a pad; +4 held, +6 pressed, +8 released
 constexpr uint32_t pad_stride = 0x7cu;
@@ -440,17 +734,44 @@ void update(CPU* c) {
         if (packs.stampede) spawn_stampede(c);
         if (packs.bowling) spawn_bowling(c);
         if (packs.lava) spawn_lava(c);
+        if (packs.lunchbox) spawn_lunchbox(c);
     }
     if (packs.stampede) update_stampede(c, now);
     if (packs.bowling) update_bowling(c, now);
     if (packs.lava) update_lava(c, now);
+    if (packs.lunchbox) {
+        block_climbs(c);
+        update_lunchbox(c, now);
+    }
 }
 
 }  // namespace
 
 bool toys_dispatch(CPU* c, uint32_t addr) {
-    if (addr != level_setup && addr != sarge_input && addr != camera_tick && addr != largest_free) return false;
+    if (addr != level_setup && addr != sarge_input && addr != camera_tick && addr != largest_free &&
+        addr != ground_height && addr != settle)
+        return false;
     if (!any_toy()) return false;
+    if (addr == settle) return settle_object(c);
+    if (addr == ground_height) {
+        // The lunchbox's floors raise the ground under them.
+        int32_t floor = 0;
+        if (level.settling) {
+            const int32_t x = int32_t(c->r[4]), y = int32_t(c->r[5]);
+            const uint32_t ra = c->r[31];
+            int32_t height = floor_or_ground(c, x, y);
+            if (std::abs(height - level.settle_height) > packs.lunchbox_settings.step) height = level.settle_height;
+            c->r[31] = ra;
+            c->r[2] = uint32_t(height);
+            return true;
+        }
+        if (!box_floor(int32_t(c->r[4]), int32_t(c->r[5]), floor)) return false;
+        const uint32_t ra = c->r[31];
+        guest_call(c, addr);
+        c->r[31] = ra;
+        if (int32_t(c->r[2]) < floor) c->r[2] = uint32_t(floor);
+        return true;
+    }
     if (addr == level_setup) {
         level = Level{};
         return false;

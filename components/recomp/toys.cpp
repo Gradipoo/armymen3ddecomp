@@ -355,4 +355,142 @@ void lava_update(LavaState& state, const LavaSettings& s, std::uint32_t now, con
     }
 }
 
+std::vector<ToyFloor> parse_toy_floors(const std::string& text) {
+    std::vector<ToyFloor> floors;
+    std::istringstream lines(text);
+    std::string line;
+    while (std::getline(lines, line)) {
+        line = line.substr(0, line.find(';'));
+        const auto equals = line.find('=');
+        if (equals == std::string::npos) continue;
+        std::string key = lower(line.substr(0, equals));
+        key.erase(std::remove_if(key.begin(), key.end(), [](unsigned char ch) { return std::isspace(ch); }), key.end());
+        if (key != "floor") continue;
+        std::string values = line.substr(equals + 1);
+        std::replace(values.begin(), values.end(), ',', ' ');
+        std::istringstream numbers(values);
+        ToyFloor floor;
+        if (!(numbers >> floor.x0 >> floor.y0 >> floor.x1 >> floor.y1 >> floor.low >> floor.high >> floor.rise)) continue;
+        if (floor.x1 <= floor.x0 || floor.y1 <= floor.y0 || floor.rise < 0 || floor.rise > 4) continue;
+        floors.push_back(floor);
+    }
+    return floors;
+}
+
+bool toy_floor_at(const std::vector<ToyFloor>& floors, std::int32_t x, std::int32_t y, std::int32_t& height) {
+    for (auto it = floors.rbegin(); it != floors.rend(); ++it) {
+        const ToyFloor& f = *it;
+        if (x < f.x0 || x >= f.x1 || y < f.y0 || y >= f.y1) continue;
+        const std::int64_t span = f.high - f.low;
+        switch (f.rise) {
+        case 1: height = f.low + std::int32_t(span * (y - f.y0) / (f.y1 - f.y0)); break;
+        case 2: height = f.low + std::int32_t(span * (f.y1 - y) / (f.y1 - f.y0)); break;
+        case 3: height = f.low + std::int32_t(span * (x - f.x0) / (f.x1 - f.x0)); break;
+        case 4: height = f.low + std::int32_t(span * (f.x1 - x) / (f.x1 - f.x0)); break;
+        default: height = f.high; break;
+        }
+        return true;
+    }
+    return false;
+}
+
+ToyPoint toy_local(ToyPoint world, ToyPoint origin, std::int32_t heading) {
+    // The model's x axis is (cos, -sin) in the world and its y axis is
+    // (sin, cos), as turn() writes them.
+    const std::int64_t dx = world.x - origin.x, dy = world.y - origin.y;
+    const std::int64_t s = toy_sine(heading), c = toy_cosine(heading);
+    return {std::int32_t((dx * c - dy * s) / 4096), std::int32_t((dx * s + dy * c) / 4096)};
+}
+
+LunchboxSettings lunchbox_settings(const ToySettings& settings) {
+    LunchboxSettings s;
+    s.first_ms = std::max(0, settings.get("FirstMs", s.first_ms));
+    s.gap_ms = std::max(1000, settings.get("GapMs", s.gap_ms));
+    s.warn_ms = std::max(0, settings.get("WarnMs", s.warn_ms));
+    s.fall_ms = std::max(1, settings.get("FallMs", s.fall_ms));
+    s.drop_height = settings.get("DropHeight", s.drop_height);
+    s.stand_ms = std::max(1000, settings.get("StandMs", s.stand_ms));
+    s.after_prize_ms = std::max(0, settings.get("AfterPrizeMs", s.after_prize_ms));
+    s.leave_ms = std::max(1, settings.get("LeaveMs", s.leave_ms));
+    s.damage = std::max(0, settings.get("Damage", s.damage));
+    s.radius = std::max(1, settings.get("Radius", s.radius));
+    s.step = std::max(1, settings.get("Step", s.step));
+    s.keep_away = std::max(0, settings.get("KeepAway", s.keep_away));
+    s.flat = std::max(0, settings.get("Flat", s.flat));
+    s.prize = std::clamp(settings.get("Prize", s.prize), 2, 9);
+    s.ammo = std::clamp(settings.get("Ammo", s.ammo), 1, 99);
+    s.pickup = std::max(1, settings.get("Pickup", s.pickup));
+    s.prize_x = settings.get("PrizeX", s.prize_x);
+    s.prize_y = settings.get("PrizeY", s.prize_y);
+    return s;
+}
+
+void lunchbox_drop(LunchboxState& state, ToyPoint at, std::int32_t heading, std::uint32_t now) {
+    state.phase = LunchboxPhase::warning;
+    state.since = now;
+    state.at = at;
+    state.heading = heading;
+    state.prize_gone = 0;
+}
+
+void lunchbox_retry(LunchboxState& state, std::uint32_t now) { state.next = now + 3000; }
+
+void lunchbox_prize_taken(LunchboxState& state, std::uint32_t now) {
+    if (state.phase == LunchboxPhase::standing && state.prize_gone == 0) state.prize_gone = now == 0 ? 1 : now;
+}
+
+bool lunchbox_floors_up(const LunchboxState& state) { return state.phase == LunchboxPhase::standing; }
+
+void lunchbox_update(LunchboxState& state, const LunchboxSettings& s, std::uint32_t now, LunchboxChange& change) {
+    change = {};
+    if (state.begun == 0) {
+        state.begun = now == 0 ? 1 : now;
+        state.next = state.begun + std::uint32_t(s.first_ms);
+    }
+    const std::uint32_t t = now - state.since;
+    switch (state.phase) {
+    case LunchboxPhase::waiting:
+        change.want_spot = now >= state.next;
+        break;
+    case LunchboxPhase::warning:
+        change.height = s.drop_height;
+        change.shadow = s.warn_ms > 0 ? std::int32_t(std::min<std::uint32_t>(4096, 4096u * t / std::uint32_t(s.warn_ms))) : 4096;
+        if (t >= std::uint32_t(s.warn_ms)) {
+            state.phase = LunchboxPhase::falling;
+            state.since = now;
+            change.fell = true;
+        }
+        break;
+    case LunchboxPhase::falling:
+        change.shadow = 4096;
+        if (t >= std::uint32_t(s.fall_ms)) {
+            state.phase = LunchboxPhase::standing;
+            state.since = now;
+            change.landed = true;
+        } else {
+            const std::int64_t left = s.fall_ms - std::int32_t(t);
+            change.height = std::int32_t(std::int64_t(s.drop_height) * left * left / (std::int64_t(s.fall_ms) * s.fall_ms));
+        }
+        break;
+    case LunchboxPhase::standing:
+        if (t >= std::uint32_t(s.stand_ms) ||
+            (state.prize_gone != 0 && now - state.prize_gone >= std::uint32_t(s.after_prize_ms))) {
+            state.phase = LunchboxPhase::leaving;
+            state.since = now;
+            change.left = true;
+        }
+        break;
+    case LunchboxPhase::leaving:
+        change.height = std::int32_t(std::int64_t(s.drop_height) * std::min<std::uint32_t>(t, s.leave_ms) / s.leave_ms);
+        change.shadow = 4096 - std::int32_t(std::int64_t(4096) * std::min<std::uint32_t>(t, s.leave_ms) / s.leave_ms);
+        if (t >= std::uint32_t(s.leave_ms)) {
+            state.phase = LunchboxPhase::waiting;
+            state.since = now;
+            state.next = now + std::uint32_t(s.gap_ms);
+            change.gone = true;
+        }
+        break;
+    }
+}
+
 }  // namespace am3d::recomp::detail

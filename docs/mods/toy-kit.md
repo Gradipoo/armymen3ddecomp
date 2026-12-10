@@ -115,3 +115,52 @@ the edge, so paths through the map close as the match goes on.
 Limits: lava burns soldiers and vehicles of both sides; it does not
 block anyone. Seen on Cabin Fever with a replayed match: a sarge
 standing in a patch went from 110 to 19 in about 5 seconds.
+
+## Lunchbox Drop
+
+`DATA/LUNCHBOX.TOY`. A minute into a match a shadow spreads where the
+sarges have walked, at least 4 cells from either, and a giant lunchbox
+falls into it, crushing whoever is under it. It lands open, with a pink
+dollhouse inside and a present on the dollhouse roof. Climb a ruler
+leant on the front of the lunchbox, drop in, go up the stairs to the
+balcony and up the second stairs to the roof. The sarge who reaches the
+present gets a flamethrower with the game's own pickup message. The
+lunchbox lifts away 8 seconds later, or after a minute if nobody gets
+there, and the next one falls a minute and a half after that.
+
+The walls are real: a sarge cannot walk up a rise of more than Step,
+so the only way up is the ruler and the stairs. Jumping down is fine.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| FirstMs | 60000 | match time before the first drop |
+| GapMs | 90000 | from one lunchbox leaving to the next drop |
+| WarnMs | 2500 | the shadow before it falls |
+| FallMs, LeaveMs | 700, 1500 | the fall and the lift away |
+| DropHeight | 9000 | where it falls from |
+| StandMs | 60000 | the lunchbox stays this long at most |
+| AfterPrizeMs | 8000 | and this long after the present is taken |
+| Damage, Radius | 120, 3000 | the crush where it lands |
+| Step | 320 | the highest step a sarge can climb |
+| KeepAway | 4000 | it falls this far from every sarge |
+| Flat | 400 | the ground under it may vary this much |
+| Prize | 6 | 4 mortar, 5 bazooka, 6 flamethrower, 7 rifle, 8 explosives, 9 grenades, 12 mines |
+| Ammo | 10 | shots in the prize |
+| Pickup | 450 | how near the present a sarge takes it |
+| PrizeX, PrizeY | -900, 950 | the present, in the lunchbox's frame |
+| Floor | (12 lines) | the floors, see below |
+
+Each `Floor = x0, y0, x1, y1, low, high, rise` line is a rectangle in
+the lunchbox's frame (x across, y from front to back, z up from the
+highest ground under it). Rise 0 is flat at `high`. Rise 1 climbs from
+`low` at `y0` to `high` at `y1`, 2 the other way, 3 from `low` at `x0`
+to `high` at `x1`, 4 the other way. A later line covers an earlier one.
+The floors and the models come from the same list in
+`tools/toy_mods.py`, so change them there and rebuild the pack.
+
+Limits: one floor height for each spot, so nothing can be walked under.
+Shots and grenades pass through the walls. The pickup message is the
+game's own spinning text, so it reads backwards for part of its turn.
+Seen on Cabin Fever with a replayed match: a sarge walked up the ruler,
+both stairs and onto the roof, took the present and got the
+flamethrower.

@@ -192,6 +192,81 @@ int main() {
     const LavaSettings read = lava_settings(parse_toy_settings("Radius3 = 1234\nMost = 20\n"));
     check(read.radius[2] == 1234 && read.most == lava_patches, "lava settings");
 
+    // 8. Floors: flat and sloped, a later floor over an earlier one, the
+    // lunchbox's frame, and bad lines left out.
+    const std::vector<ToyFloor> floors = parse_toy_floors(
+        "Floor = 0, 0, 1000, 1000, 0, 100, 0\r\n"
+        "floor=200,200,400,400,0,900,0 ; a block\r\n"
+        "Floor = 0, 1000, 1000, 2000, 100, 1100, 1\r\n"
+        "Floor = 0, 0, 0, 10, 0, 5, 0\r\n"
+        "Floor = 1, 2, 3\r\n"
+        "Step = 320\r\n");
+    check(floors.size() == 3, "three good floors");
+    std::int32_t height = 0;
+    check(toy_floor_at(floors, 50, 50, height) && height == 100, "flat floor");
+    check(toy_floor_at(floors, 300, 300, height) && height == 900, "a later floor covers");
+    check(toy_floor_at(floors, 500, 1500, height) && height == 600, "a slope halfway up");
+    check(!toy_floor_at(floors, 500, 2000, height) && !toy_floor_at(floors, -1, 50, height), "outside every floor");
+    const ToyPoint ahead = toy_local({1000, 3000}, {1000, 2000}, 0);
+    const ToyPoint right = toy_local({2000, 2000}, {1000, 2000}, 1024);
+    check(ahead.x == 0 && ahead.y == 1000 && right.x == 0 && right.y == 1000, "the lunchbox's frame");
+
+    // 9. Lunchbox: asks for a spot after FirstMs, shadow, fall, land,
+    // stand until the prize is taken and AfterPrizeMs, leave, wait GapMs.
+    LunchboxSettings lb;
+    lb.first_ms = 1000;
+    lb.gap_ms = 5000;
+    lb.warn_ms = 1000;
+    lb.fall_ms = 500;
+    lb.drop_height = 8000;
+    lb.stand_ms = 20000;
+    lb.after_prize_ms = 2000;
+    lb.leave_ms = 1000;
+    LunchboxState box;
+    LunchboxChange bx;
+    lunchbox_update(box, lb, 100, bx);
+    check(!bx.want_spot, "no lunchbox before FirstMs");
+    lunchbox_update(box, lb, 1200, bx);
+    check(bx.want_spot, "asks for a spot");
+    lunchbox_retry(box, 1200);
+    lunchbox_update(box, lb, 2000, bx);
+    check(!bx.want_spot, "waits after no spot");
+    lunchbox_update(box, lb, 4300, bx);
+    check(bx.want_spot, "asks again");
+    lunchbox_drop(box, {50000, 60000}, 512, 4300);
+    lunchbox_update(box, lb, 4800, bx);
+    check(box.phase == LunchboxPhase::warning && bx.shadow == 2048 && bx.height == 8000, "the shadow grows");
+    lunchbox_update(box, lb, 5300, bx);
+    check(bx.fell && box.phase == LunchboxPhase::falling, "it falls");
+    lunchbox_update(box, lb, 5550, bx);
+    check(bx.height == 2000 && !lunchbox_floors_up(box), "falling, no floors yet");
+    lunchbox_update(box, lb, 5800, bx);
+    check(bx.landed && lunchbox_floors_up(box) && bx.height == 0, "it lands with its floors");
+    lunchbox_update(box, lb, 9000, bx);
+    check(!bx.left, "it stands");
+    lunchbox_prize_taken(box, 9000);
+    lunchbox_prize_taken(box, 10000);
+    lunchbox_update(box, lb, 10900, bx);
+    check(!bx.left, "stands a while after the prize");
+    lunchbox_update(box, lb, 11000, bx);
+    check(bx.left && !lunchbox_floors_up(box), "leaves AfterPrizeMs after the first take");
+    lunchbox_update(box, lb, 11500, bx);
+    check(bx.height == 4000 && bx.shadow == 2048, "rising");
+    lunchbox_update(box, lb, 12000, bx);
+    check(bx.gone && box.phase == LunchboxPhase::waiting, "gone");
+    lunchbox_update(box, lb, 16900, bx);
+    check(!bx.want_spot, "waits GapMs");
+    lunchbox_update(box, lb, 17000, bx);
+    check(bx.want_spot, "the next drop");
+    LunchboxState untaken;
+    lunchbox_drop(untaken, {}, 0, 100);
+    lunchbox_update(untaken, lb, 1100, bx);
+    lunchbox_update(untaken, lb, 1600, bx);
+    lunchbox_update(untaken, lb, 21500, bx);
+    check(!bx.left, "stands StandMs");
+    lunchbox_update(untaken, lb, 21600, bx);
+    check(bx.left, "leaves after StandMs with the prize untaken");
+
     if (failures == 0) std::printf("toys: ok\n");
     return failures == 0 ? 0 : 1;
 }

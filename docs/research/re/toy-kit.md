@@ -144,3 +144,50 @@ radius along x and y on each side gives the slope, and the matrix is
 that shear times a turn about the up axis, all in whole numbers so
 peers agree. A skirt 400 units deep hides the gap where the ground
 bends under the patch.
+
+## Floors to climb
+
+`FUN_800272a4(x, y)` is the ground height in world units. 56 calls in
+the executable reach it, among them the shadow under an object
+(`FUN_800115a0`), the camera, projectiles and `FUN_80031354`. The host
+runs it and raises the result to a lunchbox floor where one stands.
+
+`FUN_80031354(object)` sets an object down: method +0x9c gives four
+corner points, and the object's height at +0x20 moves by the mean
+ground under them less the first corner's own z. A corner on a wall
+would lift a sarge standing beside it, so while this function runs a
+corner that differs from the centre by more than Step counts as the
+centre's height.
+
+The game has no climb limit. `FUN_800439d0` writes a sarge's position
+to +0x18, +0x1c, +0x20 and again to +0x2c0, +0x2c4, +0x2c8, with the
+previous one at +0xb8. Writing only +0x18 back did not hold a sarge;
+the next update moved it on from where it would have been. Writing
+both copies back held it. In this replayed match a sarge moved up to
+370 units in one update, more than a wall is thick, so the host walks
+the step in pieces of 64 units.
+
+## Giving a weapon
+
+`FUN_80042b04(sarge, item)`, the pickup, reads the item's type word at
++0x6c. Kind 7 (bits 17 to 20) is a weapon or supply; bits 11 to 16 give
+the case and the low 11 bits the count plus one. It calls
+`FUN_80060b7c(0, 0x8000, 0, 0, 0, 0x1000)`, which sets the matrix at
+`0x800dd2d8` for the message, then per case `FUN_800429d0(sarge,
+weapon, shots, 0)`:
+
+| Case | Weapon | Shots | Message |
+| --- | --- | --- | --- |
+| 4 | 3 | count | MORTAR `0x800c1aa8` |
+| 5 | 4 | count | BAZOOKA `0x800c1ad4` |
+| 6 | 5 | count times 250 | FLAMETHROWER `0x800c1a98` |
+| 7 | 1 | count | AUTOMATIC RIFLE `0x800c1adc` |
+| 8 | 6 | count | EXPLOSIVES `0x800c1af8` |
+| 9 | 2 | count | GRENADES `0x800c1aec` |
+| 12 | 7 | count | MINES `0x800c1acc` |
+
+When that returns non-zero, `FUN_800612d4(0, 0, message, 1, screen)`
+shows the name, centred; screen is 4, or in a two-player match 5 for
+the sarge with +0x1cc zero and 6 for the other. Then sound 0x19 plays
+through `FUN_80045e54`. The host does the same for the lunchbox's
+present.
