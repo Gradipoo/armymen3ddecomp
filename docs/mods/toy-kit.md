@@ -96,13 +96,14 @@ fall on whoever is near, either side.
 
 `DATA/BOWLING.TOY`. Forty seconds into a match a bowling pin turns up
 where a sarge has walked. The sarge who reaches it stands still and
-aims: a dashed lane shows the way, Left and Right turn it, and X or
-Square lets go (after 8 seconds the ball goes by itself). A giant
-bowling ball rolls out along the lane, over the hills, and knocks over
-everyone near it with a small blow every quarter second: 45 damage at
-the centre, so one pass takes a sarge down to 65. It stops after 40
-cells, at a rise too steep to climb, or at the map's edge, and a new
-pin turns up 45 seconds later.
+aims: a lane of yellow dashes, each laid on the ground so it shows over
+the hills, points the way. Left and Right turn it, and X or Square lets
+go (after 8 seconds the ball goes by itself). A giant bowling ball rolls
+out along the lane, over the hills, and knocks over everyone near it
+with a small blow every quarter second: 45 damage at the centre, so one
+pass takes a sarge down to 65. It stops after 70 cells, at a rise too
+steep to climb, or at the map's edge, and a new pin turns up 45 seconds
+later.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -112,7 +113,7 @@ pin turns up 45 seconds later.
 | AimMs | 8000 | the ball goes by itself after this |
 | TurnSpeed | 1400 | aim turn a second, 4096 to a circle |
 | Speed | 5200 | ball travel a second |
-| Range | 40000 | how far it rolls |
+| Range | 70000 | how far it rolls |
 | Climb | 450 | a rise this steep in one step stops it |
 | Start | 900 | the ball starts this far ahead of the sarge |
 | HitEveryMs | 250 | between blows |
@@ -163,7 +164,10 @@ lunchbox lifts away 8 seconds later, or after a minute if nobody gets
 there, and the next one falls a minute and a half after that.
 
 The walls are real: a sarge cannot walk up a rise of more than Step,
-so the only way up is the ruler and the stairs. Jumping down is fine.
+so the quick way up is the ruler and the stairs. Keep pushing against a
+ledge no higher than ScaleUp for a second and the sarge scrambles up
+it. Jumping down is fine. The dollhouse stands right against the back
+of the tray, so there is no gap behind it to fall into.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -176,6 +180,8 @@ so the only way up is the ruler and the stairs. Jumping down is fine.
 | AfterPrizeMs | 8000 | and this long after the present is taken |
 | Damage, Radius | 120, 3000 | the crush where it lands |
 | Step | 320 | the highest step a sarge can climb |
+| ScaleUp | 1300 | pushing against a ledge this high or lower |
+| ScaleUpMs | 1000 | this long climbs it |
 | KeepAway | 4000 | it falls this far from every sarge |
 | Flat | 400 | the ground under it may vary this much |
 | Prize | 6 | 4 mortar, 5 bazooka, 6 flamethrower, 7 rifle, 8 explosives, 9 grenades, 12 mines |
@@ -208,7 +214,7 @@ stops it climbs high into the sky over the hills. Six big wooden beads,
 red, yellow, blue and green, run along it. An empty bead stops at each
 stop for 4 seconds, like a bus. Walk into a bead there and you ride on
 top of it, fast, along the wire. You can still turn and fire. Press
-Down to let go and drop to the ground. After 20 seconds the bead lets
+Down to let go and drop to the ground, or Square to jump off forward. After 20 seconds the bead lets
 you off at the next stop by itself.
 
 Every 90 seconds, when nobody is riding, the wire moves: it is built

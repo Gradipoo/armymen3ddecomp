@@ -74,7 +74,8 @@ struct Level {
     std::array<int32_t, 3> ground{};
     // Bowling Ball.
     BowlingState bowling;
-    Toy ball, pin, lane;
+    Toy ball, pin;
+    std::array<Toy, 8> lane{};  // dashes, the last an arrow head
     int32_t ball_ground = 0;
     // Lava.
     LavaState lava;
@@ -87,6 +88,13 @@ struct Level {
     std::array<ToyPoint, 2> climb_from{};
     std::array<int32_t, 2> climb_z{};
     std::array<bool, 2> climb_known{};
+    std::array<uint32_t, 2> pushed_since{};  // clock since a step was first refused, 0 none
+    struct Leap {
+        uint32_t since = 0;  // 0 none
+        ToyPoint3 from;
+        int32_t heading = 0;
+    };
+    std::array<Leap, 2> leaps{};  // a sarge jumping off a bead
     // Bead Maze.
     BeadState beads;
     std::array<Toy, wire_most> wires{};
@@ -651,12 +659,21 @@ void block_climbs(CPU* c) {
             const int32_t length = int32_t(std::sqrt(double(dx * dx + dy * dy)));
             const int32_t pieces = std::max(1, length / piece);
             const int32_t from = floor_or_ground(c, was.x, was.y);
-            int32_t last = from;
-            bool blocked = false;
-            for (int32_t k = 1; k <= pieces && !blocked; ++k) {
+            const LunchboxSettings& s = packs.lunchbox_settings;
+            int32_t last = from, highest = 0;
+            for (int32_t k = 1; k <= pieces; ++k) {
                 const int32_t h = floor_or_ground(c, was.x + int32_t(dx * k / pieces), was.y + int32_t(dy * k / pieces));
-                blocked = h - last > packs.lunchbox_settings.step;
+                highest = std::max(highest, h - last);
                 last = h;
+            }
+            bool blocked = highest > s.step;
+            // Pushing against a ledge for a while scrambles up it.
+            const uint32_t now = guest_word(clock);
+            if (!blocked) level.pushed_since[p] = 0;
+            else if (level.pushed_since[p] == 0) level.pushed_since[p] = now;
+            else if (highest <= s.scale_up && now - level.pushed_since[p] >= uint32_t(s.scale_up_ms)) {
+                blocked = false;
+                level.pushed_since[p] = 0;
             }
             if (blocked) {
                 for (const uint32_t offset : {0x18u, 0x2c0u}) {
@@ -682,7 +699,8 @@ void spawn_bowling(CPU* c) {
     const ToyPack* pack = packs.bowling;
     level.ball = make_toy(c, descriptor(pack, "BALL"));
     level.pin = make_toy(c, descriptor(pack, "PIN"));
-    level.lane = make_toy(c, descriptor(pack, "LANE"));
+    for (std::size_t k = 0; k < level.lane.size(); ++k)
+        level.lane[k] = make_toy(c, descriptor(pack, k + 1 < level.lane.size() ? "DASH" : "ARROW"));
 }
 
 void update_bowling(CPU* c, uint32_t now) {
@@ -710,19 +728,28 @@ void update_bowling(CPU* c, uint32_t now) {
     }
     if (change.aim_began) {
         hide(c, level.pin);
-        place(c, level.lane, state.ball.x, state.ball.y);
-        show(c, level.lane, descriptor(pack, "LANE"));
         std::fprintf(stderr, "toys: player %u (sarge %08x) aims the bowling ball at %u ms\n", state.player,
                      level.sarges[state.player], now);
     }
     if (change.aim_began || change.aimed) {
-        turn(c, level.lane.object, state.heading);
-        lift(c, level.lane.object, int32_t(guest_word(level.lane.object + 32u)));
+        // The lane: dashes each laid on the ground under it, so it shows
+        // over hills, from where the ball starts.
+        constexpr int32_t spacing = 1300;
+        for (std::size_t k = 0; k < level.lane.size(); ++k) {
+            Toy& dash = level.lane[k];
+            const int32_t along = settings.start + int32_t(k) * spacing;
+            const int32_t x = state.ball.x + along * toy_sine(state.heading) / 4096;
+            const int32_t y = state.ball.y + along * toy_cosine(state.heading) / 4096;
+            place(c, dash, x, y);
+            show(c, dash, dash.base);
+            turn(c, dash.object, state.heading);
+            lift(c, dash.object, floor_or_ground(c, x, y));
+        }
     }
     if (change.released) {
-        hide(c, level.lane);
+        for (Toy& dash : level.lane) hide(c, dash);
         place(c, level.ball, state.ball.x, state.ball.y);
-        level.ball_ground = int32_t(guest_word(level.ball.object + 32u));
+        level.ball_ground = floor_or_ground(c, state.ball.x, state.ball.y);
         show(c, level.ball, descriptor(pack, "BALL"));
         turn(c, level.ball.object, state.heading);
         lift(c, level.ball.object, level.ball_ground + settings.ball_size);
@@ -735,16 +762,22 @@ void update_bowling(CPU* c, uint32_t now) {
             bowling_stop(state, now, change);
         } else {
             place(c, level.ball, state.ball.x, state.ball.y);
-            const int32_t ground = int32_t(guest_word(level.ball.object + 32u));
+            // The ground itself, not the height PLACEOBJECT settles the
+            // ball at: that comes from the corners of its turned bounds,
+            // so it jumped as the ball spun and stopped every roll.
+            const int32_t ground = floor_or_ground(c, state.ball.x, state.ball.y);
             if (ground - level.ball_ground > settings.climb) {
                 // Back to where it was, against the rise.
                 state.ball.x -= settings.speed / 30 * toy_sine(state.heading) / 4096;
                 state.ball.y -= settings.speed / 30 * toy_cosine(state.heading) / 4096;
                 place(c, level.ball, state.ball.x, state.ball.y);
                 bowling_stop(state, now, change);
+            } else {
+                level.ball_ground = ground;
             }
-            level.ball_ground = int32_t(guest_word(level.ball.object + 32u));
         }
+        if (state.phase == BowlingPhase::resting)
+            std::fprintf(stderr, "toys: the bowling ball stops after %d at %u ms\n", state.travelled, now);
         turn(c, level.ball.object, state.heading, state.spin);
         lift(c, level.ball.object, level.ball_ground + settings.ball_size);
     }
@@ -832,7 +865,29 @@ void update_beads(CPU* c, uint32_t now) {
         const uint32_t sarge = level.sarges[p];
         if (!sarge) continue;
         if (change.boarded[p]) std::fprintf(stderr, "toys: player %zu rides a bead at %u ms\n", p, now);
-        if (change.hopped[p]) std::fprintf(stderr, "toys: player %zu lets go at %u ms\n", p, now);
+        if (change.hopped[p]) std::fprintf(stderr, "toys: player %zu %s at %u ms\n", p,
+                                           change.leapt[p] ? "jumps off" : "lets go", now);
+        if (change.leapt[p]) level.leaps[p] = {now, feet_of(sarge), heading_of(sarge)};
+        // A jump: forward and up for a moment, then the game lets it fall.
+        Level::Leap& leap = level.leaps[p];
+        if (leap.since != 0u) {
+            constexpr uint32_t time = 450u;
+            constexpr int32_t ahead = 1600, up = 500;
+            const uint32_t t = now - leap.since;
+            if (t >= time) {
+                leap.since = 0;
+            } else {
+                const int32_t along = int32_t(int64_t(ahead) * t / time);
+                ToyPoint3 at{leap.from.x + along * toy_sine(leap.heading) / 4096,
+                             leap.from.y + along * toy_cosine(leap.heading) / 4096,
+                             leap.from.z + int32_t(int64_t(up) * 4 * t * (time - t) / (int64_t(time) * time))};
+                at.z = std::max(at.z, floor_or_ground(c, at.x, at.y));
+                carry(c, sarge, at);
+                call(c, relink, sarge);
+                level.climb_known[p] = false;
+            }
+            continue;
+        }
         const int bead = bead_ridden_by(state, int(p));
         if (bead < 0) continue;
         ToyPoint3 at = bead_at(state, bead);
@@ -1010,15 +1065,16 @@ uint32_t rider_of(uint32_t object) {
 
 // The aiming sarge stands: it sees no buttons and a centred stick. So
 // does a sarge doing a combo. A rider does not walk: it sees no Up or
-// Down. A sarge that lost an event has Up and Down, Left and Right
-// swapped.
+// Down, and Square is its jump. A sarge that lost an event has Up and
+// Down, Left and Right swapped.
 bool hold_still(CPU* c, uint32_t sarge, uint32_t player) {
     const bool bowling = packs.bowling && level.bowling.phase == BowlingPhase::aiming && level.bowling.player == player;
     const bool riding = packs.beads && bead_ridden_by(level.beads, int(player)) >= 0;
     const bool combo = packs.jackbox && level.jack.event == JackEvent::combo && level.jack.player == int(player);
     const bool scrambled = packs.jackbox && jack_scrambled(level.jack, int(player), guest_word(clock));
     if (!bowling && !riding && !combo && !scrambled) return false;
-    const uint32_t hidden = bowling || combo ? 0xffffu : riding ? uint32_t(toy_pad_up | toy_pad_down) : 0u;
+    const uint32_t hidden =
+        bowling || combo ? 0xffffu : riding ? uint32_t(toy_pad_up | toy_pad_down | toy_pad_square) : 0u;
     const uint32_t mask = ~(hidden | hidden << 16);
     const uint32_t record = pad_records + player * pad_stride;
     const uint32_t held = guest_word(record + 4u);
@@ -1046,7 +1102,7 @@ bool hold_still(CPU* c, uint32_t sarge, uint32_t player) {
 constexpr uint32_t draw_model = 0x80026934u;
 
 bool lies_flat(const std::string& model) {
-    for (const char* flat : {"SHADOW", "PATCH", "LSHADOW", "LANE", "TILE"})
+    for (const char* flat : {"SHADOW", "PATCH", "LSHADOW", "DASH", "ARROW", "TILE"})
         if (model.rfind(flat, 0) == 0) return true;
     return false;
 }

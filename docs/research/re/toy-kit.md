@@ -262,3 +262,13 @@ Writing 4 or 5 to `0x8009f860` in a match is what a flag capture does
 (call-8004232c.md); `FUN_80023c18` then shows `Player %d Wins!` with
 Replay and Quit. The Jack-in-the-Box host writes 4 plus the winner.
 Seen on Cabin Fever: `PLAYER 2 WINS!` after the last life.
+
+## A spinning ball's height
+
+`FUN_80031354` sets an object's height from the ground under the four
+corners method `+0x9c` gives, from its turned bounds. As the bowling
+ball spun, that height rose by about 1300 within one step, about 3400
+units into every roll in a human match, and the host stopped the ball at
+a rise that was not there. The host now reads the ground itself
+(`FUN_800272a4` through `ground_at`, or the lunchbox floor) for the ball
+and for each dash of the aim lane.

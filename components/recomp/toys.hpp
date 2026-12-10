@@ -128,7 +128,7 @@ struct BowlingSettings {
     std::int32_t aim_ms = 8000;         // the ball goes by itself after this
     std::int32_t turn_speed = 1400;     // aim turn a second, 4096 to the circle
     std::int32_t speed = 5200;          // ball travel a second
-    std::int32_t range = 40000;
+    std::int32_t range = 70000;
     std::int32_t climb = 450;           // a rise this steep in one step stops it
     std::int32_t start = 900;           // the ball starts this far ahead
     std::int32_t hit_every_ms = 250;
@@ -257,6 +257,8 @@ struct LunchboxSettings {
     std::int32_t damage = 120;       // under it as it lands
     std::int32_t radius = 3000;
     std::int32_t step = 320;         // the highest step a sarge can climb
+    std::int32_t scale_up = 1300;    // pushing against a ledge this high,
+    std::int32_t scale_up_ms = 1000; // this long, climbs it
     std::int32_t keep_away = 4000;   // it falls this far from every sarge
     std::int32_t flat = 400;         // ground under it may vary this much
     std::int32_t prize = 6;          // item case: 4 mortar, 5 bazooka, 6 flamethrower
@@ -362,6 +364,7 @@ struct BeadChange {
     bool want_wire = false;  // time to build or move: the runtime picks stops and calls bead_set_wire
     std::array<bool, 2> boarded{};
     std::array<bool, 2> hopped{};
+    std::array<bool, 2> leapt{};  // let go with Square: the sarge jumps off forward
 };
 
 // stops: the wire points where it dips to the ground, as bead_wire put them.

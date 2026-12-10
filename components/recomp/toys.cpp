@@ -419,6 +419,8 @@ LunchboxSettings lunchbox_settings(const ToySettings& settings) {
     s.damage = std::max(0, settings.get("Damage", s.damage));
     s.radius = std::max(1, settings.get("Radius", s.radius));
     s.step = std::max(1, settings.get("Step", s.step));
+    s.scale_up = std::max(0, settings.get("ScaleUp", s.scale_up));
+    s.scale_up_ms = std::max(0, settings.get("ScaleUpMs", s.scale_up_ms));
     s.keep_away = std::max(0, settings.get("KeepAway", s.keep_away));
     s.flat = std::max(0, settings.get("Flat", s.flat));
     s.prize = std::clamp(settings.get("Prize", s.prize), 2, 9);
@@ -733,10 +735,11 @@ void bead_update(BeadState& state, const BeadSettings& s, std::uint32_t now, con
         const int riding = bead_ridden_by(state, p);
         if (riding >= 0) {
             state.near[std::size_t(p)] = true;
-            if (pressed[p] & toy_pad_down) {
+            if (pressed[p] & (toy_pad_down | toy_pad_square)) {
                 state.rider[std::size_t(riding)] = -1;
                 state.hop_until[std::size_t(p)] = now + std::uint32_t(s.hop_ms);
                 change.hopped[std::size_t(p)] = true;
+                change.leapt[std::size_t(p)] = (pressed[p] & toy_pad_square) != 0;
             }
             continue;
         }

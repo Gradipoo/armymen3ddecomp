@@ -359,6 +359,10 @@ int main() {
     feet[0] = {2200, 0, -100};
     bead_update(beads, ride, 2700, feet, 2, no_press, bc2);
     check(bc2.boarded[0], "on again after HopMs");
+    std::uint32_t square[2] = {toy_pad_square, 0};
+    bead_update(beads, ride, 2800, feet, 2, square, bc2);
+    check(bc2.hopped[0] && bc2.leapt[0] && bead_ridden_by(beads, 0) < 0, "Square jumps off");
+    check(!bc2.leapt[1], "only the one who pressed it");
     check(bead_point(beads, 45000).x == 5000 && bead_point(beads, -1000).y == 1000, "the wire is a loop");
     // A long ride ends at the next stop.
     BeadSettings long_ride = ride;
@@ -395,6 +399,10 @@ int main() {
     }
     check(stayed_down, "staying by the bead does not get on again");
     // An empty bead waits at each stop, and the wire moves in time.
+    const LunchboxSettings climbing = lunchbox_settings(parse_toy_settings("ScaleUp = 900\nScaleUpMs = 1500\n"));
+    check(climbing.scale_up == 900 && climbing.scale_up_ms == 1500 && LunchboxSettings{}.scale_up == 1300,
+          "a ledge to scramble up is read from the pack");
+    check(BowlingSettings{}.range == 70000, "the ball rolls 70 cells");
     BeadSettings bus = ride;
     bus.beads = 1;
     bus.pause_ms = 1000;

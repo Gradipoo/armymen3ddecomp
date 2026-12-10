@@ -143,7 +143,7 @@ def build_stampede() -> bytes:
 
 BOWLING_SETTINGS = {
     "FirstPinMs": 40000, "PinGapMs": 45000, "Pickup": 450, "AimMs": 8000, "TurnSpeed": 1400,
-    "Speed": 5200, "Range": 40000, "Climb": 450, "Start": 900, "HitEveryMs": 250,
+    "Speed": 5200, "Range": 70000, "Climb": 450, "Start": 900, "HitEveryMs": 250,
     "Radius": 900, "Damage": 45, "RestMs": 1200, "BallSize": 650,
 }
 BOWLING_NOTES = {
@@ -165,8 +165,8 @@ def bowling_texture() -> bytes:
         if u < 32 and v < 16:      # marbled ball
             swirl = int(4 * math.sin(u * 0.45 + 2.5 * math.sin(v * 0.6)) + 4 * math.cos(v * 0.35 + u * 0.1))
             return 2 if swirl > 2 else (4 if swirl < -3 else 3)
-        if u < 64 and v < 16:      # lane dashes
-            return 6 if (u // 4) % 2 == 0 else 0
+        if u < 64 and v < 16:      # lane dashes, solid yellow with a red edge
+            return 4 if v in (2, 13) else 5
         return 1
     return T.texture("BOWLING", palette, texel)
 
@@ -203,26 +203,31 @@ def bowling_pin() -> T.Mesh:
     return T.lathe(profile, colours, segments=8)
 
 
-def bowling_lane(length=6000, width=260) -> T.Mesh:
-    """Dashes along +y from the sarge, then an arrow head, a little above
-    the ground."""
+LANE_DASH, LANE_WIDTH, LANE_LIFT = 800, 420, 90
+
+
+def bowling_dash() -> T.Mesh:
+    """One dash of the aim lane, along +y. The host lays several, each on
+    the ground under it, so the lane follows the hills."""
     m = T.Mesh()
-    z = 60
-    dash, gap = 600, 300
-    y = 400
-    while y + dash < length - 600:
-        a, b = m.add(-width / 2, y, z), m.add(width / 2, y, z)
-        c, d = m.add(width / 2, y + dash, z), m.add(-width / 2, y + dash, z)
-        m.quad(a, b, c, d, (0xa0, 0xa0, 0xa0), DASH_UV)
-        y += dash + gap
-    tip = m.add(0, length, z)
-    left, right = m.add(-width * 2, length - 900, z), m.add(width * 2, length - 900, z)
-    m.face(left, right, tip, (0xc0, 0xa0, 0x40), (DASH_UV[0], DASH_UV[1], DASH_UV[2]))
+    w, h, z = LANE_WIDTH / 2, LANE_DASH / 2, LANE_LIFT
+    a, b, c, d = m.add(-w, -h, z), m.add(w, -h, z), m.add(w, h, z), m.add(-w, h, z)
+    m.quad(a, b, c, d, (0xff, 0xff, 0xff), DASH_UV)
+    return m
+
+
+def bowling_arrow() -> T.Mesh:
+    """The lane's end: an arrow head pointing along +y."""
+    m = T.Mesh()
+    w, h, z = LANE_WIDTH * 1.5, LANE_DASH / 2, LANE_LIFT
+    m.face(m.add(-w, -h, z), m.add(w, -h, z), m.add(0, h + 300, z), (0xff, 0xff, 0xff),
+           (DASH_UV[0], DASH_UV[1], DASH_UV[2]))
     return m
 
 
 def build_bowling() -> bytes:
-    models = {"BALL": bowling_ball(BOWLING_SETTINGS["BallSize"]), "PIN": bowling_pin(), "LANE": flat(bowling_lane())}
+    models = {"BALL": bowling_ball(BOWLING_SETTINGS["BallSize"]), "PIN": bowling_pin(), "DASH": bowling_dash(),
+              "ARROW": bowling_arrow()}
     settings = T.settings_text("Bowling Ball", BOWLING_SETTINGS, BOWLING_NOTES)
     return T.write_pack(models, bowling_texture(), settings)
 
@@ -305,7 +310,7 @@ def build_lava() -> bytes:
 LUNCHBOX_SETTINGS = {
     "FirstMs": 60000, "GapMs": 90000, "WarnMs": 2500, "FallMs": 700, "DropHeight": 9000,
     "StandMs": 60000, "AfterPrizeMs": 8000, "LeaveMs": 1500, "Damage": 120, "Radius": 3000,
-    "Step": 320, "KeepAway": 4000, "Flat": 400, "Prize": 6, "Ammo": 10, "Pickup": 450,
+    "Step": 320, "ScaleUp": 1300, "ScaleUpMs": 1000, "KeepAway": 4000, "Flat": 400, "Prize": 6, "Ammo": 10, "Pickup": 450,
 }
 LUNCHBOX_NOTES = {
     "FirstMs": "match time before the first drop",
@@ -314,6 +319,8 @@ LUNCHBOX_NOTES = {
     "AfterPrizeMs": "and this long after the weapon is taken",
     "Damage": "under the lunchbox as it lands; a sarge has 110",
     "Step": "the highest step a sarge can climb",
+    "ScaleUp": "pushing against a ledge this high or lower",
+    "ScaleUpMs": "this long climbs it",
     "KeepAway": "it falls this far from every sarge",
     "Flat": "the ground under it may vary this much",
     "Prize": "4 mortar, 5 bazooka, 6 flamethrower, 7 rifle, 8 explosives, 9 grenades, 12 mines",
@@ -324,10 +331,12 @@ LUNCHBOX_NOTES = {
 # the front to -y. They make the models below as well, so the two agree.
 TRAY = (-2600, -1800, 2600, 1800)
 WALL, WALL_TOP, TRAY_FLOOR = 150, 700, 120
-STORY1 = (-2200, -300, 2200, TRAY[3] - WALL, 1300)
+# The dollhouse stands against the back of the tray, over its back wall,
+# so no slot is left behind it to fall into.
+STORY1 = (-2200, -300, 2200, TRAY[3], 1300)
 STAIRS1 = (1300, -1500, 2200, -300, TRAY_FLOOR, 1300, 1)
-STORY2 = (-2200, 300, 600, TRAY[3] - WALL, 2500)
-STAIRS2 = (600, 700, 2000, TRAY[3] - WALL, 1300, 2500, 4)
+STORY2 = (-2200, 300, 600, TRAY[3], 2500)
+STAIRS2 = (600, 700, 2000, TRAY[3], 1300, 2500, 4)
 CHIMNEY = (-2000, 1150, -1550, 1550, 3100)
 LID = (TRAY[0], TRAY[3], TRAY[2], TRAY[3] + 150, 3400)
 RULER = (1350, -4400, 2150, TRAY[1], -700, WALL_TOP, 1)
@@ -468,6 +477,12 @@ def lunchbox() -> T.Mesh:
     return m
 
 
+# The dollhouse's walls are cut into pieces no longer than this, so a
+# sarge beside a wall sorts nearer the right side of it (each triangle
+# goes in the order table by its farthest corner). 108 faces.
+HOUSE_LONGEST = 2000
+
+
 def dollhouse() -> T.Mesh:
     m = T.Mesh()
     sx0, sy0, sx1, sy1, top1 = STORY1
@@ -513,7 +528,7 @@ def lunch_shadow() -> T.Mesh:
 
 
 def build_lunchbox() -> bytes:
-    models = {"LUNCHBOX": lunchbox(), "HOUSE": dollhouse(), "PRESENT": present(), "LSHADOW": flat(lunch_shadow())}
+    models = {"LUNCHBOX": lunchbox(), "HOUSE": T.subdivide(dollhouse(), HOUSE_LONGEST), "PRESENT": present(), "LSHADOW": flat(lunch_shadow())}
     settings = T.settings_text("Lunchbox Drop", {**LUNCHBOX_SETTINGS, "PrizeX": PRIZE_AT[0], "PrizeY": PRIZE_AT[1]},
                                LUNCHBOX_NOTES)
     settings += "; Floors to climb, in the lunchbox's frame: x0, y0, x1, y1, low, high, rise.\r\n"
