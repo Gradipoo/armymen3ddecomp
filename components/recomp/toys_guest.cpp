@@ -35,7 +35,7 @@ constexpr uint32_t weapon_slot6 = 0x800acfd8u + 6u * 32u;  // explosives
 constexpr uint32_t blast_margin = 0x8009f0f0u;
 // Bytes left free when the level load sizes its primitive buffer, which
 // takes every free byte (see toy-kit.md). The toys' objects come from it.
-constexpr uint32_t heap_reserve = 6144u;
+constexpr uint32_t heap_reserve = 10240u;
 
 struct Toy {
     uint32_t object = 0;
@@ -51,6 +51,8 @@ struct Packs {
     BowlingSettings bowling_settings;
     const ToyPack* lava = nullptr;
     LavaSettings lava_settings;
+    const ToyPack* beads = nullptr;
+    BeadSettings bead_settings;
     const ToyPack* lunchbox = nullptr;
     LunchboxSettings lunchbox_settings;
     std::vector<ToyFloor> lunchbox_floors;
@@ -82,6 +84,11 @@ struct Level {
     std::array<ToyPoint, 2> climb_from{};
     std::array<int32_t, 2> climb_z{};
     std::array<bool, 2> climb_known{};
+    // Bead Maze.
+    BeadState beads;
+    std::array<Toy, wire_most> wires{};
+    std::array<Toy, bead_most> bead_toys{};
+    std::array<uint32_t, 2> pad_before{};
     uint32_t settling = 0;      // the object FUN_80031354 is setting down, or 0
     int32_t settle_height = 0;  // the ground at its centre
 };
@@ -105,6 +112,10 @@ const Packs& toy_packs() {
                 packs.lava = &pack;
                 packs.lava_settings = lava_settings(parse_toy_settings(pack.settings));
                 std::fprintf(stderr, "toys: Lava is on\n");
+            } else if (pack.name == "BEADS") {
+                packs.beads = &pack;
+                packs.bead_settings = bead_settings(parse_toy_settings(pack.settings));
+                std::fprintf(stderr, "toys: Bead Maze is on\n");
             } else if (pack.name == "LUNCHBOX") {
                 packs.lunchbox = &pack;
                 packs.lunchbox_settings = lunchbox_settings(parse_toy_settings(pack.settings));
@@ -118,7 +129,8 @@ const Packs& toy_packs() {
 
 bool any_toy() {
     const Packs& p = toy_packs();
-    return p.stampede != nullptr || p.bowling != nullptr || p.lava != nullptr || p.lunchbox != nullptr;
+    return p.stampede != nullptr || p.bowling != nullptr || p.lava != nullptr || p.lunchbox != nullptr ||
+           p.beads != nullptr;
 }
 
 // Runs a guest function with up to four arguments. Keeps the caller's
@@ -235,9 +247,15 @@ void turn(CPU* c, uint32_t object, int32_t heading, int32_t roll = 0) {
 
 // A sarge's heading from the first row of its matrix, (m01, m00) the
 // way it faces (big-shoe-host.md), to the nearest 16th of a step.
+int32_t heading_toward(int32_t fx, int32_t fy);
+
 int32_t heading_of(uint32_t sarge) {
-    const int32_t fx = int16_t(guest_word(sarge + 4u) >> 16);
-    const int32_t fy = int16_t(guest_word(sarge + 4u) & 0xffffu);
+    return heading_toward(int16_t(guest_word(sarge + 4u) >> 16), int16_t(guest_word(sarge + 4u) & 0xffffu));
+}
+
+// The heading of a way (x, y), to the nearest 16th of a step, in whole
+// numbers so every peer agrees.
+int32_t heading_toward(int32_t fx, int32_t fy) {
     int32_t best = 0;
     int64_t best_dot = INT64_MIN;
     for (int32_t h = 0; h < 4096; h += 16) {
@@ -572,8 +590,21 @@ int32_t floor_or_ground(CPU* c, int32_t x, int32_t y) {
 // lunchbox a corner would lift the object onto the wall, so while it runs
 // a corner more than Step above or below the centre counts as level with
 // the centre.
+uint32_t rider_of(uint32_t object);
+
 bool settle_object(CPU* c) {
     const uint32_t object = c->r[4];
+    const uint32_t rider = rider_of(object);
+    if (rider < 2u) {
+        // A rider stays on its bead.
+        const uint32_t ra = c->r[31];
+        const uint32_t z = guest_word(object + 32u);
+        guest_call(c, settle);
+        c->r[31] = ra;
+        am3d_sw(c, object + 32u, z);
+        am3d_sw(c, object + 0x2c8u, z);
+        return true;
+    }
     const int32_t x = int32_t(guest_word(object + 24u)), y = int32_t(guest_word(object + 28u));
     if (!near_box(x, y, 1024)) return false;
     level.settling = object;
@@ -706,16 +737,120 @@ void update_bowling(CPU* c, uint32_t now) {
     if (change.done) hide(c, level.ball);
 }
 
-// The aiming sarge stands: it sees no buttons and a centred stick.
+// Bead Maze.
+const char* const bead_models[bead_most] = {"BEAD1", "BEAD2", "BEAD3", "BEAD4"};
+
+void spawn_beads(CPU* c) {
+    for (auto& wire : level.wires) wire = make_toy(c, descriptor(packs.beads, "WIRE"));
+    for (int k = 0; k < bead_most; ++k) level.bead_toys[std::size_t(k)] = make_toy(c, descriptor(packs.beads, bead_models[k]));
+}
+
+// A wire piece from a to b: the model runs 4096 along +y, so the matrix's
+// y column is the piece itself, x a level unit across it and z up.
+void lay_wire(CPU* c, Toy& toy, ToyPoint3 a, ToyPoint3 b) {
+    const int64_t dx = b.x - a.x, dy = b.y - a.y;
+    const int64_t flat = std::max<int64_t>(1, int64_t(std::sqrt(double(dx * dx + dy * dy))));
+    const int32_t m[9] = {int32_t(dy * 4096 / flat), int32_t(dx), 0,
+                          int32_t(-dx * 4096 / flat), int32_t(dy), 0,
+                          0, b.z - a.z, 4096};
+    place(c, toy, a.x, a.y);
+    show(c, toy, toy.base);
+    set_matrix(c, toy.object, m);
+    lift(c, toy.object, a.z);
+}
+
+ToyPoint3 feet_of(uint32_t sarge) {
+    return {int32_t(guest_word(sarge + 24u)), int32_t(guest_word(sarge + 28u)), int32_t(guest_word(sarge + 32u))};
+}
+
+// A rider stands on its bead: both position copies (see block_climbs).
+void carry(CPU* c, uint32_t sarge, ToyPoint3 at) {
+    for (const uint32_t offset : {0x18u, 0x2c0u}) {
+        am3d_sw(c, sarge + offset, uint32_t(at.x));
+        am3d_sw(c, sarge + offset + 4u, uint32_t(at.y));
+        am3d_sw(c, sarge + offset + 8u, uint32_t(at.z));
+    }
+}
+
+void update_beads(CPU* c, uint32_t now) {
+    const BeadSettings& settings = packs.bead_settings;
+    BeadState& state = level.beads;
+    std::array<ToyPoint3, 2> sarges{};
+    std::array<uint32_t, 2> pressed{};
+    int count = 0;
+    for (std::size_t p = 0; p < level.sarges.size(); ++p) {
+        const uint32_t held = guest_word(pad_records + uint32_t(p) * pad_stride + 4u) & 0xffffu;
+        pressed[p] = held & ~level.pad_before[p];
+        level.pad_before[p] = held;
+        if (level.sarges[p]) count = int(p) + 1;
+        if (level.sarges[p]) sarges[p] = feet_of(level.sarges[p]);
+    }
+    BeadChange change;
+    bead_update(state, settings, now, sarges.data(), count, pressed.data(), change);
+    if (change.want_wire) {
+        const std::vector<ToyPoint> stops = bead_stops(level.spots, settings.stops);
+        if (stops.size() < 3) return;
+        std::vector<ToyPoint3> wire =
+            bead_wire(stops, [&](int32_t x, int32_t y) { return ground_at(c, x, y); }, settings);
+        bead_set_wire(state, settings, std::move(wire));
+        for (std::size_t i = 0; i < level.wires.size(); ++i) {
+            if (i < state.wire.size())
+                lay_wire(c, level.wires[i], state.wire[i], state.wire[(i + 1) % state.wire.size()]);
+            else
+                hide(c, level.wires[i]);
+        }
+        std::fprintf(stderr, "toys: a bead maze of %zu pieces and %zu stops, %lld long, at %u ms\n", state.wire.size(),
+                     stops.size(), (long long)state.length, now);
+        return;
+    }
+    if (state.wire.empty()) return;
+    for (int k = 0; k < settings.beads; ++k) {
+        Toy& toy = level.bead_toys[std::size_t(k)];
+        ToyPoint3 way;
+        const ToyPoint3 at = bead_at(state, k, &way);
+        place(c, toy, at.x, at.y);
+        show(c, toy, toy.base);
+        // Its hole along the wire: turned to the wire's heading, tipped to its slope.
+        const int32_t flat = int32_t(std::sqrt(double(int64_t(way.x) * way.x + int64_t(way.y) * way.y)));
+        turn(c, toy.object, heading_toward(way.x, way.y), heading_toward(way.z, flat));
+        lift(c, toy.object, at.z);
+    }
+    for (std::size_t p = 0; p < level.sarges.size(); ++p) {
+        const uint32_t sarge = level.sarges[p];
+        if (!sarge) continue;
+        if (change.boarded[p]) std::fprintf(stderr, "toys: player %zu rides a bead at %u ms\n", p, now);
+        if (change.hopped[p]) std::fprintf(stderr, "toys: player %zu lets go at %u ms\n", p, now);
+        const int bead = bead_ridden_by(state, int(p));
+        if (bead < 0) continue;
+        ToyPoint3 at = bead_at(state, bead);
+        at.z += settings.bead_size;
+        carry(c, sarge, at);
+        call(c, relink, sarge);
+        level.climb_known[p] = false;
+    }
+}
+
+uint32_t rider_of(uint32_t object) {
+    if (!packs.beads) return 2u;
+    for (std::size_t p = 0; p < level.sarges.size(); ++p)
+        if (level.sarges[p] == object && bead_ridden_by(level.beads, int(p)) >= 0) return uint32_t(p);
+    return 2u;
+}
+
+// The aiming sarge stands: it sees no buttons and a centred stick. A
+// rider does not walk: it sees no Up or Down.
 bool hold_still(CPU* c, uint32_t sarge, uint32_t player) {
     const bool bowling = packs.bowling && level.bowling.phase == BowlingPhase::aiming && level.bowling.player == player;
-    if (!bowling) return false;
+    const bool riding = packs.beads && bead_ridden_by(level.beads, int(player)) >= 0;
+    if (!bowling && !riding) return false;
+    const uint32_t hidden = bowling ? 0xffffu : uint32_t(toy_pad_up | toy_pad_down);
+    const uint32_t mask = ~(hidden | hidden << 16);
     const uint32_t record = pad_records + player * pad_stride;
     const uint32_t held = guest_word(record + 4u);
     const uint32_t released = guest_word(record + 8u);
     const uint32_t ra = c->r[31];
-    am3d_sw(c, record + 4u, 0u);
-    am3d_sw(c, record + 8u, 0u);
+    am3d_sw(c, record + 4u, held & mask);
+    am3d_sw(c, record + 8u, released & mask);
     c->r[4] = sarge;
     guest_call(c, sarge_input);
     am3d_sw(c, record + 4u, held);
@@ -735,6 +870,7 @@ void update(CPU* c) {
         if (packs.bowling) spawn_bowling(c);
         if (packs.lava) spawn_lava(c);
         if (packs.lunchbox) spawn_lunchbox(c);
+        if (packs.beads) spawn_beads(c);
     }
     if (packs.stampede) update_stampede(c, now);
     if (packs.bowling) update_bowling(c, now);
@@ -743,6 +879,7 @@ void update(CPU* c) {
         block_climbs(c);
         update_lunchbox(c, now);
     }
+    if (packs.beads) update_beads(c, now);
 }
 
 }  // namespace
@@ -792,7 +929,8 @@ bool toys_dispatch(CPU* c, uint32_t addr) {
             if (level.sarges[player] != sarge)
                 std::fprintf(stderr, "toys: player %u is sarge %08x\n", player, sarge);
             level.sarges[player] = sarge;
-            level.spots.note({int32_t(guest_word(sarge + 24u)), int32_t(guest_word(sarge + 28u))}, guest_word(clock));
+            level.spots.note({int32_t(guest_word(sarge + 24u)), int32_t(guest_word(sarge + 28u))}, guest_word(clock),
+                             int(player));
             return hold_still(c, sarge, player);
         }
         return false;

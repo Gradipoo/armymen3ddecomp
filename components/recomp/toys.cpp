@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <climits>
+#include <cmath>
 #include <cstdlib>
 #include <sstream>
 #include <string>
@@ -57,11 +59,13 @@ std::int32_t ToyRandom::range(std::int32_t lo, std::int32_t hi) {
     return lo + std::int32_t(next() % std::uint32_t(hi - lo + 1));
 }
 
-void ToySpots::note(ToyPoint at, std::uint32_t now, std::uint32_t gap_ms) {
-    if (count != 0 && now - last < gap_ms) return;
+void ToySpots::note(ToyPoint at, std::uint32_t now, int who, std::uint32_t gap_ms) {
+    const std::size_t k = std::size_t(std::clamp(who, 0, 1));
+    if (noted[k] && now - last[k] < gap_ms) return;
     points[count % points.size()] = at;
     ++count;
-    last = now;
+    last[k] = now;
+    noted[k] = true;
 }
 
 ToyPoint ToySpots::pick(ToyRandom& random) const {
@@ -490,6 +494,215 @@ void lunchbox_update(LunchboxState& state, const LunchboxSettings& s, std::uint3
             change.gone = true;
         }
         break;
+    }
+}
+
+BeadSettings bead_settings(const ToySettings& settings) {
+    BeadSettings s;
+    s.first_ms = std::max(0, settings.get("FirstMs", s.first_ms));
+    s.stops = std::clamp(settings.get("Stops", s.stops), 3, 8);
+    s.high = std::max(0, settings.get("High", s.high));
+    s.low = settings.get("Low", s.low);
+    s.clear = std::max(0, settings.get("Clear", s.clear));
+    s.piece = std::clamp(settings.get("Piece", s.piece), 1000, 12000);
+    s.beads = std::clamp(settings.get("Beads", s.beads), 1, bead_most);
+    s.slow = std::max(0, settings.get("Slow", s.slow));
+    s.fast = std::max(0, settings.get("Fast", s.fast));
+    s.board = std::max(1, settings.get("Board", s.board));
+    s.reach = std::max(0, settings.get("Reach", s.reach));
+    s.hop_ms = std::max(0, settings.get("HopMs", s.hop_ms));
+    s.bead_size = std::max(1, settings.get("BeadSize", s.bead_size));
+    return s;
+}
+
+namespace {
+std::int64_t distance2(ToyPoint a, ToyPoint b) {
+    const std::int64_t dx = a.x - b.x, dy = a.y - b.y;
+    return dx * dx + dy * dy;
+}
+
+std::int64_t root(std::int64_t value) {
+    return value <= 0 ? 0 : std::int64_t(std::sqrt(double(value)));
+}
+}  // namespace
+
+std::vector<ToyPoint> bead_stops(const ToySpots& spots, int count) {
+    const std::uint32_t kept = std::min<std::uint32_t>(spots.count, std::uint32_t(spots.points.size()));
+    std::vector<ToyPoint> stops;
+    if (kept == 0) return stops;
+    // Start from the spot farthest from the first, then keep adding the
+    // spot farthest from every stop so far.
+    std::vector<ToyPoint> pool(spots.points.begin(), spots.points.begin() + kept);
+    ToyPoint first = pool[0];
+    for (const ToyPoint& p : pool)
+        if (distance2(p, pool[0]) > distance2(first, pool[0])) first = p;
+    stops.push_back(first);
+    while (int(stops.size()) < count) {
+        ToyPoint best = pool[0];
+        std::int64_t best_gap = -1;
+        for (const ToyPoint& p : pool) {
+            std::int64_t gap = INT64_MAX;
+            for (const ToyPoint& s : stops) gap = std::min(gap, distance2(p, s));
+            if (gap > best_gap) best_gap = gap, best = p;
+        }
+        if (best_gap <= 0) break;
+        stops.push_back(best);
+    }
+    std::int64_t cx = 0, cy = 0;
+    for (const ToyPoint& s : stops) cx += s.x, cy += s.y;
+    cx /= std::int64_t(stops.size()), cy /= std::int64_t(stops.size());
+    // Round the middle by angle, in whole numbers so every peer agrees:
+    // the upper half first, then by the turn from one to the other.
+    std::sort(stops.begin(), stops.end(), [&](ToyPoint a, ToyPoint b) {
+        const std::int64_t ax = a.x - cx, ay = a.y - cy, bx = b.x - cx, by = b.y - cy;
+        const int ha = ay < 0 || (ay == 0 && ax < 0), hb = by < 0 || (by == 0 && bx < 0);
+        if (ha != hb) return ha < hb;
+        return ax * by - ay * bx > 0;
+    });
+    return stops;
+}
+
+std::vector<ToyPoint3> bead_wire(const std::vector<ToyPoint>& stops,
+                                 const std::function<std::int32_t(std::int32_t, std::int32_t)>& ground,
+                                 const BeadSettings& s) {
+    std::vector<ToyPoint3> wire;
+    if (stops.size() < 2) return wire;
+    std::int64_t loop = 0;
+    for (std::size_t i = 0; i < stops.size(); ++i) loop += root(distance2(stops[i], stops[(i + 1) % stops.size()]));
+    // Each span between stops takes whole pieces; lengthen the piece until
+    // they all fit.
+    std::int64_t piece = std::max<std::int64_t>(s.piece, (loop + wire_most - 1) / wire_most);
+    const auto pieces_for = [&](std::int64_t length) {
+        std::int64_t total = 0;
+        for (std::size_t i = 0; i < stops.size(); ++i)
+            total += std::max<std::int64_t>(1, (root(distance2(stops[i], stops[(i + 1) % stops.size()])) + length - 1) / length);
+        return total;
+    };
+    while (pieces_for(piece) > wire_most) piece += piece / 16 + 1;
+    std::vector<bool> stop_point;
+    for (std::size_t i = 0; i < stops.size(); ++i) {
+        const ToyPoint a = stops[i], b = stops[(i + 1) % stops.size()];
+        const std::int64_t span = root(distance2(a, b));
+        const int pieces = int(std::max<std::int64_t>(1, (span + piece - 1) / piece));
+        for (int k = 0; k < pieces; ++k) {
+            const ToyPoint p{a.x + std::int32_t(std::int64_t(b.x - a.x) * k / pieces),
+                             a.y + std::int32_t(std::int64_t(b.y - a.y) * k / pieces)};
+            // Low at the stop, rising as a sine to high halfway.
+            const std::int32_t lift = k == 0 ? s.low
+                                             : std::max(s.clear, s.low + std::int32_t((s.high - s.low) *
+                                                                                      toy_sine(2048 * k / pieces) / 4096));
+            wire.push_back({p.x, p.y, ground(p.x, p.y) + lift});
+            stop_point.push_back(k == 0);
+        }
+    }
+    // Lift a piece whose middle would run into a hill, a stop's end only
+    // when the other end cannot take it all.
+    for (int pass = 0; pass < 4; ++pass) {
+        for (std::size_t i = 0; i < wire.size(); ++i) {
+            ToyPoint3& a = wire[i];
+            ToyPoint3& b = wire[(i + 1) % wire.size()];
+            for (int q = 1; q < 4; ++q) {
+                const std::int32_t x = a.x + (b.x - a.x) * q / 4, y = a.y + (b.y - a.y) * q / 4;
+                const std::int32_t line = a.z + (b.z - a.z) * q / 4;
+                const std::int32_t need = ground(x, y) + s.clear - line;
+                if (need <= 0) continue;
+                const bool a_stop = stop_point[i], b_stop = stop_point[(i + 1) % wire.size()];
+                if (a_stop && !b_stop) b.z += need * 4 / q;
+                else if (b_stop && !a_stop) a.z += need * 4 / (4 - q);
+                else a.z += need, b.z += need;
+            }
+        }
+    }
+    return wire;
+}
+
+void bead_set_wire(BeadState& state, const BeadSettings& settings, std::vector<ToyPoint3> wire) {
+    state.wire = std::move(wire);
+    state.starts.clear();
+    state.length = 0;
+    for (std::size_t i = 0; i < state.wire.size(); ++i) {
+        state.starts.push_back(state.length);
+        const ToyPoint3 a = state.wire[i], b = state.wire[(i + 1) % state.wire.size()];
+        const std::int64_t dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+        state.length += std::max<std::int64_t>(1, root(dx * dx + dy * dy + dz * dz));
+    }
+    // Beads start spread evenly round the loop.
+    for (int k = 0; k < bead_most; ++k)
+        state.along[std::size_t(k)] = state.length * 1000 * k / std::max(1, settings.beads);
+}
+
+ToyPoint3 bead_point(const BeadState& state, std::int64_t along) {
+    if (state.wire.empty()) return {};
+    along %= state.length;
+    if (along < 0) along += state.length;
+    const auto next = std::upper_bound(state.starts.begin(), state.starts.end(), along);
+    const std::size_t i = std::size_t(next - state.starts.begin()) - 1;
+    const std::int64_t start = state.starts[i];
+    const std::int64_t end = i + 1 < state.starts.size() ? state.starts[i + 1] : state.length;
+    const ToyPoint3 a = state.wire[i], b = state.wire[(i + 1) % state.wire.size()];
+    const std::int64_t t = along - start, span = std::max<std::int64_t>(1, end - start);
+    return {a.x + std::int32_t((b.x - a.x) * t / span), a.y + std::int32_t((b.y - a.y) * t / span),
+            a.z + std::int32_t((b.z - a.z) * t / span)};
+}
+
+ToyPoint3 bead_at(const BeadState& state, int bead, ToyPoint3* direction) {
+    const std::int64_t along = state.along[std::size_t(bead)] / 1000;
+    const ToyPoint3 here = bead_point(state, along);
+    if (direction) {
+        const ToyPoint3 ahead = bead_point(state, along + 64);
+        const std::int64_t dx = ahead.x - here.x, dy = ahead.y - here.y, dz = ahead.z - here.z;
+        const std::int64_t length = std::max<std::int64_t>(1, root(dx * dx + dy * dy + dz * dz));
+        *direction = {std::int32_t(dx * 4096 / length), std::int32_t(dy * 4096 / length), std::int32_t(dz * 4096 / length)};
+    }
+    return here;
+}
+
+int bead_ridden_by(const BeadState& state, int player) {
+    for (int k = 0; k < bead_most; ++k)
+        if (state.rider[std::size_t(k)] == player) return k;
+    return -1;
+}
+
+void bead_update(BeadState& state, const BeadSettings& s, std::uint32_t now, const ToyPoint3* sarges, int sarge_count,
+                 const std::uint32_t* pressed, BeadChange& change) {
+    change = {};
+    if (state.begun == 0) {
+        state.begun = now == 0 ? 1 : now;
+        state.last = now;
+    }
+    if (state.wire.empty()) {
+        change.want_wire = now - state.begun >= std::uint32_t(s.first_ms);
+        state.last = now;
+        return;
+    }
+    const std::int64_t dt = std::int64_t(std::min<std::uint32_t>(now - state.last, 200u));
+    state.last = now;
+    for (int k = 0; k < s.beads; ++k) {
+        const std::int64_t speed = state.rider[std::size_t(k)] >= 0 ? s.fast : s.slow;
+        state.along[std::size_t(k)] = (state.along[std::size_t(k)] + speed * dt) % (state.length * 1000);
+    }
+    for (int p = 0; p < std::min(sarge_count, 2); ++p) {
+        const int riding = bead_ridden_by(state, p);
+        if (riding >= 0) {
+            if (pressed[p] & toy_pad_down) {
+                state.rider[std::size_t(riding)] = -1;
+                state.hop_until[std::size_t(p)] = now + std::uint32_t(s.hop_ms);
+                change.hopped[std::size_t(p)] = true;
+            }
+            continue;
+        }
+        if (std::int32_t(now - state.hop_until[std::size_t(p)]) < 0) continue;
+        for (int k = 0; k < s.beads; ++k) {
+            if (state.rider[std::size_t(k)] >= 0) continue;
+            const ToyPoint3 bead = bead_at(state, k);
+            const ToyPoint3 feet = sarges[p];
+            const std::int64_t dx = bead.x - feet.x, dy = bead.y - feet.y;
+            const std::int32_t above = bead.z - feet.z;
+            if (dx * dx + dy * dy > std::int64_t(s.board) * s.board || above < -s.bead_size || above > s.reach) continue;
+            state.rider[std::size_t(k)] = p;
+            change.boarded[std::size_t(p)] = true;
+            break;
+        }
     }
 }
 

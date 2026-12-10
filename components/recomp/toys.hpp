@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -40,9 +41,11 @@ struct ToyPoint {
 struct ToySpots {
     std::array<ToyPoint, 256> points{};
     std::uint32_t count = 0;  // all noted, the newest 256 are kept
-    std::uint32_t last = 0;   // clock of the last note
-    // Keeps a sarge's place when at least gap_ms passed since the last.
-    void note(ToyPoint at, std::uint32_t now, std::uint32_t gap_ms = 500);
+    std::array<std::uint32_t, 2> last{};  // clock of each sarge's last note
+    std::array<bool, 2> noted{};
+    // Keeps a sarge's place when at least gap_ms passed since that
+    // sarge's last, so each sarge gets its share.
+    void note(ToyPoint at, std::uint32_t now, int who = 0, std::uint32_t gap_ms = 500);
     bool empty() const { return count == 0; }
     ToyPoint pick(ToyRandom& random) const;
 };
@@ -293,5 +296,70 @@ void lunchbox_drop(LunchboxState& state, ToyPoint at, std::int32_t heading, std:
 void lunchbox_retry(LunchboxState& state, std::uint32_t now);
 void lunchbox_prize_taken(LunchboxState& state, std::uint32_t now);
 bool lunchbox_floors_up(const LunchboxState& state);
+
+// Bead Maze: a wire loops across the map, high in the sky between stops
+// where it dips to the ground. Beads slide along it. A sarge who walks
+// into a bead at a stop rides it, fast, and pulls back (Down) to let go.
+// An empty bead creeps along so the next rider finds it at a stop.
+struct ToyPoint3 {
+    std::int32_t x = 0, y = 0, z = 0;
+};
+
+constexpr int bead_most = 4;
+constexpr int wire_most = 24;
+
+struct BeadSettings {
+    std::int32_t first_ms = 20000;  // match time before the wire appears
+    std::int32_t stops = 5;         // where it dips to the ground, 3 to 8
+    std::int32_t high = 2600;       // the wire above the ground between stops
+    std::int32_t low = 300;         // the wire above the ground at a stop
+    std::int32_t clear = 700;       // and at least this elsewhere
+    std::int32_t piece = 8000;      // the longest straight piece of wire
+    std::int32_t beads = 3;         // 1 to 4
+    std::int32_t slow = 450;        // an empty bead, a second
+    std::int32_t fast = 4200;       // a bead with a rider, a second
+    std::int32_t board = 700;       // how near a bead a sarge gets on
+    std::int32_t reach = 900;       // the highest a bead can be above a sarge's feet to get on
+    std::int32_t hop_ms = 2000;     // after letting go, before riding again
+    std::int32_t bead_size = 280;   // the bead's radius; the rider stands on it
+};
+BeadSettings bead_settings(const ToySettings& settings);
+
+// Stops spread over where sarges have walked, the farthest from each
+// other, in order round their middle.
+std::vector<ToyPoint> bead_stops(const ToySpots& spots, int count);
+// The wire through the stops as a loop of points: low at each stop, high
+// between, never nearer the ground than clear except at a stop, and no
+// straight piece longer than piece (or a longer one if that would need
+// more than wire_most pieces).
+std::vector<ToyPoint3> bead_wire(const std::vector<ToyPoint>& stops,
+                                 const std::function<std::int32_t(std::int32_t, std::int32_t)>& ground,
+                                 const BeadSettings& settings);
+
+struct BeadState {
+    std::uint32_t begun = 0;
+    std::uint32_t last = 0;
+    std::vector<ToyPoint3> wire;       // a loop: the last point joins the first
+    std::vector<std::int64_t> starts;  // the distance along the wire to each point
+    std::int64_t length = 0;
+    std::array<std::int64_t, bead_most> along{};  // thousandths of a unit along the wire
+    std::array<int, bead_most> rider{-1, -1, -1, -1};
+    std::array<std::uint32_t, 2> hop_until{};
+};
+
+struct BeadChange {
+    bool want_wire = false;  // time to build: the runtime picks stops and calls bead_set_wire
+    std::array<bool, 2> boarded{};
+    std::array<bool, 2> hopped{};
+};
+
+void bead_set_wire(BeadState& state, const BeadSettings& settings, std::vector<ToyPoint3> wire);
+ToyPoint3 bead_point(const BeadState& state, std::int64_t along);
+// A bead's place and the way the wire runs there (4096 to one).
+ToyPoint3 bead_at(const BeadState& state, int bead, ToyPoint3* direction = nullptr);
+// sarges: feet; pressed: buttons pressed since the last update.
+void bead_update(BeadState& state, const BeadSettings& settings, std::uint32_t now, const ToyPoint3* sarges,
+                 int sarge_count, const std::uint32_t* pressed, BeadChange& change);
+int bead_ridden_by(const BeadState& state, int player);
 
 }  // namespace am3d::recomp::detail

@@ -509,8 +509,94 @@ def build_lunchbox() -> bytes:
     return T.write_pack(models, lunchbox_texture(), settings)
 
 
+# --- Bead Maze --------------------------------------------------------------
+
+BEAD_SETTINGS = {
+    "FirstMs": 20000, "Stops": 5, "High": 2600, "Low": 300, "Clear": 700, "Piece": 8000, "Beads": 3,
+    "Slow": 450, "Fast": 4200, "Board": 700, "Reach": 900, "HopMs": 2000, "BeadSize": 280,
+}
+BEAD_NOTES = {
+    "FirstMs": "match time before the wire appears",
+    "Stops": "where the wire dips to the ground, 3 to 8",
+    "High": "the wire above the ground between stops",
+    "Low": "the wire above the ground at a stop",
+    "Clear": "and at least this elsewhere",
+    "Piece": "the longest straight piece, 1000 to 12000",
+    "Beads": "1 to 4",
+    "Slow": "an empty bead, a second",
+    "Fast": "a bead with a rider, a second",
+    "Board": "how near a bead a sarge gets on",
+    "Reach": "the highest a bead can be above a sarge's feet to get on",
+    "HopMs": "after letting go, before riding again",
+    "BeadSize": "the bead's radius; rebuild the pack to change the models",
+}
+BEAD_PAINTS = ["red", "yellow", "blue", "green"]
+
+
+def beads_texture() -> bytes:
+    palette = [(31, 31, 31), (29, 5, 5), (21, 3, 3), (31, 27, 5), (25, 20, 3), (6, 12, 30), (4, 8, 22),
+               (6, 25, 8), (4, 18, 5), (28, 8, 6)]
+    white, wire_red = 1, 10
+    paint = {"red": (2, 3), "yellow": (4, 5), "blue": (6, 7), "green": (8, 9)}
+
+    def texel(u, v):
+        if u < 8 and v < 8:
+            return white
+        if v < 16:                       # painted wood, a soft grain
+            light, dark = paint[BEAD_PAINTS[min(3, (u - 8) // 12)]] if u < 56 else (white, white)
+            return dark if (u + 2 * (v // 3)) % 7 == 0 else light
+        return wire_red
+    return T.texture("BEADS", palette, texel)
+
+
+def paint_uv(k):
+    return region(9 + 12 * k, 1, 18 + 12 * k, 14)
+
+
+WIRE_UV = region(4, 18, 20, 28)
+
+
+def bead(k, radius=280) -> T.Mesh:
+    """A fat wooden bead, round in the middle and flat where the wire
+    goes through, its hole along y, so the model's y runs along the wire."""
+    profile = [(radius * 0.35, -radius * 0.95), (radius * 0.75, -radius * 0.8), (radius, -radius * 0.35),
+               (radius, radius * 0.35), (radius * 0.75, radius * 0.8), (radius * 0.35, radius * 0.95)]
+    m = T.lathe(profile, [PLAIN] * len(profile), segments=8, uv=paint_uv(k))
+    # The lathe turns round z; lay it on its side so the hole runs along y.
+    m.vertices = [(x, z, y) for x, y, z in m.vertices]
+    m.faces = [(a, c, b, (uv[0], uv[2], uv[1]), (cl[0], cl[2], cl[1]),
+                None if o is None else (o[0], o[2], o[1])) for a, b, c, uv, cl, o in m.faces]
+    return m
+
+
+def wire(length=4096, radius=45) -> T.Mesh:
+    """A thin three-sided wire from y 0 to y 4096. The host stretches it
+    to each piece. Two loose points widen its bounds, so a piece up to
+    three times as long is not dropped when its start is off screen."""
+    m = T.Mesh()
+    ring = [(radius * math.cos(a), radius * math.sin(a)) for a in (math.pi / 2, math.pi * 7 / 6, math.pi * 11 / 6)]
+    near = [m.add(x, 0, z) for x, z in ring]
+    far = [m.add(x, length, z) for x, z in ring]
+    for k in range(3):
+        n = (k + 1) % 3
+        mid = (ring[k][0] + ring[n][0]) / 2, (ring[k][1] + ring[n][1]) / 2
+        m.quad(near[k], near[n], far[n], far[k], PLAIN, WIRE_UV, (mid[0], 0, mid[1]))
+    m.add(0, -length, 0)
+    m.add(0, 2 * length, 0)
+    return m
+
+
+def build_beads() -> bytes:
+    models = {"WIRE": wire()}
+    for k in range(len(BEAD_PAINTS)):
+        models[f"BEAD{k + 1}"] = bead(k, BEAD_SETTINGS["BeadSize"])
+    settings = T.settings_text("Bead Maze", BEAD_SETTINGS, BEAD_NOTES)
+    return T.write_pack(models, beads_texture(), settings)
+
+
 BUILDERS = {"stampede": ("STAMPEDE", build_stampede), "bowling": ("BOWLING", build_bowling),
-            "lava": ("LAVA", build_lava), "lunchbox": ("LUNCHBOX", build_lunchbox)}
+            "lava": ("LAVA", build_lava), "lunchbox": ("LUNCHBOX", build_lunchbox),
+            "beads": ("BEADS", build_beads)}
 
 
 def main() -> int:

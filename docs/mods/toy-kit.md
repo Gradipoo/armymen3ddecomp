@@ -164,3 +164,38 @@ game's own spinning text, so it reads backwards for part of its turn.
 Seen on Cabin Fever with a replayed match: a sarge walked up the ruler,
 both stairs and onto the roof, took the present and got the
 flamethrower.
+
+## Bead Maze
+
+`DATA/BEADS.TOY`. Twenty seconds into a match a red wire loops across
+the map through five stops, spread over where the sarges have walked.
+At each stop it dips nearly to the ground; between stops it climbs high
+into the sky over the hills. Three big wooden beads, red, yellow and
+blue, creep along it. Walk into a bead as it passes a stop and you ride
+on top of it, fast, along the wire. You can still turn and fire. Press
+Down to let go and drop to the ground. An empty bead keeps creeping, so
+the next rider finds it at a stop.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| FirstMs | 20000 | match time before the wire appears |
+| Stops | 5 | where the wire dips to the ground, 3 to 8 |
+| High | 2600 | the wire above the ground between stops |
+| Low | 300 | the wire above the ground at a stop |
+| Clear | 700 | and at least this elsewhere |
+| Piece | 8000 | the longest straight piece, 1000 to 12000 |
+| Beads | 3 | 1 to 4 |
+| Slow | 450 | an empty bead, a second |
+| Fast | 4200 | a bead with a rider, a second |
+| Board | 700 | how near a bead a sarge gets on |
+| Reach | 900 | the highest a bead can be above a sarge's feet to get on |
+| HopMs | 2000 | after letting go, before riding again |
+| BeadSize | 280 | the bead's radius; rebuild the pack to change the models |
+
+The wire waits until the sarges have walked to three places far apart.
+A wire longer than 24 pieces uses longer pieces.
+
+Limits: the camera stays near the ground, so a rider high on the wire
+is at the top of the screen. Letting go drops a sarge straight down,
+with no fall damage. Seen on Cabin Fever with a replayed match: a sarge
+rode a bead about 3.5 seconds and let go with Down.

@@ -42,6 +42,8 @@ int main() {
     spots.note({10, 20}, 1000);
     spots.note({11, 21}, 1200);
     check(spots.count == 1, "a note inside the gap is skipped");
+    spots.note({500, 600}, 1200, 1);
+    check(spots.count == 2, "each sarge has its own gap");
     for (std::uint32_t i = 0; i < 300; ++i) spots.note({int32_t(i), 0}, 2000 + 600 * i);
     ToyRandom r;
     bool newest = true;
@@ -266,6 +268,98 @@ int main() {
     check(!bx.left, "stands StandMs");
     lunchbox_update(untaken, lb, 21600, bx);
     check(bx.left, "leaves after StandMs with the prize untaken");
+
+    // 10. Bead Maze: stops spread out and in order round their middle, a
+    // wire low at stops and clear of a hill, riders on and off.
+    ToySpots walked;
+    const ToyPoint places[] = {{50000, 50000}, {50100, 50000}, {150000, 50000}, {150000, 150000},
+                               {50000, 150000}, {100000, 100000}};
+    for (int i = 0; i < 6; ++i) walked.note(places[i], 1000u * std::uint32_t(i));
+    const std::vector<ToyPoint> stops = bead_stops(walked, 4);
+    check(stops.size() == 4, "four stops");
+    bool corners = true;
+    for (const ToyPoint& p : stops) corners = corners && (p.x == 150000 || p.x <= 50100) && p.y != 100000;
+    check(corners, "the stops are the far corners");
+    // Round the middle: each next stop turns the same way.
+    bool round = true;
+    for (std::size_t i = 0; i < stops.size(); ++i) {
+        const ToyPoint a = stops[i], b = stops[(i + 1) % stops.size()];
+        round = round && std::int64_t(a.x - 100000) * (b.y - 100000) - std::int64_t(a.y - 100000) * (b.x - 100000) > 0;
+    }
+    check(round, "stops in order round the middle");
+    BeadSettings bead;
+    bead.low = 300;
+    bead.high = 2600;
+    bead.clear = 700;
+    bead.piece = 8000;
+    const auto hill = [](std::int32_t x, std::int32_t y) {
+        return x > 95000 && x < 105000 && y < 60000 ? 4000 : 0;
+    };
+    const std::vector<ToyPoint3> wire = bead_wire(stops, hill, bead);
+    check(!wire.empty() && int(wire.size()) <= wire_most, "the wire fits its pieces");
+    bool low_at_stops = true;
+    for (const ToyPoint& p : stops) {
+        bool found = false;
+        for (const ToyPoint3& w : wire) found = found || (w.x == p.x && w.y == p.y && w.z == 300);
+        low_at_stops = low_at_stops && found;
+    }
+    check(low_at_stops, "low at every stop");
+    BeadState maze;
+    bead_set_wire(maze, bead, wire);
+    bool clear = true;
+    for (std::int64_t d = 0; d < maze.length; d += 500) {
+        const ToyPoint3 p = bead_point(maze, d);
+        bool near_stop = false;
+        for (const ToyPoint& s : stops) near_stop = near_stop || std::abs(p.x - s.x) + std::abs(p.y - s.y) < 4000;
+        clear = clear && (near_stop || p.z >= hill(p.x, p.y) + 600);
+    }
+    check(clear, "clear of the ground and the hill");
+    const std::vector<ToyPoint3> long_wire = bead_wire(stops, hill, [] { BeadSettings b; b.piece = 1000; return b; }());
+    check(int(long_wire.size()) <= wire_most, "short pieces are lengthened to fit");
+
+    // A square wire 40000 round at height 0, two beads.
+    BeadSettings ride;
+    ride.first_ms = 1000;
+    ride.beads = 2;
+    ride.slow = 1000;
+    ride.fast = 4000;
+    ride.board = 500;
+    ride.reach = 900;
+    ride.hop_ms = 1000;
+    ride.bead_size = 200;
+    BeadState beads;
+    std::uint32_t no_press[2] = {0, 0};
+    ToyPoint3 feet[2] = {{0, 0, -1500}, {30000, 30000, 0}};
+    BeadChange bc2;
+    bead_update(beads, ride, 100, feet, 2, no_press, bc2);
+    check(!bc2.want_wire, "no wire before FirstMs");
+    bead_update(beads, ride, 1100, feet, 2, no_press, bc2);
+    check(bc2.want_wire, "asks for the wire");
+    bead_set_wire(beads, ride, {{0, 0, 0}, {10000, 0, 0}, {10000, 10000, 0}, {0, 10000, 0}});
+    check(beads.length == 40000 && bead_at(beads, 1).x == 10000 && bead_at(beads, 1).y == 10000, "beads spread out");
+    bead_update(beads, ride, 1200, feet, 2, no_press, bc2);
+    check(!bc2.boarded[0] && bead_at(beads, 0).x == 100, "an empty bead creeps; too far below to get on");
+    feet[0] = {200, 100, -300};
+    bead_update(beads, ride, 1300, feet, 2, no_press, bc2);
+    check(bc2.boarded[0] && bead_ridden_by(beads, 0) == 0, "gets on");
+    bead_update(beads, ride, 1400, feet, 2, no_press, bc2);
+    check(bead_at(beads, 0).x == 600, "a ridden bead goes fast");
+    std::uint32_t down[2] = {toy_pad_down, 0};
+    bead_update(beads, ride, 1500, feet, 2, down, bc2);
+    check(bc2.hopped[0] && bead_ridden_by(beads, 0) < 0, "Down lets go");
+    feet[0] = {1000, 0, 0};
+    bead_update(beads, ride, 1600, feet, 2, no_press, bc2);
+    check(!bc2.boarded[0], "not straight back on");
+    bool stayed_off = true;
+    for (std::uint32_t t = 1700; t <= 2600; t += 100) {
+        bead_update(beads, ride, t, feet, 2, no_press, bc2);
+        stayed_off = stayed_off && !bc2.boarded[0];
+    }
+    check(stayed_off && bead_at(beads, 0).x == 2100, "the bead has gone by");
+    feet[0] = {2200, 0, -100};
+    bead_update(beads, ride, 2700, feet, 2, no_press, bc2);
+    check(bc2.boarded[0], "on again after HopMs");
+    check(bead_point(beads, 45000).x == 5000 && bead_point(beads, -1000).y == 1000, "the wire is a loop");
 
     if (failures == 0) std::printf("toys: ok\n");
     return failures == 0 ? 0 : 1;

@@ -191,3 +191,29 @@ shows the name, centred; screen is 4, or in a two-player match 5 for
 the sarge with +0x1cc zero and 6 for the other. Then sound 0x19 plays
 through `FUN_80045e54`. The host does the same for the lunchbox's
 present.
+
+## Carrying a sarge
+
+A bead rider is moved each update by writing both position copies,
++0x18 and +0x2c0 (x, y, z), then `FUN_800304fc` moves it to the
+collision cell under it. `FUN_80031354` would set it back down on the
+ground, so for a rider the host runs it and puts the height back. The
+rider's pad record has Up and Down cleared around `0x80043d18`, so it
+turns and fires but does not walk.
+
+## Stretched models
+
+The matrix at +4 is 1.3.12 fixed point, so a column may be up to 8 long.
+A wire piece is one model 4096 long on y, with the matrix's y column
+set to the piece itself. The bounds the game culls by come from the
+model, so the wire model carries two loose points that widen them.
+
+The corner colours of a lit textured face did not tint it: a wire with
+corner colour 0xe0, 0x50, 0x40 drew white. The colours come from the
+texture instead.
+
+## Spots
+
+The spot list first kept one place every half second for all sarges,
+and player 0 is noted first in each update, so player 1 was almost
+never kept. Each sarge now has its own half second.
