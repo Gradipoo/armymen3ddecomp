@@ -140,6 +140,11 @@ int main() {
     const auto bcd = [](uint32_t value) { return uint8_t((value / 10) * 16 + value % 10); };
     if (raw[12] != bcd(position / 75 / 60) || raw[13] != bcd(position / 75 % 60) || raw[14] != bcd(position % 75))
         return 12;
+    // A read that runs on past the moved file reads zeros, as on the disc
+    // it reads the next file. Far past it there is no sector.
+    if (!read_cd_raw_sector(moved + 2, raw) || raw[15] != 2 || raw[data_off] != 0) return 40;
+    if (!read_cd_sector(moved + 3, sector) || sector[0] != 0) return 41;
+    if (read_cd_raw_sector(moved + 2 + 75, raw) || read_cd_sector(moved + 2 + 75, sector)) return 42;
 
     // A new file gets a record in DATA and a place past the disc. A name
     // that is not upper case 8.3 and a folder the disc lacks are skipped.

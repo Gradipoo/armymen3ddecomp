@@ -6,6 +6,7 @@
 #include "ordering_table.hpp"
 #include "spu_mixer.hpp"
 #include "full_view.hpp"
+#include "big_shoe.hpp"
 
 #include <algorithm>
 #include <array>
@@ -264,7 +265,12 @@ struct RootCounter {
   uint64_t start;
 };
 static RootCounter timers[3];
-static uint64_t clock_offset;
+static uint64_t clock_offset;  // CPU cycles beyond one per instruction
+// Cycles the clock skipped forward to a wait's end. Not CPU time, so the
+// CPU speed does not scale it.
+static uint64_t clock_skipped;
+// CPU speed in percent of the console's. 100 keeps every charged cycle.
+static uint32_t cpu_speed_percent = 100;
 static uint64_t clock_now();
 static uint64_t next_vblank;
 static uint64_t cd_sync_due;
@@ -444,7 +450,7 @@ void note_return(uint32_t addr) {
   if (addr == VSYNC_BODY && !host_pacing_active && clock_now() < gpu_idle_at) {
     // Unpaced replays have no host VBlank credit. Finish the GPU budget
     // on this VSync(-1) so DrawSync does not trip vsync-loop.
-    clock_offset += gpu_idle_at - clock_now();
+    clock_skipped += gpu_idle_at - clock_now();
   }
   if (addr == VSYNC_BODY && timer1_matched) {
     timer1_reads = 0;
@@ -659,7 +665,8 @@ static int timer_slot(uint32_t phys, unsigned *timer, unsigned *reg) {
 }
 
 static uint64_t clock_now() {
-  return uint64_t(steps) + clock_offset;
+  const uint64_t cpu = uint64_t(steps) + clock_offset;
+  return (cpu_speed_percent == 100u ? cpu : cpu * 100u / cpu_speed_percent) + clock_skipped;
 }
 
 // CPU time beyond one cycle per instruction. Interrupt handlers stay at one
@@ -689,8 +696,8 @@ static void occupy_gpu(uint64_t words, uint64_t upload_words = 0) {
   if (words == 0) return;
   const uint64_t now = clock_now();
   if (now >= gpu_idle_at) gpu_idle_at = now;
-  gpu_idle_at += (words - upload_words) * CYCLES_PER_GP0_WORD +
-                 upload_words * CYCLES_PER_UPLOAD_WORD;
+  gpu_idle_at += ((words - upload_words) * CYCLES_PER_GP0_WORD +
+                  upload_words * CYCLES_PER_UPLOAD_WORD) * 100u / cpu_speed_percent;
   if (span_open) span_dma_words += words;
   if (span_log_fp && words > 16u) {
     fprintf(span_log_fp, "gpu occupy words=%llu now=%llu idle_at=%llu span=%d\n",
@@ -908,6 +915,10 @@ static void mix_vblank_sound() {
     frames[index * 2u + 1u] = clamp_sample(clamp_sample(mix[index * 2u + 1u]) * master_right >> 15);
   }
   audio_sink(frames.data(), count, audio_user);
+}
+
+static uint32_t clamp_speed(uint32_t percent) {
+  return percent < 100u ? 100u : percent > 200u ? 200u : percent;
 }
 
 static bool raise_vblank() {
@@ -2407,6 +2418,8 @@ static void reset_host_clock() {
   host_stop = false;
   guest_stopped = false;
   gpu_idle_at = 0;
+  clock_skipped = 0;
+  cpu_speed_percent = clamp_speed(config.cpu_speed_percent);
   span_open = false;
   span_index = 0;
   if (span_log_fp) {
@@ -2450,7 +2463,7 @@ static void wait_for_vblank(CPU *c) {
     return;
   }
   for (int64_t frame = 0; frame < remaining; ++frame) {
-    if (clock_now() < next_vblank) clock_offset += next_vblank - clock_now();
+    if (clock_now() < next_vblank) clock_skipped += next_vblank - clock_now();
     if (!raise_vblank()) return;
     dispatch_vblank(c);
   }
@@ -2939,6 +2952,8 @@ extern "C" void am3d_poll_interrupts(CPU *c) {
 static void dispatch_target(CPU *c, uint32_t addr);
 static bool full_view_dispatch(CPU *c, uint32_t addr);
 static bool prompt_text_dispatch(CPU *c, uint32_t addr);
+static bool mod_script_dispatch(CPU *c, uint32_t addr);
+static bool big_shoe_dispatch(CPU *c, uint32_t addr);
 
 extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   if (config.dispatch_limit > 0 && call_depth >= config.dispatch_limit) {
@@ -2949,7 +2964,272 @@ extern "C" void am3d_dispatch(CPU *c, uint32_t addr) {
   am3d_poll_interrupts(c);
   if (config.full_view && full_view_dispatch(c, addr)) return;
   if (prompt_words_on && prompt_text_dispatch(c, addr)) return;
+  if (mod_script_dispatch(c, addr)) return;
+  if (big_shoe_dispatch(c, addr)) return;
   dispatch_target(c, addr);
+}
+
+// Mod scripts, see docs/research/re/mod-explode.md. The script executor
+// FUN_80038be4 sends EXPLODE to FUN_8004ffc0 with the named object in a1.
+// On the disc that body is jr ra and no shipped script reaches it. Here
+// it runs the game's own blast, FUN_8003d4f0, at the object: the blast
+// reads its weapon slot from the half word at +152 and its damage and
+// radius from that slot of the weapon table at 0x800acfd8. Slot 6 is
+// explosives (ExplosiveExplosionDamage, ExplosiveExplosionRadius).
+static bool mod_script_dispatch(CPU *c, uint32_t addr) {
+  constexpr uint32_t explode_body = 0x8004ffc0u;
+  constexpr uint32_t blast = 0x8003d4f0u;
+  constexpr uint32_t blast_weapon = 152u;
+  constexpr uint32_t explosives = 6u;
+  constexpr uint32_t explosive_radius = 0x800acfd8u + explosives * 32u + 8u;
+  constexpr uint32_t blast_margin = 0x8009f0f0u;
+  constexpr int32_t grid_cell = 8192;
+  if (addr != explode_body) return false;
+  const uint32_t object = c->r[5];
+  if (object == 0u) return true;
+  // The game parks objects that are not placed in collision cell (0,0),
+  // half set up. A blast whose cell box reaches that cell would damage
+  // them and stop the game, so it is skipped.
+  const int32_t reach = int32_t(am3d_lw(c, explosive_radius)) + int32_t(am3d_lw(c, blast_margin));
+  const int32_t x = int32_t(am3d_lw(c, object + 24u));
+  const int32_t y = int32_t(am3d_lw(c, object + 28u));
+  if (x - reach < grid_cell && y - reach < grid_cell) return true;
+  const uint32_t ra = c->r[31];
+  const uint32_t weapon = am3d_lhu(c, object + blast_weapon);
+  am3d_sh(c, object + blast_weapon, explosives);
+  c->r[4] = object;
+  dispatch_target(c, blast);
+  am3d_sh(c, object + blast_weapon, weapon);
+  c->r[31] = ra;
+  return true;
+}
+
+// Big Shoe, see big_shoe.hpp and docs/research/re/big-shoe-host.md. On
+// only when a mod supplies DATA/BIGSHOE.INI. Its pieces are four items
+// of the mod's MUL2.OBJ whose pickup does nothing; the mod's script
+// places each once, which tells the host where they are. Reads guest
+// state only, so both peers of an online match do the same.
+namespace {
+struct BigShoeGuest {
+  int on = -1;  // -1 not read yet
+  am3d::recomp::detail::BigShoeSettings settings;
+  am3d::recomp::detail::BigShoeState state;
+  // Pieces by item case (subtype / 10 + 1), and where each was parked.
+  uint32_t shoe = 0, shadow = 0, aim = 0, reach = 0;
+  int32_t park_x = 0, park_y = 0;
+  int32_t ground = 0;  // the shoe's ground height at the target
+};
+BigShoeGuest big_shoe;
+}  // namespace
+
+static uint32_t item_case(uint32_t object) {
+  using namespace am3d::recomp::detail;
+  // FUN_80042b04 reads the type word at +0x6c: kind 7 is an item, and the
+  // case is its subtype / 10 + 1.
+  const uint32_t type = guest_word(object + 0x6cu);
+  return ((type >> 17) & 0xfu) == 7u ? (type >> 11) & 0x3fu : 0u;
+}
+
+// PLACEOBJECT (FUN_8004ffc8) with coordinates: they are half words in
+// units of 32, read from the guest stack. It sets the object on the
+// ground and links it to its collision cell.
+static void big_shoe_place(CPU *c, uint32_t object, int32_t x, int32_t y) {
+  constexpr uint32_t place_object = 0x8004ffc8u;
+  if (object == 0u) return;
+  const uint32_t saved[4] = {c->r[4], c->r[5], c->r[6], c->r[7]};
+  const uint32_t ra = c->r[31];
+  const uint32_t sp = c->r[29];
+  c->r[29] = sp - 32u;
+  am3d_sh(c, c->r[29] + 24u, uint32_t(x >> 5) & 0xffffu);
+  am3d_sh(c, c->r[29] + 26u, uint32_t(y >> 5) & 0xffffu);
+  c->r[4] = object;
+  c->r[5] = c->r[29] + 24u;
+  c->r[6] = 0u;
+  dispatch_target(c, place_object);
+  c->r[29] = sp;
+  c->r[31] = ra;
+  for (int i = 0; i < 4; ++i) c->r[4 + i] = saved[i];
+}
+
+// A new height. FUN_80030680 then moves the object's bounding centre
+// (+0x28 to +0x30) with it; the draw culls by that centre.
+static void big_shoe_lift(CPU *c, uint32_t object, int32_t height) {
+  constexpr uint32_t set_centre = 0x80030680u;
+  const uint32_t a0 = c->r[4];
+  const uint32_t ra = c->r[31];
+  am3d_sw(c, object + 32u, uint32_t(height));
+  c->r[4] = object;
+  dispatch_target(c, set_centre);
+  c->r[4] = a0;
+  c->r[31] = ra;
+}
+
+static void big_shoe_park(CPU *c, uint32_t object) {
+  big_shoe_place(c, object, big_shoe.park_x, big_shoe.park_y);
+}
+
+// The explosives blast, as EXPLODE runs it, with the shoe's damage and
+// radius in slot 6 for the call.
+static void big_shoe_blast(CPU *c, uint32_t object) {
+  using namespace am3d::recomp::detail;
+  constexpr uint32_t blast = 0x8003d4f0u;
+  constexpr uint32_t slot = 0x800acfd8u + 6u * 32u;
+  constexpr uint32_t blast_margin = 0x8009f0f0u;
+  constexpr int32_t grid_cell = 8192;
+  const int32_t reach = big_shoe.settings.shoe_radius + int32_t(guest_word(blast_margin));
+  const int32_t x = int32_t(guest_word(object + 24u));
+  const int32_t y = int32_t(guest_word(object + 28u));
+  if (x - reach < grid_cell && y - reach < grid_cell) return;  // see mod_script_dispatch
+  const uint32_t damage = guest_word(slot + 4u);
+  const uint32_t radius = guest_word(slot + 8u);
+  const uint32_t weapon = guest_word(object + 152u) & 0xffffu;
+  const uint32_t saved[4] = {c->r[4], c->r[5], c->r[6], c->r[7]};
+  const uint32_t ra = c->r[31];
+  am3d_sw(c, slot + 4u, uint32_t(big_shoe.settings.shoe_damage));
+  am3d_sw(c, slot + 8u, uint32_t(big_shoe.settings.shoe_radius));
+  am3d_sh(c, object + 152u, 6u);
+  c->r[4] = object;
+  dispatch_target(c, blast);
+  am3d_sh(c, object + 152u, weapon);
+  am3d_sw(c, slot + 4u, damage);
+  am3d_sw(c, slot + 8u, radius);
+  for (int i = 0; i < 4; ++i) c->r[4 + i] = saved[i];
+  c->r[31] = ra;
+}
+
+// The cursor moved, or the fall began.
+static void big_shoe_show(CPU *c, bool fall_began) {
+  using namespace am3d::recomp::detail;
+  const BigShoeState &state = big_shoe.state;
+  if (!fall_began) {
+    big_shoe_place(c, big_shoe.aim, state.cursor.x, state.cursor.y);
+    return;
+  }
+  std::fprintf(stderr, "big shoe: drop at (%d,%d) at %u ms\n", state.cursor.x, state.cursor.y, state.since);
+  big_shoe_park(c, big_shoe.aim);
+  big_shoe_park(c, big_shoe.reach);
+  big_shoe_place(c, big_shoe.shadow, state.cursor.x, state.cursor.y);
+  big_shoe_place(c, big_shoe.shoe, state.cursor.x, state.cursor.y);
+  big_shoe.ground = int32_t(guest_word(big_shoe.shoe + 32u));
+  big_shoe_lift(c, big_shoe.shoe, big_shoe.ground + big_shoe.settings.drop_height);
+}
+
+static bool big_shoe_dispatch(CPU *c, uint32_t addr) {
+  using namespace am3d::recomp::detail;
+  constexpr uint32_t place_object = 0x8004ffc8u;  // PLACEOBJECT
+  constexpr uint32_t pickup = 0x80042b04u;        // (sarge, item)
+  constexpr uint32_t sarge_input = 0x80043d18u;   // copies the pad record into a sarge
+  constexpr uint32_t camera_tick = 0x80018c28u;   // once a player each update
+  constexpr uint32_t level_setup = 0x8002b31cu;   // first call of a level load
+  constexpr uint32_t clock = 0x800e196cu;         // milliseconds, FUN_8007d234(2)
+  constexpr uint32_t mode_word = 0x8009f820u;     // 4 in a two-player match
+  constexpr uint32_t pad_records = 0x800dd748u;   // 0x7c a pad; +4 held, +6 pressed, +8 released
+  constexpr uint32_t pad_stride = 0x7cu;
+  constexpr uint32_t note_case = 0xeu, key_case = 0xfu;
+  constexpr uint32_t aim_case = 1u, shadow_case = 3u, shoe_case = 16u, reach_case = 21u;
+  if (addr != place_object && addr != pickup && addr != sarge_input && addr != camera_tick &&
+      addr != level_setup)
+    return false;
+  if (big_shoe.on < 0) {
+    std::vector<uint8_t> bytes;
+    big_shoe.on = read_cd_mod_file("DATA/BIGSHOE.INI", bytes) &&
+                  parse_big_shoe_settings(std::string(bytes.begin(), bytes.end()), big_shoe.settings);
+    if (big_shoe.on) std::fprintf(stderr, "mods: Big Shoe is on\n");
+  }
+  if (!big_shoe.on) return false;
+  BigShoeState &state = big_shoe.state;
+  const uint32_t ra = c->r[31];
+
+  if (addr == level_setup) {
+    const BigShoeSettings settings = big_shoe.settings;
+    big_shoe = BigShoeGuest{};
+    big_shoe.on = 1;
+    big_shoe.settings = settings;
+    return false;
+  }
+  if (addr == place_object) {
+    const uint32_t object = c->r[4];
+    if (object == 0u || c->r[6] != 0u) return false;
+    dispatch_target(c, addr);
+    c->r[31] = ra;
+    uint32_t *piece = nullptr;
+    switch (item_case(object)) {
+    case aim_case: piece = &big_shoe.aim; break;
+    case shadow_case: piece = &big_shoe.shadow; break;
+    case shoe_case: piece = &big_shoe.shoe; break;
+    case reach_case: piece = &big_shoe.reach; break;
+    default: break;
+    }
+    if (piece && *piece == 0u) {
+      *piece = object;
+      big_shoe.park_x = int32_t(guest_word(object + 24u));
+      big_shoe.park_y = int32_t(guest_word(object + 28u));
+    }
+    return true;
+  }
+  const bool ready = big_shoe.shoe && big_shoe.shadow && big_shoe.aim && big_shoe.reach &&
+                     guest_word(mode_word) == 4u;
+  if (!ready) return false;
+  const uint32_t now = guest_word(clock);
+
+  if (addr == pickup) {
+    const uint32_t sarge = c->r[4];
+    const uint32_t found = item_case(c->r[5]);
+    if (state.phase != BigShoePhase::idle || (found != note_case && found != key_case)) return false;
+    dispatch_target(c, addr);
+    c->r[31] = ra;
+    const uint32_t player = guest_word(sarge + 0x1ccu);
+    if (player > 1u) return true;
+    // The heading is the first row of the sarge's matrix at +4: (m01, m00).
+    const int32_t forward_x = int16_t(guest_word(sarge + 4u) >> 16);
+    const int32_t forward_y = int16_t(guest_word(sarge + 4u) & 0xffffu);
+    const uint16_t held = uint16_t(guest_word(pad_records + player * pad_stride + 4u));
+    big_shoe_start(state, player, {int32_t(guest_word(sarge + 24u)), int32_t(guest_word(sarge + 28u))},
+                   forward_x, forward_y, held, now);
+    big_shoe_place(c, big_shoe.reach, state.caller.x, state.caller.y);
+    big_shoe_place(c, big_shoe.aim, state.cursor.x, state.cursor.y);
+    std::fprintf(stderr, "big shoe: player %u (sarge %08x) aims from (%d,%d) at %u ms\n", player, sarge,
+                 state.caller.x, state.caller.y, now);
+    return true;
+  }
+  if (addr == sarge_input) {
+    const uint32_t sarge = c->r[4];
+    if (state.phase != BigShoePhase::aiming || guest_word(sarge + 0x1ccu) != state.player) return false;
+    const uint32_t record = pad_records + state.player * pad_stride;
+    const uint32_t buttons = guest_word(record + 4u);
+    const uint32_t released = guest_word(record + 8u);
+    const BigShoePoint before = state.cursor;
+    const bool fall_began = big_shoe_aim(state, uint16_t(buttons), now, big_shoe.settings);
+    if (fall_began || before.x != state.cursor.x || before.y != state.cursor.y) big_shoe_show(c, fall_began);
+    // The aiming sarge sees no buttons and a centred stick.
+    am3d_sw(c, record + 4u, 0u);
+    am3d_sw(c, record + 8u, 0u);
+    c->r[4] = sarge;
+    dispatch_target(c, addr);
+    am3d_sw(c, record + 4u, buttons);
+    am3d_sw(c, record + 8u, released);
+    c->r[31] = ra;
+    return true;
+  }
+  // camera_tick: aiming that ran out, and the fall.
+  if (state.phase == BigShoePhase::aiming) {
+    if (big_shoe_aim(state, state.held, now, big_shoe.settings)) big_shoe_show(c, true);
+    return false;
+  }
+  if (state.phase == BigShoePhase::idle) return false;
+  const BigShoeFall fall = big_shoe_fall(state, now, big_shoe.settings);
+  if (state.phase == BigShoePhase::falling) {
+    big_shoe_lift(c, big_shoe.shoe, big_shoe.ground + fall.height);
+  } else if (fall.impact) {
+    big_shoe_lift(c, big_shoe.shoe, big_shoe.ground);
+    big_shoe_park(c, big_shoe.shadow);
+    big_shoe_blast(c, big_shoe.shoe);
+    std::fprintf(stderr, "big shoe: impact\n");
+  } else if (fall.done) {
+    big_shoe_park(c, big_shoe.shoe);
+  }
+  c->r[31] = ra;
+  return false;
 }
 
 // Keyboard prompts, see docs/research/re/keyboard-prompts.md. Finds the

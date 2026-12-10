@@ -2,6 +2,7 @@
 #include "cd_track.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -61,6 +62,12 @@ struct ServedDirectory {
 };
 
 std::vector<ModFile> mod_files;
+// The sectors past the disc that hold moved and new files, from the first
+// to one past the last. 0 and 0 when nothing moved.
+uint32_t past_first = 0;
+uint32_t past_end = 0;
+// A read may run on this far past the last of them.
+constexpr uint32_t past_read_on = 75u;
 std::vector<ServedDirectory> served_directories;
 // A CD position stops at 99:59:74.
 constexpr uint32_t last_position = 100u * 60u * 75u;
@@ -207,6 +214,7 @@ bool iso_name(const std::string &name) {
 void build_mod_layout() {
   mod_files.clear();
   served_directories.clear();
+  past_first = past_end = 0;
   std::error_code error;
   if (mods_root.empty() || !std::filesystem::is_directory(mods_root, error) || iso_directories.empty()) return;
 
@@ -229,6 +237,7 @@ void build_mod_layout() {
   bool descriptor_changed = false;
 
   uint32_t next = std::max(volume_sectors, track_positions.empty() ? 0u : track_positions[0]);
+  const uint32_t first = next;
   const auto place = [&](uint32_t size, uint32_t &lba) {
     if (next + sectors_of(size) + 150u > last_position) return false;
     lba = next;
@@ -343,6 +352,10 @@ void build_mod_layout() {
       child.changed = true;
     }
   }
+  if (next > first) {
+    past_first = first;
+    past_end = next;
+  }
   for (auto &directory : directories)
     if (directory.changed) served_directories.push_back({directory.lba, std::move(directory.bytes)});
   if (descriptor_changed)
@@ -373,6 +386,15 @@ bool overlay_user_sector(uint32_t lba, uint8_t *user) {
   return false;
 }
 
+// A read runs on past the end of a file. On the disc it reads the next
+// file; past the disc it reads zeros up to past_read_on beyond the moved
+// files. Cabin Fever reads its TMS one sector past the end. Without the
+// sector a moved TMS failed that read and the load waited 11 seconds.
+// See docs/research/re/mod-files.md.
+bool past_moved_files(uint32_t lba) {
+  return past_end > past_first && lba >= past_first && lba < past_end + past_read_on;
+}
+
 // Past the disc a sector exists only as a mod's. Its header gives its
 // position; the subheader is the volume descriptor's.
 bool mod_raw_sector(uint32_t lba, CdRawSector &sector) {
@@ -381,7 +403,10 @@ bool mod_raw_sector(uint32_t lba, CdRawSector &sector) {
   track.seekg(static_cast<std::streamoff>((uint64_t(track_first) + 16u) * raw_sector_size));
   if (!track.read(reinterpret_cast<char *>(shape.data()), static_cast<std::streamsize>(shape.size()))) return false;
   sector.fill(0);
-  if (!overlay_user_sector(lba, sector.data() + mode2_data_offset)) return false;
+  if (!overlay_user_sector(lba, sector.data() + mode2_data_offset)) {
+    if (!past_moved_files(lba)) return false;
+    std::memset(sector.data() + mode2_data_offset, 0, user_sector_size);
+  }
   std::memcpy(sector.data(), shape.data(), mode2_data_offset);
   const uint32_t position = lba + 150u;
   sector[12] = to_bcd(position / 75u / 60u);
@@ -421,9 +446,29 @@ bool mount_cd_track(const std::filesystem::path &path, uint32_t first, uint32_t 
   return true;
 }
 
+bool read_cd_mod_file(const std::string &path, std::vector<uint8_t> &bytes) {
+  const auto same = [](const std::string &a, const std::string &b) {
+    return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
+      return std::toupper(static_cast<unsigned char>(x)) == std::toupper(static_cast<unsigned char>(y));
+    });
+  };
+  for (const auto &file : mod_files) {
+    if (!same(file.path, path)) continue;
+    std::ifstream stream(file.source, std::ios::binary);
+    if (!stream) return false;
+    bytes.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+    return true;
+  }
+  return false;
+}
+
 bool read_cd_sector(uint32_t lba, CdSector &sector) {
   if (overlay_user_sector(lba, sector.data())) return true;
-  if (lba >= track_count) return false;
+  if (lba >= track_count) {
+    if (!past_moved_files(lba)) return false;
+    sector.fill(0);
+    return true;
+  }
   return read_sector(track, uint64_t(track_first) + lba, sector);
 }
 

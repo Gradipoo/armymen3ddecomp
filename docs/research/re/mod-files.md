@@ -71,7 +71,10 @@ descriptor and the disc's lead-out, 306,089 here, and stops before
 Reads then take, in order: a changed directory or volume descriptor, a
 mod file, the disc. Past the disc a raw sector exists only as a mod's.
 Its sync and subheader come from sector 16, its header from its own
-position, mode 2.
+position, mode 2. A read may run on past a file's end, as a read on the
+disc runs into the next file. Past the disc the sectors after the last
+placed file, up to 75 more, read as zeros. Beyond that there is no
+sector.
 
 Each mod file prints one line when the layout is built, for example
 `mods: DATA/ALP8.MI9 from DIR is larger, placed past the disc`.
@@ -94,6 +97,12 @@ beside `MISSION.INI`, so a peer without them gets another hash.
   from the new files, 501 sectors past the disc, and frame 1900 shows
   the same briefing as the disc's bootcamp. Without `NEW8.SCN` it stayed
   on the loading screen; without `NEW8.TXT` it ran with no briefings.
+- Cabin Fever reads its TMS 150 sectors from the start, one past the
+  end of a 149 sector mod TMS. Before the zeros that read failed and the
+  level load took 791 VBlanks against the disc's 185
+  (`build/mulmaps/fix2.pads`, a CD sector log). With them it took 186.
+  `test_cd_overlay` reads two sectors past a moved file and none 75
+  beyond.
 - `build/mul1-frontend` without mods: flag return at 12154 and win at
   12158, as before. With `build/mods-flag1` it still does not reach the
   flag (see [two-player-maps.md](two-player-maps.md#gameplay-inputs)).
@@ -106,5 +115,8 @@ beside `MISSION.INI`, so a peer without them gets another hash.
 - The default mods folder is `mods` beside the working directory when
   `AM3D_MODS` is not set, but the online hash only reads mods from
   `AM3D_MODS`.
-- Mods are not in `settings.ini` or the launcher yet, and there is one
-  folder, not a list.
+- The game still reads one folder. The launcher keeps a list: it copies
+  the mods that are on into `active-mods/` and passes that folder as
+  `AM3D_MODS` (`src/launcher/launcher_core.cpp`, `assemble_mods`). It
+  refuses two mods that change the same file. Mods are not in
+  `settings.ini`.

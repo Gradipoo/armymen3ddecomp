@@ -22,6 +22,7 @@ def load(name):
 PREPARE = load("prepare_disc")
 BUILD = load("build_game")
 CONFIGURE = load("configure")
+INSTALL = load("install_mod")
 
 
 class PrepareDiscTests(unittest.TestCase):
@@ -125,3 +126,65 @@ class ConfigureTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InstallModTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.disc = self.root / "disc"
+        for rel in ("DATA/MUL2.TXT", "DATA/MUL2.GLB", "MISSION.INI", "SYSTEM.CNF"):
+            (self.disc / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.disc / rel).write_bytes(b"disc")
+        self.mods = self.root / "mods"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def make_zip(self, name, members):
+        import zipfile
+        path = self.root / name
+        with zipfile.ZipFile(path, "w") as zf:
+            for member, data in members.items():
+                zf.writestr(member, data)
+        return path
+
+    def test_zip_in_a_folder_keeps_disc_names(self):
+        archive = self.make_zip("Big Shoe v2.zip", {
+            "Big Shoe/data/mul2.txt": "script",
+            "Big Shoe/DATA/bigshoe.ini": "ini",
+            "Big Shoe/DATA/toolongname.bin": "x",
+            "Big Shoe/README.md": "read me",
+            "Big Shoe/mission.ini": "ini",
+            "__MACOSX/Big Shoe/._x": "fork",
+        })
+        name, count, skipped = INSTALL.install(archive, self.disc, self.mods)
+        self.assertEqual(name, "Big-Shoe-v2")
+        self.assertEqual(count, 3)
+        files = sorted(p.relative_to(self.mods / name).as_posix() for p in (self.mods / name).rglob("*") if p.is_file())
+        self.assertEqual(files, ["DATA/BIGSHOE.INI", "DATA/MUL2.TXT", "MISSION.INI"])
+        self.assertIn("data/toolongname.bin", [s.lower() for s in skipped])
+        self.assertIn("README.md", skipped)
+
+    def test_reinstall_replaces_the_mod(self):
+        INSTALL.install(self.make_zip("m.zip", {"DATA/MUL2.TXT": "a", "DATA/NEW.BIN": "n"}), self.disc, self.mods)
+        INSTALL.install(self.make_zip("m.zip", {"DATA/MUL2.TXT": "b"}), self.disc, self.mods)
+        self.assertEqual((self.mods / "m" / "DATA" / "MUL2.TXT").read_text(), "b")
+        self.assertFalse((self.mods / "m" / "DATA" / "NEW.BIN").exists())
+        self.assertEqual([p.name for p in self.mods.iterdir()], ["m"])
+
+    def test_refuses_unsafe_or_empty_archives(self):
+        with self.assertRaises(INSTALL.InstallError):
+            INSTALL.install(self.make_zip("bad.zip", {"../DATA/MUL2.TXT": "x"}), self.disc, self.mods)
+        with self.assertRaises(INSTALL.InstallError):
+            INSTALL.install(self.make_zip("none.zip", {"notes/readme.txt": "x"}), self.disc, self.mods)
+        with self.assertRaises(INSTALL.InstallError):
+            INSTALL.install(self.root / "disc" / "SYSTEM.CNF", self.disc, self.mods)
+        self.assertFalse((self.root / "DATA").exists())
+
+    def test_a_folder_installs(self):
+        folder = self.root / "MyMod"
+        (folder / "DATA").mkdir(parents=True)
+        (folder / "DATA" / "MUL2.GLB").write_bytes(b"glb")
+        name, count, _ = INSTALL.install(folder, self.disc, self.mods)
+        self.assertEqual((name, count), ("MyMod", 1))

@@ -150,7 +150,7 @@ HostSettings parse_host_settings(std::string_view text, std::vector<std::string>
                 settings.input.mouse_buttons.clear();
                 mouse_seen = true;
             } else if (section != "video" && section != "keys" && section != "mouse" &&
-                       section != "online") {
+                       section != "online" && section != "game") {
                 warn("unknown section " + section);
             }
             continue;
@@ -181,6 +181,9 @@ HostSettings parse_host_settings(std::string_view text, std::vector<std::string>
             } else {
                 settings.input.mouse_buttons.emplace_back(key, lower(value));
             }
+        } else if (section == "game") {
+            if (key != "speed") warn("unknown game setting " + key);
+            else if (!parse_int(value, 100, 200, settings.game.speed)) warn("speed must be 100 to 200");
         } else if (section == "online") {
             if (key == "full_view") {
                 if (!parse_switch(value, settings.online.full_view)) warn("full_view must be on or off");
@@ -264,6 +267,12 @@ std::string format_host_settings(const HostSettings& settings) {
         << "# Button glyphs: auto follows the last device you pressed a button on,\n"
            "# keyboard always shows key caps, controller always shows the original.\n"
         << "prompts = " << prompt_mode_name(settings.video.prompts) << '\n'
+        << "\n[game]\n"
+           "# CPU and GPU speed in percent of the PlayStation's, 100 to 200. Higher\n"
+           "# draws more pictures a second in busy scenes like the split screen.\n"
+           "# The game keeps its pace. 100 is the console. Online, both players\n"
+           "# need the same speed.\n"
+        << "speed = " << settings.game.speed << '\n'
         << "\n[keys]\n"
            "# Key names are SDL scancode names. Buttons: up down left right cross circle\n"
            "# square triangle l1 r1 l2 r2 l3 r3 start select.\n";

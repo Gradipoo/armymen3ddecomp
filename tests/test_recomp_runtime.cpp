@@ -92,8 +92,22 @@ void store_two_player_event_six(CPU *cpu) {
     am3d_sw(cpu, 0x8009f860u, 6u);
 }
 
+// A stand-in for the blast FUN_8003d4f0: records its source and the
+// weapon slot it would read, then clobbers ra as a real body may.
+uint32_t blast_calls = 0;
+uint32_t blast_source = 0;
+uint32_t blast_weapon = 0;
+void record_blast(CPU *cpu) {
+    ++blast_calls;
+    blast_source = cpu->r[4];
+    blast_weapon = am3d_lhu(cpu, cpu->r[4] + 152);
+    cpu->r[31] = 0;
+}
+
 am3d::recomp::CompiledFunction lookup(uint32_t address) {
     switch (address) {
+    case 0x8003d4f0u:
+        return record_blast;
     case translated_entry:
     case overridden_entry:
         return read_guest_word;
@@ -1402,6 +1416,34 @@ bool transfers_mounted_cd_sectors(CPU *cpu, const std::filesystem::path &path) {
            am3d_lbu(cpu, ring + ring_count * 32) == 0xab;
 }
 
+// A mod script's EXPLODE reaches the empty body FUN_8004ffc0 with the
+// object in a1. It runs the blast at the object as explosives (slot 6),
+// then gives back the object's own half word and ra. An object parked in
+// collision cell (0,0) and a null object get no blast.
+// See docs/research/re/mod-explode.md.
+bool runs_mod_explode_as_blast(CPU *cpu) {
+    constexpr uint32_t object = 0x80100000u;
+    am3d_sw(cpu, 0x800ad0a0u, 2000);  // ExplosiveExplosionRadius in slot 6
+    am3d_sw(cpu, 0x8009f0f0u, 0);
+    am3d_sw(cpu, object + 24, 100000);
+    am3d_sw(cpu, object + 28, 120000);
+    am3d_sh(cpu, object + 152, 0x1234);
+    blast_calls = 0;
+    cpu->r[5] = object;
+    cpu->r[31] = 0x80039068u;
+    am3d_dispatch(cpu, 0x8004ffc0u);
+    if (blast_calls != 1 || blast_source != object || blast_weapon != 6) return false;
+    if (am3d_lhu(cpu, object + 152) != 0x1234 || cpu->r[31] != 0x80039068u) return false;
+
+    am3d_sw(cpu, object + 24, 3648);
+    am3d_sw(cpu, object + 28, 2527);
+    am3d_dispatch(cpu, 0x8004ffc0u);
+    if (blast_calls != 1) return false;
+    cpu->r[5] = 0;
+    am3d_dispatch(cpu, 0x8004ffc0u);
+    return blast_calls == 1;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -1437,6 +1479,7 @@ int main(int argc, char **argv) {
     if (!keeps_two_player_sprintf_operands(&cpu)) return 40;
     if (!leaves_mode4_campaign_arm_alone(&cpu)) return 41;
     if (!copies_ini_fog_when_event_six_is_patched(&cpu)) return 46;
+    if (!runs_mod_explode_as_blast(&cpu)) return 47;
     if (!am3d::recomp::detail::digital_pad2_connected) return 44;
     config.two_player = false;
     am3d::recomp::configure_runtime(config);

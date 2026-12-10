@@ -10,8 +10,9 @@
 
 namespace am3d::platform {
 
-// Host presentation and input settings. None of these reach the guest
-// except as the PS1 pad word, so tapes and lockstep stay deterministic.
+// Host presentation and input settings. Only the PS1 pad word and the
+// game speed reach the guest. Tapes and lockstep carry the speed, so they
+// stay deterministic.
 enum class FullscreenMode { off, desktop, exclusive };
 enum class ScalingMode { nearest, linear, integer };
 // Which button glyphs the picture shows. automatic follows the last
@@ -53,15 +54,24 @@ struct OnlineSettings {
     bool full_view = true;
 };
 
+struct GameSettings {
+    // CPU and GPU speed in percent of the PlayStation's, 100 to 200. Busy
+    // scenes such as the split screen then draw more pictures a second.
+    // The game keeps its own pace. Above 200 the pad stops answering.
+    // See docs/research/re/cpu-speed.md.
+    int speed = 200;
+};
+
 struct HostSettings {
     VideoSettings video;
     InputSettings input;
     OnlineSettings online;
+    GameSettings game;
 };
 
 HostSettings default_host_settings();
 
-// INI text with [video], [keys], [mouse] and [online] sections. Unknown or invalid
+// INI text with [video], [game], [keys], [mouse] and [online] sections. Unknown or invalid
 // lines are skipped and reported in warnings. A [keys] or [mouse]
 // section in the text replaces the default bindings of that section.
 HostSettings parse_host_settings(std::string_view text, std::vector<std::string>* warnings = nullptr);

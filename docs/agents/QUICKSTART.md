@@ -70,11 +70,15 @@ with its source line. The variables `tools/session.py` sets:
 | `AM3D_FRONTEND`, `AM3D_TWO_PLAYER` | Start at the original menus. Plug in pad 2. |
 | `AM3D_ONLINE_MENU` | `0` leaves out the Online entry in 2 Players. It is on by default with the frontend. |
 | `AM3D_ONLINE_MATCH_TAPE` | Pad 1 tape for the match after Host game or Join game. Without it the match takes live input. |
+| `AM3D_SPEED` | Game speed for one run, 100 to 200 percent. Without it a window uses `[game] speed` and a replay uses `TAPE.speed` or 100. See [cpu-speed.md](../research/re/cpu-speed.md). |
 | `AM3D_FULL_VIEW` | `1` turns on the online full view for a lockstep peer or an `AM3D_LOCAL_SLOT` run. The Online entry sets it from `[online] full_view`. See [online-full-view.md](../research/re/online-full-view.md). |
 
 The release launcher (`src/launcher/`, see [RELEASE.md](../RELEASE.md))
 reads `AM3D_PYTHON`, the Python it runs the release scripts with, and
 `AM3D_LAUNCHER_SHOT=PATH`, which saves a BMP of the idle menu and quits.
+With it, `AM3D_LAUNCHER_SCREEN=mods` shots the mods screen instead.
+`AM3D_LAUNCHER_WORK=DIR` uses DIR as the work folder, so a test does not
+touch the player's own.
 `AM3D_LAUNCHER_TEST` is only set by `test_launcher_core`.
 
 Release bundle by hand on macOS, after `tools/release/fetch_zig.py --out
