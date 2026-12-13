@@ -11,7 +11,8 @@ namespace am3d::net {
 constexpr std::uint32_t kLockstepVersion = 5u;
 // Full view draws both views at full height, which changes the game's
 // timing, so a full-view peer only plays another full-view peer.
-constexpr std::uint32_t kLockstepFullViewVersion = 6u;
+// Version 7: full view tests objects against the full 240 lines.
+constexpr std::uint32_t kLockstepFullViewVersion = 7u;
 // A peer that sends this map takes the other peer's map.
 constexpr std::uint32_t kLockstepAnyMap = 0xffffffffu;
 
