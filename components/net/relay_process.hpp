@@ -3,11 +3,18 @@
 // and reads what it found from a small status file.
 #pragma once
 
+#include <atomic>
 #include <filesystem>
 #include <string>
 #include <vector>
 
 namespace am3d::net {
+
+// Called by the relay itself. Sets *stop when RelayProcess::stop asks.
+// POSIX sends SIGTERM, which the relay handles itself, so this does
+// nothing there. Windows has no such signal for a program without a
+// console, so stop sets a named event the relay watches.
+void watch_for_stop(std::atomic<bool>* stop);
 
 class RelayProcess {
 public:
@@ -20,7 +27,8 @@ public:
     // Paths and arguments are UTF-8. No console window opens on Windows.
     bool start(const std::filesystem::path& exe, const std::vector<std::string>& args);
     bool running();
-    // Asks the relay to stop and waits up to wait_ms before ending it.
+    // Asks the relay to stop, so it can close its router port, and waits up
+    // to wait_ms before ending it.
     void stop(int wait_ms = 3000);
 
 private:

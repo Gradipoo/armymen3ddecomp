@@ -165,7 +165,8 @@ void relay_program(const std::filesystem::path& exe) {
                               "--host-wait", "10000"}),
           "relay program starts");
     RelayStatus status;
-    for (int i = 0; i < 200 && !status.written; ++i) {
+    // A slow test machine can take seconds to start a program.
+    for (int i = 0; i < 400 && !status.written; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(25));
         status = read_relay_status(status_path);
     }

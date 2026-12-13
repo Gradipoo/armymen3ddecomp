@@ -24,6 +24,13 @@ namespace am3d::net {
 #ifdef _WIN32
 namespace {
 
+// The event RelayProcess::stop sets for the relay with this process id.
+// Both sides create it, so neither has to come first.
+HANDLE stop_event(DWORD pid) {
+    const std::wstring name = L"Local\\am3d-relay-stop-" + std::to_wstring(pid);
+    return CreateEventW(nullptr, TRUE, FALSE, name.c_str());
+}
+
 std::wstring wide(const std::string& text) {
     if (text.empty()) return {};
     const int size = MultiByteToWideChar(CP_UTF8, 0, text.data(), int(text.size()), nullptr, 0);
@@ -73,11 +80,23 @@ bool RelayProcess::running() {
     return process_ && WaitForSingleObject(static_cast<HANDLE>(process_), 0) == WAIT_TIMEOUT;
 }
 
+void watch_for_stop(std::atomic<bool>* stop) {
+    HANDLE event = stop_event(GetCurrentProcessId());
+    if (!event) return;
+    std::thread([event, stop] {
+        if (WaitForSingleObject(event, INFINITE) == WAIT_OBJECT_0) stop->store(true);
+        CloseHandle(event);
+    }).detach();
+}
+
 void RelayProcess::stop(int wait_ms) {
     if (!process_) return;
-    // The relay ends by itself once the host's game closes its connection.
-    if (WaitForSingleObject(static_cast<HANDLE>(process_), DWORD(wait_ms)) == WAIT_TIMEOUT)
-        TerminateProcess(static_cast<HANDLE>(process_), 1);
+    const auto process = static_cast<HANDLE>(process_);
+    if (HANDLE event = stop_event(GetProcessId(process))) {
+        SetEvent(event);
+        CloseHandle(event);
+    }
+    if (WaitForSingleObject(process, DWORD(wait_ms)) == WAIT_TIMEOUT) TerminateProcess(process, 1);
     CloseHandle(static_cast<HANDLE>(process_));
     process_ = nullptr;
 }
@@ -104,6 +123,8 @@ bool RelayProcess::running() {
     pid_ = -1;
     return false;
 }
+
+void watch_for_stop(std::atomic<bool>*) {}
 
 void RelayProcess::stop(int wait_ms) {
     if (pid_ <= 0) return;

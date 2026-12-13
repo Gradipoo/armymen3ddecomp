@@ -109,6 +109,7 @@ int main(int argc, char** argv) {
 #endif
 #ifdef _WIN32
     SetConsoleCtrlHandler(on_console, TRUE);
+    net::watch_for_stop(&stop_requested);
 #endif
 
     net::RelayStatus status;
@@ -120,8 +121,11 @@ int main(int argc, char** argv) {
     };
     if (!net::sockets::startup()) return fail("NO NETWORK");
 
-    if (const std::string line = relay::ensure_firewall_rule(own_path(argv[0])); !line.empty())
-        std::cerr << "relay: " << line << '\n';
+    // Only another computer needs the firewall rule. The tests' loopback
+    // relay skips it, so it never asks.
+    if (address != "127.0.0.1")
+        if (const std::string line = relay::ensure_firewall_rule(own_path(argv[0])); !line.empty())
+            std::cerr << "relay: " << line << '\n';
 
     // The first free port from the one asked for.
     int listen_fd = -1;
