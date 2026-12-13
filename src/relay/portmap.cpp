@@ -310,24 +310,32 @@ Mapping map_port(std::uint16_t internal_port, const std::string& local_ip, const
     return m;
 }
 
-void unmap_port(const Mapping& m, const PortmapOptions& options) {
-    if (!m.ok) return;
+bool unmap_port(const Mapping& m, const PortmapOptions& options) {
+    if (!m.ok) return false;
     const int wait = std::min(options.wait_ms, 1000);
     if (m.method == "UPnP") {
         const UpnpService service{m.upnp_service, m.upnp_control_url};
-        soap_call(service, "DeletePortMapping",
-                  "<NewRemoteHost></NewRemoteHost><NewExternalPort>" + std::to_string(m.external_port) +
-                      "</NewExternalPort><NewProtocol>TCP</NewProtocol>",
-                  nullptr, wait);
-    } else if (m.method == "NAT-PMP") {
-        const auto request = natpmp_map_request(m.internal_port, 0, 0);
-        ask_udp(m.gateway, options.pmp_port, request.data(), request.size(), wait,
-                [](const std::uint8_t* data, std::size_t size) { return size >= 2 && data[1] == 130; });
-    } else if (m.method == "PCP") {
-        const auto request = pcp_map_request(m.local_ip, m.pcp_nonce, m.internal_port, 0, 0);
-        ask_udp(m.gateway, options.pmp_port, request.data(), request.size(), wait,
-                [](const std::uint8_t* data, std::size_t size) { return size >= 4 && data[1] == 0x81; });
+        return soap_call(service, "DeletePortMapping",
+                         "<NewRemoteHost></NewRemoteHost><NewExternalPort>" + std::to_string(m.external_port) +
+                             "</NewExternalPort><NewProtocol>TCP</NewProtocol>",
+                         nullptr, wait) == 200;
     }
+    // NAT-PMP and PCP: the reply to a lifetime of 0, with result 0.
+    if (m.method == "NAT-PMP") {
+        const auto request = natpmp_map_request(m.internal_port, 0, 0);
+        return ask_udp(m.gateway, options.pmp_port, request.data(), request.size(), wait,
+                       [](const std::uint8_t* data, std::size_t size) {
+                           return size >= 4 && data[1] == 130 && data[2] == 0 && data[3] == 0;
+                       });
+    }
+    if (m.method == "PCP") {
+        const auto request = pcp_map_request(m.local_ip, m.pcp_nonce, m.internal_port, 0, 0);
+        return ask_udp(m.gateway, options.pmp_port, request.data(), request.size(), wait,
+                       [](const std::uint8_t* data, std::size_t size) {
+                           return size >= 4 && data[1] == 0x81 && data[3] == 0;
+                       });
+    }
+    return false;
 }
 
 std::string local_address(const std::string& toward) {

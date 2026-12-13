@@ -181,7 +181,13 @@ int main(int argc, char** argv) {
 
     const int result = net::run_relay(listen_fd, token, host_wait, &stop_requested);
     net::sockets::close_socket(listen_fd);
-    relay::unmap_port(mapping, options);
-    std::cerr << "relay: " << (result == 0 ? "the match ended" : result == 1 ? "the host left" : "stopped") << '\n';
+    std::cerr << "relay: "
+              << (result == 0   ? "the match ended"
+                  : result == 1 ? "no match: the host did not come, or left before a player joined"
+                                : "stopped")
+              << '\n';
+    if (mapping.ok)
+        std::cerr << "relay: " << (relay::unmap_port(mapping, options) ? "the router closed TCP " : "the router did not confirm closing TCP ")
+                  << mapping.external_port << '\n';
     return result < 0 ? 1 : 0;
 }

@@ -42,7 +42,8 @@ struct Mapping {
 };
 
 Mapping map_port(std::uint16_t internal_port, const std::string& local_ip, const PortmapOptions& options);
-void unmap_port(const Mapping& mapping, const PortmapOptions& options);
+// True once the router confirms the port is closed again.
+bool unmap_port(const Mapping& mapping, const PortmapOptions& options);
 
 // The IPv4 gateway of the default route, or empty.
 std::string default_gateway();

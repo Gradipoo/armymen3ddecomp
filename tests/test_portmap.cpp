@@ -186,7 +186,7 @@ void natpmp_and_pcp() {
         check(mapping.ok && mapping.method == "NAT-PMP" && mapping.external_port == 47391 &&
                   mapping.external_ip == "203.0.113.9",
               "NAT-PMP maps the port");
-        unmap_port(mapping, options);
+        check(unmap_port(mapping, options), "NAT-PMP confirms the removal");
         std::lock_guard<std::mutex> lock(router.mutex);
         check(router.lifetimes.size() == 2 && router.lifetimes[0] == 3600 && router.lifetimes[1] == 0,
               "NAT-PMP removes the port");
@@ -198,7 +198,7 @@ void natpmp_and_pcp() {
         check(mapping.ok && mapping.method == "PCP" && mapping.external_port == 47391 &&
                   mapping.external_ip == "198.51.100.4",
               "PCP maps the port after NAT-PMP fails");
-        unmap_port(mapping, options);
+        check(unmap_port(mapping, options), "PCP confirms the removal");
         std::lock_guard<std::mutex> lock(router.mutex);
         check(router.lifetimes.size() == 2 && router.lifetimes[1] == 0, "PCP removes the port");
     }
@@ -290,7 +290,7 @@ void upnp() {
     check(mapping.ok && mapping.method == "UPnP" && mapping.external_ip == "203.0.113.77" &&
               mapping.external_port == 47391,
           "UPnP maps the port");
-    unmap_port(mapping, options);
+    check(unmap_port(mapping, options), "UPnP confirms the removal");
     done = true;
     web.join();
     answer.join();
