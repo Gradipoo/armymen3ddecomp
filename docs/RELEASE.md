@@ -90,6 +90,36 @@ The Linux build is for x86-64 with glibc 2.35 or newer (Ubuntu 22.04
 and later). It ships its own `libSDL2` beside the launcher.
 If the zenity file dialog is missing, drop the disc file on the window.
 
+## Hosting online
+
+2 Players, Online works between two computers. Both need the same
+release, the same mods on, and the same `full_view` and `speed`.
+
+On the host:
+
+1. Choose SETTINGS. Under `[online]` set `listen = 0.0.0.0:47391`. The
+   default, `127.0.0.1`, only accepts a player on the same computer.
+2. Choose Host game. The game listens on TCP port 47391.
+3. The first time, your system may ask to let `am3d_game` accept
+   connections. Allow it. On Windows choose Allow access, with an
+   administrator account. If your network is set to Public, tick
+   Public networks too.
+4. For a player outside your home network, forward TCP port 47391 on
+   your router to this computer. The game does not open router ports
+   itself.
+
+On the other computer set `join` to the host's address and port, such
+as `join = 192.168.1.20:47391`. Use the host's local address on the
+same network and its public address from outside. Then choose Join
+game. It keeps trying until the host answers.
+
+If the joiner waits and never connects, check that the host chose Host
+game, the router's port forward, and the firewall. On Windows, choosing
+Cancel at that first question blocks the game from then on. Open
+Windows Defender Firewall, Advanced settings, Inbound Rules, delete the
+block rules for `am3d_game`, and host again to be asked again. On
+Linux with a firewall such as ufw, allow TCP port 47391.
+
 ## Where files go
 
 The launcher keeps its work in your user data folder:
