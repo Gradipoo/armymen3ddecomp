@@ -17,7 +17,7 @@ find_package(Threads REQUIRED)
 add_library(am3d_recomp_runtime STATIC components/recomp/runtime.cpp
     components/recomp/cd_track.cpp components/recomp/pad_tape.cpp components/recomp/online_menu.cpp
     components/recomp/spu_mixer.cpp components/recomp/full_view.cpp components/recomp/big_shoe.cpp components/recomp/toy_kit.cpp components/recomp/toys.cpp components/recomp/toys_guest.cpp
-    components/recomp/gameplay_inputs.cpp src/platform/resolver.c)
+    components/recomp/gameplay_inputs.cpp components/recomp/audio_ring.cpp src/platform/resolver.c)
 target_include_directories(am3d_recomp_runtime PUBLIC components/recomp
     PRIVATE components/platform src/platform)
 target_link_libraries(am3d_recomp_runtime PUBLIC Threads::Threads)
@@ -1048,6 +1048,9 @@ if(BUILD_TESTING)
     add_executable(test_spu_mixer tests/test_spu_mixer.cpp)
     target_link_libraries(test_spu_mixer PRIVATE am3d_recomp_runtime)
     add_test(NAME spu_mixer COMMAND test_spu_mixer)
+    add_executable(test_audio_ring tests/test_audio_ring.cpp)
+    target_link_libraries(test_audio_ring PRIVATE am3d_recomp_runtime)
+    add_test(NAME audio_ring COMMAND test_audio_ring)
     add_executable(test_full_view tests/test_full_view.cpp)
     target_link_libraries(test_full_view PRIVATE am3d_recomp_runtime)
     target_include_directories(test_full_view PRIVATE components/platform)
