@@ -59,6 +59,9 @@ jobs:
       - name: zig
         run: python tools/release/fetch_zig.py --out build/tools/zig
 
+      - name: Python for the bundle
+        run: python tools/release/fetch_python.py --target ${{ matrix.target }} --out build/tools/python
+
       - name: SDL2 build dependencies on Linux
         if: runner.os == 'Linux'
         run: |
@@ -113,10 +116,14 @@ jobs:
         run: >-
           python tools/release/stage.py --target ${{ matrix.target }} --zig build/tools/zig
           --libs build/zig-libs --launcher build/zig-libs/am3d_launcher$([ "$RUNNER_OS" = Windows ] && echo .exe)
-          $SDL_ARGS --out build/release/am3d
+          $SDL_ARGS --python build/tools/python --out build/release/am3d
 
-      - name: Link the game against a stub program from the bundle
-        run: python build/release/am3d/tools/release/build_game.py --selftest --out build/selftest
+      - name: Link the game against a stub program from the bundle, with the bundled Python
+        run: |
+          python=build/release/am3d/python/bin/python3
+          [ "$RUNNER_OS" = Windows ] && python=build/release/am3d/python/python.exe
+          "$python" -c "import sys; assert sys.version_info >= (3, 9); print(sys.version)"
+          "$python" build/release/am3d/tools/release/build_game.py --selftest --out build/selftest
 
       - name: Zip
         run: >-

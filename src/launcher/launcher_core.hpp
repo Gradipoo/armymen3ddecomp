@@ -32,8 +32,11 @@ std::vector<std::uint8_t> read_file(const std::filesystem::path& path);
 // environment the game reads. Empty when the file is missing or malformed.
 std::vector<std::pair<std::string, std::string>> track_environment(const std::filesystem::path& path);
 
-// Interpreter commands to try for Python 3, in order. AM3D_PYTHON wins.
-std::vector<std::vector<std::string>> python_candidates(const char* override_command);
+// Interpreter commands to try for Python 3, in order. AM3D_PYTHON wins,
+// then the Python in the release bundle (tools/release/fetch_python.py),
+// then the system's.
+std::vector<std::vector<std::string>> python_candidates(const char* override_command,
+                                                        const std::filesystem::path& bundle);
 
 // What the launcher offers, from what the work folder holds.
 enum class Stage { no_disc, disc_ready, game_ready };

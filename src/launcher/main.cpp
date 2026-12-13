@@ -551,7 +551,7 @@ private:
     }
 
     void find_python() {
-        for (const auto& candidate : python_candidates(std::getenv("AM3D_PYTHON"))) {
+        for (const auto& candidate : python_candidates(std::getenv("AM3D_PYTHON"), paths_.bundle)) {
             std::vector<std::string> args = candidate;
             args.insert(args.end(), {"-c", "import sys; print(sys.version_info >= (3, 9))"});
             int code = -1;

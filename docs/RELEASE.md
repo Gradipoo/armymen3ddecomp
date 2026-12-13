@@ -9,11 +9,10 @@ own game executable.
 
 - Your own disc image of Army Men 3D (USA): a `.cue` with its `.bin`
   files, or a `.iso`. Only the USA release (SLUS-00491) works.
-- Python 3.9 or newer. On Windows, install it from python.org and keep
-  the `py` launcher option on.
 - About 1.5 GB of free disk space for the toolchain and the build.
 
-The zip already holds the compiler (zig), SDL2 and our prebuilt code.
+The zip already holds Python, the compiler (zig), SDL2 and our prebuilt
+code. You don't need to install anything.
 
 ## Steps
 
@@ -74,8 +73,8 @@ xattr -dr com.apple.quarantine .
 ```
 
 If you approve files one at a time in System Settings instead, approve
-`am3d_launcher`, `zig/zig` and the `libSDL2-2.0.0.dylib` beside the
-launcher. The game loads that same SDL file from the unzipped folder.
+`am3d_launcher`, `python/bin/python3`, `zig/zig` and the
+`libSDL2-2.0.0.dylib` beside the launcher. The game loads that same SDL file from the unzipped folder.
 After you move the folder, the launcher offers BUILD GAME again.
 
 The macOS build is for Apple silicon (arm64), macOS 13 or newer.
@@ -123,3 +122,6 @@ push and uploads them as workflow artifacts. Pushing a tag that starts
 with `v`, such as `v0.1.0-alpha`, also attaches them to a draft release
 with this file as its notes. Publish the draft by hand after checking
 it. The bundle steps are in `tools/release/`.
+`fetch_python.py` pins the bundled Python, a standalone CPython build
+from python-build-standalone, by version and sha256. The launcher runs
+it before any Python on the system. `AM3D_PYTHON` still overrides both.
