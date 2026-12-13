@@ -90,6 +90,33 @@ The Linux build is for x86-64 with glibc 2.35 or newer (Ubuntu 22.04
 and later). It ships its own `libSDL2` beside the launcher.
 If the zenity file dialog is missing, drop the disc file on the window.
 
+## Toy mods
+
+This release comes with six toy mods for two-player matches. The army
+men are in a kid's house, where normal toys are giants. Each mod is its
+own zip on this page, holding one file, `DATA/<NAME>.TOY`, made only of
+our own models and settings. Install one with INSTALL MOD. Any number
+can be on together, and they work on all five two-player maps.
+
+- `toy-slipper-stampede.zip`: sudden death. After three minutes, giant
+  slippers and sneakers stomp near the players. Watch for the shadow.
+- `toy-bowling-ball.zip`: reach the bowling pin, aim along the yellow
+  lane with Left and Right, and press X or Square to roll a giant ball
+  across the map.
+- `toy-lava.zip`: lava patches open where you have walked and keep
+  growing, closing paths as the match goes on.
+- `toy-lunchbox-drop.zip`: a giant lunchbox falls, opens, and a
+  dollhouse pops up. Climb its stairs to the present on the roof for a
+  flamethrower.
+- `toy-bead-maze.zip`: a wire loops across the map with big beads that
+  stop like buses. Walk into one to ride it. Down or Square gets off.
+- `toy-letter-block.zip`: hot potato with 3 lives each. A letter block
+  hangs over one sarge. Touch the other sarge to pass it before it
+  drops. The last life ends the match.
+
+Online, both players need the same toy mods on. These are early: tell
+us what feels wrong.
+
 ## Hosting online
 
 2 Players, Online works between two computers. Both need the same
