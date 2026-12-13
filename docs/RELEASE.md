@@ -133,6 +133,11 @@ On the host:
 3. Send the link to the other player, by chat or email. The match
    starts once they join.
 
+A player on the host's own network, such as another computer at home,
+uses the second link the screen shows, under SAME NETWORK AS YOU.
+Square or H copies it. Many routers do not pass their public address
+back inside the home.
+
 On the other computer, copy the link, then choose 2 Players, Online,
 Join game. The game reads the link from the clipboard and joins. If
 the link changes, copy the new one; the game tries it at once.

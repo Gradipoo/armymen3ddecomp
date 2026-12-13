@@ -69,6 +69,12 @@ fixed size.
   the relay on one computer, from the menus, with the clipboard
   replaced by a file. Both peers match for the whole tape.
 
+The relay also writes a same-network link with the host's local
+address. On the owner's router, opening and closing the port worked by
+both NAT-PMP and UPnP, but a connection to the public address from
+inside the home got no answer (no hairpin NAT). The host screen shows
+the same-network link for that case.
+
 Not tested here: a real router's UPnP, NAT-PMP or PCP, Windows UAC and
 the firewall rule, routers without hairpin NAT, carrier-grade NAT, and
 a match between two networks.

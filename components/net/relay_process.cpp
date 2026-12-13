@@ -138,6 +138,7 @@ RelayStatus read_relay_status(const std::filesystem::path& path) {
         if (key == "link") status.link = value;
         else if (key == "local") status.local_port = unsigned(std::strtoul(value.c_str(), nullptr, 10));
         else if (key == "lan") status.lan_only = value == "1";
+        else if (key == "home") status.home_link = value;
         else if (key == "note") status.note = value;
         else if (key == "error") status.error = value;
         else if (key == "end") status.written = true;
@@ -149,6 +150,7 @@ bool write_relay_status(const std::filesystem::path& path, const RelayStatus& st
     std::ostringstream out;
     if (!status.link.empty()) out << "link " << status.link << '\n';
     if (status.local_port) out << "local " << status.local_port << '\n';
+    if (!status.home_link.empty()) out << "home " << status.home_link << '\n';
     if (status.lan_only) out << "lan 1\n";
     if (!status.note.empty()) out << "note " << status.note << '\n';
     if (!status.error.empty()) out << "error " << status.error << '\n';

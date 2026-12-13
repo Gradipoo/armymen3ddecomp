@@ -479,6 +479,7 @@ public:
         pressed_ = pad.pressed;
         const Uint8* keys = SDL_GetKeyboardState(nullptr);
         copy_key_ = keys && keys[SDL_SCANCODE_C];
+        home_key_ = keys && keys[SDL_SCANCODE_H];
         constexpr std::uint16_t triangle = 0x1000u;
         if (pad.quit || (pad.pressed & triangle) != 0 || (keys && keys[SDL_SCANCODE_ESCAPE])) return true;
         window_->present(vram_, 0, 0, kWidth, kHeight);
@@ -489,6 +490,11 @@ public:
     bool copy_asked() const {
         constexpr std::uint16_t select = 0x0001u;
         return (pressed_ & select) != 0 || copy_key_;
+    }
+    // Square or H asks for the link for the host's own network.
+    bool home_copy_asked() const {
+        constexpr std::uint16_t square = 0x8000u;
+        return (pressed_ & square) != 0 || home_key_;
     }
 
     // The system clipboard, which needs the window's video system.
@@ -567,6 +573,7 @@ private:
     std::vector<std::string> notes_;
     std::uint16_t pressed_ = 0;
     bool copy_key_ = false;
+    bool home_key_ = false;
     std::optional<am3d::platform::SdlPlatform> window_;
     am3d::platform::FillVram vram_;
 };
@@ -649,9 +656,17 @@ int connect_by_relay(bool host, PeerWait& wait, bool hidden, std::unique_ptr<am3
         const bool copied = wait.copy(status.link);
         std::vector<std::string> notes;
         if (status.lan_only) notes.push_back(status.note);
+        const std::size_t copied_line = notes.size();
         notes.push_back(copied ? "THE LINK IS COPIED. SEND IT TO PLAYER 2." : "SEND THIS LINK TO PLAYER 2.");
         notes.push_back("THEY COPY IT, THEN CHOOSE JOIN GAME.");
         notes.push_back("SELECT OR C COPIES IT AGAIN.");
+        // Routers often do not loop the public address back inside, so a
+        // player on this network needs the home link.
+        const bool home = !status.lan_only && !status.home_link.empty() && status.home_link != status.link;
+        if (home) {
+            notes.push_back("SAME NETWORK AS YOU? SQUARE OR H COPIES THIS ONE:");
+            notes.push_back(status.home_link);
+        }
         wait.show("WAITING FOR PLAYER 2", status.link, notes);
         // The host's own game reaches the relay on this computer.
         const RelayLink local{"127.0.0.1", std::uint16_t(status.local_port), link.token};
@@ -673,7 +688,14 @@ int connect_by_relay(bool host, PeerWait& wait, bool hidden, std::unique_ptr<am3
                 lockstep_close(fd);
                 return -2;
             }
-            if (wait.copy_asked()) wait.copy(status.link);
+            if (wait.copy_asked() && wait.copy(status.link)) {
+                notes[copied_line] = "THE LINK IS COPIED. SEND IT TO PLAYER 2.";
+                wait.show("WAITING FOR PLAYER 2", status.link, notes);
+            }
+            if (home && wait.home_copy_asked() && wait.copy(status.home_link)) {
+                notes[copied_line] = "THE SAME NETWORK LINK IS COPIED.";
+                wait.show("WAITING FOR PLAYER 2", status.link, notes);
+            }
         }
         return fd;
     }

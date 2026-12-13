@@ -34,6 +34,7 @@ private:
 // The status file the relay writes once, all at once. A line per fact:
 //   link am3d:<IPv4>:<port>:<token>
 //   local <port>          the relay's port on this computer, for the host's game
+//   home am3d:...         the link for a player on the host's own network
 //   lan 1                 only players on the host's network can join
 //   note <text>           why, in capitals for the wait screen
 //   error <text>          the relay could not start
@@ -41,6 +42,7 @@ struct RelayStatus {
     bool written = false;
     std::string link;
     unsigned local_port = 0;
+    std::string home_link;
     bool lan_only = false;
     std::string note;
     std::string error;

@@ -142,6 +142,21 @@ void relay_pairs() {
     sockets::close_socket(lonely);
 }
 
+void status_file() {
+    const auto path = std::filesystem::temp_directory_path() / ("am3d-status-test-" + make_token() + ".txt");
+    RelayStatus written;
+    written.link = "am3d:203.0.113.7:47391:ABCDEFGH2345";
+    written.home_link = "am3d:192.168.1.20:47391:ABCDEFGH2345";
+    written.local_port = 47391;
+    check(!read_relay_status(path).written, "no status before the relay writes it");
+    check(write_relay_status(path, written), "status written");
+    const auto read = read_relay_status(path);
+    check(read.written && read.link == written.link && read.home_link == written.home_link &&
+              read.local_port == 47391 && !read.lan_only && read.note.empty() && read.error.empty(),
+          "status read back");
+    std::filesystem::remove(path);
+}
+
 void relay_program(const std::filesystem::path& exe) {
     const auto folder = std::filesystem::temp_directory_path();
     const auto status_path = folder / ("am3d-relay-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".txt");
@@ -197,6 +212,7 @@ int main(int argc, char** argv) {
     } else {
         links();
         versions();
+        status_file();
         delayed_pads(0);
         delayed_pads(kLockstepInternetDelay);
         relay_pairs();

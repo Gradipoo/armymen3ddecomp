@@ -146,6 +146,9 @@ int main(int argc, char** argv) {
         }
         link.host = local;
         status.lan_only = true;
+        // Many routers do not loop their own public address back inside,
+        // so a player on the host's network joins by this one.
+        status.home_link = net::format_link(net::RelayLink{local, bound, token});
         if (map) {
             mapping = relay::map_port(bound, local, options);
             if (!mapping.ok) {
@@ -178,6 +181,8 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::cerr << "relay: listening on TCP " << bound << ", link " << status.link << '\n';
+    if (!status.lan_only && !status.home_link.empty())
+        std::cerr << "relay: same network link " << status.home_link << '\n';
 
     const int result = net::run_relay(listen_fd, token, host_wait, &stop_requested);
     net::sockets::close_socket(listen_fd);
