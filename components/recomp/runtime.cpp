@@ -3349,8 +3349,10 @@ static bool prompt_text_dispatch(CPU *c, uint32_t addr) {
 static bool full_view_dispatch(CPU *c, uint32_t addr) {
   using namespace am3d::recomp::detail;
   static bool soldier_as_single = false;
+  // True while the object draw runs its screen test as mode 3.
+  static bool object_test_as_single = false;
   // guest_word charges no load time, so the check itself does not move timing.
-  if (!soldier_as_single && guest_word(mode_word) != split_mode) {
+  if (!soldier_as_single && !object_test_as_single && guest_word(mode_word) != split_mode) {
     full_view_projecting_view = -1;
     return false;
   }
@@ -3375,6 +3377,23 @@ static bool full_view_dispatch(CPU *c, uint32_t addr) {
     dispatch_target(c, addr);
     am3d_sw(c, mode_word, split_mode);
     soldier_as_single = false;
+    return true;
+  }
+  if (object_test_as_single && addr == object_drawn && ra == object_drawn_ra) {
+    // Past the screen test. The object's own drawing sees mode 4.
+    object_test_as_single = false;
+    am3d_sw(c, mode_word, split_mode);
+  }
+  if (addr == object_draw && !object_test_as_single && guest_word(mode_word) == split_mode) {
+    // The object draw keeps the split screen's 120-line test, which in a
+    // 240-line full view drops every object below the middle of the
+    // screen. Characters, trees and rocks flickered as they crossed it.
+    object_test_as_single = true;
+    am3d_sw(c, mode_word, single_mode);
+    dispatch_target(c, addr);
+    // A culled object returns before the call that puts mode 4 back.
+    if (object_test_as_single) am3d_sw(c, mode_word, split_mode);
+    object_test_as_single = false;
     return true;
   }
   if (addr == draw_list) {

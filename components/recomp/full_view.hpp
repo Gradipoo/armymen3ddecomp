@@ -20,6 +20,17 @@ constexpr std::uint32_t single_mode = 3u;
 
 // The soldier submit. It places the HUD from the mode word.
 constexpr std::uint32_t soldier_submit = 0x800216e0u;
+// The object draw FUN_800278ec, reached through each object's table. It
+// projects the object's bounding sphere and draws it only when the
+// sphere's screen Y range meets 0 to 120 in mode 4, or 0 to 240 in any
+// other mode (inline constant at 0x80027a54). A full view is 240 lines,
+// so it runs as mode 3 up to its first call after that test.
+constexpr std::uint32_t object_draw = 0x800278ecu;
+// The first call after the test, FUN_800274fc, by callee and return
+// address. The mode word goes back to 4 here.
+constexpr std::uint32_t object_drawn = 0x800274fcu;
+constexpr std::uint32_t object_drawn_ra = 0x80027aa8u;
+
 // Waits for the GPU, then sends one ordering table with DrawOTag.
 constexpr std::uint32_t draw_list = 0x8007c11cu;
 

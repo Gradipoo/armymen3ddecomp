@@ -78,6 +78,7 @@ While the mode word is 4, by callee and return address:
 | SetDefDrawEnv from `0x80024fb4` | height `0xf0` |
 | SetDefDrawEnv from `0x80022eb8` | top at the buffer, height `0xf0` |
 | `FUN_800216e0` | runs with mode 3 |
+| `FUN_800278ec` | runs with mode 3 up to its call of `FUN_800274fc` (returns to `0x80027aa8`) |
 | `FUN_8007c11c` from `0x80024fd8` and `0x80022ed0` | tags the top and bottom table |
 | SetGeomOffset from `0x8001ca1c` | OFY `0x78` (placement help panel) |
 | `FUN_8007c4ec` from `0x8001c890` | Y plus 120 (placement prompt) |
@@ -104,8 +105,31 @@ VRAM copy of `0,0` to itself. It stays.
   applied the recorded pads. The flag return was not reached.
 - Full view changes the game's timing. A tape recorded with the split
   screen does not reach its recorded milestones with full view, and the
-  handshake sends a version of its own (now 4) so a full-view peer only
+  handshake sends a version of its own (now 7) so a full-view peer only
   plays another one.
+
+## Object screen test
+
+`FUN_800278ec` draws one object: characters, trees, rocks and the other
+models. Nothing calls it with `jal`; each object's table reaches it. It
+projects the object's centre and a radius with the view's offset, then
+at `0x80027a04` loads the mode word. In mode 4 it keeps the object only
+when the sphere's Y range meets 0 to `0x79` (`slti` at `0x80027a54`).
+In any other mode the bound is `0xf1` (`0x80027a8c`). X is 0 to `0x201`
+in both.
+
+A full view is 240 lines with OFY `0x90`, so the mode 4 test dropped
+every object whose sphere lay below line 120: nearby soldiers, trees
+and rocks vanished, and flickered as they crossed the middle of the
+screen. The ground is not drawn through it and stayed.
+
+Full view now sets the mode word to 3 when `FUN_800278ec` is called in
+mode 4 and puts 4 back at its first call after the test, `FUN_800274fc`
+from `0x80027aa8`, so the object's own drawing sees the split screen
+as before. A culled object returns without that call, and the mode is
+put back when it returns. No other `slti` or `sltiu` against `0x79`
+sits near a mode word load. Both peers run it the same way. The work
+changes, so the full-view handshake version is now 7.
 
 ## Blending
 
