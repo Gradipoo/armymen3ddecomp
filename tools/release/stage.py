@@ -3,6 +3,7 @@
 
     python tools/release/stage.py --target aarch64-macos.13.0 --zig build/tools/zig \\
         --libs build/zig-libs --launcher build/zig-libs/am3d_launcher \\
+        --relay build/zig-libs/am3d_relay \\
         --sdl-include /opt/homebrew/include --sdl-lib /opt/homebrew/lib --out build/release/am3d
 
 The bundle holds our code and tools, and with --python a Python to run
@@ -42,6 +43,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--zig", type=Path, required=True)
     parser.add_argument("--libs", type=Path, required=True, help="folder with our static libraries")
     parser.add_argument("--launcher", type=Path, required=True)
+    parser.add_argument("--relay", type=Path, help="am3d_relay, which Host game starts for online play")
     parser.add_argument("--sdl-include", type=Path, required=True, help="folder that holds SDL2/")
     parser.add_argument("--sdl-lib", type=Path, required=True, help="SDL2 link library folder")
     parser.add_argument("--sdl-bin", type=Path, help="SDL2.dll folder on Windows")
@@ -90,6 +92,8 @@ def main(argv: list[str] | None = None) -> int:
 
     launcher_name = "am3d_launcher" + (".exe" if windows else "")
     shutil.copy2(args.launcher, out / launcher_name)
+    if args.relay:
+        shutil.copy2(args.relay, out / ("am3d_relay" + (".exe" if windows else "")))
     print(f"staged {out}")
     return 0
 

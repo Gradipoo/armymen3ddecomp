@@ -73,7 +73,7 @@ xattr -dr com.apple.quarantine .
 ```
 
 If you approve files one at a time in System Settings instead, approve
-`am3d_launcher`, `python/bin/python3`, `zig/zig` and the
+`am3d_launcher`, `am3d_relay`, `python/bin/python3`, `zig/zig` and the
 `libSDL2-2.0.0.dylib` beside the launcher. The game loads that same SDL file from the unzipped folder.
 After you move the folder, the launcher offers BUILD GAME again.
 
@@ -119,33 +119,56 @@ us what feels wrong.
 
 ## Hosting online
 
-2 Players, Online works between two computers. Both need the same
-release, the same mods on, and the same `full_view` and `speed`.
+2 Players, Online works between two computers, at home or over the
+internet. Both need the same release, the same mods on, and the same
+`full_view` and `speed`. Nobody types an address.
 
 On the host:
 
-1. Choose SETTINGS. Under `[online]` set `listen = 0.0.0.0:47391`. The
-   default, `127.0.0.1`, only accepts a player on the same computer.
-2. Choose Host game. The game listens on TCP port 47391.
-3. The first time, your system may ask to let `am3d_game` accept
-   connections. Allow it. On Windows choose Allow access, with an
-   administrator account. If your network is set to Public, tick
-   Public networks too.
-4. For a player outside your home network, forward TCP port 47391 on
-   your router to this computer. The game does not open router ports
-   itself.
+1. Choose 2 Players, Online, Host game, and a map.
+2. The game starts its relay, `am3d_relay`, and asks your router to
+   open a port for it. The screen then shows a join link such as
+   `am3d:203.0.113.7:47391:ABCDEFGH2345`, and copies it. Select or C
+   copies it again.
+3. Send the link to the other player, by chat or email. The match
+   starts once they join.
 
-On the other computer set `join` to the host's address and port, such
-as `join = 192.168.1.20:47391`. Use the host's local address on the
-same network and its public address from outside. Then choose Join
-game. It keeps trying until the host answers.
+On the other computer, copy the link, then choose 2 Players, Online,
+Join game. The game reads the link from the clipboard and joins. If
+the link changes, copy the new one; the game tries it at once.
 
-If the joiner waits and never connects, check that the host chose Host
-game, the router's port forward, and the firewall. On Windows, choosing
-Cancel at that first question blocks the game from then on. Open
-Windows Defender Firewall, Advanced settings, Inbound Rules, delete the
-block rules for `am3d_game`, and host again to be asked again. On
-Linux with a firewall such as ufw, allow TCP port 47391.
+The link holds a random code. The relay turns away anyone without it,
+and a link stops working when the host leaves. A new Host game makes a
+new link.
+
+Over the internet the game applies each button press 4 frames later on
+both computers, so a slow connection does not stall every frame. The
+sound keeps a short buffer and fades out instead of clicking when the
+other player is late.
+
+What can go wrong:
+
+- "YOUR ROUTER DID NOT OPEN A PORT". The router has UPnP, NAT-PMP and
+  PCP off, or answers none of them. The link still works on your own
+  network. For the internet, turn on UPnP in the router, or forward TCP
+  port 47391 (the port in the link) to this computer.
+- "YOUR ROUTER IS BEHIND ANOTHER ONE". Your internet provider or a
+  second router hides your computer (double NAT or carrier-grade NAT).
+  The link only works on your own network.
+- "THAT LINK IS FROM AN OLDER GAME". The host left or hosted again.
+  Ask for the new link.
+- "PLAYER 1 RUNS ..., YOU RUN ...". Both players need the same release.
+- "SET THE SAME SPEED" or "SET THE SAME FULL_VIEW". Match the setting
+  on both computers.
+
+Firewalls:
+
+- Windows: the first time you host, Windows asks once for permission
+  to add a firewall rule for `am3d_relay.exe`. Choose Yes. The rule
+  allows TCP into that program only.
+- macOS: with the firewall on, macOS may ask to let `am3d_relay`
+  accept connections. Allow it.
+- Linux: with a firewall such as ufw, allow TCP port 47391.
 
 ## Where files go
 
@@ -165,7 +188,9 @@ Nothing from your disc leaves your computer.
 ## Limits
 
 - Alpha quality. The original frontend, the missions that run today and
-  the 2 Players Online entry on localhost are the tested paths.
+  the 2 Players Online entry on one computer are the tested paths.
+  Online between two networks, and the router and firewall steps, have
+  not been tested on every kind of router.
 - A `.iso` has no CD audio tracks. Use the `.cue` and `.bin` for music.
 - The launcher menu uses the background and soldier from your disc, but
   its lettering is our own, not the game's font.

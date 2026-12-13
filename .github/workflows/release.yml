@@ -104,18 +104,23 @@ jobs:
           python tools/release/configure.py --zig build/tools/zig --target ${{ matrix.target }}
           --build build/zig-libs --version "$VERSION" ${SDL_PREFIX:+--prefix "$SDL_PREFIX"}
 
-      - name: Build libraries and launcher
+      - name: Build libraries, launcher and relay
         run: >-
           cmake --build build/zig-libs --target am3d_platform_sdl2 am3d_net am3d_platform_core
           am3d_exe am3d_disc_data am3d_recomp_runtime am3d_launcher test_launcher_core
+          am3d_relay test_relay test_portmap
 
-      - name: Launcher tests
-        run: build/zig-libs/test_launcher_core
+      - name: Launcher and relay tests
+        run: |
+          build/zig-libs/test_launcher_core
+          build/zig-libs/test_relay
+          build/zig-libs/test_portmap
 
       - name: Stage the bundle
         run: >-
           python tools/release/stage.py --target ${{ matrix.target }} --zig build/tools/zig
           --libs build/zig-libs --launcher build/zig-libs/am3d_launcher$([ "$RUNNER_OS" = Windows ] && echo .exe)
+          --relay build/zig-libs/am3d_relay$([ "$RUNNER_OS" = Windows ] && echo .exe)
           $SDL_ARGS --python build/tools/python --out build/release/am3d
 
       - name: Link the game against a stub program from the bundle, with the bundled Python

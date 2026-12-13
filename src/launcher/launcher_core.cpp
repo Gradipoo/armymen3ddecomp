@@ -108,6 +108,14 @@ std::vector<std::vector<std::string>> python_candidates(const char* override_com
     return list;
 }
 
+std::filesystem::path Paths::relay() const {
+#ifdef _WIN32
+    return bundle / "am3d_relay.exe";
+#else
+    return bundle / "am3d_relay";
+#endif
+}
+
 std::filesystem::path Paths::game() const {
 #ifdef _WIN32
     return game_dir() / "am3d_game.exe";

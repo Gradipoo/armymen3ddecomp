@@ -50,6 +50,8 @@ struct Paths {
     std::filesystem::path game() const;
     std::filesystem::path exe() const { return disc() / "SLUS_004.91"; }
     std::filesystem::path script(const char* name) const { return bundle / "tools" / "release" / name; }
+    // The relay Host game starts for internet matches (src/relay/main.cpp).
+    std::filesystem::path relay() const;
     // One folder per installed mod, from tools/release/install_mod.py.
     std::filesystem::path mods() const { return work / "mods"; }
     // The enabled mods copied together for the game's AM3D_MODS.
