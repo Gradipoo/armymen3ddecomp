@@ -259,16 +259,18 @@ capture = on
 left = cross
 
 [online]
-listen = 127.0.0.1:47391
-join = 127.0.0.1:47391
 full_view = on
 ```
 
 `[online]` serves the Online entry in the original 2 Players menu.
-Host game listens on `listen`. Use `0.0.0.0` to accept another
-computer. Join game connects to `join`. Both take an IPv4 address and
-a port. While the host waits for a peer, or Join tries to connect,
-the game shows a wait screen. Join keeps trying until a host answers.
+Host game starts `am3d_relay` beside the game, shows its join link and
+copies it. Join game reads the link from the clipboard. Both go through
+the relay, with a 4-frame input delay. See
+[online-relay.md](research/online-relay.md). `listen` and `join` (an
+IPv4 address and port each) are still read, but only for
+`AM3D_ONLINE_DIRECT=1`, the direct link `tools/mul1_native.py online`
+uses on one computer. While the host waits for a peer, or Join waits
+for a link, the game shows a wait screen.
 Esc or Triangle goes back to the menus. See
 [two-player-menu-objects.md](research/re/two-player-menu-objects.md#online-entry).
 With `full_view = on`, each player sees their own view on the whole

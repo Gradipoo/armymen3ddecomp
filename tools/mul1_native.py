@@ -44,6 +44,7 @@ import hashlib
 import os
 from pathlib import Path
 import subprocess
+import threading
 import sys
 import time
 
@@ -52,6 +53,7 @@ from session import find_session
 
 REPO = Path(__file__).resolve().parent.parent
 SESSION = find_session(REPO / "build" / "program")
+RELAY = SESSION.with_name("am3d_relay" + SESSION.suffix)
 EVENT_WORD = 0x8009F860
 SCREEN_WORD = 0x800A0200
 # Capture event and win screen (call-8004232c.md), then GreenSarge and
@@ -224,7 +226,10 @@ def lockstep(args) -> int:
     # Full view changes the game's timing, so its logs get their own names
     # and the recorded milestones are not expected.
     tag = ((".full" if args.full_view else "") + (f".map{args.map}" if args.map != 1 else "")
-           + (".mods" if os.environ.get("AM3D_MODS") else ""))
+           + (".mods" if os.environ.get("AM3D_MODS") else "") + (".relay" if args.relay else ""))
+    delay = 4 if args.relay else 0
+    link_file = out.with_name(f"{out.name}{tag}.online-link.txt")
+    link_file.unlink(missing_ok=True)
     peers = {}
     sides = [(side, column) for side, column in (("listen", 0), ("connect", 1))
              if args.side in (None, side)]
@@ -307,7 +312,10 @@ def online(args) -> int:
         return 2
     watch = write_watch(out)
     tag = ((".full" if args.full_view else "") + (f".map{args.map}" if args.map != 1 else "")
-           + (".mods" if os.environ.get("AM3D_MODS") else ""))
+           + (".mods" if os.environ.get("AM3D_MODS") else "") + (".relay" if args.relay else ""))
+    delay = 4 if args.relay else 0
+    link_file = out.with_name(f"{out.name}{tag}.online-link.txt")
+    link_file.unlink(missing_ok=True)
     config = out.with_name(f"{out.name}{tag}.online.ini")
     full_view = "on" if args.full_view else "off"
     config.write_text(f"[online]\nlisten = 127.0.0.1:{args.port}\njoin = 127.0.0.1:{args.port}\n"
@@ -323,18 +331,39 @@ def online(args) -> int:
                                              encoding="ascii")
         env = session_env(args.disc, watch, frontend=True)
         env.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", SDL_RENDER_DRIVER="software",
+                   AM3D_ONLINE_DIRECT="0" if args.relay else "1",
                    AM3D_RECOMP_INPUT_PADS=str(stem("menu")),
                    AM3D_ONLINE_MATCH_TAPE=str(stem("tape")),
                    AM3D_RECOMP_CHECKPOINT_LOG=str(stem("tsv")),
                    AM3D_RECOMP_RECORD_PADS=str(stem("pads")))
+        if args.relay:
+            # The host's relay skips the router and links to this computer.
+            # The joiner reads the link from a file instead of the clipboard.
+            env.update(AM3D_RELAY=str(RELAY), AM3D_RELAY_ARGS="--address 127.0.0.1 --port 0",
+                       AM3D_LOCKSTEP_LINK_FILE=str(link_file))
         # The session's own messages, such as the toys' events, go to
         # OUT.online-SIDE.err so the two peers can be compared.
         peers[side] = subprocess.Popen(
             [str(SESSION), "--translated", "--hidden", "--frames", str(frames), "--config", str(config)],
             cwd=REPO, env=env, stdout=subprocess.PIPE, stderr=stem("err").open("w"), text=True)
+    # The host prints its join link; hand it to the joiner as a player would.
+    lines = {side: [] for side in peers}
+
+    def read(side: str) -> None:
+        for line in peers[side].stdout:
+            lines[side].append(line)
+            if line.startswith("online: link "):
+                link_file.write_text(line.split(" ", 2)[2].strip() + "\n", encoding="ascii")
+
+    readers = [threading.Thread(target=read, args=(side,)) for side in peers]
+    for reader in readers:
+        reader.start()
     status = 0
+    for reader in readers:
+        reader.join()
     for side, proc in peers.items():
-        output, _ = proc.communicate()
+        proc.wait()
+        output = "".join(lines[side])
         chosen = next((line for line in output.splitlines() if line.startswith("online:")), "no choice")
         print(f"{side}: status {proc.returncode}, {chosen}")
         status = status or proc.returncode
@@ -346,7 +375,8 @@ def online(args) -> int:
         frame = next((i for i, (a, b) in enumerate(zip(first, second)) if a != b), len(first)) + 1
         print(f"peers differ first at frame {frame}")
         return 1
-    expected = "".join(f"{a} {b}\n" for a, b in pairs[:frames])
+    # With input delay the pads read at frame N apply at N + delay.
+    expected = "ffff ffff\n" * delay + "".join(f"{a} {b}\n" for a, b in pairs[:frames - delay])
     for side in peers:
         if out.with_name(f"{out.name}{tag}.online-{side}.pads").read_text(encoding="ascii") != expected:
             print(f"{side} applied pads differ from the recorded tape")
@@ -360,7 +390,7 @@ def online(args) -> int:
     if toys["listen"]:
         print(f"the toys match: {len(toys['listen'])} events on each peer")
     replay = out.with_suffix(".replay1.tsv")
-    if replay.exists() and not args.full_view and args.map == 1:
+    if replay.exists() and not args.full_view and args.map == 1 and not delay:
         direct = [row[:4] + row[5:] for row in read_log(replay)[:frames]]
         if direct != first:
             print("the match differs from the direct replay")
@@ -416,6 +446,9 @@ def main() -> int:
                                  help="frame of --menu where 2 Players shows with New Game chosen")
             command.add_argument("--frames", type=int, default=0,
                                  help="frames to run, default all of OUT.pads")
+            command.add_argument("--relay", action="store_true",
+                                 help="host and join through the relay and a join link, as players do, "
+                                      "with the internet input delay (outputs get .relay)")
     args = parser.parse_args()
     if args.func is compare:
         return compare(args)

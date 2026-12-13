@@ -284,11 +284,11 @@ std::string format_host_settings(const HostSettings& settings) {
     out << "steer = " << steer << '\n'
         << "capture = " << (settings.input.mouse_capture ? "on" : "off") << '\n';
     for (const auto& [button, pad] : settings.input.mouse_buttons) out << button << " = " << pad << '\n';
+    // Host game gives a join link and Join game reads it, so no address is
+    // written here. listen and join are still read, for the tools' direct
+    // link on one computer (AM3D_ONLINE_DIRECT=1).
     out << "\n[online]\n"
-           "# 2 Players, Online. IPv4 address and port. Host game listens on listen.\n"
-           "# Use 0.0.0.0 to accept another computer. Join game connects to join.\n"
-        << "listen = " << settings.online.listen << '\n'
-        << "join = " << settings.online.join << '\n'
+           "# 2 Players, Online. Host game shows a link to send; Join game reads it.\n"
         << "# on: your own view fills the screen. off: the original split screen.\n"
            "# Both players need the same setting.\n"
         << "full_view = " << (settings.online.full_view ? "on" : "off") << '\n';

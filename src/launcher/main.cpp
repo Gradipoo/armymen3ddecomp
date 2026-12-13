@@ -551,7 +551,7 @@ private:
     }
 
     void find_python() {
-        for (const auto& candidate : python_candidates(std::getenv("AM3D_PYTHON"))) {
+        for (const auto& candidate : python_candidates(std::getenv("AM3D_PYTHON"), paths_.bundle)) {
             std::vector<std::string> args = candidate;
             args.insert(args.end(), {"-c", "import sys; print(sys.version_info >= (3, 9))"});
             int code = -1;
@@ -622,6 +622,9 @@ private:
             env.set.emplace_back("AM3D_RECOMP_CUE", disc);
         env.set.emplace_back("AM3D_FRONTEND", "1");
         env.set.emplace_back("AM3D_TWO_PLAYER", "1");
+        // Host game starts this relay; both players must run the same build.
+        env.set.emplace_back("AM3D_RELAY", path_text(paths_.relay()));
+        env.set.emplace_back("AM3D_BUILD", AM3D_VERSION);
         env.unset = {"AM3D_RECOMP_INPUT_TAPE", "AM3D_RECOMP_INPUT_TAPE2", "AM3D_RECOMP_INPUT_PADS"};
         // The enabled mods, copied into one folder, the one the game reads.
         const auto mods = list_mods(paths_);

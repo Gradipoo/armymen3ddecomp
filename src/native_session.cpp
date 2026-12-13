@@ -118,8 +118,9 @@ int restart(char** argv) {
 
 // The player left the wait for the other player. Back to the menus.
 int restart_frontend(char** argv) {
-    for (const char* name : {"AM3D_LOCKSTEP_LISTEN", "AM3D_LOCKSTEP_CONNECT", "AM3D_LOCKSTEP_HASH",
-                             "AM3D_LOCKSTEP_MAP", "AM3D_FULL_VIEW", "AM3D_RECOMP_INPUT_TAPE"})
+    for (const char* name : {"AM3D_LOCKSTEP_LISTEN", "AM3D_LOCKSTEP_CONNECT", "AM3D_LOCKSTEP_RELAY",
+                             "AM3D_LOCKSTEP_HASH", "AM3D_LOCKSTEP_MAP", "AM3D_FULL_VIEW",
+                             "AM3D_RECOMP_INPUT_TAPE"})
         unset_env(name);
     set_env("AM3D_FRONTEND", "1");
     std::cout << "online: back to the menus" << std::endl;
@@ -142,8 +143,27 @@ int start_online_match(char** argv, const std::filesystem::path& exe,
     set_env("AM3D_LOCKSTEP_HASH", hash);
     set_env("AM3D_LOCKSTEP_MAP", host ? std::to_string(map) : std::string("any"));
     set_env("AM3D_FULL_VIEW", online.full_view ? "1" : "0");
-    unset_env(host ? "AM3D_LOCKSTEP_CONNECT" : "AM3D_LOCKSTEP_LISTEN");
-    set_env(host ? "AM3D_LOCKSTEP_LISTEN" : "AM3D_LOCKSTEP_CONNECT", host ? online.listen : online.join);
+    // Players host and join through the relay and a join link. The
+    // [online] listen and join addresses are only for AM3D_ONLINE_DIRECT=1,
+    // the tools' link between two games on one computer.
+    const char* direct = std::getenv("AM3D_ONLINE_DIRECT");
+    unset_env("AM3D_LOCKSTEP_LISTEN");
+    unset_env("AM3D_LOCKSTEP_CONNECT");
+    unset_env("AM3D_LOCKSTEP_RELAY");
+    if (direct && std::string(direct) == "1") {
+        set_env(host ? "AM3D_LOCKSTEP_LISTEN" : "AM3D_LOCKSTEP_CONNECT", host ? online.listen : online.join);
+    } else {
+        set_env("AM3D_LOCKSTEP_RELAY", host ? "host" : "join");
+        // The relay program sits beside this one unless the launcher says.
+        if (!std::getenv("AM3D_RELAY")) {
+            std::error_code error;
+            auto relay = std::filesystem::absolute(argv[0], error).parent_path() / "am3d_relay";
+#ifdef _WIN32
+            relay += ".exe";
+#endif
+            set_env("AM3D_RELAY", relay.string());
+        }
+    }
     // Pad 2 comes from the peer. A frontend tape does not continue into the
     // match. AM3D_ONLINE_MATCH_TAPE feeds the local pad there instead.
     for (const char* name : {"AM3D_RECOMP_INPUT_TAPE", "AM3D_RECOMP_INPUT_TAPE2",
@@ -153,9 +173,9 @@ int start_online_match(char** argv, const std::filesystem::path& exe,
     if (const char* tape = std::getenv("AM3D_ONLINE_MATCH_TAPE"))
         set_env("AM3D_RECOMP_INPUT_TAPE", tape);
     if (host)
-        std::cout << "online: host game, map " << map + 1 << ", waiting on " << online.listen << std::endl;
+        std::cout << "online: host game, map " << map + 1 << std::endl;
     else
-        std::cout << "online: joining " << online.join << std::endl;
+        std::cout << "online: join game" << std::endl;
     return restart(argv);
 }
 #endif

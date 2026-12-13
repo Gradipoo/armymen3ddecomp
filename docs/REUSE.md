@@ -125,6 +125,13 @@ platform practice is the useful part; Driver's game logic is not Army Men.
 ## Current reuse
 
 Old GCC and maspsx are pinned local tools. See [TOOLCHAIN.md](TOOLCHAIN.md).
+The release zips bundle three outside tools, each pinned by version and
+sha256 and fetched only in CI: zig (`tools/release/fetch_zig.py`, MIT),
+SDL2 2.30.11 (zlib licence), and CPython 3.12.16 from
+python-build-standalone release 20261211
+(`tools/release/fetch_python.py`, PSF License, its linked libraries
+under their own licences). The Python is trimmed of pip, Tk, IDLE, the
+tests and the headers. It runs the launcher's tools only.
 The optional host display/input implementation uses the SDL2 API. See
 [PLATFORM.md](PLATFORM.md). No other game's reconstructed logic has been
 imported for these steps.

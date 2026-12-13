@@ -2,6 +2,7 @@
 #include "host_session.hpp"
 #include "program.hpp"
 #include "runtime_internal.hpp"
+#include "audio_ring.hpp"
 #include "cd_track.hpp"
 #include "fill_vram.hpp"
 #include "frame_blend.hpp"
@@ -11,6 +12,8 @@
 #include "sdl_platform.hpp"
 #include "lockstep.hpp"
 #include "menu_font.hpp"
+#include "relay.hpp"
+#include "relay_process.hpp"
 
 #include <SDL.h>
 
@@ -21,6 +24,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <iomanip>
@@ -394,12 +398,14 @@ void print_cell_scan() {
 
 namespace {
 
-// Host sound output. The guest thread queues one VBlank at a time. If the
-// queue runs far ahead of the device (host pacing drifts from the audio
-// clock), a VBlank is dropped instead of letting the delay grow.
+// Host sound output. The guest thread queues one VBlank at a time into an
+// AudioRing (audio_ring.hpp), and the device takes from it. When the game
+// falls behind, as when an online peer is late, the sound fades out instead
+// of stopping dead, and waits for about 50 ms before it plays again.
 class HostAudio {
 public:
     HostAudio() {
+        static_assert(am3d::recomp::host_audio_rate == am3d::recomp::AudioRing::kRate);
         if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
             std::cerr << "sound: " << SDL_GetError() << '\n';
             return;
@@ -409,6 +415,8 @@ public:
         want.format = AUDIO_S16SYS;
         want.channels = 2;
         want.samples = 1024;
+        want.callback = &HostAudio::fill;
+        want.userdata = this;
         device_ = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0);
         if (device_ == 0) {
             std::cerr << "sound: " << SDL_GetError() << '\n';
@@ -416,6 +424,7 @@ public:
             return;
         }
         am3d::recomp::set_host_audio_sink(&HostAudio::queue, this);
+        SDL_PauseAudioDevice(device_, 0);
     }
     ~HostAudio() {
         if (device_ == 0) return;
@@ -429,22 +438,19 @@ public:
 private:
     static void queue(const std::int16_t* frames, std::size_t count, void* user) {
         auto* self = static_cast<HostAudio*>(user);
-        constexpr std::uint32_t bytes_per_frame = 4;
-        // About 150 ms queued is the most kept. Play starts with about
-        // 50 ms queued, so short host stalls do not click.
-        constexpr std::uint32_t most = am3d::recomp::host_audio_rate * bytes_per_frame * 3 / 20;
-        constexpr std::uint32_t start = am3d::recomp::host_audio_rate * bytes_per_frame / 20;
-        const std::uint32_t queued = SDL_GetQueuedAudioSize(self->device_);
-        if (queued > most) return;
-        SDL_QueueAudio(self->device_, frames, std::uint32_t(count * bytes_per_frame));
-        if (!self->started_ && queued + count * bytes_per_frame >= start) {
-            SDL_PauseAudioDevice(self->device_, 0);
-            self->started_ = true;
-        }
+        SDL_LockAudioDevice(self->device_);
+        self->ring_.push(frames, count);
+        SDL_UnlockAudioDevice(self->device_);
+    }
+
+    // On SDL's audio thread, with the device locked.
+    static void fill(void* user, Uint8* stream, int bytes) {
+        auto* self = static_cast<HostAudio*>(user);
+        self->ring_.pull(reinterpret_cast<std::int16_t*>(stream), std::size_t(bytes) / 4);
     }
 
     SDL_AudioDeviceID device_ = 0;
-    bool started_ = false;
+    am3d::recomp::AudioRing ring_;
 };
 
 // The screen while Host game or Join game waits for the other player. The
@@ -456,24 +462,73 @@ public:
              std::string detail)
         : settings_(settings), hidden_(hidden), headline_(std::move(headline)), detail_(std::move(detail)) {}
 
+    // Changes what the screen says. Notes are smaller lines under the detail.
+    void show(std::string headline, std::string detail, std::vector<std::string> notes = {}) {
+        headline_ = std::move(headline);
+        detail_ = std::move(detail);
+        notes_ = std::move(notes);
+        if (window_) draw();
+    }
+
     // Draws the screen and reads input. True once the player cancels with
     // Escape, Triangle or by closing the window.
     bool cancelled() {
         if (hidden_) return false;
-        if (!window_) {
-            window_.emplace("Army Men 3D - online", settings_, false);
-            draw();
-        }
+        open();
         const auto pad = window_->poll();
+        pressed_ = pad.pressed;
         const Uint8* keys = SDL_GetKeyboardState(nullptr);
+        copy_key_ = keys && keys[SDL_SCANCODE_C];
+        home_key_ = keys && keys[SDL_SCANCODE_H];
         constexpr std::uint16_t triangle = 0x1000u;
         if (pad.quit || (pad.pressed & triangle) != 0 || (keys && keys[SDL_SCANCODE_ESCAPE])) return true;
         window_->present(vram_, 0, 0, kWidth, kHeight);
         return false;
     }
 
+    // Select or C asks to copy the link again.
+    bool copy_asked() const {
+        constexpr std::uint16_t select = 0x0001u;
+        return (pressed_ & select) != 0 || copy_key_;
+    }
+    // Square or H asks for the link for the host's own network.
+    bool home_copy_asked() const {
+        constexpr std::uint16_t square = 0x8000u;
+        return (pressed_ & square) != 0 || home_key_;
+    }
+
+    // The system clipboard, which needs the window's video system.
+    bool copy(const std::string& text) {
+        if (hidden_) return false;
+        open();
+        return SDL_SetClipboardText(text.c_str()) == 0;
+    }
+    std::string paste() {
+        if (hidden_) return {};
+        open();
+        if (!SDL_HasClipboardText()) return {};
+        char* text = SDL_GetClipboardText();
+        std::string out = text ? text : "";
+        SDL_free(text);
+        return out;
+    }
+
+    // Shows a problem until the player goes back. A hidden run only logs it.
+    void fail(const std::string& headline, const std::string& detail, std::vector<std::string> notes = {}) {
+        std::cerr << "online: " << headline << ": " << detail << '\n';
+        if (hidden_) return;
+        show(headline, detail, std::move(notes));
+        while (!cancelled()) std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    }
+
 private:
     static constexpr unsigned kWidth = 512, kHeight = 240;
+
+    void open() {
+        if (window_) return;
+        window_.emplace("Army Men 3D - online", settings_, false);
+        draw();
+    }
 
     void text(const std::string& line, unsigned y, int scale, std::uint16_t color) {
         using namespace am3d::platform;
@@ -500,17 +555,218 @@ private:
         constexpr std::uint16_t panel = (6u << 10) | (6u << 5) | 4u, white = 0x7fffu, gray = 0x5294u;
         for (unsigned y = 0; y < kHeight; ++y)
             for (unsigned x = 0; x < kWidth; ++x) vram_.write_pixel(x, y, panel);
-        text(headline_, 80, 3, white);
-        text(detail_, 120, 2, white);
-        text("ESC OR TRIANGLE TO GO BACK", 170, 2, gray);
+        text(headline_, 50, 3, white);
+        // A long detail, such as a join link, drops to the small letters.
+        const bool fits = detail_.size() * am3d::platform::kGlyphAdvance * 2 <= kWidth;
+        text(detail_, 95, fits ? 2 : 1, white);
+        unsigned y = 125;
+        for (const auto& note : notes_) {
+            text(note, y, 1, white);
+            y += 12;
+        }
+        text("ESC OR TRIANGLE TO GO BACK", 205, 2, gray);
     }
 
     const am3d::platform::HostSettings& settings_;
     bool hidden_;
     std::string headline_, detail_;
+    std::vector<std::string> notes_;
+    std::uint16_t pressed_ = 0;
+    bool copy_key_ = false;
+    bool home_key_ = false;
     std::optional<am3d::platform::SdlPlatform> window_;
     am3d::platform::FillVram vram_;
 };
+
+std::string env_text(const char* name, const char* fallback = "") {
+    const char* value = std::getenv(name);
+    return value ? value : fallback;
+}
+
+std::vector<std::string> split_words(const std::string& text) {
+    std::vector<std::string> words;
+    std::string word;
+    for (const char c : text + " ") {
+        if (c != ' ') {
+            word += c;
+        } else if (!word.empty()) {
+            words.push_back(word);
+            word.clear();
+        }
+    }
+    return words;
+}
+
+// What a waiting player is told when the relay turned the link away.
+std::string relay_refusal(char reply, const std::string& other_build) {
+    switch (reply) {
+    case am3d::net::kRelayBadToken: return "THAT LINK IS FROM AN OLDER GAME. ASK FOR A NEW ONE.";
+    case am3d::net::kRelayBusy: return "THAT GAME ALREADY HAS A PLAYER 2.";
+    case am3d::net::kRelayOtherBuild:
+        return "PLAYER 1 RUNS " + other_build + ", YOU RUN " + env_text("AM3D_BUILD", "DEV") + ".";
+    case 0: return "NO ANSWER FROM THAT LINK. TRYING AGAIN.";
+    default: return "THAT LINK DID NOT WORK.";
+    }
+}
+
+// Internet play through the relay (components/net/relay.hpp). Host game
+// starts the relay, shows the join link and copies it. Join game reads the
+// link from the clipboard. Returns the connection once both players are
+// there, -1 after a failure shown on the screen, or -2 when the player went
+// back.
+int connect_by_relay(bool host, PeerWait& wait, bool hidden, std::unique_ptr<am3d::net::RelayProcess>& relay) {
+    using namespace am3d::net;
+    using clock = std::chrono::steady_clock;
+    const std::string build = env_text("AM3D_BUILD", "dev");
+    RelayLink link;
+    int fd = -1;
+    if (host) {
+        const std::filesystem::path exe = env_text("AM3D_RELAY");
+        std::error_code error;
+        if (exe.empty() || !std::filesystem::exists(exe, error)) {
+            wait.fail("CANNOT HOST", "THE RELAY PROGRAM IS MISSING");
+            return -1;
+        }
+        const auto status_path = std::filesystem::temp_directory_path(error) / ("am3d-relay-" + make_token() + ".txt");
+        std::vector<std::string> args = {"--status", status_path.string()};
+        for (auto& word : split_words(env_text("AM3D_RELAY_ARGS"))) args.push_back(std::move(word));
+        relay = std::make_unique<RelayProcess>();
+        wait.show("SETTING UP ONLINE", "ASKING YOUR ROUTER TO OPEN A PORT");
+        if (!relay->start(exe, args)) {
+            wait.fail("CANNOT HOST", "THE RELAY PROGRAM DID NOT START");
+            return -1;
+        }
+        RelayStatus status;
+        // Long enough to answer the Windows firewall question first.
+        const auto give_up = clock::now() + std::chrono::seconds(120);
+        while (!status.written) {
+            if (wait.cancelled()) return -2;
+            std::this_thread::sleep_for(std::chrono::milliseconds(30));
+            status = read_relay_status(status_path);
+            if (!status.written && (!relay->running() || clock::now() > give_up)) break;
+        }
+        std::filesystem::remove(status_path, error);
+        const auto parsed = parse_link(status.link);
+        if (!status.error.empty() || !parsed || status.local_port == 0 || status.local_port > 65535) {
+            wait.fail("CANNOT HOST", status.error.empty() ? "THE RELAY DID NOT START" : status.error);
+            return -1;
+        }
+        link = *parsed;
+        std::cout << "online: link " << status.link << std::endl;
+        const bool copied = wait.copy(status.link);
+        std::vector<std::string> notes;
+        if (status.lan_only) notes.push_back(status.note);
+        const std::size_t copied_line = notes.size();
+        notes.push_back(copied ? "THE LINK IS COPIED. SEND IT TO PLAYER 2." : "SEND THIS LINK TO PLAYER 2.");
+        notes.push_back("THEY COPY IT, THEN CHOOSE JOIN GAME.");
+        notes.push_back("SELECT OR C COPIES IT AGAIN.");
+        // Routers often do not loop the public address back inside, so a
+        // player on this network needs the home link.
+        const bool home = !status.lan_only && !status.home_link.empty() && status.home_link != status.link;
+        if (home) {
+            notes.push_back("SAME NETWORK AS YOU? SQUARE OR H COPIES THIS ONE:");
+            notes.push_back(status.home_link);
+        }
+        wait.show("WAITING FOR PLAYER 2", status.link, notes);
+        // The host's own game reaches the relay on this computer.
+        const RelayLink local{"127.0.0.1", std::uint16_t(status.local_port), link.token};
+        char reply = 0;
+        fd = relay_connect(local, RelayRole::host, build, 5000, &reply);
+        if (fd < 0) {
+            wait.fail("CANNOT HOST", "THE RELAY DID NOT ACCEPT THIS GAME");
+            return -1;
+        }
+        for (;;) {
+            const int paired = relay_wait_paired(fd, 30);
+            if (paired == 1) break;
+            if (paired < 0) {
+                lockstep_close(fd);
+                wait.fail("CANNOT HOST", "THE RELAY STOPPED");
+                return -1;
+            }
+            if (wait.cancelled()) {
+                lockstep_close(fd);
+                return -2;
+            }
+            if (wait.copy_asked() && wait.copy(status.link)) {
+                notes[copied_line] = "THE LINK IS COPIED. SEND IT TO PLAYER 2.";
+                wait.show("WAITING FOR PLAYER 2", status.link, notes);
+            }
+            if (home && wait.home_copy_asked() && wait.copy(status.home_link)) {
+                notes[copied_line] = "THE SAME NETWORK LINK IS COPIED.";
+                wait.show("WAITING FOR PLAYER 2", status.link, notes);
+            }
+        }
+        return fd;
+    }
+
+    // Join: the link comes from the clipboard. Tests hand it over in a file.
+    const std::filesystem::path link_file = env_text("AM3D_LOCKSTEP_LINK_FILE");
+    std::string last_tried;
+    auto next_try = clock::now();
+    const auto give_up = clock::now() + std::chrono::seconds(60);
+    std::vector<std::string> notes = {"COPY THE LINK PLAYER 1 SENT YOU.", "IT IS READ FROM THE CLIPBOARD."};
+    wait.show("JOIN A GAME", "WAITING FOR A LINK", notes);
+    for (;;) {
+        if (wait.cancelled()) return -2;
+        if (hidden && clock::now() > give_up) {
+            std::cerr << "online: no link arrived\n";
+            return -1;
+        }
+        std::string text;
+        if (!link_file.empty()) {
+            std::ifstream in(link_file);
+            std::getline(in, text);
+        } else {
+            text = wait.paste();
+        }
+        const auto parsed = parse_link(text);
+        const std::string candidate = parsed ? format_link(*parsed) : std::string();
+        // A new link is tried at once; the same one again every 3 seconds.
+        if (!parsed || (candidate == last_tried && clock::now() < next_try)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            continue;
+        }
+        last_tried = candidate;
+        next_try = clock::now() + std::chrono::seconds(3);
+        wait.show("JOINING PLAYER 1", parsed->host + ":" + std::to_string(parsed->port));
+        wait.cancelled();
+        char reply = 0;
+        std::string other_build;
+        fd = relay_connect(*parsed, RelayRole::join, build, 3000, &reply, &other_build);
+        if (fd >= 0) {
+            link = *parsed;
+            break;
+        }
+        std::cerr << "online: " << candidate << " refused (" << (reply ? reply : '-') << ")\n";
+        wait.show("JOIN A GAME", "WAITING FOR A LINK", {relay_refusal(reply, other_build), notes[0], notes[1]});
+    }
+    wait.show("JOINING PLAYER 1", link.host + ":" + std::to_string(link.port), {"CONNECTED. STARTING THE MATCH."});
+    for (;;) {
+        const int paired = relay_wait_paired(fd, 30);
+        if (paired == 1) return fd;
+        if (paired < 0 || wait.cancelled()) {
+            lockstep_close(fd);
+            if (paired < 0) wait.fail("CANNOT JOIN", "PLAYER 1 LEFT");
+            return paired < 0 ? -1 : -2;
+        }
+    }
+}
+
+// Tells the players why their games cannot play each other.
+std::string handshake_problem(int result, std::uint32_t local_version, std::uint32_t remote_version) {
+    using namespace am3d::net;
+    if (result == 1) return "YOUR GAME FILES OR MODS DIFFER FROM THE OTHER PLAYER'S.";
+    if (result == 3) return "THE TWO GAMES CHOSE DIFFERENT MAPS.";
+    if (result != 2) return "THE CONNECTION WAS LOST.";
+    if (lockstep_version_speed(local_version) != lockstep_version_speed(remote_version))
+        return "SET THE SAME SPEED IN SETTINGS ON BOTH COMPUTERS.";
+    if (lockstep_version_delay(local_version) != lockstep_version_delay(remote_version))
+        return "THE TWO GAMES USE A DIFFERENT INPUT DELAY.";
+    if (lockstep_version_protocol(local_version) != lockstep_version_protocol(remote_version))
+        return "SET THE SAME FULL_VIEW ON BOTH COMPUTERS, OR UPDATE BOTH.";
+    return "THE TWO GAMES DO NOT MATCH.";
+}
 
 }  // namespace
 
@@ -639,13 +895,33 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
     // Online full view, see full_view.hpp. It needs a slot to show.
     const char *full_view_env = std::getenv("AM3D_FULL_VIEW");
     const bool full_view_wanted = full_view_env && std::strcmp(full_view_env, "1") == 0;
-    const bool lockstep_wanted = std::getenv("AM3D_LOCKSTEP_LISTEN") || std::getenv("AM3D_LOCKSTEP_CONNECT");
+    // Internet play goes through the relay; LISTEN and CONNECT are the
+    // direct link the tools use on one computer.
+    const std::string relay_side = env_text("AM3D_LOCKSTEP_RELAY");
+    const bool by_relay = relay_side == "host" || relay_side == "join";
+    const bool lockstep_wanted =
+        by_relay || std::getenv("AM3D_LOCKSTEP_LISTEN") || std::getenv("AM3D_LOCKSTEP_CONNECT");
     const bool slot_given = std::getenv("AM3D_LOCAL_SLOT") != nullptr;
     const bool full_view = full_view_wanted && (lockstep_wanted || slot_given);
-    // Another speed changes the game's timing, so it is part of the version.
-    const std::uint32_t lockstep_version =
-        (full_view ? am3d::net::kLockstepFullViewVersion : am3d::net::kLockstepVersion) |
-        (speed == 100u ? 0u : speed << 16);
+    // Over the internet a pad is applied a few frames after it is read, so
+    // a round trip does not stall every frame. AM3D_LOCKSTEP_DELAY sets
+    // another delay for tests.
+    unsigned lockstep_delay = by_relay ? am3d::net::kLockstepInternetDelay : 0u;
+    if (const char* delay_env = std::getenv("AM3D_LOCKSTEP_DELAY")) {
+        unsigned value = 0;
+        const auto parsed = std::from_chars(delay_env, delay_env + std::strlen(delay_env), value);
+        if (parsed.ec != std::errc{} || parsed.ptr != delay_env + std::strlen(delay_env) ||
+            value > am3d::net::kLockstepMaxDelay) {
+            std::cerr << "invalid AM3D_LOCKSTEP_DELAY\n";
+            return 2;
+        }
+        lockstep_delay = value;
+    }
+    // Another speed or delay changes the game's timing, so both are part of
+    // the version.
+    const std::uint32_t lockstep_version = am3d::net::lockstep_version(
+        full_view ? am3d::net::kLockstepFullViewVersion : am3d::net::kLockstepVersion, lockstep_delay, speed);
+    std::unique_ptr<am3d::net::RelayProcess> relay_process;
 
     int lockstep_fd = -1;
     bool lockstep_host = false;
@@ -670,7 +946,36 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
         else if (result == 3) std::cerr << "lockstep map mismatch\n";
         else std::cerr << "lockstep " << side << " handshake failed\n";
     };
-    if (const char *listen = std::getenv("AM3D_LOCKSTEP_LISTEN")) {
+    if (by_relay) {
+        const char *hash_hex = std::getenv("AM3D_LOCKSTEP_HASH");
+        std::uint8_t local_hash[32];
+        std::uint8_t remote_hash[32];
+        if (!hash_hex || !parse_hash_hex(hash_hex, local_hash)) {
+            std::cerr << "invalid AM3D_LOCKSTEP_HASH\n";
+            return 2;
+        }
+        lockstep_host = relay_side == "host";
+        PeerWait wait(settings, hidden, lockstep_host ? "SETTING UP ONLINE" : "JOIN A GAME", "");
+        lockstep_fd = connect_by_relay(lockstep_host, wait, hidden, relay_process);
+        if (lockstep_fd == -2 || (lockstep_fd < 0 && !hidden)) {
+            if (online) *online = OnlineChoice::cancelled;
+            return 0;
+        }
+        std::uint32_t remote_version = 0;
+        const int compared =
+            lockstep_fd < 0 ? -1
+                            : am3d::net::lockstep_handshake_map(lockstep_fd, lockstep_version, &lockstep_map,
+                                                               local_hash, remote_hash, &remote_version);
+        if (compared != 0 || lockstep_map >= kTwoPlayerMaps) {
+            am3d::net::lockstep_close(lockstep_fd);
+            handshake_fail(compared, relay_side.c_str());
+            wait.fail("CANNOT START THE MATCH", handshake_problem(compared, lockstep_version, remote_version));
+            if (hidden) return 2;
+            if (online) *online = OnlineChoice::cancelled;
+            return 0;
+        }
+        std::cout << "online: connected, input delay " << lockstep_delay << " frames" << std::endl;
+    } else if (const char *listen = std::getenv("AM3D_LOCKSTEP_LISTEN")) {
         const char *hash_hex = std::getenv("AM3D_LOCKSTEP_HASH");
         std::uint8_t local_hash[32];
         std::uint8_t remote_hash[32];
@@ -761,6 +1066,10 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             return 2;
         }
     }
+
+    // The pads each frame, delayed as the handshake agreed.
+    std::optional<am3d::net::LockstepPads> lockstep_pads;
+    if (lockstep_fd >= 0) lockstep_pads.emplace(lockstep_fd, lockstep_delay);
 
     unsigned local_slot = 0xffffffffu;
     if (const char *slot_env = std::getenv("AM3D_LOCAL_SLOT")) {
@@ -1018,22 +1327,16 @@ int am3d::recomp::run_translated_session(const std::string& title, bool hidden,
             std::uint16_t applied1 = buttons;
             std::uint16_t applied2 = 0xffff;
             bool apply_pad2 = false;
-            if (lockstep_fd >= 0) {
-                std::uint16_t remote_pad1 = 0xffff;
-                std::uint16_t remote_pad2 = 0xffff;
-                if (am3d::net::lockstep_exchange(lockstep_fd, buttons, 0xffff, &remote_pad1,
-                                                 &remote_pad2) != 0) {
+            if (lockstep_pads) {
+                std::uint16_t mine = 0xffff;
+                std::uint16_t theirs = 0xffff;
+                if (lockstep_pads->exchange(buttons, &mine, &theirs) != 0) {
                     std::cerr << "lockstep disconnect\n";
                     status = 2;
                     break;
                 }
-                if (lockstep_host) {
-                    applied1 = buttons;
-                    applied2 = remote_pad1;
-                } else {
-                    applied1 = remote_pad1;
-                    applied2 = buttons;
-                }
+                applied1 = lockstep_host ? mine : theirs;
+                applied2 = lockstep_host ? theirs : mine;
                 apply_pad2 = true;
             } else if (config.two_player) {
                 applied2 = controlled           ? control_pad2

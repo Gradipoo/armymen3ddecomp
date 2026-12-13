@@ -91,18 +91,29 @@ std::vector<std::pair<std::string, std::string>> track_environment(const std::fi
     return env;
 }
 
-std::vector<std::vector<std::string>> python_candidates(const char* override_command) {
+std::vector<std::vector<std::string>> python_candidates(const char* override_command,
+                                                        const std::filesystem::path& bundle) {
     std::vector<std::vector<std::string>> list;
     if (override_command && *override_command) list.push_back({override_command});
 #ifdef _WIN32
+    list.push_back({(bundle / "python" / "python.exe").u8string()});
     list.push_back({"py", "-3"});
     list.push_back({"python"});
     list.push_back({"python3"});
 #else
+    list.push_back({(bundle / "python" / "bin" / "python3").u8string()});
     list.push_back({"python3"});
     list.push_back({"python"});
 #endif
     return list;
+}
+
+std::filesystem::path Paths::relay() const {
+#ifdef _WIN32
+    return bundle / "am3d_relay.exe";
+#else
+    return bundle / "am3d_relay";
+#endif
 }
 
 std::filesystem::path Paths::game() const {

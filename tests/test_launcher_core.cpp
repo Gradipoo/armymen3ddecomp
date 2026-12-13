@@ -87,7 +87,18 @@ int main() {
     if (!is_disc_image("C:/Games/Army Men 3D.CUE") || !is_disc_image("a.iso") || is_disc_image("a.bin") ||
         is_disc_image("cue"))
         return fail(7, "disc image names");
-    if (python_candidates("/opt/py").front().front() != "/opt/py") return fail(8, "AM3D_PYTHON first");
+    {
+        const auto candidates = python_candidates("/opt/py", "bundle");
+        if (candidates.size() < 3 || candidates[0].front() != "/opt/py") return fail(8, "AM3D_PYTHON first");
+#ifdef _WIN32
+        const std::string bundled = (std::filesystem::path("bundle") / "python" / "python.exe").u8string();
+#else
+        const std::string bundled = (std::filesystem::path("bundle") / "python" / "bin" / "python3").u8string();
+#endif
+        if (candidates[1] != std::vector<std::string>{bundled}) return fail(8, "bundled Python second");
+        if (python_candidates(nullptr, "bundle").front() != std::vector<std::string>{bundled})
+            return fail(8, "bundled Python first without AM3D_PYTHON");
+    }
     if (last_error_line({"step: x", "error: no SLUS_004.91", "done"}) != "no SLUS_004.91")
         return fail(9, "last error line");
 
