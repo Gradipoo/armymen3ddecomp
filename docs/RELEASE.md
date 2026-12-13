@@ -55,7 +55,7 @@ Mods are files you or other players made. Both players in an online
 match need the same mods on.
 
 SETTINGS opens the game's `settings.ini` in a text editor. It holds the
-key bindings, window size, frame rate and the `[online]` addresses.
+key bindings, window size, frame rate and online view.
 `full_view = on` in `[online]` shows your own view on the whole screen.
 Both players need the same `full_view`.
 `speed` in `[game]` runs the console's CPU and GPU faster, 100 to 200
