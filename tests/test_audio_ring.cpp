@@ -50,7 +50,7 @@ int main() {
     std::vector<std::int16_t> dry(AudioRing::kFade * 2 * 2);
     ring.pull(dry.data(), AudioRing::kFade * 2);
     int largest_step = std::abs(dry[0] - rest[rest.size() - 2]);
-    for (std::size_t i = 2; i < dry.size(); i += 2) largest_step = std::max(largest_step, std::abs(dry[i] - dry[i - 2]));
+    for (std::size_t i = 2; i < dry.size(); i += 2) largest_step = (std::max)(largest_step, std::abs(dry[i] - dry[i - 2]));
     check(largest_step < 200, "no click when it runs dry");
     check(dry[dry.size() - 2] == 0 && !ring.playing(), "silence after the fade");
 

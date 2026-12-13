@@ -312,7 +312,7 @@ Mapping map_port(std::uint16_t internal_port, const std::string& local_ip, const
 
 bool unmap_port(const Mapping& m, const PortmapOptions& options) {
     if (!m.ok) return false;
-    const int wait = std::min(options.wait_ms, 1000);
+    const int wait = (std::min)(options.wait_ms, 1000);
     if (m.method == "UPnP") {
         const UpnpService service{m.upnp_service, m.upnp_control_url};
         return soap_call(service, "DeletePortMapping",

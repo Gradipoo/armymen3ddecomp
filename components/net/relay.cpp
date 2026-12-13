@@ -62,8 +62,8 @@ std::array<std::uint8_t, kRelayHelloSize> hello(RelayRole role, const std::strin
     std::memcpy(out.data(), kMagic, 4);
     out[4] = kProtocol;
     out[5] = static_cast<std::uint8_t>(role);
-    std::memcpy(out.data() + 8, token.data(), std::min(token.size(), kTokenField));
-    std::memcpy(out.data() + 8 + kTokenField, build.data(), std::min(build.size(), kRelayBuildSize));
+    std::memcpy(out.data() + 8, token.data(), (std::min)(token.size(), kTokenField));
+    std::memcpy(out.data() + 8 + kTokenField, build.data(), (std::min)(build.size(), kRelayBuildSize));
     return out;
 }
 
@@ -193,7 +193,7 @@ void take_seat(int fd, const std::string& token, Seat& host, Seat& join) {
         const std::string host_build = &place == &host ? build : other.build;
         std::uint8_t reply[1 + kRelayBuildSize]{};
         reply[0] = std::uint8_t(kRelayOtherBuild);
-        std::memcpy(reply + 1, host_build.data(), std::min(host_build.size(), kRelayBuildSize));
+        std::memcpy(reply + 1, host_build.data(), (std::min)(host_build.size(), kRelayBuildSize));
         send_all(joiner, reply, sizeof reply);
         close_socket(joiner);
         if (joiner == other.fd) join = Seat{};
@@ -219,7 +219,7 @@ int pass_through(int a, int b, const std::atomic<bool>* stop) {
         FD_SET(a, &set);
         FD_SET(b, &set);
         timeval wait{0, 200000};
-        const int n = select(std::max(a, b) + 1, &set, nullptr, nullptr, &wait);
+        const int n = select((std::max)(a, b) + 1, &set, nullptr, nullptr, &wait);
         if (n < 0) return -1;
         for (const auto [from, to] : {std::pair{a, b}, std::pair{b, a}}) {
             if (!FD_ISSET(from, &set)) continue;
@@ -253,13 +253,13 @@ int run_relay(int listen_fd, const std::string& token, int host_wait_ms, const s
         FD_SET(listen_fd, &set);
         for (const auto& p : pending) {
             FD_SET(p.fd, &set);
-            top = std::max(top, p.fd);
+            top = (std::max)(top, p.fd);
         }
         // A seated player who leaves frees the seat; the host leaving ends it.
         for (const int fd : {host.fd, join.fd})
             if (fd >= 0) {
                 FD_SET(fd, &set);
-                top = std::max(top, fd);
+                top = (std::max)(top, fd);
             }
         timeval wait{0, 200000};
         if (select(top + 1, &set, nullptr, nullptr, &wait) < 0) return finish(-1);
